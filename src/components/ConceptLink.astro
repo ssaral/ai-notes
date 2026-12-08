@@ -1,0 +1,26 @@
+---
+// A link to a concept, a thread or a reality check, by id. Shows the target's
+// title and, for unwritten pages, a stub badge.
+import { nodeById, threadById, checkById, href } from '../lib/graph';
+
+interface Props {
+  id: string;
+  kind?: 'concept' | 'thread' | 'reality-check';
+}
+
+const { id, kind = 'concept' } = Astro.props;
+const target =
+  kind === 'thread' ? threadById.get(id) : kind === 'reality-check' ? checkById.get(id) : nodeById.get(id);
+const base = kind === 'thread' ? '/threads/' : kind === 'reality-check' ? '/reality-checks/' : '/concepts/';
+---
+
+{
+  target ? (
+    <a href={href(`${base}${id}/`)} title={target.summary}>
+      {target.title}
+    </a>
+  ) : (
+    <span>{id}</span>
+  )
+}
+{target?.status === 'stub' && <span class="badge stub-badge">stub</span>}

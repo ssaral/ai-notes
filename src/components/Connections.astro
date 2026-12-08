@@ -1,0 +1,98 @@
+---
+// The generated "Connections" section of a concept page. Never hand-written:
+// it comes from the typed edges in every page's frontmatter.
+import ConceptLink from './ConceptLink.astro';
+import { connectionsOf, graph, href } from '../lib/graph';
+
+interface Props {
+  id: string;
+}
+
+const links = connectionsOf(Astro.props.id);
+const trackTitle = new Map(graph.tracks.map((t) => [t.id, t.title]));
+const hasAny = Object.values(links).some((v) => v.length > 0);
+---
+
+{
+  hasAny && (
+    <section class="connections" aria-labelledby="connections">
+      <h2 id="connections">Connections</h2>
+      <dl>
+        {links.requires.length > 0 && (
+          <>
+            <dt>Builds on</dt>
+            <dd>{links.requires.map((id, i) => (<>{i > 0 && ', '}<ConceptLink id={id} /></>))}</dd>
+          </>
+        )}
+        {links.fixes.length > 0 && (
+          <>
+            <dt>Fixes a problem in</dt>
+            <dd>
+              {links.fixes.map((f) => (
+                <div><ConceptLink id={f.id} /> <span class="why">— {f.problem}</span></div>
+              ))}
+            </dd>
+          </>
+        )}
+        {links.leadsTo.length > 0 && (
+          <>
+            <dt>Leads to</dt>
+            <dd>{links.leadsTo.map((id, i) => (<>{i > 0 && ', '}<ConceptLink id={id} /></>))}</dd>
+          </>
+        )}
+        {links.fixedBy.length > 0 && (
+          <>
+            <dt>Its limits are fixed by</dt>
+            <dd>
+              {links.fixedBy.map((f) => (
+                <div><ConceptLink id={f.id} /> <span class="why">— {f.problem}</span></div>
+              ))}
+            </dd>
+          </>
+        )}
+        {links.sameIdea.length > 0 && (
+          <>
+            <dt>Same idea as</dt>
+            <dd>{links.sameIdea.map((id, i) => (<>{i > 0 && ', '}<ConceptLink id={id} /></>))}</dd>
+          </>
+        )}
+        {links.generalizes.length > 0 && (
+          <>
+            <dt>Generalizes</dt>
+            <dd>{links.generalizes.map((id, i) => (<>{i > 0 && ', '}<ConceptLink id={id} /></>))}</dd>
+          </>
+        )}
+        {links.specialCaseOf.length > 0 && (
+          <>
+            <dt>Special case of</dt>
+            <dd>{links.specialCaseOf.map((id, i) => (<>{i > 0 && ', '}<ConceptLink id={id} /></>))}</dd>
+          </>
+        )}
+        {links.alternatives.length > 0 && (
+          <>
+            <dt>Alternatives</dt>
+            <dd>{links.alternatives.map((id, i) => (<>{i > 0 && ', '}<ConceptLink id={id} /></>))}</dd>
+          </>
+        )}
+        {links.tension.length > 0 && (
+          <>
+            <dt>Reality checks</dt>
+            <dd>{links.tension.map((id, i) => (<>{i > 0 && ', '}<ConceptLink id={id} kind="reality-check" /></>))}</dd>
+          </>
+        )}
+        {links.threads.length > 0 && (
+          <>
+            <dt>Threads</dt>
+            <dd>{links.threads.map((id, i) => (<>{i > 0 && ', '}<ConceptLink id={id} kind="thread" /></>))}</dd>
+          </>
+        )}
+        {links.tracks.length > 0 && (
+          <>
+            <dt>Tracks</dt>
+            <dd>{links.tracks.map((id, i) => (<>{i > 0 && ', '}<a href={href(`/tracks/${id}/`)}>{trackTitle.get(id)}</a></>))}</dd>
+          </>
+        )}
+      </dl>
+    </section>
+  )
+}

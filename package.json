@@ -1,0 +1,30 @@
+{
+  "name": "ai-notes",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "AI field notes: a graph of concept pages, from linear regression to frontier LLM training.",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "npm run graph && astro dev",
+    "graph": "node scripts/build-graph.mjs",
+    "validate": "node scripts/validate.mjs",
+    "build": "npm run validate && npm run graph && astro build",
+    "preview": "astro preview",
+    "test": "node --test \"scripts/**/*.test.mjs\""
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "^7.3.10",
+    "@astrojs/mdx": "^8.1.6",
+    "astro": "^7.4.14",
+    "js-yaml": "^5.5.1",
+    "katex": "^0.19.1",
+    "rehype-katex": "^7.0.1",
+    "remark-math": "^6.0.0"
+  },
+  "overrides": {
+    "katex": "$katex"
+  }
+}

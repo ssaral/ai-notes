@@ -1,0 +1,39 @@
+---
+import { getCollection, render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import ConceptLink from '../../components/ConceptLink.astro';
+import Sources from '../../components/Sources.astro';
+import { graph } from '../../lib/graph';
+
+export async function getStaticPaths() {
+  const checks = await getCollection('realityChecks');
+  return checks.map((entry) => ({ params: { id: entry.id }, props: { entry } }));
+}
+
+const { entry } = Astro.props;
+const rc = entry.data;
+const concepts = graph.edges.filter((e) => e.type === 'tension' && e.to === rc.id).map((e) => e.from);
+const { Content } = await render(entry);
+---
+
+<Base title={rc.title} description={rc.summary}>
+  <div class="meta">
+    <span>Reality check</span>
+    <span class="badge">confidence: {rc.confidence}</span>
+    <span class={`badge status-${rc.status}`}>{rc.status}</span>
+  </div>
+  <h1>{rc.title}</h1>
+  <p class="lead">{rc.summary}</p>
+  <p><strong>The textbook claim:</strong> {rc.claim}</p>
+  {rc.status === 'stub' && <p class="notice">This reality check is planned but not written yet.</p>}
+  <Content />
+  {concepts.length > 0 && (
+    <>
+      <h2>Concepts it touches</h2>
+      <ul class="concept-list">
+        {concepts.map((id) => (<li><ConceptLink id={id} /></li>))}
+      </ul>
+    </>
+  )}
+  <Sources ids={rc.sources} lastReviewed={rc.last_reviewed} />
+</Base>

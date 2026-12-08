@@ -1,0 +1,17 @@
+---
+import Base from '../../layouts/Base.astro';
+import { graph, href } from '../../lib/graph';
+---
+
+<Base title="Tracks" description="Guided paths through the map of AI concepts.">
+  <h1>Tracks</h1>
+  <p class="lead">A track is a guided path through the map: concepts in an order where each one builds on the last.</p>
+  <ul class="concept-list">
+    {graph.tracks.map((t) => (
+      <li>
+        <a href={href(`/tracks/${t.id}/`)}>{t.title}</a> <span class="badge">{t.concepts.length} concepts</span>
+        <span class="summary">{t.goal}</span>
+      </li>
+    ))}
+  </ul>
+</Base>

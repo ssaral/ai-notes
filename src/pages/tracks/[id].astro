@@ -1,0 +1,32 @@
+---
+import Base from '../../layouts/Base.astro';
+import ConceptLink from '../../components/ConceptLink.astro';
+import { graph, nodeById, href } from '../../lib/graph';
+
+export function getStaticPaths() {
+  return graph.tracks.map((track) => ({ params: { id: track.id }, props: { track } }));
+}
+
+const { track } = Astro.props;
+const trackTitle = new Map(graph.tracks.map((t) => [t.id, t.title]));
+---
+
+<Base title={track.title} description={track.goal}>
+  <div class="meta"><span>Track</span><span class={`badge status-${track.status}`}>{track.status}</span></div>
+  <h1>{track.title}</h1>
+  <p class="lead">{track.goal}</p>
+  {track.entry.length > 0 && (
+    <p>
+      Before this track:{' '}
+      {track.entry.map((id, i) => (<>{i > 0 && ', '}<a href={href(`/tracks/${id}/`)}>{trackTitle.get(id)}</a></>))}
+    </p>
+  )}
+  <ol class="track-steps">
+    {track.concepts.map((id) => (
+      <li>
+        <ConceptLink id={id} />
+        <span class="summary why"> — {nodeById.get(id)?.summary}</span>
+      </li>
+    ))}
+  </ol>
+</Base>

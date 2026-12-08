@@ -1,0 +1,10 @@
+---
+import Base from '../layouts/Base.astro';
+import { href } from '../lib/graph';
+---
+
+<Base title="Page not found">
+  <h1>Page not found</h1>
+  <p class="lead">This page isn't on the map. It may have been renamed, or not written yet.</p>
+  <p><a href={href('/')}>Back to the map</a></p>
+</Base>

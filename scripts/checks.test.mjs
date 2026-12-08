@@ -1,0 +1,80 @@
+// Tests for the content rules. Run with `npm test`.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { runChecks, findCycle, REQUIRED_SECTIONS } from './lib/checks.mjs';
+
+const base = () => ({
+  regions: [{ id: 'optimization' }, { id: 'losses' }],
+  sources: [{ id: 'src-a', title: 'A paper', year: 2020 }],
+  notation: [],
+  threads: [],
+  realityChecks: [],
+  tracks: [],
+  concepts: [
+    { id: 'loss', title: 'Loss', summary: 's', region: 'losses', status: 'stub', _file: 'losses/loss.mdx', _stem: 'loss', _folder: 'losses', _body: '' },
+    { id: 'gd', title: 'GD', summary: 's', region: 'optimization', status: 'stub', requires: ['loss'], _file: 'optimization/gd.mdx', _stem: 'gd', _folder: 'optimization', _body: '' },
+  ],
+});
+
+const fullBody = REQUIRED_SECTIONS.map((h) => `## ${h}\n\ntext\n`).join('\n');
+
+test('a clean graph passes', () => {
+  const { errors } = runChecks(base());
+  assert.deepEqual(errors, []);
+});
+
+test('an unknown prerequisite is an error', () => {
+  const c = base();
+  c.concepts[1].requires = ['nope'];
+  assert.match(runChecks(c).errors.join('\n'), /unknown concept "nope"/);
+});
+
+test('a cycle in requires is an error', () => {
+  const c = base();
+  c.concepts[0].requires = ['gd'];
+  assert.match(runChecks(c).errors.join('\n'), /cycle/);
+});
+
+test('findCycle returns the loop', () => {
+  const edges = new Map([['a', ['b']], ['b', ['c']], ['c', ['a']]]);
+  assert.deepEqual(findCycle(edges), ['a', 'b', 'c', 'a']);
+  assert.equal(findCycle(new Map([['a', ['b']], ['b', []]])), null);
+});
+
+test('id must match the file name and folder must match the region', () => {
+  const c = base();
+  c.concepts[1]._stem = 'gradient-descent';
+  c.concepts[1]._folder = 'losses';
+  const out = runChecks(c).errors.join('\n');
+  assert.match(out, /must match the file name/);
+  assert.match(out, /must live in content\/concepts\/optimization/);
+});
+
+test('a draft page needs every section, in order, and a source', () => {
+  const c = base();
+  Object.assign(c.concepts[1], { status: 'draft', last_reviewed: '2026-12-01', _body: '## Why it exists\n\nx\n' });
+  const out = runChecks(c, { today: new Date('2026-12-08') }).errors.join('\n');
+  assert.match(out, /missing sections/);
+  assert.match(out, /at least one source/);
+
+  Object.assign(c.concepts[1], { sources: ['src-a'], _body: fullBody });
+  assert.deepEqual(runChecks(c, { today: new Date('2026-12-08') }).errors, []);
+});
+
+test('an overdue frontier page is an error', () => {
+  const c = base();
+  Object.assign(c.concepts[1], { status: 'frontier', sources: ['src-a'], last_reviewed: '2026-01-01', _body: fullBody });
+  assert.match(runChecks(c, { today: new Date('2026-12-08') }).errors.join('\n'), /frontier page last reviewed/);
+});
+
+test('aliases share the id namespace', () => {
+  const c = base();
+  c.concepts[1].aliases = ['loss'];
+  assert.match(runChecks(c).errors.join('\n'), /already used/);
+});
+
+test('a track may not show a concept before its prerequisite', () => {
+  const c = base();
+  c.tracks = [{ id: 't', title: 'T', goal: 'g', concepts: ['gd', 'loss'], _file: 'tracks/t.yaml', _stem: 't' }];
+  assert.match(runChecks(c).errors.join('\n'), /comes before its prerequisite/);
+});

@@ -1,0 +1,31 @@
+---
+import { getCollection, render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import ConceptLink from '../../components/ConceptLink.astro';
+import { threadById } from '../../lib/graph';
+
+export async function getStaticPaths() {
+  const threads = await getCollection('threads');
+  return threads.map((entry) => ({ params: { id: entry.id }, props: { entry } }));
+}
+
+const { entry } = Astro.props;
+const t = entry.data;
+const members = threadById.get(t.id)?.members ?? [];
+const { Content } = await render(entry);
+---
+
+<Base title={t.title} description={t.summary}>
+  <div class="meta"><span>Thread</span><span class={`badge status-${t.status}`}>{t.status}</span></div>
+  <h1>{t.title}</h1>
+  <p class="lead">{t.summary}</p>
+  <Content />
+  <h2>Where it appears</h2>
+  {members.length > 0 ? (
+    <ul class="concept-list">
+      {members.map((id) => (<li><ConceptLink id={id} /></li>))}
+    </ul>
+  ) : (
+    <p class="meta">No concepts on the map carry this thread yet.</p>
+  )}
+</Base>

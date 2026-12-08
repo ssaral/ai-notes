@@ -1,0 +1,42 @@
+---
+import 'katex/dist/katex.min.css';
+import '../styles/global.css';
+import { href } from '../lib/graph';
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const { title, description } = Astro.props;
+const siteTitle = 'AI field notes';
+const fullTitle = title === siteTitle ? title : `${title} · ${siteTitle}`;
+const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    {description && <meta name="description" content={description} />}
+    {canonical && <link rel="canonical" href={canonical} />}
+    <slot name="head" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href={href('/')}>AI field notes</a>
+      <nav aria-label="Main">
+        <a href={href('/')}>Map</a>
+        <a href={href('/tracks/')}>Tracks</a>
+      </nav>
+    </header>
+    <main>
+      <slot />
+    </main>
+    <footer class="site-footer">
+      Every concept is one page, linked to the others by typed edges. Pages marked stub are planned but not yet written.
+    </footer>
+  </body>
+</html>

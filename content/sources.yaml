@@ -1,0 +1,28 @@
+# Bibliography. Concept pages cite sources by id in their `sources` frontmatter.
+# Add a source only after opening it; `note` says what it contributes.
+
+- id: cauchy-1847
+  title: Méthode générale pour la résolution des systèmes d'équations simultanées
+  authors: Augustin-Louis Cauchy
+  year: 1847
+  venue: Comptes rendus de l'Académie des Sciences
+  note: The first description of gradient descent.
+- id: kingma-ba-2014
+  title: "Adam: A Method for Stochastic Optimization"
+  authors: Diederik P. Kingma, Jimmy Ba
+  year: 2014
+  url: https://arxiv.org/abs/1412.6980
+  note: The Adam optimizer.
+- id: loshchilov-hutter-2019
+  title: Decoupled Weight Decay Regularization
+  authors: Ilya Loshchilov, Frank Hutter
+  year: 2019
+  venue: ICLR 2019 (arXiv 2017)
+  url: https://arxiv.org/abs/1711.05101
+  note: AdamW; why L2 regularization and weight decay differ under Adam.
+- id: mccandlish-2018
+  title: An Empirical Model of Large-Batch Training
+  authors: Sam McCandlish, Jared Kaplan, Dario Amodei, OpenAI Dota Team
+  year: 2018
+  url: https://arxiv.org/abs/1812.06162
+  note: Gradient noise scale and the critical batch size.

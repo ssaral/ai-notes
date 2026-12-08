@@ -1,0 +1,13 @@
+# A track is an ordered walk through the graph. This file is the single source of
+# truth for which concepts belong to the track and in what order.
+id: optimizers-from-scratch
+title: Optimizers from scratch
+goal: By the end you can explain why AdamW with warmup is the default optimizer for large models, and what each piece fixes.
+entry: []
+status: stub
+concepts:
+  - linear-regression
+  - mse-loss
+  - gradient-descent
+  - sgd
+  - batch-size

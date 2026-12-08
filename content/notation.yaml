@@ -1,0 +1,79 @@
+# The notation registry. Every symbol used in an equation is defined here once.
+# Collisions are settled here and recorded in the checklist's decision log.
+# Fields: symbol (display), latex (as written in equations), meaning, shape, introduced_in (concept id).
+
+- symbol: θ
+  latex: \theta
+  meaning: model parameters (all trainable weights)
+  shape: vector, [p]
+  introduced_in: linear-regression
+- symbol: η
+  latex: \eta
+  meaning: learning rate; η(t) when it follows a schedule
+  shape: scalar
+  introduced_in: gradient-descent
+- symbol: g
+  latex: g
+  meaning: gradient of the loss with respect to θ
+  shape: same as θ
+  introduced_in: gradient-descent
+- symbol: L
+  latex: L
+  meaning: loss
+  shape: scalar
+  introduced_in: mse-loss
+- symbol: B
+  latex: B
+  meaning: batch size, in examples or tokens (always say which)
+  shape: integer
+  introduced_in: sgd
+- symbol: T
+  latex: T
+  meaning: sequence length in tokens
+  shape: integer
+  introduced_in: null
+- symbol: d
+  latex: d
+  meaning: model width; d_k and d_v for attention heads
+  shape: integer
+  introduced_in: null
+- symbol: h
+  latex: h
+  meaning: number of attention heads
+  shape: integer
+  introduced_in: null
+- symbol: V
+  latex: V
+  meaning: vocabulary size
+  shape: integer
+  introduced_in: null
+- symbol: β₁, β₂
+  latex: \beta_1, \beta_2
+  meaning: Adam's decay rates for the first and second moment; always subscripted
+  shape: scalars
+  introduced_in: null
+- symbol: β
+  latex: \beta
+  meaning: KL or preference strength (RLHF, DPO); never subscripted, to avoid clashing with Adam
+  shape: scalar
+  introduced_in: null
+- symbol: λ
+  latex: \lambda
+  meaning: weight decay coefficient
+  shape: scalar
+  introduced_in: null
+- symbol: π, π_ref
+  latex: \pi, \pi_{\text{ref}}
+  meaning: policy being trained, and the frozen reference model
+  shape: distributions over sequences
+  introduced_in: null
+- symbol: r
+  latex: r
+  meaning: reward
+  shape: scalar
+  introduced_in: null
+- symbol: 𝔼
+  latex: \mathbb{E}
+  meaning: expectation (blackboard E, so plain E stays free for "examples processed")
+  shape: operator
+  introduced_in: null

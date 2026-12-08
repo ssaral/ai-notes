@@ -1,0 +1,58 @@
+---
+import { getCollection, render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Connections from '../../components/Connections.astro';
+import Sources from '../../components/Sources.astro';
+import { regionById, href } from '../../lib/graph';
+
+export async function getStaticPaths() {
+  const concepts = await getCollection('concepts');
+  const pages = concepts.map((entry) => ({ params: { id: entry.id }, props: { entry, redirectTo: null } }));
+  // Every alias gets a page that forwards to the real one, so renames never
+  // break links on any host (no host-specific redirect rules needed).
+  const aliases = concepts.flatMap((entry) =>
+    entry.data.aliases.map((alias) => ({ params: { id: alias }, props: { entry, redirectTo: entry.id } })),
+  );
+  return [...pages, ...aliases];
+}
+
+const { entry, redirectTo } = Astro.props;
+const c = entry.data;
+const region = regionById.get(c.region) as { title: string; number: number } | undefined;
+const { Content } = await render(entry);
+const target = redirectTo ? href(`/concepts/${redirectTo}/`) : null;
+---
+
+{
+  target ? (
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta http-equiv="refresh" content={`0; url=${target}`} />
+        <link rel="canonical" href={target} />
+        <title>{c.title}</title>
+      </head>
+      <body>
+        <a href={target}>{c.title}</a>
+      </body>
+    </html>
+  ) : (
+    <Base title={c.title} description={c.summary}>
+      <div class="meta">
+        {region && <span>{region.number} · {region.title}</span>}
+        <span class={`badge status-${c.status}`}>{c.status}</span>
+      </div>
+      <h1>{c.title}</h1>
+      <p class="lead">{c.summary}</p>
+      {c.status === 'stub' && (
+        <p class="notice">This page is planned but not written yet. Its place in the map, below, is already set.</p>
+      )}
+      {c.status === 'draft' && (
+        <p class="notice">Draft: written but not yet reviewed against the definition of done.</p>
+      )}
+      <Content />
+      <Connections id={c.id} />
+      <Sources ids={c.sources} lastReviewed={c.status === 'stub' ? undefined : c.last_reviewed} />
+    </Base>
+  )
+}
