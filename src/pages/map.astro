@@ -1,0 +1,323 @@
+---
+import Base from '../layouts/Base.astro';
+import { graph } from '../lib/graph';
+import { regionColor } from '../lib/regions';
+
+type Region = { id: string; number: number; title: string };
+const regions = graph.regions as Region[];
+---
+
+<Base title="Map" description="An interactive map of every concept in the notes and how they connect." wide>
+  <h1>Map</h1>
+  <p class="lead">
+    Every concept in the notes, placed near the ideas it connects to. Arrows run in learning order: from what a
+    concept builds on, to what it leads to. Hover a concept to see its neighbours; click it for details.
+  </p>
+
+  <div class="map-controls">
+    <input id="map-search" type="search" placeholder="Find a concept" list="concept-names" autocomplete="off" aria-label="Find a concept" />
+    <datalist id="concept-names">
+      {graph.nodes.map((n) => <option value={n.title} />)}
+    </datalist>
+    <label><input type="checkbox" data-kind="requires" checked /> <span class="edge-swatch" style="border-color:#9a968c"></span> builds on</label>
+    <label><input type="checkbox" data-kind="fixes" checked /> <span class="edge-swatch" style="border-color:#2a9d8f"></span> fixes a problem in</label>
+    <label><input type="checkbox" data-kind="related" checked /> <span class="edge-swatch" style="border-color:#9467bd"></span> same idea, generalizes, alternative</label>
+  </div>
+
+  <div class="map-wrap">
+    <div id="map" role="img" aria-label="Interactive map of concepts. The Contents page lists the same concepts by region."></div>
+    <aside id="map-panel" aria-live="polite">
+      <p class="meta">Hover a concept to see its neighbours, click it to see how it connects, and double-click to open its page.</p>
+      <p class="meta">Larger circles are concepts that many others build on.</p>
+    </aside>
+  </div>
+
+  <ul class="map-legend" aria-label="Regions: click to show or hide">
+    {regions.map((r) => (
+      <li>
+        <button type="button" data-region={r.id} aria-pressed="true">
+          <span class="dot" style={`background:${regionColor(r.id)}`}></span>{r.number} · {r.title}
+        </button>
+      </li>
+    ))}
+  </ul>
+  <noscript><p class="notice">The map needs JavaScript. The Contents page lists every concept by region.</p></noscript>
+</Base>
+
+<script>
+  import Graph from 'graphology';
+  import Sigma from 'sigma';
+  import { pathLine, extremityArrow, layerPlain } from 'sigma/rendering';
+  import data from '../generated/graph.json';
+  import { regionColor } from '../lib/regions';
+
+  type Kind = 'requires' | 'fixes' | 'related';
+  type NodeAttrs = { x: number; y: number; size: number; color: string; label: string; region: string };
+  type EdgeAttrs = { kind: Kind; color: string; size: number; problem?: string; type: string };
+
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const ink = dark ? '#ecebe8' : '#1f1e1c';
+  const faded = dark ? '#3a3936' : '#e4e1da';
+  const EDGE_COLOR: Record<Kind, string> = {
+    requires: dark ? 'rgba(200,196,186,0.28)' : 'rgba(90,86,78,0.22)',
+    fixes: 'rgba(42,157,143,0.75)',
+    related: 'rgba(148,103,189,0.7)',
+  };
+
+  const nodes = new Map(data.nodes.map((n) => [n.id, n]));
+  const regionTitle = new Map((data.regions as { id: string; title: string }[]).map((r) => [r.id, r.title]));
+  const regionShort = new Map((data.regions as { id: string; title: string; short?: string }[]).map((r) => [r.id, r.short ?? r.title]));
+
+  const dependents = new Map<string, number>();
+  for (const e of data.edges) if (e.type === 'requires') dependents.set(e.to, (dependents.get(e.to) ?? 0) + 1);
+
+  const graph = new Graph<NodeAttrs, EdgeAttrs>({ multi: true, type: 'directed' });
+  for (const n of data.nodes) {
+    graph.addNode(n.id, {
+      x: n.x ?? 0,
+      y: -(n.y ?? 0),
+      size: 3.5 + Math.sqrt(dependents.get(n.id) ?? 0) * 1.8,
+      color: regionColor(n.region),
+      label: n.title,
+      region: n.region,
+    });
+  }
+  // One label per region, placed above its cluster. These are not concepts:
+  // they never take part in hover, selection or edges.
+  const REGION_PREFIX = 'region:';
+  const regionNumber = new Map((data.regions as { id: string; number: number }[]).map((r) => [r.id, r.number]));
+  for (const r of (data as { regionLayout?: { id: string; x: number; y: number; r: number }[] }).regionLayout ?? []) {
+    graph.addNode(`${REGION_PREFIX}${r.id}`, {
+      x: r.x,
+      y: -(r.y - r.r - 16),
+      size: 0.5,
+      color: 'rgba(0,0,0,0)',
+      label: `${regionNumber.get(r.id)} · ${regionShort.get(r.id) ?? r.id}`,
+      region: r.id,
+    });
+  }
+  const isRegionLabel = (id: string) => id.startsWith(REGION_PREFIX);
+
+  // Arrows point in learning order: prerequisite -> concept, problem -> fix.
+  for (const e of data.edges) {
+    if (!nodes.has(e.from) || !nodes.has(e.to)) continue;
+    if (e.type === 'requires') graph.addEdge(e.to, e.from, { kind: 'requires', color: EDGE_COLOR.requires, size: 0.6, type: e.type });
+    else if (e.type === 'fixes') graph.addEdge(e.to, e.from, { kind: 'fixes', color: EDGE_COLOR.fixes, size: 1.2, problem: (e as { problem?: string }).problem, type: e.type });
+    else if (['same_idea_as', 'generalizes', 'alternative_to'].includes(e.type)) graph.addEdge(e.from, e.to, { kind: 'related', color: EDGE_COLOR.related, size: 1, type: e.type });
+  }
+
+  const state = {
+    hovered: null as string | null,
+    selected: null as string | null,
+    hiddenRegions: new Set<string>(),
+    kinds: new Set<Kind>(['requires', 'fixes', 'related']),
+  };
+
+  const edgeVisible = (edge: string) => {
+    const a = graph.getEdgeAttributes(edge);
+    if (!state.kinds.has(a.kind)) return false;
+    const [s, t] = graph.extremities(edge);
+    return !state.hiddenRegions.has(graph.getNodeAttribute(s, 'region')) && !state.hiddenRegions.has(graph.getNodeAttribute(t, 'region'));
+  };
+
+  const neighbours = (id: string) => {
+    const set = new Set([id]);
+    graph.forEachEdge(id, (edge, _a, s, t) => {
+      if (edgeVisible(edge)) set.add(s === id ? t : s);
+    });
+    return set;
+  };
+
+  let focusSet: Set<string> | null = null;
+  const focus = () => state.hovered ?? state.selected;
+
+  const container = document.getElementById('map') as HTMLElement;
+  const renderer = new Sigma(graph, container, {
+    settings: { labelRenderedSizeThreshold: 7, labelDensity: 0.4, labelGridCellSize: 110, minCameraRatio: 0.08, maxCameraRatio: 3, stagePadding: 24 },
+    primitives: {
+      edges: { paths: [pathLine()], extremities: [extremityArrow()], layers: [layerPlain()], defaultHead: 'arrow' },
+    },
+    nodeReducer: (key, display, attrs) => {
+      const out: Record<string, unknown> = { labelColor: ink };
+      if (state.hiddenRegions.has(attrs.region)) return { ...out, visibility: 'hidden' };
+      if (isRegionLabel(key)) {
+        return { ...out, labelVisibility: focusSet ? 'hidden' : 'visible', labelPosition: 'over', labelSize: 15, labelColor: regionColor(attrs.region), zIndex: 3 };
+      }
+      if (focusSet) {
+        if (focusSet.has(key)) {
+          out.zIndex = 2;
+          out.labelVisibility = 'visible';
+          if (key === focus()) out.highlighted = true;
+        } else {
+          out.color = faded;
+          out.labelVisibility = 'hidden';
+          out.zIndex = 0;
+        }
+      }
+      return out;
+    },
+    edgeReducer: (edge, display, attrs) => {
+      if (!edgeVisible(edge)) return { visibility: 'hidden' };
+      const out: Record<string, unknown> = {};
+      if (attrs.kind === 'related') out.head = 'none';
+      const f = focus();
+      if (!f && attrs.kind === 'requires') {
+        // Links between regions stay faint until a concept is in focus.
+        const [s, t] = graph.extremities(edge);
+        if (graph.getNodeAttribute(s, 'region') !== graph.getNodeAttribute(t, 'region')) out.color = dark ? 'rgba(200,196,186,0.09)' : 'rgba(90,86,78,0.08)';
+      }
+      if (f) {
+        const [s, t] = graph.extremities(edge);
+        if (s !== f && t !== f) return { visibility: 'hidden' };
+        out.size = attrs.size * 2;
+        out.color = attrs.kind === 'requires' ? (dark ? 'rgba(220,216,206,0.8)' : 'rgba(60,56,50,0.7)') : attrs.color;
+        out.zIndex = 1;
+      }
+      return out;
+    },
+  });
+
+  const refresh = () => {
+    const f = focus();
+    focusSet = f ? neighbours(f) : null;
+    renderer.refresh();
+  };
+
+  // Side panel
+  const panel = document.getElementById('map-panel') as HTMLElement;
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) => {
+    const e = document.createElement(tag);
+    if (text) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  };
+  const conceptButton = (id: string) => {
+    const b = el('button', nodes.get(id)?.title ?? id, 'linklike');
+    b.type = 'button';
+    b.addEventListener('click', () => select(id, true));
+    return b;
+  };
+  const section = (title: string, items: { id: string; why?: string }[]) => {
+    if (!items.length) return;
+    panel.append(el('h3', title));
+    const ul = el('ul');
+    for (const item of items) {
+      const li = el('li');
+      li.append(conceptButton(item.id));
+      if (item.why) li.append(el('span', item.why, 'why'));
+      ul.append(li);
+    }
+    panel.append(ul);
+  };
+
+  const showPanel = (id: string) => {
+    const n = nodes.get(id);
+    if (!n) return;
+    panel.replaceChildren();
+    const meta = el('p', '', 'meta');
+    const dot = el('span', '', 'dot');
+    dot.style.background = regionColor(n.region);
+    meta.append(dot, ` ${regionTitle.get(n.region) ?? n.region} · ${n.status}`);
+    panel.append(meta);
+    const h = el('h2');
+    const a = el('a', n.title);
+    a.href = `${base}/concepts/${n.id}/`;
+    h.append(a);
+    panel.append(h, el('p', n.summary));
+    const edges = data.edges as { from: string; to: string; type: string; problem?: string }[];
+    section('Builds on', edges.filter((e) => e.type === 'requires' && e.from === id).map((e) => ({ id: e.to })));
+    section('Fixes a problem in', edges.filter((e) => e.type === 'fixes' && e.from === id).map((e) => ({ id: e.to, why: e.problem })));
+    section('Leads to', edges.filter((e) => e.type === 'requires' && e.to === id).map((e) => ({ id: e.from })));
+    section('Its limits are fixed by', edges.filter((e) => e.type === 'fixes' && e.to === id).map((e) => ({ id: e.from, why: e.problem })));
+    section(
+      'Related',
+      edges
+        .filter((e) => ['same_idea_as', 'generalizes', 'alternative_to'].includes(e.type) && (e.from === id || e.to === id))
+        .map((e) => ({ id: e.from === id ? e.to : e.from, why: e.type.replace(/_/g, ' ') })),
+    );
+    const open = el('p');
+    const link = el('a', 'Open the page');
+    link.href = `${base}/concepts/${n.id}/`;
+    open.append(link);
+    panel.append(open);
+  };
+
+  function select(id: string | null, move = false) {
+    state.selected = id;
+    if (id) {
+      showPanel(id);
+      if (move) {
+        const d = renderer.getNodeDisplayData(id);
+        if (d) renderer.getCamera().animate({ x: d.x, y: d.y, ratio: 0.35 }, { duration: 450 });
+      }
+    }
+    refresh();
+  }
+
+  renderer.on('enterNode', ({ node }) => {
+    if (isRegionLabel(node)) return;
+    state.hovered = node;
+    container.style.cursor = 'pointer';
+    refresh();
+  });
+  renderer.on('leaveNode', () => {
+    state.hovered = null;
+    container.style.cursor = '';
+    refresh();
+  });
+  renderer.on('clickNode', ({ node }) => select(isRegionLabel(node) ? null : node));
+  renderer.on('doubleClickNode', ({ node, preventSigmaDefault }) => {
+    if (isRegionLabel(node)) return;
+    preventSigmaDefault?.();
+    window.location.href = `${base}/concepts/${node}/`;
+  });
+  renderer.on('clickStage', () => select(null));
+
+  // Search
+  const byTitle = new Map(data.nodes.map((n) => [n.title.toLowerCase(), n.id]));
+  const search = document.getElementById('map-search') as HTMLInputElement;
+  search.addEventListener('change', () => {
+    const q = search.value.trim().toLowerCase();
+    const id = byTitle.get(q) ?? (nodes.has(q) ? q : data.nodes.find((n) => n.title.toLowerCase().includes(q))?.id);
+    if (id) {
+      state.hiddenRegions.delete(nodes.get(id)!.region);
+      syncLegend();
+      select(id, true);
+    }
+  });
+
+  // Edge kinds
+  document.querySelectorAll<HTMLInputElement>('input[data-kind]').forEach((box) => {
+    box.addEventListener('change', () => {
+      const kind = box.dataset.kind as Kind;
+      if (box.checked) state.kinds.add(kind);
+      else state.kinds.delete(kind);
+      refresh();
+    });
+  });
+
+  // Region legend
+  const legendButtons = [...document.querySelectorAll<HTMLButtonElement>('.map-legend button')];
+  function syncLegend() {
+    for (const b of legendButtons) b.setAttribute('aria-pressed', String(!state.hiddenRegions.has(b.dataset.region!)));
+  }
+  for (const b of legendButtons) {
+    b.addEventListener('click', () => {
+      const r = b.dataset.region!;
+      if (state.hiddenRegions.has(r)) state.hiddenRegions.delete(r);
+      else state.hiddenRegions.add(r);
+      if (state.selected && state.hiddenRegions.has(nodes.get(state.selected)!.region)) state.selected = null;
+      syncLegend();
+      refresh();
+    });
+  }
+
+  // Open a concept from the URL, e.g. /map/#adamw
+  const openFromHash = () => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (id && nodes.has(id)) select(id, true);
+  };
+  window.addEventListener('hashchange', openFromHash);
+  openFromHash();
+</script>

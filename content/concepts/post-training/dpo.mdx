@@ -1,0 +1,18 @@
+---
+id: dpo
+title: Direct preference optimization (DPO)
+summary: Train directly on preference pairs with a classification-style loss derived from the KL-regularized RLHF objective.
+region: post-training
+status: stub
+requires: [kl-regularized-rl, bradley-terry-model, lagrange-multipliers, preference-data]
+fixes:
+- node: rlhf
+  problem: RLHF needs a separate reward model, online sampling and a fragile PPO loop.
+same_idea_as: [rlhf]
+generalizes: []
+alternative_to: []
+tension: [dpo-vs-rlhf]
+threads: [kl-everywhere, likelihood]
+aliases: []
+sources: []
+---

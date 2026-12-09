@@ -1,0 +1,18 @@
+---
+id: kv-cache
+title: The KV cache
+summary: Store every past token's keys and values so each new token only computes its own.
+region: inference
+status: stub
+requires: [autoregressive-decoding, query-key-value]
+fixes:
+- node: autoregressive-decoding
+  problem: Recomputing keys and values for the whole prefix at every step wastes almost all the work.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: [compute-for-memory]
+aliases: []
+sources: []
+---

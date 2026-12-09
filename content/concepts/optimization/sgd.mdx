@@ -4,10 +4,10 @@ title: Stochastic gradient descent
 summary: Estimate the gradient from a small random batch instead of the whole dataset, trading exactness for many cheap steps.
 region: optimization
 status: stub
-requires: [gradient-descent]
+requires: [gradient-descent, monte-carlo-estimation]
 fixes:
-  - node: gradient-descent
-    problem: An exact gradient over the whole dataset costs too much for every step.
+- node: gradient-descent
+  problem: An exact gradient over the whole dataset costs too much for every step.
 same_idea_as: []
 generalizes: []
 alternative_to: []
@@ -15,5 +15,4 @@ tension: []
 threads: [noise-as-regularizer]
 aliases: [minibatch-sgd]
 sources: []
-last_reviewed: 2026-12-08
 ---

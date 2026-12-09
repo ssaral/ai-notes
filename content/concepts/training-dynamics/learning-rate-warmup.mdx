@@ -1,0 +1,18 @@
+---
+id: learning-rate-warmup
+title: Learning-rate warmup
+summary: Start with a tiny learning rate and ramp it up over the first steps.
+region: training-dynamics
+status: stub
+requires: [learning-rate-schedules, adam]
+fixes:
+- node: adam
+  problem: Adam's early statistics come from very few gradients, so large first steps can blow up the run.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: []
+sources: []
+---

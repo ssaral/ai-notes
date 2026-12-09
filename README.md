@@ -25,7 +25,10 @@ npm run dev        # http://localhost:4321
 npm test           # tests for the content rules
 npm run validate   # links resolve, no prerequisite cycles, pages follow the template
 npm run build      # validate + compile the graph + static site in dist/
+npm run report     # skeleton review numbers (regions, hubs, chains, duplicates)
 ```
+
+The interactive map is at `/map/`; every concept page is at `/concepts/<id>/`.
 
 ## Writing a concept
 

@@ -1,0 +1,25 @@
+# A track is an ordered walk through the graph. This file is the single source of
+# truth for which concepts belong to the track and in what order.
+id: regression-to-transformer
+title: From regression to the transformer
+goal: By the end you can follow every step from a linear model to a decoder-only transformer, and say what each step added.
+entry: []
+status: stub
+concepts:
+- supervised-learning
+- linear-regression
+- logistic-regression
+- softmax-regression
+- cross-entropy-loss
+- artificial-neuron
+- mlp
+- backpropagation
+- embedding-layer
+- language-modeling
+- neural-language-models
+- rnn
+- attention-mechanism
+- self-attention
+- multi-head-attention
+- transformer-block
+- decoder-only-transformer

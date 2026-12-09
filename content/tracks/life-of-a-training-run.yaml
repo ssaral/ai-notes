@@ -1,0 +1,25 @@
+# A track is an ordered walk through the graph. This file is the single source of
+# truth for which concepts belong to the track and in what order.
+id: life-of-a-training-run
+title: Life of a training run
+goal: By the end you can walk through a modern LLM from its first pretraining step to its last post-training step.
+entry: [optimizers-from-scratch, regression-to-transformer, tokenization-and-data]
+status: stub
+concepts:
+- next-token-pretraining
+- parameter-count-flops
+- scaling-laws
+- compute-optimal-training
+- overtraining-for-inference
+- critical-batch-size
+- wsd-schedule
+- mixed-precision
+- zero-fsdp
+- loss-spikes
+- pretraining-run-anatomy
+- mid-training
+- continued-pretraining
+- supervised-fine-tuning
+- dpo
+- rl-verifiable-rewards
+- knowledge-distillation

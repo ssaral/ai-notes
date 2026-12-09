@@ -1,0 +1,18 @@
+---
+id: zero-fsdp
+title: ZeRO and FSDP
+summary: Shard weights, gradients and optimizer state across data-parallel GPUs instead of copying them everywhere.
+region: scaling-pretraining
+status: stub
+requires: [data-parallelism, adam]
+fixes:
+- node: data-parallelism
+  problem: Every GPU holds a full copy of the weights and optimizer state, which wastes memory.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: [compute-for-memory]
+aliases: []
+sources: []
+---

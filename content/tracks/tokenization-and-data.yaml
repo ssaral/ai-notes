@@ -1,0 +1,24 @@
+# A track is an ordered walk through the graph. This file is the single source of
+# truth for which concepts belong to the track and in what order.
+id: tokenization-and-data
+title: Tokenization and data
+goal: By the end you can explain how raw text from many languages becomes the token streams a model trains on.
+entry: []
+status: stub
+concepts:
+- tokenization
+- unicode-utf8
+- character-and-word-tokenization
+- subword-tokenization
+- bpe
+- byte-level-bpe
+- wordpiece
+- unigram-tokenizer
+- vocabulary-size
+- tokenizer-fertility
+- special-tokens-chat-templates
+- pretraining-data-sources
+- data-filtering
+- deduplication
+- data-mixtures
+- synthetic-data

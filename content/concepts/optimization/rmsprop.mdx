@@ -1,0 +1,18 @@
+---
+id: rmsprop
+title: RMSProp
+summary: Like AdaGrad, but scale steps by a moving average of squared gradients so they never shrink to zero.
+region: optimization
+status: stub
+requires: [adagrad]
+fixes:
+- node: adagrad
+  problem: AdaGrad's accumulated squared gradients only grow, so its steps shrink towards zero.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: [moving-averages, normalization]
+aliases: []
+sources: []
+---

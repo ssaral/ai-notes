@@ -1,61 +1,76 @@
 # The 14 regions of the map. A region groups concepts for the map and for colour;
 # it never sets reading order (edges and tracks do that).
+# `short` is the label used on the map.
 # A concept's `region` must be one of these ids, and its file must live in
 # content/concepts/<region>/.
 
 - id: math-toolkit
   number: 0
   title: Math toolkit
+  short: Math toolkit
   summary: Linear algebra, calculus and the chain rule, probability, information theory, numerical stability. Linked just in time from every region.
 - id: learning-from-data
   number: 1
   title: Learning from data
+  short: Learning from data
   summary: Regression, classification, MLE and MAP, bias and variance, generalization, data splits.
 - id: losses
   number: 2
   title: Losses
+  short: Losses
   summary: MSE, MAE and Huber, cross-entropy, focal loss, label smoothing, contrastive losses, KL, ranking losses.
 - id: optimization
   number: 3
   title: Optimization
+  short: Optimization
   summary: Gradient descent and its descendants, from SGD and momentum to Adam, AdamW and newer optimizers.
 - id: neural-networks
   number: 4
   title: Neural networks
+  short: Neural networks
   summary: MLPs, backpropagation, activations, initialization, normalization, residual connections, regularization.
 - id: training-dynamics
   number: 5
   title: Hyperparameters and training dynamics
+  short: Training dynamics
   summary: Learning rate, batch size, warmup and schedules, weight decay, how they couple, hyperparameter transfer, stability.
 - id: tokenization-data
   number: 6
   title: Tokenization and data
+  short: Tokens and data
   summary: BPE, WordPiece, Unigram, byte-level tokenizers, vocabulary size, filtering, deduplication, data mixtures.
 - id: attention
   number: 7
   title: Attention and the transformer
+  short: Attention
   summary: What RNNs struggle with, attention, self-attention, the transformer block.
 - id: architectures
   number: 8
   title: Architecture variants
+  short: Architectures
   summary: Encoders and decoders, positional encodings, attention variants, normalization choices, MoE, state-space models, long context.
 - id: scaling-pretraining
   number: 9
   title: Scaling and pretraining
+  short: Scaling
   summary: Scaling laws, compute-optimal training, parallelism, mixed precision, mid-training, continued pretraining.
 - id: post-training
   number: 10
   title: Post-training
+  short: Post-training
   summary: SFT, reward models, RLHF and PPO, the DPO family, RL with verifiable rewards, reasoning, distillation.
 - id: inference
   number: 11
   title: Inference and efficiency
+  short: Inference
   summary: KV cache, sampling, quantization, speculative decoding, batching and serving.
 - id: evaluation
   number: 12
   title: Evaluation and interpretability
+  short: Evaluation
   summary: Benchmarks, contamination, LLM-as-judge, probing, attribution, mechanistic interpretability.
 - id: frontier
   number: 13
   title: Frontier
+  short: Frontier
   summary: The newest techniques, each dated and reviewed on a short cycle.

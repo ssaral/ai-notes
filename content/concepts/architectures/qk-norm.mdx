@@ -1,0 +1,18 @@
+---
+id: qk-norm
+title: QK-norm
+summary: Normalize queries and keys before the dot product so attention logits stay bounded.
+region: architectures
+status: stub
+requires: [scaled-dot-product-attention, layer-normalization, loss-spikes]
+fixes:
+- node: scaled-dot-product-attention
+  problem: Attention logits can grow without bound and cause loss spikes.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: [normalization]
+aliases: []
+sources: []
+---

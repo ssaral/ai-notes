@@ -41,6 +41,7 @@ const target = redirectTo ? href(`/concepts/${redirectTo}/`) : null;
       <div class="meta">
         {region && <span>{region.number} · {region.title}</span>}
         <span class={`badge status-${c.status}`}>{c.status}</span>
+        <a href={href(`/map/#${c.id}`)}>See it on the map</a>
       </div>
       <h1>{c.title}</h1>
       <p class="lead">{c.summary}</p>

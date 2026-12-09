@@ -1,0 +1,23 @@
+# A track is an ordered walk through the graph. This file is the single source of
+# truth for which concepts belong to the track and in what order.
+id: training-at-scale
+title: Training at scale
+goal: By the end you can explain how one model is trained across thousands of GPUs without running out of memory or precision.
+entry: [regression-to-transformer]
+status: stub
+concepts:
+- gpu-memory-and-bandwidth
+- parameter-count-flops
+- mixed-precision
+- loss-scaling
+- activation-checkpointing
+- data-parallelism
+- gradient-accumulation
+- zero-fsdp
+- tensor-parallelism
+- pipeline-parallelism
+- flash-attention
+- context-parallelism
+- expert-parallelism
+- fp8-training
+- mup

@@ -1,6 +1,6 @@
 # AI field notes: design and content checklist
 
-> **Mirror.** The live version of this checklist is the Claude Doc [AI field notes: design and content checklist](https://claude.ai/artifact/D1yE2SQzYsPpXeSNiXsDi9). When the two differ, the live doc wins: update this file from it in the same pull request as any rule change. Last mirrored 2026-12-08.
+> **Mirror.** The live version of this checklist is the Claude Doc [AI field notes: design and content checklist](https://claude.ai/artifact/D1yE2SQzYsPpXeSNiXsDi9). When the two differ, the live doc wins: update this file from it in the same pull request as any rule change. Last mirrored 2026-12-09.
 
 ## How to use this checklist
 
@@ -107,6 +107,8 @@ Links carry the understanding. Every link between two concepts has a type, and t
 | `generalizes` | B contains A as a special case | State the setting that recovers A | Softmax regression generalizes logistic regression to many classes |
 | `alternative_to` | Competing answers to the same problem | One shared comparison table, shown on every page in the group | RoPE, ALiBi and sinusoidal encodings |
 | `tension` | A textbook claim versus what practice shows | Always points to a reality-check page | Batch size and the critical batch size |
+
+**`requires` versus `fixes`.** Use `requires` only when a reader truly needs A to follow B. The story of where an idea came from goes in `fixes`, and a `fixes` target does not have to be a prerequisite. Attention exists because seq2seq models squeezed a whole input into one vector, so attention `fixes` seq2seq, but it does not `require` LSTMs: a reader can learn attention without them. This keeps prerequisite chains short and honest.
 
 **Threads** are ideas that recur across regions. Each thread has its own page listing every appearance in learning order, with one paragraph per appearance on how the idea shows up there. A concept joins a thread only when the idea is central to it, not incidental.
 
@@ -470,14 +472,19 @@ The work runs in six phases, each opened by a gate. No dates are set yet; the ph
 
 Phase 2 is the decisive gate: it fixes the page template, visual language and widget spec on about 15 concepts before anything scales. Once it passes, phases 3 to 5 can run in parallel.
 
+**Progress, as of 2026-12-09:** Phase 0 is built and waiting for its first push and the Vercel connection. Phase 1 is built: 277 stub concepts, 10 threads, 6 tracks, 12 reality checks and the interactive map. It is waiting for the skeleton review.
+
 ## Decisions, open questions and parking lot
 
-Nine decisions are made; five questions are still open.
+Twelve decisions are made; seven questions are still open.
 
 **Decision log** (newest first)
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-09 | `requires` means needed to follow; the story goes in `fixes` | A concept can point at the older idea it fixes without making it a prerequisite: attention fixes seq2seq but does not require LSTMs |
+| 2026-12-09 | Skeleton v1: 277 concepts across 14 regions | Stub pages generated from an inventory; validator passes; numbers in `docs/skeleton-report.md` |
+| 2026-12-09 | Map: Sigma.js with a layout computed at build time | Each region is its own cluster, placed in reading order; positions are deterministic |
 | 2026-12-08 | Site language: English | Other languages are out of scope for now |
 | 2026-12-08 | Hosting on Vercel's free Hobby plan, kept host-agnostic | Static output only, so the site can move to another host with no code changes |
 | 2026-12-08 | Repository: [github.com/ssaral/ai-notes](https://github.com/ssaral/ai-notes) | Public for now; may go private later |
@@ -490,6 +497,8 @@ Nine decisions are made; five questions are still open.
 
 **Open questions**
 
+- [ ] Review skeleton v1 for gaps, duplicates and wrong links (the Phase 1 gate).
+- [ ] Image generation (VAEs, GANs, diffusion) and classic ML beyond the basics (decision trees, SVMs): in scope? Neither is on the map yet.
 - [ ] Keep the repository public, or make it private, and when.
 - [ ] A custom domain, so links survive any change of host.
 - [ ] Code language for snippets: NumPy from scratch plus a PyTorch one-liner is the proposal.

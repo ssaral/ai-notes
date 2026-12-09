@@ -1,0 +1,18 @@
+---
+id: amsgrad
+title: AMSGrad
+summary: A variant of Adam that never lets its step-size denominator shrink, which restores convergence guarantees.
+region: optimization
+status: stub
+requires: [adam]
+fixes:
+- node: adam
+  problem: Adam can fail to converge on some problems because its effective step sizes can grow.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: [adam-convergence]
+threads: []
+aliases: []
+sources: []
+---

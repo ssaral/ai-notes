@@ -25,6 +25,7 @@ npm run dev          # local site at http://localhost:4321
 npm run validate     # every content rule; fails on any error
 npm test             # tests for the content rules
 npm run build        # validate + compile the graph + static build into dist/
+npm run report       # skeleton review: regions, hubs, longest chains, leaves, possible duplicates
 ```
 
 Run `npm test` and `npm run build` before every commit. Both must pass.
@@ -46,6 +47,9 @@ Run `npm test` and `npm run build` before every commit. Both must pass.
 2. **Every link is typed.** Use `requires`, `fixes`, `same_idea_as`,
    `generalizes`, `alternative_to`, `tension` or `threads` in frontmatter. Never
    hand-write a "related" list; the Connections section is generated.
+   `requires` means a reader truly needs A to follow B. The history of an idea
+   goes in `fixes`, whose target need not be a prerequisite (attention fixes
+   seq2seq, but does not require LSTMs).
 3. **Non-stub pages follow the template**: the seven required sections, in order,
    at least one source, and a `last_reviewed` date. The build checks this.
 4. **Facts are sourced; numbers are computed.** Open a source before adding it to
@@ -70,6 +74,9 @@ Run `npm test` and `npm run build` before every commit. Both must pass.
 
 ## Current phase
 
-Phase 0 (setup) is done when the site builds, validates and deploys on every
-push. Next is Phase 1: the skeleton, every concept as a stub with its edges.
-See the Roadmap section of the checklist.
+Phase 0 (setup) and Phase 1 (skeleton) are built. The skeleton has 277 stub
+concepts, 10 threads, 6 tracks and 12 reality checks; `docs/skeleton-report.md`
+has its numbers. Phase 1 closes when the skeleton review is done: fix gaps,
+duplicates and wrong links, then freeze skeleton v1. Next is Phase 2, the
+vertical slice: the optimization track written in full. See the Roadmap
+section of the checklist.

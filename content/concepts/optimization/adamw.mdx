@@ -1,0 +1,18 @@
+---
+id: adamw
+title: AdamW
+summary: Adam with weight decay applied directly to the weights instead of through the loss.
+region: optimization
+status: stub
+requires: [adam, weight-decay]
+fixes:
+- node: adam
+  problem: An L2 penalty added to the loss gets rescaled by Adam's denominator, so it stops acting as real weight decay.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: [weight-decay-without-overfitting]
+threads: [moving-averages]
+aliases: []
+sources: []
+---

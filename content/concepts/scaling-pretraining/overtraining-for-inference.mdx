@@ -1,0 +1,18 @@
+---
+id: overtraining-for-inference
+title: Training past compute-optimal
+summary: Train smaller models on far more tokens because inference cost, not training cost, dominates.
+region: scaling-pretraining
+status: stub
+requires: [compute-optimal-training]
+fixes:
+- node: compute-optimal-training
+  problem: Compute-optimal ignores the cost of serving the model, which dominates for widely used models.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: [compute-optimal-vs-inference]
+threads: []
+aliases: []
+sources: []
+---

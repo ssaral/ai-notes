@@ -1,0 +1,18 @@
+---
+id: layer-normalization
+title: Layer normalization
+summary: Normalize across the features of each example instead of across the batch.
+region: neural-networks
+status: stub
+requires: [batch-normalization]
+fixes:
+- node: batch-normalization
+  problem: BatchNorm depends on the batch, which breaks with small batches and variable-length sequences.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: [normalization]
+aliases: []
+sources: []
+---

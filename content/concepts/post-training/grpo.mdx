@@ -1,0 +1,18 @@
+---
+id: grpo
+title: GRPO
+summary: Score a group of sampled answers to the same prompt and use each one's standing within the group as its advantage, with no value network.
+region: post-training
+status: stub
+requires: [rl-verifiable-rewards, advantage-baselines, ppo]
+fixes:
+- node: ppo
+  problem: PPO's value network costs memory and is hard to train on long generated text.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: []
+sources: []
+---

@@ -1,0 +1,18 @@
+---
+id: z-loss
+title: Z-loss
+summary: A small penalty on the log of the softmax normalizer that keeps output logits from drifting to huge values.
+region: losses
+status: stub
+requires: [cross-entropy-loss, log-sum-exp]
+fixes:
+- node: cross-entropy-loss
+  problem: Output logits can drift to huge values and destabilize large training runs.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: [numerical-precision]
+aliases: []
+sources: []
+---

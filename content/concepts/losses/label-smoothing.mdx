@@ -1,0 +1,18 @@
+---
+id: label-smoothing
+title: Label smoothing
+summary: Train against slightly softened targets so the model is never pushed to be completely certain.
+region: losses
+status: stub
+requires: [cross-entropy-loss]
+fixes:
+- node: cross-entropy-loss
+  problem: Pushing the correct class towards probability 1 makes models overconfident.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: [noise-as-regularizer]
+aliases: []
+sources: []
+---

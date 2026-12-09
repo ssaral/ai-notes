@@ -1,0 +1,18 @@
+---
+id: speculative-decoding
+title: Speculative decoding
+summary: A small draft model proposes several tokens and the large model checks them all in one pass.
+region: inference
+status: stub
+requires: [autoregressive-decoding, prefill-and-decode]
+fixes:
+- node: autoregressive-decoding
+  problem: Generating one token per forward pass leaves most of the GPU's compute idle.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: []
+sources: []
+---

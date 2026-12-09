@@ -1,0 +1,18 @@
+---
+id: multi-query-attention
+title: Multi-query attention (MQA)
+summary: All query heads share a single key-value head, shrinking the KV cache.
+region: architectures
+status: stub
+requires: [multi-head-attention, kv-cache]
+fixes:
+- node: multi-head-attention
+  problem: Caching keys and values for every head makes long-context inference memory-bound.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: []
+sources: []
+---

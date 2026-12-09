@@ -1,0 +1,18 @@
+---
+id: scaled-dot-product-attention
+title: Scaled dot-product attention
+summary: Compare queries and keys by dot product, divide by the square root of their width, then softmax.
+region: attention
+status: stub
+requires: [query-key-value, expectation-variance]
+fixes:
+- node: attention-mechanism
+  problem: Dot products grow with vector width and push the softmax into saturation.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: [softmax-temperature]
+aliases: []
+sources: []
+---

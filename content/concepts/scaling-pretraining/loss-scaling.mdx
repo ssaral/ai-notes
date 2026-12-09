@@ -1,0 +1,18 @@
+---
+id: loss-scaling
+title: Loss scaling
+summary: Multiply the loss before the backward pass so small FP16 gradients do not underflow to zero.
+region: scaling-pretraining
+status: stub
+requires: [mixed-precision]
+fixes:
+- node: mixed-precision
+  problem: Small FP16 gradients underflow to zero and are lost.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: [numerical-precision]
+aliases: []
+sources: []
+---

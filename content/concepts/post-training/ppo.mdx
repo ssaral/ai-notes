@@ -1,0 +1,18 @@
+---
+id: ppo
+title: Proximal policy optimization (PPO)
+summary: Clip each policy update so the new policy never moves too far from the old one.
+region: post-training
+status: stub
+requires: [actor-critic, kl-divergence]
+fixes:
+- node: policy-gradient
+  problem: A single overly large update can wreck a policy that took a long time to learn.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: []
+sources: []
+---

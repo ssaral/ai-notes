@@ -1,0 +1,18 @@
+---
+id: gradient-clipping
+title: Gradient clipping
+summary: Cap the size of the gradient before each update so one bad batch cannot throw the model off course.
+region: training-dynamics
+status: stub
+requires: [sgd, norms]
+fixes:
+- node: sgd
+  problem: A single huge gradient can throw the parameters far off course.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: []
+sources: []
+---

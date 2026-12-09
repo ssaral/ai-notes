@@ -1,0 +1,18 @@
+---
+id: paged-attention
+title: PagedAttention
+summary: Store the KV cache in fixed-size pages, like virtual memory, so little of it is wasted.
+region: inference
+status: stub
+requires: [kv-cache, continuous-batching]
+fixes:
+- node: kv-cache
+  problem: Reserving cache space for the longest possible sequence wastes most of the memory.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: []
+sources: []
+---

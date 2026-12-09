@@ -1,0 +1,18 @@
+---
+id: pre-norm-post-norm
+title: Pre-norm and post-norm
+summary: Where the normalization sits relative to the residual connection, and why pre-norm trains more stably.
+region: architectures
+status: stub
+requires: [transformer-block, layer-normalization]
+fixes:
+- node: transformer-architecture
+  problem: Post-norm transformers are hard to train deep without careful warmup.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: [normalization, residual-stream]
+aliases: []
+sources: []
+---

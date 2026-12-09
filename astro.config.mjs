@@ -16,6 +16,10 @@ export default defineConfig({
   output: 'static',
   trailingSlash: 'ignore',
   integrations: [mdx()],
+  vite: {
+    // The map page bundles the WebGL renderer and the graph; that is expected.
+    build: { chunkSizeWarningLimit: 900 },
+  },
   markdown: {
     // The remark/rehype pipeline, for $...$ and $$...$$ math rendered by KaTeX at build time.
     processor: unified({

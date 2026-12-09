@@ -1,0 +1,27 @@
+# A track is an ordered walk through the graph. This file is the single source of
+# truth for which concepts belong to the track and in what order.
+id: post-training-sft-to-grpo
+title: 'Post-training: from SFT to GRPO'
+goal: By the end you can explain how a base model becomes an assistant, and why the field moved from PPO to DPO and GRPO.
+entry: [regression-to-transformer]
+status: stub
+concepts:
+- base-vs-assistant-models
+- supervised-fine-tuning
+- loss-masking
+- rl-basics
+- policy-gradient
+- advantage-baselines
+- value-functions
+- actor-critic
+- ppo
+- kl-regularized-rl
+- bradley-terry-model
+- preference-data
+- reward-model
+- rlhf
+- reward-hacking
+- dpo
+- rl-verifiable-rewards
+- grpo
+- reasoning-models

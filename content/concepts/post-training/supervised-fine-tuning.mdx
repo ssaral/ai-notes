@@ -1,0 +1,18 @@
+---
+id: supervised-fine-tuning
+title: Supervised fine-tuning (SFT)
+summary: Keep training with the same next-token loss, but on curated prompt and response pairs.
+region: post-training
+status: stub
+requires: [next-token-pretraining, special-tokens-chat-templates, base-vs-assistant-models]
+fixes:
+- node: next-token-pretraining
+  problem: A base model continues text; it does not follow instructions.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: [likelihood]
+aliases: [sft, instruction-tuning]
+sources: []
+---

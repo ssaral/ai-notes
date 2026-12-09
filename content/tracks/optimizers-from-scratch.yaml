@@ -6,8 +6,19 @@ goal: By the end you can explain why AdamW with warmup is the default optimizer 
 entry: []
 status: stub
 concepts:
-  - linear-regression
-  - mse-loss
-  - gradient-descent
-  - sgd
-  - batch-size
+- linear-regression
+- mse-loss
+- gradient-descent
+- learning-rate
+- conditioning
+- sgd
+- batch-size
+- momentum
+- adagrad
+- rmsprop
+- adam
+- weight-decay
+- adamw
+- learning-rate-schedules
+- learning-rate-warmup
+- wsd-schedule

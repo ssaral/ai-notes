@@ -6,9 +6,11 @@ import { href } from '../lib/graph';
 interface Props {
   title: string;
   description?: string;
+  /** Use the full page width (for the map). */
+  wide?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, wide = false } = Astro.props;
 const siteTitle = 'AI field notes';
 const fullTitle = title === siteTitle ? title : `${title} · ${siteTitle}`;
 const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined;
@@ -20,6 +22,7 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{fullTitle}</title>
+    <link rel="icon" type="image/svg+xml" href={href('/favicon.svg')} />
     {description && <meta name="description" content={description} />}
     {canonical && <link rel="canonical" href={canonical} />}
     <slot name="head" />
@@ -28,11 +31,12 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
     <header class="site-header">
       <a class="brand" href={href('/')}>AI field notes</a>
       <nav aria-label="Main">
-        <a href={href('/')}>Map</a>
+        <a href={href('/')}>Contents</a>
+        <a href={href('/map/')}>Map</a>
         <a href={href('/tracks/')}>Tracks</a>
       </nav>
     </header>
-    <main>
+    <main class:list={[{ wide }]}>
       <slot />
     </main>
     <footer class="site-footer">

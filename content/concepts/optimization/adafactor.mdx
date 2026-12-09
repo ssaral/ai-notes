@@ -1,0 +1,18 @@
+---
+id: adafactor
+title: Adafactor
+summary: Store Adam-like second-moment statistics as row and column factors to save memory.
+region: optimization
+status: stub
+requires: [adam, low-rank-approximation]
+fixes:
+- node: adam
+  problem: Adam keeps two extra numbers per parameter, which costs as much memory as the model twice over.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: [low-rank, compute-for-memory]
+aliases: []
+sources: []
+---
