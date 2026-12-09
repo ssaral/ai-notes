@@ -1,0 +1,42 @@
+---
+// The depth dial: Intuition (L1), Working knowledge (L2), Depth (L3).
+// The choice is remembered in this browser. Without JavaScript every section shows.
+---
+
+<div class="depth-dial" role="group" aria-label="How deep to read">
+  <span class="depth-label">Depth</span>
+  <button type="button" data-depth="1" aria-pressed="false" title="Why it exists, intuition, picture, training effects">Intuition</button>
+  <button type="button" data-depth="2" aria-pressed="false" title="Adds equations, questions and code">Working</button>
+  <button type="button" data-depth="3" aria-pressed="false" title="Adds derivations and edge cases">Deep</button>
+</div>
+
+<script>
+  const KEY = 'ai-notes:depth';
+  const article = document.querySelector<HTMLElement>('article.concept');
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('.depth-dial button')];
+  const read = () => {
+    try {
+      return localStorage.getItem(KEY) ?? '2';
+    } catch {
+      return '2';
+    }
+  };
+  const apply = (depth: string) => {
+    if (!article) return;
+    article.dataset.depth = depth;
+    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.depth === depth));
+    for (const d of article.querySelectorAll<HTMLDetailsElement>('details.deeper')) d.open = depth === '3';
+  };
+  for (const b of buttons) {
+    b.addEventListener('click', () => {
+      const depth = b.dataset.depth ?? '2';
+      try {
+        localStorage.setItem(KEY, depth);
+      } catch {
+        /* storage unavailable: the choice lasts for this page only */
+      }
+      apply(depth);
+    });
+  }
+  apply(read());
+</script>

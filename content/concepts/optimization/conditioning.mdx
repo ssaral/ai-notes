@@ -3,7 +3,7 @@ id: conditioning
 title: Conditioning
 summary: When the loss curves much more steeply in some directions than others, one step size cannot suit them all.
 region: optimization
-status: stub
+status: draft
 requires: [gradient-descent, eigendecomposition, jacobian-hessian]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,107 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [condition-number, ill-conditioning]
+sources: [goh-2017, goodfellow-2016]
+last_reviewed: 2026-12-09
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import ContourRuns from '@/components/figures/ContourRuns.astro';
+import OptimizerPlayground from '@/widgets/OptimizerPlayground';
+
+## Why it exists
+
+Push the <C id="learning-rate" /> as high as it will safely go and gradient descent can still be painfully slow. The reason is shape: a loss that is steep in one direction and nearly flat in another forces a small step (to survive the steep direction) that barely moves along the flat one. Conditioning names this problem and measures it, and most optimizer improvements after plain gradient descent exist to fight it.
+
+## Plain-words intuition
+
+Picture a long, narrow canyon. The walls are steep; the floor slopes gently toward the exit. Gradient descent mostly sees the walls, because that is where the slope is. So it bounces from wall to wall, and each bounce moves it only a little along the floor. Widen the canyon into a round bowl and the same method walks straight to the bottom.
+
+Where the analogy breaks: real networks have millions of directions, and the canyon's shape changes as training moves, but the mechanism is the same.
+
+## Picture
+
+<Figure caption="With the best possible learning rate for each, gradient descent reaches the bottom of a round bowl in a few steps but zig-zags slowly down a narrow valley.">
+  <ContourRuns surface="bowl" title="Round bowl: curvatures 1 and 2" runs={[{ label: 'best η = 0.67, 20 steps', lr: 0.6667, steps: 20 }]} />
+  <ContourRuns surface="valley" title="Narrow valley: curvatures 1 and 25" runs={[{ label: 'best η = 0.077, 20 steps', lr: 0.0769, steps: 20 }]} />
+</Figure>
+
+## The equation, decoded
+
+Curvature in each direction comes from the Hessian $H$, the matrix of second derivatives. Its eigenvalues $\lambda_i$ are the curvatures along its eigen-directions, and their ratio is the condition number:
+
+<Eq
+  tex="\ta{\kappa} = \frac{\tb{\lambda_{\max}}}{\tb{\lambda_{\min}}}, \qquad \text{best rate} = \frac{\ta{\kappa} - 1}{\ta{\kappa} + 1}"
+  read="the condition number is the steepest curvature divided by the flattest, and it alone sets how fast gradient descent can converge on a quadratic."
+  terms={[
+    { tex: '\\kappa', symbol: 'κ', meaning: 'the condition number: 1 for a perfectly round bowl, large for a narrow valley' },
+    { tex: '\\lambda_i', symbol: 'λᵢ', meaning: 'curvatures along the eigen-directions of the Hessian' },
+  ]}
+/>
+
+The "best rate" is the factor by which the distance to the minimum shrinks per step, in the slowest direction, using the best fixed learning rate $\eta^* = 2/(\lambda_{\min} + \lambda_{\max})$ (Goh, 2017). The closer it is to 1, the slower the convergence.
+
+**Worked example.** The two surfaces in the picture:
+
+- **Round bowl, curvatures 1 and 2:** $\kappa = 2$, best rate $1/3$. Shrinking the error a thousandfold takes about 6.3 steps.
+- **Narrow valley, curvatures 1 and 25:** $\kappa = 25$, best rate $24/26 \approx 0.923$. The same thousandfold shrink takes about 86 steps, almost 14 times longer, with the best learning rate in both cases.
+
+<Deeper title="Why each eigen-direction moves on its own">
+
+For a quadratic $L(\theta) = \tfrac{1}{2}\theta^\top H \theta$, the gradient is $H\theta$, so one step gives $\theta_{t+1} = (I - \eta H)\theta_t$. Write $\theta$ in the eigenvector basis of $H$: each coordinate is multiplied by $(1 - \eta\lambda_i)$ independently. Stability needs $|1 - \eta\lambda_i| < 1$ for every $i$, so $\eta < 2/\lambda_{\max}$. The flattest direction then shrinks by $1 - \eta\lambda_{\min} > 1 - 2\lambda_{\min}/\lambda_{\max}$ per step, which approaches 1 as $\kappa$ grows. That is the precise sense in which a large condition number makes gradient descent slow.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="Can any learning rate rescue gradient descent in a narrow valley?"
+  tryThis="Raise the learning rate: the zig-zag grows and soon diverges before progress along the valley improves much. Then try the other surfaces."
+  fidelity="real"
+>
+  <OptimizerPlayground client:visible surface="valley" optimizers={['gd']} show={['gd']} />
+</WidgetFrame>
+
+- **The loss drops fast at first, then crawls for a long time:** the steep directions were fixed quickly; the flat ones remain. This is the signature of poor conditioning.
+- **Raising the learning rate makes things unstable before it makes them faster:** the limit is set by the steepest direction, not by the ones that are slow.
+- **The standard fixes each attack the shape.** <C id="feature-scaling" /> makes the bowl rounder before training starts. <C id="momentum" /> builds speed along consistent directions and damps the zig-zag. Adaptive methods such as <C id="adagrad" />, <C id="rmsprop" /> and <C id="adam" /> give each parameter its own step size. <C id="second-order-methods" /> rescale by curvature directly.
+
+## Check yourself
+
+<details>
+<summary>A loss has curvatures 0.5 and 50. What are κ, the stability limit on η, and the best per-step rate?</summary>
+
+κ = 100. The limit is η < 2/50 = 0.04. The best rate is 99/101 ≈ 0.980, so the error shrinks by only about 2% per step in the slow direction.
+</details>
+
+<details>
+<summary>You rescale one input feature by 10 in a linear regression. How can that change the condition number?</summary>
+
+The curvature along that feature's weight scales with the square of the feature's size, so it can grow or shrink about 100-fold. That can turn a round bowl into a narrow valley, or the reverse, which is why feature scaling matters.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def steps_to_shrink(curvatures, factor=1e-3):
+    lam_min, lam_max = min(curvatures), max(curvatures)
+    lr = 2 / (lam_min + lam_max)              # best fixed learning rate
+    theta = np.ones(len(curvatures))
+    steps = 0
+    while np.abs(theta).max() > factor:
+        theta = theta - lr * np.array(curvatures) * theta
+        steps += 1
+    return lam_max / lam_min, steps
+
+print(steps_to_shrink([1, 2]))    # (2.0, 7)
+print(steps_to_shrink([1, 25]))   # (25.0, 87)
+```
+
+There is no library call for conditioning itself; frameworks can compute Hessian-vector products (for example `torch.autograd.functional.hvp`) to estimate the largest curvatures.

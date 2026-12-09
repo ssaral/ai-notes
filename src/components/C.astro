@@ -1,0 +1,23 @@
+---
+// A link to another concept, by id or alias, with a hover preview of its
+// summary. An unknown id fails the build, so links never break silently.
+import { graph, href } from '../lib/graph';
+
+interface Props {
+  id: string;
+}
+
+const { id } = Astro.props;
+const resolve = (key: string) =>
+  graph.nodes.find((n) => n.id === key) ?? graph.nodes.find((n) => (n.aliases as string[]).includes(key));
+const node = resolve(id);
+if (!node) throw new Error(`<C id="${id}">: no concept or alias with that id`);
+---
+
+<a
+  class="cref"
+  href={href(`/concepts/${node.id}/`)}
+  data-preview-title={node.title}
+  data-preview-summary={node.summary}
+  data-preview-status={node.status}><slot>{node.title}</slot></a
+>

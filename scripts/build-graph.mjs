@@ -143,6 +143,7 @@ export function buildGraph(content, { layout = true } = {}) {
     version: 1,
     regions: content.regions,
     regionLayout,
+    notation: content.notation,
     sources: content.sources,
     nodes,
     edges,

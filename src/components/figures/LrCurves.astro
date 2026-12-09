@@ -1,0 +1,24 @@
+---
+// Loss over steps of gradient descent on L(θ) = θ², for several learning rates.
+// Each step multiplies θ by (1 − 2η), so the loss is multiplied by (1 − 2η)².
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const runs = [
+  { eta: 0.05, label: 'η = 0.05: too small, crawls' },
+  { eta: 0.45, label: 'η = 0.45: fast' },
+  { eta: 0.9, label: 'η = 0.9: overshoots back and forth, still converges' },
+  { eta: 1.05, label: 'η = 1.05: too large, diverges' },
+];
+const series = runs.map((r, i) => {
+  let theta = 3;
+  const points: [number, number][] = [];
+  for (let t = 0; t <= 30; t++) {
+    points.push([t, theta * theta]);
+    theta -= r.eta * 2 * theta;
+  }
+  return { label: r.label, color: RUN_COLORS[i], points };
+});
+---
+
+<LineChart series={series} xLabel="step t" yLabel="loss L(θ) = θ²" yLog yDomain={[1e-6, 1e3]} xDomain={[0, 30]} xTicks={[0, 5, 10, 15, 20, 25, 30]} width={520} height={290} />

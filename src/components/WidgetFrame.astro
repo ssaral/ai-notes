@@ -1,0 +1,26 @@
+---
+// Frame for an interactive widget: the question it answers, what to try, and
+// whether it is real computation or an illustration.
+interface Props {
+  question: string;
+  tryThis?: string;
+  fidelity: 'real' | 'model' | 'illustration';
+}
+
+const { question, tryThis, fidelity } = Astro.props;
+const fidelityText = {
+  real: 'Real computation: the same update rules as the equations on this page.',
+  model: 'Exact computation on a simplified model, not a real training run.',
+  illustration: 'Illustration only.',
+}[fidelity];
+---
+
+<section class="widget" aria-label={question}>
+  <header class="widget-head">
+    <p class="widget-kicker">Try it</p>
+    <p class="widget-question">{question}</p>
+    {tryThis && <p class="widget-try">{tryThis}</p>}
+  </header>
+  <div class="widget-body"><slot /></div>
+  <p class="widget-fidelity">{fidelityText}</p>
+</section>

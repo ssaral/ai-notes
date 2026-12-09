@@ -1,0 +1,20 @@
+---
+// The short version of a reality check, inside a concept page, linking to the
+// full reality-check page.
+import { checkById, href } from '../lib/graph';
+
+interface Props {
+  id: string;
+}
+
+const { id } = Astro.props;
+const rc = checkById.get(id);
+if (!rc) throw new Error(`<RealityCheckNote id="${id}">: no reality check with that id`);
+---
+
+<aside class="rc-note">
+  <p class="rc-kicker">Reality check</p>
+  <p class="rc-title"><a href={href(`/reality-checks/${id}/`)}>{rc.title}</a></p>
+  <p class="rc-claim"><span>The textbook says:</span> {rc.claim}</p>
+  <div class="rc-body"><slot>{rc.summary}</slot></div>
+</aside>

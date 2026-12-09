@@ -1,0 +1,41 @@
+---
+// Least-squares line through synthetic points, with each residual drawn.
+// The fit is computed here, at build time, from the same formula as the page.
+import { linear } from '../../lib/plot';
+import { gaussian } from '../../lib/optimizers';
+
+const size = { w: 460, h: 280 };
+const m = { l: 40, r: 12, t: 12, b: 34 };
+const noise = gaussian(11);
+const xs = Array.from({ length: 14 }, (_, i) => 0.5 + i * 0.65);
+const pts = xs.map((x) => [x, 1.2 + 0.8 * x + noise() * 0.9] as [number, number]);
+const n = pts.length;
+const mx = pts.reduce((s, p) => s + p[0], 0) / n;
+const my = pts.reduce((s, p) => s + p[1], 0) / n;
+const w = pts.reduce((s, [x, y]) => s + (x - mx) * (y - my), 0) / pts.reduce((s, [x]) => s + (x - mx) ** 2, 0);
+const b = my - w * mx;
+const sx = linear([0, 9.5], [m.l, size.w - m.r]);
+const sy = linear([0, 10], [size.h - m.b, m.t]);
+const line = (x: number) => w * x + b;
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${size.w} ${size.h}`} width="100%" role="img" aria-label="Scatter of points with the least-squares line and vertical residuals">
+    {[0, 2, 4, 6, 8, 10].map((t) => (
+      <g>
+        <line x1={m.l} x2={size.w - m.r} y1={sy(t)} y2={sy(t)} class="fig-grid" />
+        <text x={m.l - 6} y={sy(t) + 4} text-anchor="end" class="fig-tick">{t}</text>
+      </g>
+    ))}
+    {[0, 2, 4, 6, 8].map((t) => <text x={sx(t)} y={size.h - m.b + 16} text-anchor="middle" class="fig-tick">{t}</text>)}
+    <text x={(m.l + size.w) / 2} y={size.h - 4} text-anchor="middle" class="fig-label">input x</text>
+    <text x={12} y={(size.h - m.b) / 2} text-anchor="middle" class="fig-label" transform={`rotate(-90 12 ${(size.h - m.b) / 2})`}>target y</text>
+    {pts.map(([x, y]) => <line x1={sx(x)} x2={sx(x)} y1={sy(y)} y2={sy(line(x))} class="fig-residual" />)}
+    <line x1={sx(0)} x2={sx(9.5)} y1={sy(line(0))} y2={sy(line(9.5))} class="fig-line" />
+    {pts.map(([x, y]) => <circle cx={sx(x)} cy={sy(y)} r="4" class="fig-point" />)}
+  </svg>
+  <ul class="fig-legend">
+    <li><span class="swatch" style="background:var(--accent)"></span>fitted line ŷ = {w.toFixed(2)}x + {b.toFixed(2)}</li>
+    <li><span class="swatch dashed" style="border-color:var(--warn)"></span>residuals (y − ŷ)</li>
+  </ul>
+</div>

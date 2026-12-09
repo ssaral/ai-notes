@@ -207,7 +207,7 @@ One file, `content/notation.yaml`, defines every symbol: meaning, shape, and the
 | r | reward |  |
 | 𝔼 | expectation | blackboard E, so plain E stays free for "examples processed" |
 
-Collisions like the β and E cases are decided once, here, and recorded in the decision log.
+Collisions like the β and E cases are decided once, here, and recorded in the decision log. Hessian eigenvalues follow the β rule: always subscripted (λᵢ, λ\_max, λ\_min), because bare λ is weight decay; the condition number is κ.
 
 ## Visuals
 
@@ -472,16 +472,22 @@ The work runs in six phases, each opened by a gate. No dates are set yet; the ph
 
 Phase 2 is the decisive gate: it fixes the page template, visual language and widget spec on about 15 concepts before anything scales. Once it passes, phases 3 to 5 can run in parallel.
 
-**Progress, as of 2026-12-09:** Phase 0 is built and waiting for its first push and the Vercel connection. Phase 1 is built: 277 stub concepts, 10 threads, 6 tracks, 12 reality checks and the interactive map. It is waiting for the skeleton review.
+**Progress, as of 2026-12-09:** Phases 0 and 1 are done and skeleton v1 is frozen (waiting for the first push and the Vercel connection). Phase 2 part 1 is built: the page components, the optimizer playground, the batch-size explorer, the batch-size reality check and seven draft pages from linear regression to batch size. Part 2, momentum to warmup-stable-decay, follows once the template is approved.
 
 ## Decisions, open questions and parking lot
 
-Twelve decisions are made; seven questions are still open.
+Eighteen decisions are made; seven questions are still open.
 
 **Decision log** (newest first)
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-09 | Phase 2 in two parts | Part 1: components, both widgets and the first seven pages, for template approval; part 2: the other nine pages of the track |
+| 2026-12-09 | Page components: `Eq`, `C`, `Figure`, `Deeper`, `WidgetFrame`, `RealityCheckNote`, depth dial | Equations colour-coded and checked against the notation registry; concept links fail the build if broken |
+| 2026-12-09 | Code on pages is run in CI | `npm run check:code` runs every Python block in the Minimal code sections |
+| 2026-12-09 | λᵢ always subscripted for Hessian eigenvalues; bare λ is weight decay | Same convention as β |
+| 2026-12-09 | Image generation and classic ML beyond the basics: later | VAEs, GANs, diffusion, decision trees and SVMs are added after the core |
+| 2026-12-09 | Skeleton v1 frozen | Reviewed and approved; new concepts can still be added as gaps appear |
 | 2026-12-09 | `requires` means needed to follow; the story goes in `fixes` | A concept can point at the older idea it fixes without making it a prerequisite: attention fixes seq2seq but does not require LSTMs |
 | 2026-12-09 | Skeleton v1: 277 concepts across 14 regions | Stub pages generated from an inventory; validator passes; numbers in `docs/skeleton-report.md` |
 | 2026-12-09 | Map: Sigma.js with a layout computed at build time | Each region is its own cluster, placed in reading order; positions are deterministic |
@@ -497,8 +503,8 @@ Twelve decisions are made; seven questions are still open.
 
 **Open questions**
 
-- [ ] Review skeleton v1 for gaps, duplicates and wrong links (the Phase 1 gate).
-- [ ] Image generation (VAEs, GANs, diffusion) and classic ML beyond the basics (decision trees, SVMs): in scope? Neither is on the map yet.
+- [ ] Approve the page template, visual language and widget spec on the first seven pages (the Phase 2 gate).
+- [ ] An independent technical review of each written page before it moves from draft to stable: a fresh Claude session given only the page and its sources, or a human expert.
 - [ ] Keep the repository public, or make it private, and when.
 - [ ] A custom domain, so links survive any change of host.
 - [ ] Code language for snippets: NumPy from scratch plus a PyTorch one-liner is the proposal.

@@ -3,7 +3,7 @@ id: linear-regression
 title: Linear regression
 summary: Predict a number as a weighted sum of input features, choosing the weights that make the predictions least wrong on average.
 region: learning-from-data
-status: stub
+status: draft
 requires: [supervised-learning, dot-product]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,97 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016]
+last_reviewed: 2026-12-09
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RegressionFit from '@/components/figures/RegressionFit.astro';
+
+## Why it exists
+
+You have examples of inputs and the numbers that go with them: house sizes and prices, hours studied and scores. You want a rule that predicts the number for an input you have not seen. Linear regression is the simplest such rule that can be learned from data, and almost everything later in these notes, up to a transformer's output layer, is built from the same weighted sum.
+
+## Plain-words intuition
+
+Draw a straight line through a cloud of points so that the line is, on average, as close to the points as possible. The slope says how much the prediction rises when the input rises by one; the intercept says where the line starts. With several input features, the "line" becomes a flat sheet, but the idea is the same: each feature gets a weight, and the prediction is the weighted sum plus a constant.
+
+Where the analogy breaks: "closest" needs a precise meaning. Linear regression measures closeness by squared vertical distance, which is the job of the <C id="mse-loss" />.
+
+## Picture
+
+<Figure caption="The fitted line is the one that makes the vertical gaps (residuals) as small as possible in total squared length." kind="synthetic">
+  <RegressionFit />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tc{\hat{y}} = \ta{w}^\top \td{x} + \tb{b}"
+  read="the prediction is a weighted sum of the input's features, plus a constant."
+  terms={[
+    { tex: 'w', symbol: 'w', meaning: 'weights: one per feature, how much that feature moves the prediction' },
+    { tex: 'b', symbol: 'b', meaning: 'bias (intercept): the prediction when every feature is zero' },
+    { tex: '\\hat{y}', symbol: 'ŷ', meaning: 'the prediction' },
+    { tex: 'x', symbol: 'x', meaning: 'the input, a vector of d features' },
+  ]}
+/>
+
+Shapes: $x$ and $w$ are vectors of length $d$, so $w^\top x$ is their <C id="dot-product" />, a single number. For a whole dataset stacked as a matrix $X$ of shape $[N, d]$, all predictions at once are $Xw + b$.
+
+Training means choosing $w$ and $b$ to make the mean squared error between predictions $\hat{y}$ and targets $y$ as small as possible.
+
+**Worked example.** Four points, one feature: $x = (1, 2, 3, 4)$ and $y = (3, 5, 6, 9)$. The best line is $\hat{y} = 1.9x + 1.0$. Its predictions are $(2.9, 4.8, 6.7, 8.6)$, the residuals $y - \hat{y}$ are $(0.1, 0.2, -0.7, 0.4)$, and the mean squared error is $0.175$. No other straight line does better on these four points.
+
+<Deeper title="Where the best line comes from">
+
+With one feature, setting the derivatives of the mean squared error with respect to $w$ and $b$ to zero gives
+
+$$
+w = \frac{\sum_i (x_i - \bar{x})(y_i - \bar{y})}{\sum_i (x_i - \bar{x})^2}, \qquad b = \bar{y} - w \bar{x}
+$$
+
+where $\bar{x}$ and $\bar{y}$ are the averages. For the worked example, $\bar{x} = 2.5$, $\bar{y} = 5.75$, the numerator is $9.5$ and the denominator is $5$, so $w = 1.9$ and $b = 5.75 - 1.9 \times 2.5 = 1.0$. With many features the same conditions become the <C id="normal-equations" />. Large models have no such formula, which is why <C id="gradient-descent" /> exists.
+
+</Deeper>
+
+## What it does in training
+
+- **The model can only draw straight lines (or flat sheets).** If the residuals show a clear curve, the relationship is not linear; transformed features (<C id="basis-functions" />) or a neural network are the next step.
+- **Weights are only comparable when features share a scale.** A feature measured in millimetres gets a tiny weight, one in kilometres a huge one. Scaling features first (<C id="feature-scaling" />) also makes gradient descent behave.
+- **With many features and few examples, it fits the noise.** Weights grow large and test error rises: <C id="overfitting-underfitting" />, held in check by <C id="l2-regularization" />.
+
+## Check yourself
+
+<details>
+<summary>The fitted line is ŷ = 1.9x + 1.0. What does it predict for x = 10, and how much should you trust that?</summary>
+
+It predicts 20. Trust it less than predictions inside the data's range (x from 1 to 4): nothing guarantees the straight-line pattern continues that far.
+</details>
+
+<details>
+<summary>You add a feature that is just another feature multiplied by 2. What happens to the best fit's predictions?</summary>
+
+They do not change, because the new feature carries no new information. The weights, however, are no longer unique: the model can split one weight between the two copies in endless ways. This is one reason duplicated or strongly correlated features cause trouble.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+x = np.array([1.0, 2.0, 3.0, 4.0])
+y = np.array([3.0, 5.0, 6.0, 9.0])
+
+w = ((x - x.mean()) * (y - y.mean())).sum() / ((x - x.mean()) ** 2).sum()
+b = y.mean() - w * x.mean()
+y_hat = w * x + b
+
+print(round(w, 3), round(b, 3))              # 1.9 1.0
+print(round(((y - y_hat) ** 2).mean(), 3))   # 0.175
+```
+
+With a library, `np.polyfit(x, y, 1)` returns the same slope and intercept, and `sklearn.linear_model.LinearRegression().fit(X, y)` handles many features.

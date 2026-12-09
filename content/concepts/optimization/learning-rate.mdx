@@ -1,9 +1,9 @@
 ---
 id: learning-rate
 title: The learning rate
-summary: 'The step size of gradient descent: too small crawls, too large overshoots or diverges.'
+summary: The step size of gradient descent; too small crawls, too large overshoots or diverges.
 region: optimization
-status: stub
+status: draft
 requires: [gradient-descent]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,114 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [step-size]
+sources: [goh-2017, goodfellow-2016]
+last_reviewed: 2026-12-09
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import LrCurves from '@/components/figures/LrCurves.astro';
+import OptimizerPlayground from '@/widgets/OptimizerPlayground';
+
+## Why it exists
+
+<C id="gradient-descent" /> tells you which way is downhill, but not how far to go. The gradient's length is not a distance you can trust: it describes the slope at one point, and the slope changes as you move. The learning rate is the knob that turns "which way" into an actual step, and it is the single setting that most often decides whether training works at all.
+
+## Plain-words intuition
+
+Walking down into a valley in fog, you choose your stride. Tiny strides are safe but slow. Bigger strides get you down faster, until a stride is so long that you step over the valley floor and land on the far slope. A little too long and you zig-zag back and forth but still settle. Much too long and each step lands higher than the last, and you climb out of the valley entirely.
+
+Where the analogy breaks: the safe stride is not one number for the whole landscape. It is set by the steepest curve you have to cross, which can be very different in different directions.
+
+## Picture
+
+<Figure caption="On L(θ) = θ², learning rates below 0.5 shrink the loss smoothly, between 0.5 and 1 they overshoot but still converge, and above 1 the loss grows without limit.">
+  <LrCurves />
+</Figure>
+
+## The equation, decoded
+
+On a quadratic loss, each direction of the parameters behaves on its own. Along a direction whose curvature (second derivative) is $\lambda_i$, one step of gradient descent multiplies the distance to the minimum by the same factor every time:
+
+<Eq
+  tex="\text{distance}_{t+1} = \left(1 - \ta{\eta}\,\tb{\lambda_i}\right)\, \text{distance}_t"
+  read="each step shrinks the distance by a fixed factor that depends on the learning rate times the curvature."
+  terms={[
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate' },
+    { tex: '\\lambda_i', symbol: 'λᵢ', meaning: 'the curvature along direction i (an eigenvalue of the Hessian)' },
+  ]}
+/>
+
+Training converges only if every factor has size below 1, which gives the stability limit
+
+$$
+0 < \eta < \frac{2}{\lambda_{\max}}
+$$
+
+where $\lambda_{\max}$ is the steepest curvature. Between $1/\lambda_{\max}$ and $2/\lambda_{\max}$ the factor is negative: the parameters overshoot and flip side on every step, while still closing in.
+
+**Worked example.** For $L(\theta) = \theta^2$ the curvature is $\lambda = 2$, so the limit is $\eta < 2/2 = 1$, and the factor is $1 - 2\eta$. With $\theta_0 = 3$:
+
+- $\eta = 0.05$: factor $0.9$. Loss $9 \to 7.29 \to 5.90$: steady but slow.
+- $\eta = 0.45$: factor $0.1$. Loss $9 \to 0.09 \to 0.0009$: very fast.
+- $\eta = 0.9$: factor $-0.8$. Loss $9 \to 5.76 \to 3.69$, with $\theta$ flipping sign each step.
+- $\eta = 1.05$: factor $-1.1$. Loss $9 \to 10.89 \to 13.18$: diverging.
+
+<Deeper title="The best fixed learning rate on a quadratic">
+
+With curvatures between $\lambda_{\min}$ and $\lambda_{\max}$, the slowest direction decides how fast training finishes. The learning rate that makes the worst factor as small as possible balances the flattest and the steepest directions: $\eta^* = 2/(\lambda_{\min} + \lambda_{\max})$. The worst factor is then $(\kappa - 1)/(\kappa + 1)$, where $\kappa = \lambda_{\max}/\lambda_{\min}$ is the condition number (Goh, 2017). When $\kappa$ is large, even the best learning rate converges slowly: that problem is the subject of <C id="conditioning" />.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="Where is the edge between fast and unstable?"
+  tryThis="On the round bowl, the steepest curvature is 2, so the limit is a learning rate of 1. Push the slider past it and watch the path fly off."
+  fidelity="real"
+>
+  <OptimizerPlayground client:visible surface="bowl" optimizers={['gd']} show={['gd']} lockSurface />
+</WidgetFrame>
+
+- **The loss goes to NaN or jumps up early:** the learning rate is above the stability limit for the steepest direction. Lower it, or start low and raise it gradually (<C id="learning-rate-warmup" />).
+- **The loss falls in a long, slow, straight line:** the learning rate is far below the limit. Try values roughly 3 times larger until training becomes unstable, then back off.
+- **The loss bounces but trends down:** you are between half the limit and the limit. This is often the fastest regime, but noise can tip it over.
+- **The right value changes over training.** That is why real runs use <C id="learning-rate-schedules" /> rather than one fixed number, and why the right value depends on the <C id="batch-size" /> (<C id="lr-batch-scaling" />).
+
+## Check yourself
+
+<details>
+<summary>A loss has curvatures 4 and 0.1 in two directions. What is the largest stable learning rate, and which direction will be slow?</summary>
+
+The limit is 2/4 = 0.5, set by the steep direction. Even at η = 0.49, the flat direction shrinks only by a factor of 1 − 0.49 × 0.1 ≈ 0.95 per step, so it takes many steps.
+</details>
+
+<details>
+<summary>You double the loss (multiply it by 2). What happens to the largest stable learning rate?</summary>
+
+It halves. Doubling the loss doubles every curvature, so λ_max doubles and 2/λ_max halves. Learning rates are tied to the scale of the loss.
+</details>
+
+## Minimal code
+
+```python
+def run(lr, theta=3.0, steps=5):
+    losses = []
+    for _ in range(steps):
+        losses.append(round(theta ** 2, 4))
+        theta = theta - lr * 2 * theta     # gradient of theta^2 is 2 * theta
+    return losses
+
+for lr in [0.05, 0.45, 0.9, 1.05]:
+    print(lr, run(lr))
+# 0.05 [9.0, 7.29, 5.9049, 4.783, 3.8742]
+# 0.45 [9.0, 0.09, 0.0009, 0.0, 0.0]
+# 0.9 [9.0, 5.76, 3.6864, 2.3593, 1.5099]
+# 1.05 [9.0, 10.89, 13.1769, 15.944, 19.2923]
+```
+
+In a framework the learning rate is the `lr` argument of every optimizer, for example `torch.optim.SGD(params, lr=0.1)`.

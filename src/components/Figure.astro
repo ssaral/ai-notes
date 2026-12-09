@@ -1,0 +1,22 @@
+---
+// A figure with a caption that states the takeaway, not the topic.
+// `kind` says what the picture is: computed from the page's own equations,
+// synthetic data, or a sketch.
+interface Props {
+  caption: string;
+  kind?: 'computed' | 'synthetic' | 'sketch';
+  wide?: boolean;
+}
+
+const { caption, kind = 'computed', wide = false } = Astro.props;
+const kindText = {
+  computed: 'Computed from the equations on this page.',
+  synthetic: 'Synthetic data, generated for this picture.',
+  sketch: 'A sketch, not to scale.',
+}[kind];
+---
+
+<figure class:list={['fig', { wide }]}>
+  <div class="fig-body"><slot /></div>
+  <figcaption><span class="fig-takeaway">{caption}</span> <span class="fig-kind">{kindText}</span></figcaption>
+</figure>

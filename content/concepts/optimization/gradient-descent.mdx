@@ -12,13 +12,21 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [gd, full-batch-gradient-descent]
-sources: [cauchy-1847]
-last_reviewed: 2026-12-08
+sources: [cauchy-1847, goodfellow-2016, goh-2017]
+last_reviewed: 2026-12-09
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import ContourRuns from '@/components/figures/ContourRuns.astro';
+import OptimizerPlayground from '@/widgets/OptimizerPlayground';
 
 ## Why it exists
 
-Linear regression with MSE has a formula that jumps straight to the best weights. Almost no other model does: for a neural network there is no equation you can solve for the optimum. We need a way to improve the parameters using only what we can compute at the current point, namely the loss and its slope.
+<C id="linear-regression" /> with mean squared error has a formula that jumps straight to the best weights. Almost no other model does: for a neural network there is no equation you can solve for the optimum. We need a way to improve the parameters using only what we can compute where we stand, namely the loss and its slope.
 
 ## Plain-words intuition
 
@@ -28,32 +36,56 @@ Where the analogy breaks: a real loss surface has millions of dimensions, and "d
 
 ## Picture
 
-*Planned (static SVG): contour lines of a bowl-shaped loss with three runs from the same start, one with a tiny learning rate that crawls, one that converges, one that diverges. The optimizer playground in the optimization track makes this interactive.*
+<Figure caption="The same start and the same rule, three step sizes: too small crawls, a good one arrives quickly, and one near the limit bounces across the bowl.">
+  <ContourRuns
+    surface="bowl"
+    runs={[
+      { label: 'η = 0.05 (too small)', lr: 0.05, steps: 40 },
+      { label: 'η = 0.5 (good)', lr: 0.5, steps: 12 },
+      { label: 'η = 0.95 (near the limit)', lr: 0.95, steps: 12 },
+    ]}
+  />
+</Figure>
 
 ## The equation, decoded
 
-$$
-\theta_{t+1} = \theta_t - \eta \, \nabla_\theta L(\theta_t)
-$$
-
-Read it aloud: *the new parameters are the old parameters, minus a step of size η against the gradient.*
-
-- $\theta_t$: the parameters after step $t$, a vector of shape $[p]$.
-- $\eta$: the learning rate, a positive scalar.
-- $\nabla_\theta L(\theta_t)$: the gradient of the loss at $\theta_t$, same shape as $\theta$. It points uphill, so the minus sign turns the step downhill.
+<Eq
+  tex="\ta{\theta_{t+1}} = \tb{\theta_t} - \tc{\eta} \, \td{\nabla L(\theta_t)}"
+  read="the new parameters are the old parameters, minus a step of size η against the gradient."
+  terms={[
+    { tex: '\\theta_{t+1}', symbol: 'θ', meaning: 'the parameters after the step' },
+    { tex: '\\theta_t', symbol: 'θ', meaning: 'the parameters now, a vector of shape [p]' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate: how far to step' },
+    { tex: '\\nabla L(\\theta_t)', symbol: '∇L', meaning: 'the gradient of the loss here, same shape as θ; it points uphill, so the minus sign steps downhill' },
+  ]}
+/>
 
 **Worked example.** Take $L(\theta) = \theta^2$, whose gradient is $2\theta$. Start at $\theta_0 = 3$ with $\eta = 0.1$:
 
 - $\theta_1 = 3 - 0.1 \times 6 = 2.4$
 - $\theta_2 = 2.4 - 0.1 \times 4.8 = 1.92$
 
-Each step multiplies $\theta$ by $1 - 2\eta = 0.8$, so it shrinks toward the minimum at 0. With $\eta = 1.1$ the factor is $1 - 2.2 = -1.2$: the value flips sign and grows ($3, -3.6, 4.32, -5.184$). That is divergence, and for this loss it happens exactly when $\eta \ge 1$.
+Each step multiplies $\theta$ by $1 - 2\eta = 0.8$, so it shrinks toward the minimum at 0. With $\eta = 1.1$ the factor is $1 - 2.2 = -1.2$: the value flips sign and grows ($3, -3.6, 4.32, -5.184$). That is divergence, and for this loss it happens exactly when $\eta \ge 1$. The <C id="learning-rate" /> page explains where that limit comes from.
+
+<Deeper title="Why the gradient is the steepest way down">
+
+Near the current point, the loss is approximately linear: $L(\theta + \Delta) \approx L(\theta) + \nabla L(\theta)^\top \Delta$. Among all steps $\Delta$ of a fixed length, the dot product $\nabla L^\top \Delta$ is most negative when $\Delta$ points exactly opposite to $\nabla L$. So for small steps, moving against the gradient lowers the loss fastest. The approximation only holds nearby, which is why the step must be small enough; how small depends on the curvature, the subject of <C id="conditioning" />.
+
+</Deeper>
 
 ## What it does in training
 
-- **Loss falls slowly and smoothly:** suspect a learning rate that is too small.
-- **Loss oscillates, jumps up, or becomes NaN:** suspect a learning rate that is too large.
-- **Each step is slow:** full-batch gradient descent needs the gradient over the entire dataset for every single step. On large datasets that cost is what stochastic gradient descent removes.
+<WidgetFrame
+  question="How does gradient descent move across a loss surface?"
+  tryThis="Drag the learning rate up and down, click the map to start somewhere else, and switch to the narrow valley to see it struggle."
+  fidelity="real"
+>
+  <OptimizerPlayground client:visible surface="bowl" optimizers={['gd']} show={['gd']} />
+</WidgetFrame>
+
+- **Loss falls slowly and smoothly:** the learning rate is probably too small.
+- **Loss oscillates, jumps up, or becomes NaN:** the learning rate is probably too large.
+- **Each step is slow:** full-batch gradient descent needs the gradient over the entire dataset for every step. On large datasets that cost is what <C id="sgd" /> removes.
 
 ## Check yourself
 

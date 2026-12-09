@@ -77,3 +77,93 @@
   meaning: expectation (blackboard E, so plain E stays free for "examples processed")
   shape: operator
   introduced_in: null
+- symbol: x
+  latex: x
+  meaning: an input, or its vector of features
+  shape: vector, [d]
+  introduced_in: linear-regression
+- symbol: y
+  latex: y
+  meaning: the true target for an input
+  shape: scalar (or vector)
+  introduced_in: linear-regression
+- symbol: ŷ
+  latex: \hat{y}
+  meaning: the model's prediction for y
+  shape: same as y
+  introduced_in: linear-regression
+- symbol: w
+  latex: w
+  meaning: weights of a linear model
+  shape: vector, [d]
+  introduced_in: linear-regression
+- symbol: b
+  latex: b
+  meaning: bias (intercept) of a linear model
+  shape: scalar
+  introduced_in: linear-regression
+- symbol: N
+  latex: N
+  meaning: number of training examples
+  shape: integer
+  introduced_in: mse-loss
+- symbol: t
+  latex: t
+  meaning: optimization step counter
+  shape: integer
+  introduced_in: gradient-descent
+- symbol: ∇L
+  latex: \nabla L
+  meaning: gradient of the loss with respect to the parameters
+  shape: same as θ
+  introduced_in: gradient-descent
+- symbol: H
+  latex: H
+  meaning: Hessian of the loss (matrix of second derivatives)
+  shape: matrix, [p, p]
+  introduced_in: conditioning
+- symbol: λᵢ
+  latex: \lambda_i
+  meaning: eigenvalues of the Hessian, the curvature along each eigen-direction; always subscripted (λ_max, λ_min), because bare λ is weight decay
+  shape: scalars
+  introduced_in: conditioning
+- symbol: κ
+  latex: \kappa
+  meaning: condition number, λ_max / λ_min
+  shape: scalar
+  introduced_in: conditioning
+- symbol: g_B
+  latex: g_B
+  meaning: minibatch gradient, averaged over a batch of B examples
+  shape: same as θ
+  introduced_in: sgd
+- symbol: σ²
+  latex: \sigma^2
+  meaning: variance of a single example's gradient around the true gradient
+  shape: scalar (per direction)
+  introduced_in: sgd
+- symbol: S, S_min
+  latex: S, S_{\min}
+  meaning: optimizer steps taken to reach a target loss, and the fewest possible (very large batches)
+  shape: integers
+  introduced_in: batch-size
+- symbol: E, E_min
+  latex: E, E_{\min}
+  meaning: training examples processed to reach a target loss, and the fewest possible (very small batches)
+  shape: integers
+  introduced_in: batch-size
+- symbol: B_crit
+  latex: B_{\text{crit}}
+  meaning: critical batch size, E_min / S_min
+  shape: integer
+  introduced_in: critical-batch-size
+- symbol: B_noise
+  latex: B_{\text{noise}}
+  meaning: gradient noise scale; predicts the critical batch size
+  shape: scalar
+  introduced_in: critical-batch-size
+- symbol: ℓᵢ
+  latex: \ell_i
+  meaning: the loss on a single example i; the full loss L is their average
+  shape: scalar
+  introduced_in: sgd

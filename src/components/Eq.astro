@@ -1,0 +1,56 @@
+---
+// A display equation, decoded. Wrap terms in the TeX as \ta{...}, \tb{...} ...
+// up to \tf{...}; list them in `terms` in the same order. Each term is shown
+// in its colour beside its meaning. Every term's `symbol` must exist in
+// content/notation.yaml, or the build fails.
+import katex from 'katex';
+import { KATEX_OPTIONS } from '../lib/katex-macros.mjs';
+import { graph } from '../lib/graph';
+
+interface Term {
+  /** TeX for the term as shown in the legend. */
+  tex: string;
+  /** The registry symbol this term uses (as written in notation.yaml). */
+  symbol: string;
+  meaning: string;
+}
+
+interface Props {
+  tex: string;
+  terms?: Term[];
+  /** The equation in one plain sentence. */
+  read?: string;
+}
+
+const { tex, terms = [], read } = Astro.props;
+const registry = graph.notation as { symbol: string; latex: string }[];
+const known = new Set(
+  registry.flatMap((n) => [n.symbol, n.latex, ...n.symbol.split(/,\s*/), ...String(n.latex).split(/,\s*/)]),
+);
+for (const t of terms) {
+  if (!known.has(t.symbol)) {
+    throw new Error(`<Eq>: symbol "${t.symbol}" is not in content/notation.yaml. Add it there first.`);
+  }
+}
+if (terms.length > 6) throw new Error('<Eq>: at most six colour-coded terms (\\ta to \\tf).');
+const render = (s: string, displayMode: boolean) => katex.renderToString(s, { ...KATEX_OPTIONS, displayMode });
+const main = render(tex, true);
+const legend = terms.map((t, i) => ({ ...t, html: render(t.tex, false), cls: `eq-t${i + 1}` }));
+---
+
+<figure class="eq">
+  <div class="eq-display" set:html={main} />
+  {read && <p class="eq-read"><span class="eq-read-label">Read it aloud:</span> {read}</p>}
+  {
+    legend.length > 0 && (
+      <dl class="eq-legend">
+        {legend.map((t) => (
+          <div class="eq-term">
+            <dt class={t.cls} set:html={t.html} />
+            <dd>{t.meaning}</dd>
+          </div>
+        ))}
+      </dl>
+    )
+  }
+</figure>

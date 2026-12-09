@@ -1,0 +1,79 @@
+---
+// A small line chart rendered to SVG at build time. Series are passed in
+// already computed; see the figure components that call this one.
+import { linear, log10Scale, logTicks, fmt } from '../../lib/plot';
+
+interface Series {
+  label: string;
+  points: [number, number][];
+  color: string;
+  dashed?: boolean;
+}
+
+interface Props {
+  series: Series[];
+  xLabel: string;
+  yLabel: string;
+  xLog?: boolean;
+  yLog?: boolean;
+  xDomain?: [number, number];
+  yDomain?: [number, number];
+  xTicks?: number[];
+  yTicks?: number[];
+  width?: number;
+  height?: number;
+  title?: string;
+}
+
+const { series, xLabel, yLabel, xLog = false, yLog = false, width = 560, height = 300, title } = Astro.props;
+const left = 56;
+const right = 16;
+const top = 14;
+const bottom = 44;
+const all = series.flatMap((s) => s.points).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y) && (!xLog || x > 0) && (!yLog || y > 0));
+const xs = all.map((p) => p[0]);
+const ys = all.map((p) => p[1]);
+const xDomain = Astro.props.xDomain ?? [Math.min(...xs), Math.max(...xs)];
+const yDomain = Astro.props.yDomain ?? [Math.min(...ys), Math.max(...ys)];
+const sx = (xLog ? log10Scale : linear)(xDomain, [left, width - right]);
+const sy = (yLog ? log10Scale : linear)(yDomain, [height - bottom, top]);
+const ticks = (domain: [number, number], log: boolean, n = 5) =>
+  log ? logTicks(domain[0], domain[1]) : Array.from({ length: n }, (_, i) => domain[0] + ((domain[1] - domain[0]) * i) / (n - 1));
+const xTicks = Astro.props.xTicks ?? ticks(xDomain, xLog);
+const yTicks = Astro.props.yTicks ?? ticks(yDomain, yLog);
+const clampY = (y: number) => Math.max(yDomain[0], Math.min(yDomain[1], y));
+const paths = series.map((s) => ({
+  ...s,
+  d: s.points
+    .filter(([x, y]) => Number.isFinite(y) && (!xLog || x > 0) && (!yLog || y > 0) && x >= xDomain[0] && x <= xDomain[1])
+    .map(([x, y], i) => `${i ? 'L' : 'M'}${sx(x).toFixed(1)} ${sy(clampY(y)).toFixed(1)}`)
+    .join(''),
+}));
+---
+
+<div class="chart-fig">
+  {title && <p class="fig-panel-title">{title}</p>}
+  <svg viewBox={`0 0 ${width} ${height}`} width="100%" role="img" aria-label={title ?? `${yLabel} against ${xLabel}`}>
+    {yTicks.map((t) => (
+      <g>
+        <line x1={left} x2={width - right} y1={sy(t)} y2={sy(t)} class="fig-grid" />
+        <text x={left - 8} y={sy(t) + 4} text-anchor="end" class="fig-tick">{fmt(t)}</text>
+      </g>
+    ))}
+    {xTicks.map((t) => (
+      <text x={sx(t)} y={height - bottom + 18} text-anchor="middle" class="fig-tick">{fmt(t)}</text>
+    ))}
+    <line x1={left} x2={width - right} y1={height - bottom} y2={height - bottom} class="fig-axis" />
+    <line x1={left} x2={left} y1={top} y2={height - bottom} class="fig-axis" />
+    <text x={(left + width - right) / 2} y={height - 6} text-anchor="middle" class="fig-label">{xLabel}</text>
+    <text x={14} y={(top + height - bottom) / 2} text-anchor="middle" class="fig-label" transform={`rotate(-90 14 ${(top + height - bottom) / 2})`}>{yLabel}</text>
+    {paths.map((s) => (
+      <path d={s.d} fill="none" stroke={s.color} stroke-width="2.2" stroke-dasharray={s.dashed ? '5 4' : undefined} stroke-linejoin="round" />
+    ))}
+  </svg>
+  <ul class="fig-legend">
+    {series.map((s) => (
+      <li><span class={s.dashed ? 'swatch dashed' : 'swatch'} style={s.dashed ? `border-color:${s.color}` : `background:${s.color}`}></span>{s.label}</li>
+    ))}
+  </ul>
+</div>

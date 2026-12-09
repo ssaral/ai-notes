@@ -26,3 +26,63 @@
   year: 2018
   url: https://arxiv.org/abs/1812.06162
   note: Gradient noise scale and the critical batch size.
+- id: robbins-monro-1951
+  title: A Stochastic Approximation Method
+  authors: Herbert Robbins, Sutton Monro
+  year: 1951
+  venue: The Annals of Mathematical Statistics 22(3)
+  url: https://projecteuclid.org/euclid.aoms/1177729586
+  note: The origin of stochastic gradient methods.
+- id: goodfellow-2016
+  title: Deep Learning
+  authors: Ian Goodfellow, Yoshua Bengio, Aaron Courville
+  year: 2016
+  venue: MIT Press
+  url: https://www.deeplearningbook.org/
+  note: Chapter 5 covers linear regression and maximum likelihood; chapter 4 numerical computation; chapter 8 optimization.
+- id: bottou-curtis-nocedal-2018
+  title: Optimization Methods for Large-Scale Machine Learning
+  authors: Léon Bottou, Frank E. Curtis, Jorge Nocedal
+  year: 2018
+  venue: SIAM Review (arXiv 2016)
+  url: https://arxiv.org/abs/1606.04838
+  note: Why stochastic gradient methods dominate at scale, and how their noise behaves.
+- id: goh-2017
+  title: Why Momentum Really Works
+  authors: Gabriel Goh
+  year: 2017
+  venue: Distill
+  url: https://distill.pub/2017/momentum/
+  note: Gradient descent on a quadratic, eigen-direction by eigen-direction; the condition number and the step-size limit.
+- id: shallue-2018
+  title: Measuring the Effects of Data Parallelism on Neural Network Training
+  authors: Christopher J. Shallue, Jaehoon Lee, Joseph Antognini, Jascha Sohl-Dickstein, Roy Frostig, George E. Dahl
+  year: 2018
+  url: https://arxiv.org/abs/1811.03600
+  note: Large measurements of steps needed against batch size; the relationship varies widely across models and data.
+- id: zhang-2019-nqm
+  title: "Which Algorithmic Choices Matter at Which Batch Sizes? Insights From a Noisy Quadratic Model"
+  authors: Guodong Zhang, Lala Li, Zachary Nado, James Martens, Sushant Sachdeva, George E. Dahl, Christopher J. Shallue, Roger Grosse
+  year: 2019
+  url: https://arxiv.org/abs/1907.04164
+  note: The noisy quadratic model used by the batch-size explorer; preconditioned optimizers such as Adam have larger critical batch sizes.
+- id: goyal-2017
+  title: "Accurate, Large Minibatch SGD: Training ImageNet in 1 Hour"
+  authors: Priya Goyal, Piotr Dollár, Ross Girshick, Pieter Noordhuis, Lukasz Wesolowski, Aapo Kyrola, Andrew Tulloch, Yangqing Jia, Kaiming He
+  year: 2017
+  url: https://arxiv.org/abs/1706.02677
+  note: The linear learning-rate scaling rule and warmup, at minibatches of up to 8,192 images.
+- id: keskar-2017
+  title: "On Large-Batch Training for Deep Learning: Generalization Gap and Sharp Minima"
+  authors: Nitish Shirish Keskar, Dheevatsa Mudigere, Jorge Nocedal, Mikhail Smelyanskiy, Ping Tak Peter Tang
+  year: 2017
+  venue: ICLR 2017 (arXiv 2016)
+  url: https://arxiv.org/abs/1609.04836
+  note: Large batches tend toward sharp minima and generalize worse in their experiments.
+- id: zhang-2024-cbs
+  title: How Does Critical Batch Size Scale in Pre-training?
+  authors: Hanlin Zhang, Depen Morwani, Nikhil Vyas, Jingfeng Wu, Difan Zou, Udaya Ghai, Dean Foster, Sham Kakade
+  year: 2025
+  venue: ICLR 2025 (arXiv 2024)
+  url: https://arxiv.org/abs/2410.21676
+  note: In language-model pretraining, the critical batch size grows mainly with data size rather than model size.

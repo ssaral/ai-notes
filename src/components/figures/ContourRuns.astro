@@ -1,0 +1,76 @@
+---
+// A loss surface's contour lines with optimizer runs drawn on top, computed at
+// build time. Every number in the picture comes from the same update rules as
+// the optimizer playground.
+import { SURFACES } from '../../lib/surfaces';
+import { runOptimizer, type OptimizerId } from '../../lib/optimizers';
+import { linear, contourPaths, pathOf } from '../../lib/plot';
+import { RUN_COLORS } from '../../lib/palette';
+
+interface RunSpec {
+  label: string;
+  optimizer?: OptimizerId;
+  lr: number;
+  steps: number;
+  noise?: number;
+  seed?: number;
+  beta1?: number;
+  color?: string;
+}
+
+interface Props {
+  surface: keyof typeof SURFACES | string;
+  runs: RunSpec[];
+  title?: string;
+  start?: [number, number];
+  size?: number;
+}
+
+const { surface: surfaceId, runs, title, start, size = 300 } = Astro.props;
+const surface = SURFACES[surfaceId];
+if (!surface) throw new Error(`ContourRuns: unknown surface "${surfaceId}"`);
+
+const pad = 6;
+const sx = linear(surface.domain.x, [pad, size - pad]);
+const sy = linear(surface.domain.y, [size - pad, pad]);
+const contours = contourPaths(surface, sx, sy);
+const drawn = runs.map((r, i) => {
+  const run = runOptimizer({
+    optimizer: r.optimizer ?? 'gd',
+    lr: r.lr,
+    steps: r.steps,
+    noise: r.noise ?? 0,
+    seed: r.seed ?? 7,
+    beta1: r.beta1,
+    start: start ?? surface.start,
+    grad: surface.grad,
+  });
+  const inside = run.points.map(([x, y]) => [
+    Math.max(surface.domain.x[0], Math.min(surface.domain.x[1], x)),
+    Math.max(surface.domain.y[0], Math.min(surface.domain.y[1], y)),
+  ]) as [number, number][];
+  return { ...r, color: r.color ?? RUN_COLORS[i % RUN_COLORS.length], d: pathOf(inside, sx, sy), pts: inside, diverged: run.diverged };
+});
+const [sx0, sy0] = start ?? surface.start;
+---
+
+<div class="contour-fig">
+  {title && <p class="fig-panel-title">{title}</p>}
+  <svg viewBox={`0 0 ${size} ${size}`} width="100%" role="img" aria-label={title ?? surface.title}>
+    <rect x="0" y="0" width={size} height={size} class="fig-bg" rx="6" />
+    {contours.map((d) => <path d={d} class="fig-contour" />)}
+    {surface.minima.map(([mx, my]) => <path d={`M${sx(mx) - 5} ${sy(my)}h10M${sx(mx)} ${sy(my) - 5}v10`} class="fig-min" />)}
+    {drawn.map((r) => (
+      <g>
+        <path d={r.d} fill="none" stroke={r.color} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+        {r.pts.length < 60 && r.pts.map(([x, y]) => <circle cx={sx(x)} cy={sy(y)} r="2.2" fill={r.color} />)}
+      </g>
+    ))}
+    <circle cx={sx(sx0)} cy={sy(sy0)} r="4.5" class="fig-start" />
+  </svg>
+  <ul class="fig-legend">
+    {drawn.map((r) => (
+      <li><span class="swatch" style={`background:${r.color}`}></span>{r.label}{r.diverged && ' (diverged)'}</li>
+    ))}
+  </ul>
+</div>

@@ -3,9 +3,12 @@
 // "Hosting and portability".
 import { defineConfig } from 'astro/config';
 import mdx from '@astrojs/mdx';
+import react from '@astrojs/react';
 import { unified } from '@astrojs/markdown-remark';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
+import rehypeSections from './src/lib/rehype-sections.mjs';
+import { KATEX_OPTIONS } from './src/lib/katex-macros.mjs';
 
 export default defineConfig({
   // The public address comes from one environment variable, never hard-coded.
@@ -15,7 +18,7 @@ export default defineConfig({
   base: process.env.BASE_PATH || '/',
   output: 'static',
   trailingSlash: 'ignore',
-  integrations: [mdx()],
+  integrations: [mdx(), react()],
   vite: {
     // The map page bundles the WebGL renderer and the graph; that is expected.
     build: { chunkSizeWarningLimit: 900 },
@@ -24,7 +27,7 @@ export default defineConfig({
     // The remark/rehype pipeline, for $...$ and $$...$$ math rendered by KaTeX at build time.
     processor: unified({
       remarkPlugins: [remarkMath],
-      rehypePlugins: [rehypeKatex],
+      rehypePlugins: [[rehypeKatex, KATEX_OPTIONS], rehypeSections],
     }),
   },
 });

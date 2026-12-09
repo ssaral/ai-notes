@@ -4,7 +4,52 @@ title: Bigger batches converge faster, per step but not per token
 summary: Past the critical batch size, extra examples per step barely reduce the steps needed, so a fixed token budget buys fewer updates and a worse model.
 claim: Bigger batches make training converge faster.
 confidence: established
-status: stub
-sources: [mccandlish-2018]
-last_reviewed: 2026-12-08
+status: draft
+sources: [mccandlish-2018, shallue-2018, zhang-2019-nqm, zhang-2024-cbs]
+last_reviewed: 2026-12-09
 ---
+
+import C from '@/components/C.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import BatchSizeExplorer from '@/widgets/BatchSizeExplorer';
+
+## What actually happens
+
+Bigger batches do reduce the number of optimizer steps needed, so with enough hardware a run finishes sooner in wall-clock time. But they do not reduce the amount of data needed, and past a point they increase it sharply. Language-model pretraining is almost always limited by a token budget. With a fixed number of tokens, a batch far above the critical batch size means far fewer optimizer steps, each barely better than a smaller-batch step, and the run ends at a higher loss.
+
+## Why
+
+A minibatch gradient is an average, and averaging more examples only reduces its noise (<C id="averaging-reduces-variance" />). Once the noise is small compared with the gradient itself, a more accurate estimate does not make the step much better: the step is limited by the learning rate and the curvature, not by the noise. McCandlish et al. (2018) made this precise: steps and examples trade off along $(S/S_{\min} - 1)(E/E_{\min} - 1) = 1$, with the knee at the critical batch size $B_{\text{crit}} = E_{\min}/S_{\min}$. See <C id="batch-size" /> for the equation decoded and <C id="critical-batch-size" /> for how to estimate the knee.
+
+## The resolving picture
+
+Plot the same runs against steps and against examples, and the ranking flips: the largest batch wins on steps and loses badly on examples.
+
+<WidgetFrame
+  question="Does the largest batch train fastest?"
+  tryThis="Compare the first two charts. Then switch the learning rate to fixed: without re-tuning, larger batches look better than they should."
+  fidelity="model"
+>
+  <BatchSizeExplorer client:visible />
+</WidgetFrame>
+
+## When the textbook claim still holds
+
+- **Below the critical batch size.** There, doubling the batch nearly halves the steps for almost no extra data: faster convergence with no penalty.
+- **When time matters more than data.** If data is plentiful and the goal is to finish quickly on many devices, larger batches buy speed at the cost of extra data.
+- **Late in training.** The critical batch size grows as the loss falls, typically by an order of magnitude or more over a run (McCandlish et al., 2018), so a batch that is too large at the start can be right at the end. This is why some runs ramp the batch size up (<C id="batch-size-ramp" />).
+
+## Watch out for
+
+- **Comparisons at a fixed learning rate.** The best learning rate rises with batch size, so comparing batch sizes without re-tuning it mixes two effects: <C id="lr-batch-scaling" />.
+- **Different optimizers, different knees.** Preconditioned optimizers such as Adam have much larger critical batch sizes than SGD with momentum (Zhang et al., 2019).
+- **Different tasks, different numbers.** How steps scale with batch size varies widely across models and datasets (Shallue et al., 2018). In language-model pretraining the critical batch size grows mainly with the amount of training data rather than with model size (Zhang et al., 2025).
+
+## Evidence
+
+- McCandlish et al. (2018), *An Empirical Model of Large-Batch Training*: the step-data trade-off, the critical batch size, and the gradient noise scale that predicts it, across many tasks.
+- Shallue et al. (2018), *Measuring the Effects of Data Parallelism on Neural Network Training*: large-scale measurements of steps against batch size.
+- Zhang et al. (2019), *Which Algorithmic Choices Matter at Which Batch Sizes?*: the noisy quadratic model behind the explorer, and optimizer effects on the critical batch size.
+- Zhang et al. (2025), *How Does Critical Batch Size Scale in Pre-training?*: language models from 85 million to 1.2 billion parameters.
+
+**Confidence: established.** The trade-off has been measured repeatedly across tasks; the exact critical batch size for a given run has to be measured.

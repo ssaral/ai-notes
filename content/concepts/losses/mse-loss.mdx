@@ -3,7 +3,7 @@ id: mse-loss
 title: Mean squared error
 summary: Score predictions by averaging their squared errors, so big misses cost far more than small ones.
 region: losses
-status: stub
+status: draft
 requires: [linear-regression]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,97 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [likelihood]
-aliases: []
-sources: []
+aliases: [mse]
+sources: [goodfellow-2016]
+last_reviewed: 2026-12-09
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import PenaltyCurves from '@/components/figures/PenaltyCurves.astro';
+
+## Why it exists
+
+<C id="linear-regression" /> needs to know which line is "least wrong", and an optimizer needs a single number to push down. Mean squared error turns a whole set of mistakes into one score: zero for perfect predictions, larger for worse ones, and smooth enough that its slope tells you which way to adjust the weights.
+
+## Plain-words intuition
+
+Measure each miss, square it, and take the average. Squaring does two things. It makes every miss count as positive, so overshooting and undershooting cannot cancel out. And it makes big misses cost far more than small ones: an error of 2 costs 4, an error of 10 costs 100. A model trained with this loss will accept many small errors to avoid one large one.
+
+Where the analogy breaks: squaring is a choice, not a law. It is the right choice when errors behave like Gaussian noise; when the data has wild outliers, the same choice lets a few points dominate everything.
+
+## Picture
+
+<Figure caption="Squared error grows much faster than absolute error once a miss is bigger than 1, so large mistakes dominate the loss.">
+  <PenaltyCurves />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{L} = \frac{1}{\tb{N}} \sum_{i=1}^{\tb{N}} \left( \tc{y_i} - \td{\hat{y}_i} \right)^2"
+  read="the loss is the average, over all N examples, of the squared gap between target and prediction."
+  terms={[
+    { tex: 'L', symbol: 'L', meaning: 'the loss: one number for the whole dataset' },
+    { tex: 'N', symbol: 'N', meaning: 'number of examples averaged over' },
+    { tex: 'y_i', symbol: 'y', meaning: 'the true target for example i' },
+    { tex: '\\hat{y}_i', symbol: 'ŷ', meaning: "the model's prediction for example i" },
+  ]}
+/>
+
+The slope that training follows is simple. The derivative of $L$ with respect to one prediction is $\frac{2}{N}(\hat{y}_i - y_i)$: proportional to the error itself, so the biggest misses get the biggest corrections.
+
+**Worked example.** Targets $(3, 5, 6, 9)$ and predictions $(3.5, 4.5, 7, 8)$ give errors $(-0.5, 0.5, -1, 1)$, squared $(0.25, 0.25, 1, 1)$, so $L = 0.625$. The mean absolute error is $0.75$. Now make the last prediction $5$ instead of $8$, an error of $4$. MSE jumps to $4.375$, seven times larger, while the mean absolute error only doubles to $1.5$. One bad prediction now makes up 16 of the 17.5 total squared error.
+
+<Deeper title="Why squares: MSE is maximum likelihood under Gaussian noise">
+
+Suppose each target is the model's prediction plus Gaussian noise with a fixed spread $\sigma$: $y_i = \hat{y}_i + \text{noise}$. The probability of seeing $y_i$ is proportional to $\exp\!\left(-\frac{(y_i - \hat{y}_i)^2}{2\sigma^2}\right)$. The negative log of the probability of the whole dataset is
+
+$$
+\sum_i \frac{(y_i - \hat{y}_i)^2}{2\sigma^2} + \text{constant}
+$$
+
+which is MSE up to scaling. So minimizing MSE is the same as choosing the parameters that make the data most probable under Gaussian noise: <C id="maximum-likelihood" />. Assume a different noise shape and you get a different loss; Laplace noise gives absolute error, and categories give <C id="cross-entropy-loss" />.
+
+</Deeper>
+
+## What it does in training
+
+- **A few points dominate the loss.** If a handful of examples have huge errors, suspect outliers or label mistakes. Check them, or switch to a robust loss such as <C id="huber-loss" /> or <C id="mae-loss" />.
+- **The loss falls but its value means little on its own.** MSE is in squared units of the target. Its square root (RMSE) is in the original units and easier to read.
+- **Gradients shrink as predictions improve.** Because the gradient is proportional to the error, progress naturally slows near a good fit. That is expected, not a bug.
+
+## Check yourself
+
+<details>
+<summary>You double every target and every prediction. What happens to the MSE?</summary>
+
+It becomes four times larger, because every error doubles and errors are squared. MSE depends on the scale of the target, which is why losses on different tasks are not directly comparable.
+</details>
+
+<details>
+<summary>One model has errors (1, 1, 1, 1), another (0, 0, 0, 2). Which has lower MSE, and which has lower mean absolute error?</summary>
+
+Mean absolute error is 1 for the first and 0.5 for the second. MSE is 1 for both: (1+1+1+1)/4 and 4/4. MSE treats one error of 2 as just as bad as four errors of 1.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+y = np.array([3.0, 5.0, 6.0, 9.0])
+y_hat = np.array([3.5, 4.5, 7.0, 8.0])
+
+mse = ((y - y_hat) ** 2).mean()
+grad = 2 / len(y) * (y_hat - y)       # dL/dy_hat for each example
+print(mse)                             # 0.625
+print(grad)                            # [ 0.25 -0.25  0.5  -0.5 ]
+
+y_hat[3] = 5.0                         # one bad prediction
+print(((y - y_hat) ** 2).mean())       # 4.375
+```
+
+In PyTorch, `torch.nn.functional.mse_loss(y_hat, y)` computes the same average.

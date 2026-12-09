@@ -1,0 +1,13 @@
+---
+// Depth-3 material: derivations, proofs, edge cases. Shown only when the
+// reader turns the depth dial to "Depth".
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+---
+
+<details class="deeper">
+  <summary><span class="deeper-tag">Deeper</span> {title}</summary>
+  <div class="deeper-body"><slot /></div>
+</details>

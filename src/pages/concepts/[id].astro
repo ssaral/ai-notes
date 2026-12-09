@@ -3,6 +3,7 @@ import { getCollection, render } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import Connections from '../../components/Connections.astro';
 import Sources from '../../components/Sources.astro';
+import DepthDial from '../../components/DepthDial.astro';
 import { regionById, href } from '../../lib/graph';
 
 export async function getStaticPaths() {
@@ -51,7 +52,10 @@ const target = redirectTo ? href(`/concepts/${redirectTo}/`) : null;
       {c.status === 'draft' && (
         <p class="notice">Draft: written but not yet reviewed against the definition of done.</p>
       )}
-      <Content />
+      {c.status !== 'stub' && <DepthDial />}
+      <article class="concept">
+        <Content />
+      </article>
       <Connections id={c.id} />
       <Sources ids={c.sources} lastReviewed={c.status === 'stub' ? undefined : c.last_reviewed} />
     </Base>

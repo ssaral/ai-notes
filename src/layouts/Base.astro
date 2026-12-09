@@ -39,8 +39,52 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
     <main class:list={[{ wide }]}>
       <slot />
     </main>
+    <div id="cref-preview" role="tooltip" hidden></div>
     <footer class="site-footer">
       Every concept is one page, linked to the others by typed edges. Pages marked stub are planned but not yet written.
     </footer>
+    <script>
+      // Hover and focus previews for concept links (<C id="..."> in pages).
+      const tip = document.getElementById('cref-preview') as HTMLElement;
+      let timer: number | undefined;
+      const show = (a: HTMLElement) => {
+        const { previewTitle, previewSummary, previewStatus } = a.dataset;
+        if (!previewTitle) return;
+        tip.replaceChildren();
+        const t = document.createElement('strong');
+        t.textContent = previewTitle;
+        const s = document.createElement('span');
+        s.textContent = previewSummary ?? '';
+        tip.append(t, s);
+        if (previewStatus === 'stub') {
+          const b = document.createElement('em');
+          b.textContent = 'Not written yet';
+          tip.append(b);
+        }
+        const r = a.getBoundingClientRect();
+        tip.hidden = false;
+        const w = tip.offsetWidth;
+        const left = Math.min(Math.max(8, r.left + window.scrollX), window.scrollX + document.documentElement.clientWidth - w - 8);
+        tip.style.left = `${left}px`;
+        tip.style.top = `${r.bottom + window.scrollY + 6}px`;
+      };
+      const hide = () => {
+        tip.hidden = true;
+      };
+      document.addEventListener('mouseover', (e) => {
+        const a = (e.target as HTMLElement).closest<HTMLElement>('a[data-preview-title]');
+        window.clearTimeout(timer);
+        if (a) timer = window.setTimeout(() => show(a), 250);
+        else hide();
+      });
+      document.addEventListener('focusin', (e) => {
+        const a = (e.target as HTMLElement).closest<HTMLElement>('a[data-preview-title]');
+        if (a) show(a);
+        else hide();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') hide();
+      });
+    </script>
   </body>
 </html>

@@ -3,16 +3,122 @@ id: sgd
 title: Stochastic gradient descent
 summary: Estimate the gradient from a small random batch instead of the whole dataset, trading exactness for many cheap steps.
 region: optimization
-status: stub
+status: draft
 requires: [gradient-descent, monte-carlo-estimation]
 fixes:
-- node: gradient-descent
-  problem: An exact gradient over the whole dataset costs too much for every step.
+  - node: gradient-descent
+    problem: An exact gradient over the whole dataset costs too much for every step.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: [noise-as-regularizer]
 aliases: [minibatch-sgd]
-sources: []
+sources: [robbins-monro-1951, bottou-curtis-nocedal-2018, keskar-2017]
+last_reviewed: 2026-12-09
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import ContourRuns from '@/components/figures/ContourRuns.astro';
+import OptimizerPlayground from '@/widgets/OptimizerPlayground';
+
+## Why it exists
+
+<C id="gradient-descent" /> needs the exact gradient of the loss, which is an average over every training example. With a few hundred examples that is fine. With billions of tokens, a single exact step would take longer than an entire training run should. Stochastic gradient descent replaces the exact gradient with an estimate from a small random sample, so each step costs the same no matter how big the dataset is.
+
+## Plain-words intuition
+
+To find out which way public opinion leans, you do not ask everyone; you poll a random sample. The poll is noisy, but it points roughly the right way, and you can run many polls in the time one census would take. SGD polls a random batch of examples, steps in the direction that batch suggests, and polls again. Individual steps wobble; on average they go downhill.
+
+Where the analogy breaks: a poll's noise is just a nuisance, but SGD's noise also changes where training ends up, sometimes for the better (see the training section).
+
+## Picture
+
+<Figure caption="With the same learning rate, SGD follows the same downhill trend as exact gradient descent but wobbles, and it keeps jittering around the minimum instead of settling on it.">
+  <ContourRuns
+    surface="bowl"
+    runs={[
+      { label: 'gradient descent (exact gradient)', lr: 0.3, steps: 40 },
+      { label: 'SGD (noisy gradient estimate)', lr: 0.3, steps: 40, noise: 1.2, seed: 3 },
+    ]}
+  />
+</Figure>
+
+## The equation, decoded
+
+The full loss is an average of per-example losses, $L = \frac{1}{N}\sum_i \ell_i$. SGD estimates its gradient from a random batch of $B$ examples:
+
+<Eq
+  tex="\ta{g_B} = \frac{1}{\tb{B}} \sum_{i \in \text{batch}} \nabla \tc{\ell_i}(\theta), \qquad \theta \leftarrow \theta - \td{\eta}\, \ta{g_B}"
+  read="average the gradients of a random batch of examples, and take a gradient-descent step with that average."
+  terms={[
+    { tex: 'g_B', symbol: 'g_B', meaning: 'the minibatch gradient: a noisy estimate of the true gradient' },
+    { tex: 'B', symbol: 'B', meaning: 'batch size: how many examples each step averages over' },
+    { tex: '\\ell_i', symbol: 'ℓᵢ', meaning: 'the loss on one example' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate' },
+  ]}
+/>
+
+Two facts make this work. On average the estimate is exactly right: $\mathbb{E}[g_B] = \nabla L$. And its noise shrinks as the batch grows: if a single example's gradient has variance $\sigma^2$, a batch average has variance $\sigma^2 / B$ (<C id="averaging-reduces-variance" />).
+
+**Worked example.** Four examples with gradients $1, 3, -1, 5$ have a true average of $2$ and a variance of $\sigma^2 = 5$. A batch of two, drawn at random with replacement, can give any estimate from $-1$ to $5$. Over all 16 equally likely batches the estimates average exactly $2$, and their variance is $2.5$, which is $5/2$.
+
+<Deeper title="Why SGD still converges: the Robbins-Monro conditions">
+
+With a fixed learning rate, SGD does not settle at the minimum: the noise keeps kicking it, so it jitters inside a region whose size grows with $\eta$ and with the noise. Robbins and Monro (1951) showed that a stochastic approximation of this kind converges if the step sizes $\eta_t$ shrink over time so that $\sum_t \eta_t = \infty$ (steps are large enough in total to get anywhere) and $\sum_t \eta_t^2 < \infty$ (the noise they inject adds up to something finite). A schedule like $\eta_t \propto 1/t$ meets both. Modern training uses <C id="learning-rate-schedules" /> in the same spirit: large steps early, small steps at the end.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="What does gradient noise do to the path?"
+  tryThis="Raise the noise and watch the path wobble and keep jittering at the bottom; press New noise to draw a different sequence of batches."
+  fidelity="real"
+>
+  <OptimizerPlayground client:visible surface="bowl" optimizers={['gd']} show={['gd']} noise={1} />
+</WidgetFrame>
+
+- **The loss curve is jagged:** that is the batch-to-batch noise. Judge progress by a smoothed curve, or by the validation loss.
+- **The loss stops improving at a level that depends on the learning rate:** a constant learning rate leaves a noise floor. Lowering the learning rate late in training (a schedule) lets the loss go lower.
+- **More examples per step make the gradient more accurate, but not proportionally more useful.** Doubling the <C id="batch-size" /> halves the variance, yet past some point extra accuracy barely speeds training. That point is the <C id="critical-batch-size" />.
+- **The noise is not only a cost.** Small-batch SGD tends to end up in different solutions from large-batch training; one influential study found large batches favouring sharp minima that generalized worse (Keskar et al., 2017). See <C id="sharp-flat-minima" />.
+
+## Check yourself
+
+<details>
+<summary>Your dataset has 1 million examples and you use batches of 100. How many steps make one pass over the data (one epoch), and how does each step's cost compare with one full-gradient step?</summary>
+
+10,000 steps per epoch. Each step costs about 1/10,000 of a full-gradient step, so in the time of one exact step, SGD takes ten thousand noisy ones.
+</details>
+
+<details>
+<summary>You go from batch 32 to batch 128 and keep everything else fixed. By how much does the standard deviation of the gradient noise change?</summary>
+
+It halves. Variance falls by 4 (to σ²/128 from σ²/32), and the standard deviation is its square root.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+x = rng.uniform(0, 4, size=1000)
+y = 1.9 * x + 1.0 + rng.normal(0, 0.5, size=1000)   # data from a known line
+
+w, b, lr, batch = 0.0, 0.0, 0.05, 32
+for step in range(3000):
+    i = rng.integers(0, len(x), size=batch)          # a random batch
+    err = (w * x[i] + b) - y[i]
+    w -= lr * 2 * (err * x[i]).mean()               # minibatch gradient of MSE
+    b -= lr * 2 * err.mean()
+
+print(round(w, 2), round(b, 2))                      # close to 1.9 and 1.0
+```
+
+In PyTorch, the same loop is a `DataLoader(dataset, batch_size=32, shuffle=True)` feeding `torch.optim.SGD(model.parameters(), lr=0.05)`.

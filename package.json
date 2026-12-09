@@ -2,7 +2,7 @@
   "name": "ai-notes",
   "private": true,
   "type": "module",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "AI field notes: a graph of concept pages, from linear regression to frontier LLM training.",
   "engines": {
     "node": ">=22.23.4"
@@ -14,22 +14,32 @@
     "build": "npm run validate && npm run graph && astro build",
     "preview": "astro preview",
     "test": "node --test \"scripts/**/*.test.mjs\"",
-    "report": "node scripts/report.mjs"
+    "report": "node scripts/report.mjs",
+    "check:code": "node scripts/check-code.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.10",
     "@astrojs/mdx": "^8.1.6",
+    "@astrojs/react": "^7.1.9",
     "astro": "^7.4.14",
+    "d3-contour": "^4.0.3",
     "graphology": "^0.26.0",
     "graphology-layout-forceatlas2": "^0.10.1",
     "graphology-layout-noverlap": "^0.4.2",
     "js-yaml": "^5.5.1",
     "katex": "^0.19.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "rehype-katex": "^7.0.1",
     "remark-math": "^6.0.0",
     "sigma": "^4.0.6"
   },
   "overrides": {
     "katex": "$katex"
+  },
+  "devDependencies": {
+    "@types/d3-contour": "^3.0.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0"
   }
 }

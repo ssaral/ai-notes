@@ -3,7 +3,7 @@ id: batch-size
 title: Batch size
 summary: How many examples each optimizer step sees, and why more is not always better once the gradient estimate is already accurate.
 region: training-dynamics
-status: stub
+status: draft
 requires: [sgd, averaging-reduces-variance]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,119 @@ alternative_to: []
 tension: [batch-size-steps-vs-tokens]
 threads: [noise-as-regularizer]
 aliases: []
-sources: [mccandlish-2018]
+sources: [mccandlish-2018, shallue-2018, zhang-2019-nqm, zhang-2024-cbs, goyal-2017]
+last_reviewed: 2026-12-09
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import ContourRuns from '@/components/figures/ContourRuns.astro';
+import BatchSizeExplorer from '@/widgets/BatchSizeExplorer';
+
+## Why it exists
+
+<C id="sgd" /> must choose how many examples to average for each step. Few examples give a noisy direction; many give an accurate one but cost more compute per step. Modern hardware processes a big batch almost as fast as a small one, so it is tempting to make batches huge. Batch size is the knob that decides how a training run trades the number of steps against the amount of data, and getting it wrong wastes either time or data.
+
+## Plain-words intuition
+
+Asking more people for directions gives you a more reliable answer, and you can walk more confidently, taking fewer wrong turns. But once ten people agree, asking a hundred more barely helps: you already know the way, and the remaining delay is the walk itself. Small batches are like asking one or two people: cheap, but you need many steps. Very large batches are like polling a crowd before every step: each step is sure-footed, but most of the polling was wasted.
+
+Where the analogy breaks: the "walk" is not fixed. As training gets closer to a good solution, the direction becomes subtler and needs more people to agree on it, so the useful batch size grows during training.
+
+## Picture
+
+<Figure caption="Same learning rate, three batch sizes: noise shrinks like one over the square root of the batch, so batch 256 follows almost the exact gradient path and batch 1 wanders.">
+  <ContourRuns
+    surface="bowl"
+    runs={[
+      { label: 'batch 1 (noise 2)', lr: 0.2, steps: 40, noise: 2, seed: 5 },
+      { label: 'batch 16 (noise 0.5)', lr: 0.2, steps: 40, noise: 0.5, seed: 5 },
+      { label: 'batch 256 (noise 0.125)', lr: 0.2, steps: 40, noise: 0.125, seed: 5 },
+    ]}
+  />
+</Figure>
+
+## The equation, decoded
+
+McCandlish et al. (2018) measured, across many tasks, how the steps $S$ and the training examples $E$ needed to reach a given loss trade off as the batch size changes. Both have a minimum: $S_{\min}$ with very large batches and $E_{\min}$ with very small ones. Between them, the runs fall on one curve:
+
+<Eq
+  tex="\left(\frac{\ta{S}}{\ta{S_{\min}}} - 1\right)\left(\frac{\tb{E}}{\tb{E_{\min}}} - 1\right) = 1, \qquad \tc{B_{\text{crit}}} = \frac{\tb{E_{\min}}}{\ta{S_{\min}}}"
+  read="you can save steps by spending more data, or save data by taking more steps, but only along this curve; its knee is the critical batch size."
+  terms={[
+    { tex: 'S,\\ S_{\\min}', symbol: 'S', meaning: 'optimizer steps to reach the target loss, and the fewest possible' },
+    { tex: 'E,\\ E_{\\min}', symbol: 'E', meaning: 'examples processed to reach it, and the fewest possible' },
+    { tex: 'B_{\\text{crit}}', symbol: 'B_crit', meaning: 'the critical batch size, where the trade-off turns' },
+  ]}
+/>
+
+At $B = B_{\text{crit}}$ both brackets equal 1, so a run needs about twice the minimum steps and twice the minimum data. Well below it, doubling the batch roughly halves the steps at almost no extra data: **perfect scaling**. Well above it, doubling the batch barely reduces the steps and doubles the data: **diminishing returns**.
+
+**Worked example.** The explorer below runs SGD on the noisy quadratic model of Zhang et al. (2019), with each batch size's learning rate tuned for speed. To reach 1% of the starting loss:
+
+- Batch 4: 2,518 steps, 10,072 examples.
+- Batch 256: 83 steps, 21,248 examples.
+- Batch 16,384: 53 steps, 868,352 examples.
+
+$S_{\min} \approx 53$ and $E_{\min} \approx 10{,}065$, so $B_{\text{crit}} \approx 190$. Going from batch 256 to 16,384 multiplies the data by 41 to save 30 steps. Halve the target loss and $B_{\text{crit}}$ rises to about 356.
+
+<Deeper title="Where the critical batch size comes from: the gradient noise scale">
+
+McCandlish et al. model one step's progress as $\Delta L(B) = \Delta L_{\max} / (1 + B_{\text{noise}}/B)$: linear in $B$ when $B \ll B_{\text{noise}}$, saturating when $B \gg B_{\text{noise}}$. The noise scale is $B_{\text{noise}} = \operatorname{tr}(H\Sigma) / (G^\top H G)$, where $G$ is the true gradient, $\Sigma$ the per-example gradient covariance and $H$ the Hessian. A cheaper version, $B_{\text{simple}} = \operatorname{tr}(\Sigma) / |G|^2$, is the gradient's noise relative to its size, and it predicts $B_{\text{crit}}$ to within about an order of magnitude. As training approaches a minimum, $|G|$ shrinks while the noise does not, so the noise scale, and with it the critical batch size, typically grows by an order of magnitude or more over a run.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="Do bigger batches train faster?"
+  tryThis="Compare the first two charts: the ranking of the batch sizes flips between steps and examples. Then lower the target loss and watch the critical batch size move right."
+  fidelity="model"
+>
+  <BatchSizeExplorer client:visible />
+</WidgetFrame>
+
+<RealityCheckNote id="batch-size-steps-vs-tokens">
+Bigger batches converge faster per step, not per token. Past the critical batch size, a fixed token budget buys fewer useful updates and a worse model.
+</RealityCheckNote>
+
+- **Doubling the batch cut the steps nearly in half:** you are below the critical batch size; larger batches are close to free speed.
+- **Doubling the batch barely changed the steps:** you are above it; the extra data per step is mostly wasted. Under a fixed data budget, this means a worse final model.
+- **A larger batch usually needs a larger learning rate.** The best learning rate rises with batch size until the stability limit (McCandlish et al.; Goyal et al., 2017, scaled it linearly up to minibatches of 8,192 images). Compare batch sizes only with each one's learning rate re-tuned: <C id="lr-batch-scaling" />.
+- **The useful batch grows during training.** Because the critical batch size rises as the loss falls, large runs often start small and grow the batch (<C id="batch-size-ramp" />). In language-model pretraining it grows mainly with the amount of training data rather than with model size (Zhang et al., 2025).
+- **It depends on the model and the optimizer.** Measured step counts vary a lot across models and datasets (Shallue et al., 2018), and preconditioned optimizers such as <C id="adam" /> have much larger critical batch sizes than SGD with momentum (Zhang et al., 2019).
+
+## Check yourself
+
+<details>
+<summary>At batch 64 a run needs 10,000 steps; at batch 128, 5,100 steps. Is batch 64 below or above the critical batch size?</summary>
+
+Below. Doubling the batch almost halved the steps, so the data used barely grew (640,000 to 652,800 examples). That is the perfect-scaling regime.
+</details>
+
+<details>
+<summary>You have a fixed budget of 100 billion tokens. Why might the largest batch your hardware can handle give a worse model than a smaller one?</summary>
+
+A larger batch means fewer optimizer steps for the same tokens. Above the critical batch size, each of those steps is barely better than a smaller-batch step, so the run takes fewer useful steps and stops at a higher loss.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+per_example_grads = rng.normal(2.0, 3.0, size=100_000)   # true gradient 2, noise sd 3
+
+for batch in [1, 4, 16, 64, 256]:
+    n = len(per_example_grads) // batch
+    estimates = per_example_grads[: n * batch].reshape(n, batch).mean(axis=1)
+    print(batch, round(estimates.std(), 3), round(3.0 / np.sqrt(batch), 3))
+# the measured spread of the batch estimate matches 3 / sqrt(batch)
+```
+
+In a framework, batch size is the `batch_size` of the data loader; with gradient accumulation, the effective batch is that times the number of accumulated steps.
