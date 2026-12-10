@@ -227,3 +227,86 @@
   venue: NeurIPS 2013
   url: https://arxiv.org/abs/1310.4546
   note: Word2vec skip-gram with negative sampling; word vectors whose differences encode relations, such as Madrid − Spain + France ≈ Paris.
+- id: shannon-1951
+  title: Prediction and Entropy of Printed English
+  authors: Claude E. Shannon
+  year: 1951
+  venue: Bell System Technical Journal 30(1)
+  url: https://doi.org/10.1002/j.1538-7305.1951.tb01366.x
+  note: Estimates how predictable English is by asking people to guess the next letter; long-range effects bring the entropy down to about one bit per letter.
+- id: elman-1990
+  title: Finding Structure in Time
+  authors: Jeffrey L. Elman
+  year: 1990
+  venue: Cognitive Science 14(2)
+  url: https://doi.org/10.1207/s15516709cog1402_1
+  note: The simple recurrent network; its hidden state learns word classes from next-word prediction.
+- id: bengio-1994
+  title: Learning Long-Term Dependencies with Gradient Descent is Difficult
+  authors: Yoshua Bengio, Patrice Simard, Paolo Frasconi
+  year: 1994
+  venue: IEEE Transactions on Neural Networks 5(2)
+  url: https://doi.org/10.1109/72.279181
+  note: Why gradient-based training of recurrent networks gets harder as dependencies span longer intervals.
+- id: hochreiter-1997
+  title: Long Short-Term Memory
+  authors: Sepp Hochreiter, Jürgen Schmidhuber
+  year: 1997
+  venue: Neural Computation 9(8)
+  url: https://doi.org/10.1162/neco.1997.9.8.1735
+  note: The LSTM, built to let error flow back across long time lags without vanishing.
+- id: sutskever-2014
+  title: Sequence to Sequence Learning with Neural Networks
+  authors: Ilya Sutskever, Oriol Vinyals, Quoc V. Le
+  year: 2014
+  venue: NeurIPS 2014
+  url: https://arxiv.org/abs/1409.3215
+  note: Encoder-decoder LSTMs for translation, with the whole input compressed into one vector.
+- id: bahdanau-2014
+  title: Neural Machine Translation by Jointly Learning to Align and Translate
+  authors: Dzmitry Bahdanau, Kyunghyun Cho, Yoshua Bengio
+  year: 2014
+  venue: ICLR 2015
+  url: https://arxiv.org/abs/1409.0473
+  note: Attention for translation; the decoder soft-searches the source sentence instead of relying on one fixed-length vector.
+- id: sennrich-2016
+  title: Neural Machine Translation of Rare Words with Subword Units
+  authors: Rico Sennrich, Barry Haddow, Alexandra Birch
+  year: 2016
+  venue: ACL 2016
+  url: https://aclanthology.org/P16-1162/
+  note: Byte pair encoding adapted to split words into subword units, giving an open vocabulary.
+- id: radford-2019
+  title: Language Models are Unsupervised Multitask Learners
+  authors: Alec Radford, Jeffrey Wu, Rewon Child, David Luan, Dario Amodei, Ilya Sutskever
+  year: 2019
+  venue: OpenAI
+  url: https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf
+  note: GPT-2. Decoder-only transformer with layer norm moved to the input of each sub-block, a final layer norm, 50,257-token vocabulary and 1,024-token context; sizes from 117M to 1.5B parameters.
+- id: he-2016
+  title: Deep Residual Learning for Image Recognition
+  authors: Kaiming He, Xiangyu Zhang, Shaoqing Ren, Jian Sun
+  year: 2016
+  venue: CVPR 2016
+  url: https://arxiv.org/abs/1512.03385
+  note: Residual connections, F(x) + x, make much deeper networks trainable.
+- id: ba-2016
+  title: Layer Normalization
+  authors: Jimmy Lei Ba, Jamie Ryan Kiros, Geoffrey E. Hinton
+  year: 2016
+  url: https://arxiv.org/abs/1607.06450
+  note: Normalize each example's activations across its features.
+- id: xiong-2020
+  title: On Layer Normalization in the Transformer Architecture
+  authors: Ruibin Xiong et al.
+  year: 2020
+  venue: ICML 2020
+  url: https://arxiv.org/abs/2002.04745
+  note: Post-LN transformers have large gradients near the output at initialization and need warmup; Pre-LN transformers are well-behaved and can train without it.
+- id: michel-2019
+  title: Are Sixteen Heads Really Better than One?
+  authors: Paul Michel, Omer Levy, Graham Neubig
+  year: 2019
+  venue: NeurIPS 2019
+  url: https://arxiv.org/abs/1905.10650
+  note: Many attention heads can be removed at test time with little loss; some layers work with a single head.

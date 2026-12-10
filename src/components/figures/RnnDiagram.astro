@@ -1,0 +1,32 @@
+---
+// A recurrent network unrolled over four steps: the same weights at every step.
+const words = ['the', 'cat', 'sat', 'on'];
+const preds = ['cat', 'sat', 'on', 'the'];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 560 260" width="100%" role="img" aria-label="An RNN unrolled over four words: each step reads one word and the previous hidden state, updates the state and predicts the next word">
+    <defs>
+      <marker id="rnn-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker>
+    </defs>
+    <rect x="8" y="112" width="44" height="36" rx="8" class="fig-node" />
+    <text x="30" y="135" text-anchor="middle" class="fig-node-text">h₀</text>
+    {words.map((w, i) => {
+      const x = 90 + i * 120;
+      return (
+        <g>
+          <line x1={x - 36} y1="130" x2={x - 2} y2="130" class="fig-edge" marker-end="url(#rnn-arrow)" />
+          <rect x={x} y="110" width="70" height="40" rx="8" class="fig-node" />
+          <text x={x + 35} y="135" text-anchor="middle" class="fig-node-text">h{['₁', '₂', '₃', '₄'][i]}</text>
+          <rect x={x + 5} y="210" width="60" height="30" rx="6" class="fig-node" />
+          <text x={x + 35} y="230" text-anchor="middle" class="fig-node-text">{w}</text>
+          <line x1={x + 35} y1="210" x2={x + 35} y2="152" class="fig-edge" marker-end="url(#rnn-arrow)" />
+          <line x1={x + 35} y1="110" x2={x + 35} y2="62" class="fig-edge" marker-end="url(#rnn-arrow)" />
+          <text x={x + 35} y="50" text-anchor="middle" class="fig-tick">predicts "{preds[i]}"</text>
+          <text x={x - 18} y="122" text-anchor="middle" class="fig-grad">W</text>
+        </g>
+      );
+    })}
+    <text x="290" y="20" text-anchor="middle" class="fig-tick">The same weights W are used at every step; the state h carries everything the model remembers.</text>
+  </svg>
+</div>

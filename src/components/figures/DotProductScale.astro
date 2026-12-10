@@ -1,0 +1,25 @@
+---
+// Why attention divides by √d: for random queries and keys of width d, the
+// average of each row's largest softmax weight over 10 keys, with and
+// without the scaling. Averaged over 20 random draws.
+import LineChart from './LineChart.astro';
+import { randomScores, attentionWeights } from '../../lib/attention';
+import { RUN_COLORS } from '../../lib/palette';
+
+const dims = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
+const peak = (d: number, scaled: boolean) => {
+  let total = 0;
+  for (let s = 0; s < 20; s++) {
+    const W = attentionWeights(randomScores(10, d, 50 + s), scaled ? 1 / Math.sqrt(d) : 1, false);
+    total += W.reduce((acc, r) => acc + Math.max(...r), 0) / W.length;
+  }
+  return total / 20;
+};
+const series = [
+  { label: 'raw scores q·k', color: RUN_COLORS[2], points: dims.map((d) => [d, peak(d, false)] as [number, number]) },
+  { label: 'scores divided by √d', color: RUN_COLORS[0], points: dims.map((d) => [d, peak(d, true)] as [number, number]) },
+  { label: 'uniform attention (0.1)', color: '#8a867d', dashed: true, points: [[2, 0.1], [1024, 0.1]] as [number, number][] },
+];
+---
+
+<LineChart series={series} xLabel="width of queries and keys, d" yLabel="largest attention weight in a row" xLog xDomain={[2, 1024]} yDomain={[0, 1]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={520} height={280} />

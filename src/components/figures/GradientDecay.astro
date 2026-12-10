@@ -1,0 +1,47 @@
+---
+// How much a tanh RNN's state at step t still depends on its state k steps
+// earlier: the norm of ∂h_t/∂h_(t−k), a product of k Jacobians. Random
+// recurrent matrices with typical stretch factor ρ (entries N(0, ρ²/d)),
+// d = 32, averaged over 8 runs with random inputs. Computed at build time.
+import LineChart from './LineChart.astro';
+import { gaussian } from '../../lib/optimizers';
+import { RUN_COLORS } from '../../lib/palette';
+
+const d = 32;
+const K = 60;
+function run(rho: number, seed: number) {
+  const g = gaussian(seed);
+  const W = Array.from({ length: d }, () => Array.from({ length: d }, () => (g() * rho) / Math.sqrt(d)));
+  const U = Array.from({ length: d }, () => Array.from({ length: d }, () => g() / Math.sqrt(d)));
+  let h = new Array(d).fill(0);
+  const hs: number[][] = [];
+  for (let t = 0; t < K; t++) {
+    const x = Array.from({ length: d }, () => g());
+    h = h.map((_, i) => Math.tanh(W[i].reduce((s, w, j) => s + w * h[j], 0) + U[i].reduce((s, u, j) => s + u * x[j], 0)));
+    hs.push(h);
+  }
+  // Backward: v ← v · diag(1 − h²) · W, starting from a random unit vector at the last step.
+  let v = Array.from({ length: d }, () => g());
+  const n0 = Math.hypot(...v);
+  v = v.map((a) => a / n0);
+  const norms: number[] = [];
+  for (let k = 1; k < K; k++) {
+    const ht = hs[K - k];
+    const a = v.map((vi, i) => vi * (1 - ht[i] * ht[i]));
+    v = Array.from({ length: d }, (_, j) => a.reduce((s, ai, i) => s + ai * W[i][j], 0));
+    norms.push(Math.hypot(...v));
+  }
+  return norms;
+}
+const rhos = [0.8, 2, 3];
+const series = rhos.map((rho, r) => {
+  const runs = Array.from({ length: 8 }, (_, s) => run(rho, 100 + s));
+  return {
+    label: `recurrent weights with stretch ρ = ${rho}`,
+    color: RUN_COLORS[r],
+    points: runs[0].map((_, k) => [k + 1, Math.exp(runs.reduce((acc, n) => acc + Math.log(Math.max(n[k], 1e-30)), 0) / runs.length)] as [number, number]),
+  };
+});
+---
+
+<LineChart series={series} xLabel="steps back in time, k" yLabel="size of ∂h_t / ∂h_(t−k)" yLog xDomain={[1, 59]} yDomain={[1e-18, 1e6]} yTicks={[1e-18, 1e-12, 1e-6, 1, 1e6]} xTicks={[1, 10, 20, 30, 40, 50]} width={520} height={290} />

@@ -1,0 +1,30 @@
+---
+// A pre-norm transformer block, as used by GPT-2 and most later models.
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 560 420" width="100%" role="img" aria-label="Pre-norm transformer block: the residual stream passes straight up; a layer norm and multi-head attention add their output to it, then a layer norm and a feed-forward block add theirs">
+    <defs>
+      <marker id="tb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker>
+    </defs>
+    <line x1="140" y1="400" x2="140" y2="28" class="fig-edge" stroke-width="3" marker-end="url(#tb-arrow)" />
+    <text x="140" y="18" text-anchor="middle" class="fig-node-text">to the next block</text>
+    <text x="140" y="414" text-anchor="middle" class="fig-node-text">token vectors in (the residual stream)</text>
+    <circle cx="140" cy="250" r="12" class="fig-node" /><text x="140" y="255" text-anchor="middle" class="fig-node-text">+</text>
+    <circle cx="140" cy="90" r="12" class="fig-node" /><text x="140" y="95" text-anchor="middle" class="fig-node-text">+</text>
+    <path d="M140 360 H300 V340" class="fig-edge" marker-end="url(#tb-arrow)" />
+    <rect x="230" y="306" width="140" height="32" rx="8" class="fig-node" /><text x="300" y="327" text-anchor="middle" class="fig-node-text">layer norm</text>
+    <line x1="300" y1="306" x2="300" y2="290" class="fig-edge" marker-end="url(#tb-arrow)" />
+    <rect x="210" y="256" width="180" height="32" rx="8" class="fig-node" /><text x="300" y="277" text-anchor="middle" class="fig-node-text">multi-head attention</text>
+    <path d="M300 256 V250 H154" class="fig-edge" marker-end="url(#tb-arrow)" />
+    <text x="400" y="277" class="fig-tick">tokens exchange information</text>
+    <path d="M140 200 H300 V180" class="fig-edge" marker-end="url(#tb-arrow)" />
+    <rect x="230" y="146" width="140" height="32" rx="8" class="fig-node" /><text x="300" y="167" text-anchor="middle" class="fig-node-text">layer norm</text>
+    <line x1="300" y1="146" x2="300" y2="130" class="fig-edge" marker-end="url(#tb-arrow)" />
+    <rect x="210" y="96" width="180" height="32" rx="8" class="fig-node" /><text x="300" y="117" text-anchor="middle" class="fig-node-text">feed-forward (MLP)</text>
+    <path d="M300 96 V90 H154" class="fig-edge" marker-end="url(#tb-arrow)" />
+    <text x="400" y="117" class="fig-tick">each token on its own</text>
+    <text x="20" y="250" class="fig-tick">add</text>
+    <text x="20" y="90" class="fig-tick">add</text>
+  </svg>
+</div>

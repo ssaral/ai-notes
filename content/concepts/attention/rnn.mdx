@@ -3,16 +3,120 @@ id: rnn
 title: Recurrent neural networks
 summary: Read a sequence one step at a time, carrying a hidden state forward.
 region: attention
-status: stub
+status: draft
 requires: [neural-language-models, backpropagation]
 fixes:
-- node: neural-language-models
-  problem: A fixed-size window cannot use context beyond its edge.
+  - node: neural-language-models
+    problem: A fixed-size window cannot use context beyond its edge.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
-threads: []
-aliases: []
-sources: []
+threads: [residual-stream]
+aliases: [recurrent-neural-network, elman-network]
+sources: [elman-1990, bengio-1994, hochreiter-1997, sutskever-2014]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RnnDiagram from '@/components/figures/RnnDiagram.astro';
+import GradientDecay from '@/components/figures/GradientDecay.astro';
+
+## Why it exists
+
+A <C id="neural-language-models">window model</C> sees only the last few words, and widening the window multiplies its parameters. Text has no natural window size: the word that matters can be two words back or two hundred. A recurrent network reads one token at a time and keeps a running summary, its hidden state, updated at every step with the same weights. In principle it can carry information from the start of a sequence to its end, at no extra cost per step (Elman, 1990).
+
+## Plain-words intuition
+
+Reading a story while keeping notes on a single index card. At each word you glance at the card, update it, and move on. The card has a fixed size, so you must decide what to keep. Everything the model knows about the past is on that card.
+
+Where the analogy breaks: the network does not choose what to write in any deliberate way, and in practice it is bad at keeping anything for long. The notes fade with every update unless the architecture is designed to protect them.
+
+## Picture
+
+<Figure kind="sketch" caption="An RNN unrolled over four words. One set of weights is reused at every step; the hidden state carries the past forward and predicts the next word.">
+  <RnnDiagram />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{h_t} = \tanh\big(\tb{W_h}\, \ta{h_{t-1}} + \tb{W_x}\, \tc{x_t} + b\big), \qquad \td{z_t} = \tb{W_y}\, \ta{h_t}"
+  read="the new state mixes the old state with the current input; the output scores are read off the new state."
+  terms={[
+    { tex: 'h_t', symbol: 'h_t', meaning: 'the hidden state after reading token t: the model\'s whole memory' },
+    { tex: 'W_h, W_x, W_y', symbol: 'W', meaning: 'recurrent, input and output weights, shared across all steps' },
+    { tex: 'x_t', symbol: 'x', meaning: 'the input at step t, usually a token embedding' },
+    { tex: 'z_t', symbol: 'z', meaning: 'the next-token scores at step t' },
+  ]}
+/>
+
+Training unrolls the network over the sequence and applies <C id="backpropagation" /> to the unrolled graph: <C id="backprop-through-time" />. The gradient that reaches step $t - k$ has passed through $k$ copies of $W_h$ and $k$ tanh slopes.
+
+**Worked example.** In the code below, a tanh RNN with 32 units and small recurrent weights (stretch factor 0.8) keeps only $1.3 \times 10^{-3}$ of its sensitivity to the state 10 steps back, and $1.3 \times 10^{-9}$ for 30 steps back: the gradient vanishes. With large weights (stretch 3.0) the same quantity is 5.3 and then 110: it explodes.
+
+<Deeper title="Vanishing and exploding gradients">
+
+The influence of $h_{t-k}$ on $h_t$ is a product of $k$ Jacobians, each $\mathrm{diag}(1 - h^2)\, W_h$. Repeated multiplication shrinks or grows exponentially, depending on whether the typical stretch of each factor is below or above 1; only a narrow range keeps it steady. Bengio et al. (1994) showed this makes long-range dependencies hard to learn by gradient descent. Gradient clipping tames the explosion (<C id="gradient-clipping" />). The vanishing needs an architectural fix: the LSTM (Hochreiter and Schmidhuber, 1997) adds a memory cell updated by addition rather than repeated multiplication, so gradients can flow across hundreds of steps (<C id="lstm-gru" />).
+
+</Deeper>
+
+## What it does in training
+
+<Figure caption="How much the state at step t still depends on the state k steps earlier, in a tanh RNN. Small recurrent weights make the dependence vanish exponentially; large ones make it explode; only a narrow middle keeps it steady.">
+  <GradientDecay />
+</Figure>
+
+- **Training is sequential.** Step $t$ needs $h_{t-1}$, so the steps of one sequence cannot be computed in parallel. On GPUs, which are fast only when doing many things at once, this made RNNs slow to train on long texts. <C id="self-attention" /> removed this bottleneck.
+- **Everything passes through one vector.** In translation, an encoder RNN squeezed a whole source sentence into its final state for the decoder to unpack (Sutskever et al., 2014; <C id="seq2seq" />); quality fell on long sentences, which is what attention was invented to fix.
+- **The idea is coming back.** Recurrent models with carefully designed state updates can be trained in parallel and run with a fixed memory per token, a trade-off revisited by <C id="state-space-models" />.
+
+## Check yourself
+
+<details>
+<summary>An RNN has 1,000 hidden units and reads 10,000 tokens. How much memory does it have for the past at the last token?</summary>
+
+Exactly its hidden state: 1,000 numbers, however long the sequence was. Everything earlier must be compressed into them.
+</details>
+
+<details>
+<summary>Why does gradient clipping help with exploding gradients but not with vanishing ones?</summary>
+
+Clipping caps the size of a gradient that is too large. A vanishing gradient is too small; capping it does nothing, and no rescaling restores information about distant steps that the product has already crushed.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def dependence(rho, steps=60, d=32, runs=8):
+    """Size of d h_t / d h_(t-k) in a tanh RNN, averaged (geometrically) over runs."""
+    logs = []
+    for s in range(runs):
+        rng = np.random.default_rng(100 + s)
+        W = rng.normal(0, rho / np.sqrt(d), (d, d))        # recurrent weights
+        U = rng.normal(0, 1 / np.sqrt(d), (d, d))          # input weights
+        h, hs = np.zeros(d), []
+        for t in range(steps):
+            h = np.tanh(W @ h + U @ rng.normal(size=d))    # h_t = tanh(W h_(t-1) + U x_t)
+            hs.append(h)
+        v = rng.normal(size=d); v /= np.linalg.norm(v)
+        norms = []
+        for k in range(1, steps):
+            v = (v * (1 - hs[steps - k] ** 2)) @ W         # one more step of the chain rule
+            norms.append(np.linalg.norm(v))
+        logs.append(np.log(norms))
+    return np.exp(np.mean(logs, axis=0))
+
+for rho in (0.8, 3.0):
+    g = dependence(rho)
+    print(rho, f"{g[9]:.1e}", f"{g[29]:.1e}")   # 10 and 30 steps back
+# 0.8 1.3e-03 1.3e-09   vanishing
+# 3.0 5.3e+00 1.1e+02   exploding
+```
+
+In PyTorch: `torch.nn.RNN(input_size, hidden_size, nonlinearity="tanh")`, or `torch.nn.LSTM` for the gated version.

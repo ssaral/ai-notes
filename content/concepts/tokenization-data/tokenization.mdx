@@ -3,14 +3,127 @@ id: tokenization
 title: Tokenization
 summary: Split text into the units a model reads and writes, and map each unit to an id.
 region: tokenization-data
-status: stub
+status: draft
 requires: []
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
-threads: []
-aliases: []
-sources: []
+threads: [compute-for-memory]
+aliases: [tokenizer, tokens]
+sources: [sennrich-2016, radford-2019]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import TokenizationLevels from '@/components/figures/TokenizationLevels.astro';
+import BpeStepper from '@/widgets/BpeStepper';
+
+## Why it exists
+
+A neural network works on numbers, and a language model reads and writes a sequence of choices from a fixed list. Something has to cut text into pieces from that list and give each piece an id. Cutting into single characters makes sequences very long; cutting into whole words needs an enormous list and still fails on any word it has never seen. Modern tokenizers cut into subwords: common words stay whole, rare words split into familiar pieces (Sennrich et al., 2016).
+
+## Plain-words intuition
+
+Think of a set of rubber stamps. With only one stamp per letter you can print anything, but slowly. With one stamp per word you print fast, but you need a stamp for every word, and a new word stops you. Subword tokenization keeps stamps for frequent words and frequent word pieces, plus the single letters as a fallback, so it is fast on common text and never stuck on new text.
+
+Where the analogy breaks: the stamp set is not designed by hand. Algorithms like byte pair encoding learn it from data, by gluing together whatever pieces appear side by side most often.
+
+## Picture
+
+<Figure caption="The same sentence as characters, as words, and as subwords learned from a small corpus. Subwords keep frequent words whole (the, newest) and split the rest into known pieces (road + s, lower + e + d).">
+  <TokenizationLevels />
+</Figure>
+
+## The equation, decoded
+
+Byte pair encoding (BPE) learns its vocabulary by repeating one step: find the most frequent pair of adjacent symbols in the training text, and add their merge as a new token.
+
+<Eq
+  tex="(a, b)^{*} = \arg\max_{(a,\,b)}\ \text{count}(a\,b), \qquad \ta{V} \leftarrow \ta{V} + 1"
+  read="pick the pair of neighbouring symbols a, b that occurs most often, glue it into one new token, and grow the vocabulary by one."
+  terms={[
+    { tex: 'V', symbol: 'V', meaning: 'the vocabulary size: the starting symbols plus one token per merge' },
+  ]}
+/>
+
+To tokenize new text, the learned merges are replayed in the order they were learned. The number of merges is the one setting: more merges mean a bigger vocabulary and shorter sequences.
+
+**Worked example.** The small corpus in the widget has 307 characters (counting one word-start marker per word). After all 39 merges that occur at least twice, the vocabulary has 58 tokens and the corpus is 104 tokens long, about a third of its length in characters. The sentence in the picture is 30 characters, 5 words or 10 subword tokens.
+
+<Deeper title="Bytes instead of characters">
+
+A character-level starting alphabet has to include every character in every script, and emoji. Byte-level BPE starts instead from the 256 possible bytes of UTF-8, so any text can be encoded with no unknown symbols, and merges build up from there. GPT-2 used a byte-level BPE with a vocabulary of 50,257 tokens (Radford et al., 2019). See <C id="byte-level-bpe" /> and <C id="bpe" />.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="How does BPE build its vocabulary, one merge at a time?"
+  tryThis="Step through the merges and watch frequent pieces (the, er, est, low) appear first. Then type a word the corpus never saw, such as 'unwidest' or 'transformer', and see it fall back to smaller pieces."
+  fidelity="real"
+>
+  <BpeStepper client:visible />
+</WidgetFrame>
+
+- **Tokens, not words, are the unit of everything.** Context length, training-data size, speed and price are all counted in tokens, so a tokenizer that needs more tokens for the same text makes a model slower and more expensive on it.
+- **Languages are not treated equally.** A tokenizer learned mostly from English splits other languages, especially non-Latin scripts, into many more tokens per word (<C id="tokenizer-fertility" />).
+- **Strange failures often trace back to tokens.** Counting the letters in a word is hard for a model that sees "strawberry" as a few chunks rather than ten letters; arithmetic suffers when numbers split into irregular pieces.
+- **The tokenizer is fixed before training and hard to change later.** The embedding table and output layer have one row per token (<C id="embedding-layer" />).
+
+## Check yourself
+
+<details>
+<summary>Why can a BPE tokenizer always encode a word it has never seen?</summary>
+
+Because its vocabulary still contains every starting symbol (each character, or each byte). In the worst case the word is spelled out one symbol at a time.
+</details>
+
+<details>
+<summary>You double the vocabulary size. What happens to the length of the training data in tokens, and to the size of the model?</summary>
+
+The data gets shorter in tokens, because more pieces are whole words. The embedding table and output layer get bigger, since they have one row per token.
+</details>
+
+## Minimal code
+
+```python
+from collections import Counter
+
+words = {"low": 5, "lower": 2, "newest": 6, "widest": 3}      # Sennrich et al.'s toy corpus
+corpus = {tuple(w) + ("</w>",): c for w, c in words.items()}   # characters + end-of-word
+
+def merge_once(corpus):
+    pairs = Counter()
+    for symbols, c in corpus.items():
+        for pair in zip(symbols, symbols[1:]):
+            pairs[pair] += c
+    (a, b), n = max(pairs.items(), key=lambda kv: (kv[1], kv[0]))
+    merged = {}
+    for symbols, c in corpus.items():
+        out, i = [], 0
+        while i < len(symbols):
+            if symbols[i:i + 2] == (a, b):
+                out.append(a + b); i += 2
+            else:
+                out.append(symbols[i]); i += 1
+        merged[tuple(out)] = c
+    return merged, a + b, n
+
+for step in range(5):
+    corpus, token, n = merge_once(corpus)
+    print(step + 1, token, n)
+# 1 t</w> 9      (es, st and t</w> all occur 9 times; ties go to the last pair alphabetically)
+# 2 st</w> 9
+# 3 est</w> 9
+# 4 ow 7
+# 5 low 7
+```
+
+In practice: `tiktoken` or Hugging Face `tokenizers`, for example `tiktoken.get_encoding("gpt2").encode("hello world")`.

@@ -3,16 +3,114 @@ id: neural-language-models
 title: Neural language models
 summary: Predict the next word with a neural network over learned word embeddings.
 region: attention
-status: stub
+status: draft
 requires: [n-gram-models, embedding-layer, mlp]
 fixes:
-- node: n-gram-models
-  problem: Counts cannot share strength between similar words, and they explode as the context grows.
+  - node: n-gram-models
+    problem: Counts cannot share strength between similar words, and they explode as the context grows.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
-threads: []
-aliases: []
-sources: []
+threads: [likelihood]
+aliases: [nplm, feedforward-language-model]
+sources: [bengio-2003, mikolov-2013, goodfellow-2016]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WindowModelDiagram from '@/components/figures/WindowModelDiagram.astro';
+
+## Why it exists
+
+A counting model (<C id="n-gram-models" />) estimates $P(\text{next} \mid \text{previous few words})$ by looking up how often each continuation followed that exact context. Two problems sink it. Most contexts never appear in the training data, because the number of possible contexts grows exponentially with their length. And seeing "the cat ran" teaches it nothing about "the cow ran", because to a counter "cat" and "cow" are unrelated symbols. Bengio et al. (2003) replaced the counts with a neural network over learned word vectors.
+
+## Plain-words intuition
+
+Instead of a giant table with one row per context, give every word a short vector and let a small network read the vectors of the last few words. Words that occur in similar places drift to similar vectors, so whatever the network learns about one word partly carries over to its neighbours. The model generalizes to contexts it has never seen, as long as they resemble ones it has.
+
+Where the analogy breaks: the window is still fixed. A model that reads the last three words cannot use the fourth, however important it is; that is the limit <C id="rnn" /> and then attention remove.
+
+## Picture
+
+<Figure kind="sketch" caption="Bengio et al.'s model: look up each of the previous words in one shared embedding table, join the vectors, pass them through a hidden layer, and score every word in the vocabulary.">
+  <WindowModelDiagram />
+</Figure>
+
+## The equation, decoded
+
+With a window of the previous $n$ words:
+
+<Eq
+  tex="\ta{z} = \tb{W_2}\, \tanh\!\big(\tb{W_1}\, [\tc{W_E}[x_{t-n}];\ \dots;\ \tc{W_E}[x_{t-1}]] + b_1\big) + b_2, \qquad \td{P}(x_t \mid \text{context}) = \mathrm{softmax}(\ta{z})_{x_t}"
+  read="look up the previous words' vectors, join them, pass them through a hidden layer, and turn the output scores into a distribution over the next word."
+  terms={[
+    { tex: 'z', symbol: 'z', meaning: 'one score per word in the vocabulary' },
+    { tex: 'W_1, W_2', symbol: 'W', meaning: 'the hidden and output weight matrices' },
+    { tex: 'W_E', symbol: 'W_E', meaning: 'the shared embedding table; the same row is used for a word wherever it appears' },
+    { tex: 'P', symbol: 'P(·)', meaning: 'the predicted probability of the next word' },
+  ]}
+/>
+
+The embeddings and the network are trained together, by minimizing <C id="cross-entropy-loss" /> on next-word prediction (<C id="language-modeling" />).
+
+**Worked example.** With a vocabulary of 10,000 words, a counting model that conditions on three previous words faces $10{,}000^3 = 10^{12}$ possible contexts. A neural model with 100-number embeddings, a three-word window, 500 hidden units and a 10,000-word output has about 6.2 million parameters, and every one of them is shared across all contexts.
+
+<Deeper title="Why sharing helps, and when it stops helping">
+
+In the code below, "cat" and "dog" are each followed by both "sat" and "ran", while "cow" is only ever seen before "sat". A counting model says $P(\text{ran} \mid \text{cow}) = 0$. A neural model whose embeddings are kept small with a little weight decay puts "cow" near "cat" and "dog" and gives "ran" a probability of 0.26. Trained to fit the data exactly, with no regularization, it learns to move "cow" away and the probability falls to 0.01: sharing is a prior, and enough data or capacity overrides it.
+
+</Deeper>
+
+## What it does in training
+
+- **The embeddings became a product of their own.** Word vectors learned as a by-product of next-word prediction turned out to be useful for many other tasks; word2vec (Mikolov et al., 2013) made them cheap to train at scale (<C id="word-embeddings" />).
+- **The output layer is the expensive part.** Scoring every word in the vocabulary at every step dominated the cost of early neural language models, and is still a large share of a small model's compute (<C id="output-logits" />).
+- **A fixed window limits what the model can use.** Long-range agreement, such as a pronoun ten words after its noun, is invisible to a three-word window.
+
+## Check yourself
+
+<details>
+<summary>How many parameters does the embedding table of this model have, with 10,000 words and 100 numbers each? How many does a three-word window add to the hidden layer's input?</summary>
+
+1,000,000 in the table. The joined input is 3 × 100 = 300 numbers wide, so with 500 hidden units the first layer has 300 × 500 = 150,000 weights (plus 500 biases).
+</details>
+
+<details>
+<summary>Why does the counting model give zero probability to "cow ran" while the neural model need not?</summary>
+
+The counter has a separate entry for each exact context and never saw "cow" followed by "ran". The neural model computes its prediction from cow's vector, which lies near cat's and dog's, so it inherits some of their continuations.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+text = "the cat sat . the dog sat . the cat ran . the dog ran . the cow sat ."
+tokens = text.split()
+vocab = sorted(set(tokens)); ix = {w: i for i, w in enumerate(vocab)}
+X = np.array([ix[w] for w in tokens[:-1]]); Y = np.array([ix[w] for w in tokens[1:]])
+
+def train(weight_decay, steps=3000, V=len(vocab), d=2):
+    rng = np.random.default_rng(0)
+    E, W, b = rng.normal(0, 0.5, (V, d)), rng.normal(0, 0.5, (V, d)), np.zeros(V)
+    for _ in range(steps):
+        z = E[X] @ W.T + b                                   # next-word scores
+        p = np.exp(z - z.max(1, keepdims=True)); p /= p.sum(1, keepdims=True)
+        g = p.copy(); g[np.arange(len(Y)), Y] -= 1; g /= len(Y)
+        gE = g @ W
+        W -= 0.5 * (g.T @ E[X] + weight_decay * W); b -= 0.5 * g.sum(0)
+        np.add.at(E, X, -0.5 * gE); E -= 0.5 * weight_decay * E
+    z = W @ E[ix["cow"]] + b
+    q = np.exp(z - z.max()); q /= q.sum()
+    return round(float(q[ix["ran"]]), 2)
+
+print(train(0.01))   # 0.26: cow borrows "ran" from cat and dog
+print(train(0.0))    # 0.01: fitted exactly, the sharing is gone
+```
+
+In PyTorch: `torch.nn.Embedding(V, d)`, then concatenate the window's vectors and apply `torch.nn.Linear` layers.

@@ -4,7 +4,7 @@ id: regression-to-transformer
 title: From regression to the transformer
 goal: By the end you can follow every step from a linear model to a decoder-only transformer, and say what each step added.
 entry: []
-status: stub
+status: draft
 concepts:
 - supervised-learning
 - linear-regression

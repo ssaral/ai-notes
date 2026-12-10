@@ -1,0 +1,27 @@
+---
+// One sentence split three ways: characters, whole words, and BPE subwords
+// learned from the small corpus used by the BPE stepper.
+import { learnBpe, tokenize, SAMPLE_CORPUS, WORD_START } from '../../lib/bpe';
+
+const text = Astro.props.text ?? 'the newest roads were lowered';
+const merges = learnBpe(SAMPLE_CORPUS, 200);
+const rows = [
+  { name: 'Characters', tokens: tokenize(text, []) },
+  { name: 'Words', tokens: text.split(/\s+/).map((w) => WORD_START + w) },
+  { name: `BPE (${merges.length} merges)`, tokens: tokenize(text, merges) },
+];
+const PALETTE = ['#dbe7f3', '#fbe3cf', '#f7d9d9', '#dcebd9', '#eadff0', '#ece2d8'];
+---
+
+<div class="chart-fig">
+  {rows.map((r) => (
+    <div>
+      <p class="fig-panel-title">{r.name}: {r.tokens.length} tokens</p>
+      <div class="bpe-chips">
+        {r.tokens.map((t, i) => (
+          <span class="bpe-chip" style={`background:${PALETTE[i % PALETTE.length]}`}>{t.startsWith(WORD_START) ? <><span class="bpe-start">{WORD_START}</span>{t.slice(1)}</> : t}</span>
+        ))}
+      </div>
+    </div>
+  ))}
+</div>

@@ -3,14 +3,122 @@ id: transformer-block
 title: The transformer block
 summary: Attention and a feed-forward block, each wrapped in a residual connection and normalization.
 region: attention
-status: stub
+status: draft
 requires: [multi-head-attention, feed-forward-block, residual-connections, layer-normalization]
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
-threads: [residual-stream]
-aliases: []
-sources: []
+threads: [residual-stream, normalization]
+aliases: [transformer-layer, pre-ln-block]
+sources: [vaswani-2017, he-2016, ba-2016, xiong-2020, radford-2019]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import TransformerBlockDiagram from '@/components/figures/TransformerBlockDiagram.astro';
+
+## Why it exists
+
+<C id="multi-head-attention" /> lets tokens exchange information, but it is a weighted average: on its own it mixes, it does not compute much. And stacking dozens of layers of anything is hard to train. The transformer block packages the pieces that solve both problems into one repeatable unit: attention to move information between tokens, a <C id="feed-forward-block" /> to process each token, residual connections so signals and gradients pass through many layers, and normalization to keep their scale under control (Vaswani et al., 2017).
+
+## Plain-words intuition
+
+Picture a shared notebook, the residual stream, with one page per token. Each block reads the notebook and adds notes to it, never erasing. First an attention step: each page copies in useful bits from other pages. Then a feed-forward step: each page is thought about on its own, and the conclusions are written in. The next block reads the updated notebook.
+
+Where the analogy breaks: the notes are not words but vectors, and later blocks can effectively overwrite earlier notes by adding their opposite.
+
+## Picture
+
+<Figure kind="sketch" caption="A pre-norm transformer block. The residual stream goes straight up; attention and the feed-forward block each read a normalized copy and add their output back.">
+  <TransformerBlockDiagram />
+</Figure>
+
+## The equation, decoded
+
+The pre-norm block used by GPT-2 and most later models:
+
+<Eq
+  tex="\ta{x'} = \ta{x} + \tb{\mathrm{MHA}}\big(\tc{\mathrm{LN}}(\ta{x})\big), \qquad \ta{x''} = \ta{x'} + \td{\mathrm{FFN}}\big(\tc{\mathrm{LN}}(\ta{x'})\big)"
+  read="normalize, attend, add back; then normalize, process each token, add back."
+  terms={[
+    { tex: "x, x', x''", symbol: 'x', meaning: 'the token vectors: the residual stream before, between and after the two steps' },
+    { tex: '\\mathrm{MHA}', symbol: 'MHA(·)', meaning: 'multi-head attention, with the causal mask in a language model' },
+    { tex: '\\mathrm{LN}', symbol: 'LN(·), FFN(·)', meaning: 'layer normalization: rescale each token vector to zero mean and unit spread, then apply a learned scale' },
+    { tex: '\\mathrm{FFN}', symbol: 'LN(·), FFN(·)', meaning: 'the feed-forward block: an MLP with a hidden layer about 4 times wider than d, applied to each token separately' },
+  ]}
+/>
+
+The "+ x" terms are <C id="residual-connections" /> (He et al., 2016): each sub-layer learns a correction to its input rather than a replacement. A block whose output weights are zero is exactly the identity, so a deep stack starts close to a shallow one and stays trainable.
+
+**Worked example.** At width $d = 768$, attention has $4d^2$ weights (queries, keys, values, output) and the feed-forward block $2 \times d \times 4d = 8d^2$, together $12d^2 = 7{,}077{,}888$ per block, plus a few thousand biases and normalization gains. Two thirds of the block's parameters are in the feed-forward part.
+
+<Deeper title="Post-norm, pre-norm and warmup">
+
+The original transformer normalized after adding the residual, $\mathrm{LN}(x + \mathrm{MHA}(x))$ ("post-norm"). Xiong et al. (2020) showed that at initialization this makes gradients near the output large, so post-norm transformers need a careful <C id="learning-rate-warmup" />; moving the normalization inside the residual branch ("pre-norm", as above) keeps gradients well-behaved and can train without warmup. GPT-2 moved layer normalization to the input of each sub-block and added a final one after the last block (Radford et al., 2019). Many recent models replace layer norm with the cheaper <C id="rmsnorm" />.
+
+</Deeper>
+
+## What it does in training
+
+- **The block is the unit of scale.** A transformer is this block repeated: GPT-2's sizes range from 12 blocks of width 768 to 48 blocks of width 1,600 (Radford et al., 2019). Depth and width are the main knobs of model size (<C id="parameter-count-flops" />).
+- **The feed-forward block is where most parameters live,** and it is the part replaced by many experts in <C id="mixture-of-experts" /> models. Its activation is usually GELU or a gated variant such as <C id="swiglu" />.
+- **The residual stream is the model's working memory.** Every block reads from and writes to the same vectors, which is why interpretability work studies what is written where (<C id="residual-stream" />).
+- **Loss spikes in deep stacks** often trace back to activations growing along the residual stream; normalization placement, initialization and learning rate are the usual suspects (<C id="loss-spikes" />).
+
+## Check yourself
+
+<details>
+<summary>In a pre-norm block, what is the output if both the attention output projection and the second feed-forward matrix are all zeros?</summary>
+
+The input, unchanged: both branches add zero to the residual stream. This is why stacking many freshly initialized blocks does not destroy the signal.
+</details>
+
+<details>
+<summary>Which part of the block lets tokens share information, and which part cannot?</summary>
+
+Only attention mixes information across positions. The feed-forward block, layer norm and residual additions all act on each token separately.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+T, d, h = 4, 8, 2
+
+def layer_norm(x, eps=1e-5):
+    return (x - x.mean(-1, keepdims=True)) / np.sqrt(x.var(-1, keepdims=True) + eps)
+
+def attention(x, W_Q, W_K, W_V, W_O):
+    d_k = d // h
+    split = lambda M: M.reshape(T, h, d_k).transpose(1, 0, 2)
+    Q, K, V = split(x @ W_Q), split(x @ W_K), split(x @ W_V)
+    s = Q @ K.transpose(0, 2, 1) / np.sqrt(d_k) + np.triu(np.full((T, T), -np.inf), 1)
+    A = np.exp(s - s.max(-1, keepdims=True)); A /= A.sum(-1, keepdims=True)
+    return (A @ V).transpose(1, 0, 2).reshape(T, d) @ W_O
+
+def ffn(x, W1, W2):
+    return np.maximum(0, x @ W1) @ W2                     # 4d hidden units, ReLU
+
+def block(x, p):
+    x = x + attention(layer_norm(x), *p["attn"])          # tokens exchange information
+    return x + ffn(layer_norm(x), *p["ffn"])              # each token on its own
+
+def params(scale_out):
+    r = lambda *s: rng.normal(size=s) / np.sqrt(s[0])
+    return {"attn": (r(d, d), r(d, d), r(d, d), scale_out * r(d, d)),
+            "ffn": (r(d, 4 * d), scale_out * r(4 * d, d))}
+
+x = rng.normal(size=(T, d))
+print(block(x, params(1.0)).shape)                        # (4, 8): same shape in and out
+print(np.allclose(block(x, params(0.0)), x))              # True: zero output weights = identity
+print(12 * 768 ** 2)                                      # 7077888 weights per block at d = 768
+```
+
+In PyTorch: `torch.nn.TransformerEncoderLayer(d_model=768, nhead=12, dim_feedforward=3072, norm_first=True)`, used with a causal mask.

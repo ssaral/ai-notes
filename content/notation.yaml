@@ -242,3 +242,38 @@
   meaning: the embedding matrix, one row per token
   shape: matrix, [V × d]
   introduced_in: embedding-layer
+- symbol: P(·)
+  latex: P(\cdot)
+  meaning: a probability; P(a | b) is the probability of a given b
+  shape: number in [0, 1]
+  introduced_in: language-modeling
+- symbol: h_t
+  latex: h_t
+  meaning: a recurrent network's hidden state after step t; always written with its step, because bare h is the number of attention heads
+  shape: vector, [hidden size]
+  introduced_in: rnn
+- symbol: 𝐐, 𝐊, 𝐕
+  latex: \mathbf{Q}, \mathbf{K}, \mathbf{V}
+  meaning: attention's queries, keys and values, one row per token; always bold, because plain V is the vocabulary size
+  shape: matrices, [T × d_k] (values [T × d_v])
+  introduced_in: attention-mechanism
+- symbol: M
+  latex: M
+  meaning: the causal mask added to attention scores; 0 where a token may look, −∞ where it may not
+  shape: matrix, [T × T]
+  introduced_in: self-attention
+- symbol: MHA(·)
+  latex: \mathrm{MHA}(\cdot)
+  meaning: multi-head attention applied to a sequence of token vectors
+  shape: function
+  introduced_in: multi-head-attention
+- symbol: LN(·), FFN(·)
+  latex: \mathrm{LN}(\cdot), \mathrm{FFN}(\cdot)
+  meaning: layer normalization, and the feed-forward block (an MLP applied to each token separately)
+  shape: functions
+  introduced_in: transformer-block
+- symbol: αⱼ
+  latex: \alpha_j
+  meaning: an attention weight, how much a query takes from position j; positive and summing to 1 over positions
+  shape: scalar, or [T × T] for all queries
+  introduced_in: attention-mechanism

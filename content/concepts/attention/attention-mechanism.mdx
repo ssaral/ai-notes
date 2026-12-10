@@ -3,16 +3,117 @@ id: attention-mechanism
 title: Attention
 summary: Let each output look back at every input and take a weighted mix of the most relevant ones.
 region: attention
-status: stub
+status: draft
 requires: [softmax, dot-product, embedding-layer]
 fixes:
-- node: seq2seq
-  problem: Squeezing a whole input into one fixed vector loses information on long inputs.
+  - node: seq2seq
+    problem: Squeezing a whole input into one fixed vector loses information on long inputs.
+  - node: rnn
+    problem: Information from far back has to survive many state updates to be used.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: [softmax-temperature]
-aliases: []
-sources: []
+aliases: [attention, soft-attention]
+sources: [bahdanau-2014, vaswani-2017, sutskever-2014]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import AttentionMap from '@/components/figures/AttentionMap.astro';
+import AttentionExplorer from '@/widgets/AttentionExplorer';
+
+## Why it exists
+
+Early neural translation read the whole source sentence with an <C id="rnn" /> and squeezed it into a single vector, which the decoder then had to unpack word by word (<C id="seq2seq" />). Long sentences did not fit. Bahdanau et al. (2014) let the decoder, at every output word, look back over all the encoder's states and take a weighted average of the relevant ones. No single vector has to hold everything, and information from far back is one step away instead of many.
+
+## Plain-words intuition
+
+A searchable notebook instead of a memory. Each position in the input leaves a note with a label (the key) and some content (the value). When the model needs something, it writes a question (the query), compares it with every label, and reads a blend of the contents, weighted by how well each label matches.
+
+Where the analogy breaks: the lookup is soft. The model never picks one note; it always reads a weighted mix of all of them, which is what lets gradients flow to every position during training.
+
+## Picture
+
+<Figure kind="synthetic" caption="Attention weights for a ten-word sentence, one row per word. The row for 'it' puts most of its weight on 'cat', the noun it refers to. The query and key vectors here are hand-built to illustrate this; trained models learn such patterns.">
+  <AttentionMap head={0} title="Hand-built example: who is each word about?" />
+</Figure>
+
+## The equation, decoded
+
+For one query $q$ looking at $T$ positions with keys $k_j$ and values $v_j$ (the rows of $\mathbf{K}$ and $\mathbf{V}$):
+
+<Eq
+  tex="\ta{\alpha_j} = \frac{\exp(\tb{q} \cdot \tc{k_j})}{\sum_{i=1}^{T} \exp(\tb{q} \cdot \tc{k_i})}, \qquad \text{output} = \sum_{j=1}^{T} \ta{\alpha_j}\, \td{v_j}"
+  read="score every key against the query, turn the scores into weights with a softmax, and return the weighted average of the values."
+  terms={[
+    { tex: '\\alpha_j', symbol: 'αⱼ', meaning: 'the attention weight on position j: positive, and summing to 1 over positions' },
+    { tex: 'q', symbol: '𝐐, 𝐊, 𝐕', meaning: 'the query: what the current position is looking for' },
+    { tex: 'k_j', symbol: '𝐐, 𝐊, 𝐕', meaning: 'the key of position j: what it offers to be found by' },
+    { tex: 'v_j', symbol: '𝐐, 𝐊, 𝐕', meaning: 'the value of position j: what it hands over when attended to' },
+  ]}
+/>
+
+The score here is a <C id="dot-product" />; Bahdanau et al. scored with a small neural network instead, and transformers use the dot product scaled by $1/\sqrt{d_k}$ (<C id="scaled-dot-product-attention" />). Everything is differentiable, so where to look is learned by gradient descent along with everything else.
+
+**Worked example.** In the picture, the query for "it" scores 3.3 against "cat", 2.1 against itself, 1.6 against "mat" and 0 against the five other words before it. The softmax turns these into weights of 0.60, 0.18, 0.11 and 0.02 each: the output for "it" is mostly the value carried by "cat".
+
+<Deeper title="Attention as a differentiable dictionary">
+
+A Python dictionary returns the value whose key exactly equals the query. Attention returns a blend of all values, weighted by how similar each key is to the query. As the scores grow larger (multiply them by a big number), the softmax approaches a hard maximum and the blend approaches an exact lookup of the best-matching key. Keeping the lookup soft costs a little precision but makes it trainable: every key and value gets a gradient.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="Where does each word look, and how sharp is its attention?"
+  tryThis="Click the row for 'it', then 'tired' and 'sat'. Raise the sharpness to see the weights approach a hard choice; lower it to zero to see every visible word weighted equally."
+  fidelity="illustration"
+>
+  <AttentionExplorer client:visible />
+</WidgetFrame>
+
+- **The weights are not an explanation.** Attention weights show where information was read from, not why a prediction was made; values can carry very different amounts of information, and later layers mix things further.
+- **Every pair is scored, so cost grows with the square of the length.** With $T$ positions there are $T^2$ scores per attention operation: 1,024 tokens give about a million (<C id="flash-attention" />, <C id="long-context" />).
+- **Attention generalizes the lookup to the sequence itself.** When queries, keys and values all come from the same sequence, it is <C id="self-attention" />, the core of the transformer.
+
+## Check yourself
+
+<details>
+<summary>All the scores for a query are equal. What does attention return?</summary>
+
+The plain average of all the values: the softmax of equal scores is uniform.
+</details>
+
+<details>
+<summary>Why softmax, rather than just taking the value with the highest score?</summary>
+
+The maximum has no useful gradient: a small change in the scores either changes nothing or jumps to another position. The softmax changes smoothly, so training can learn where to look.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+words = ["the", "cat", "sat", "on", "the", "mat", "because", "it"]
+# key features: [animal noun, object noun, verb, function word, pronoun]
+K = np.array([[0, 0, 0, 1, 0], [1, .3, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, .8, 0],
+              [0, 0, 0, 1, 0], [.2, 1, 0, 0, 0], [0, 0, .3, .6, 0], [.6, .3, 0, 0, 1]])
+V = np.eye(len(words))                     # each value just says which word it came from
+q_it = np.array([3, 1, 0, 0, 0])           # "it" looks for nouns, animals first
+
+scores = K @ q_it
+weights = np.exp(scores) / np.exp(scores).sum()
+for w, a in zip(words, weights):
+    print(f"{w:8s} {a:.2f}")                # cat 0.60, it 0.18, mat 0.11, others 0.02
+output = weights @ V                       # the blend of values that "it" receives
+```
+
+In PyTorch: `torch.nn.functional.scaled_dot_product_attention(q, k, v)` computes the same thing for whole batches, with the $1/\sqrt{d_k}$ scaling.

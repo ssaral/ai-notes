@@ -65,7 +65,9 @@ Widgets so far: `OptimizerPlayground` (props `surface`, `optimizers`, `show`, `l
 `beta1`, `start`, `noise`, `decay` for the weight-decay controls, `lockSurface`),
 `BatchSizeExplorer` and `ScheduleExplorer` (both on the noisy quadratic model), and
 `ClassifierPlayground` (props `dataset`, `datasets`, `hidden`, `hiddenChoices`, `activation`, `lr`,
-`lossChoice`; models and toy data in `src/lib/classifier.ts`).
+`lossChoice`; models and toy data in `src/lib/classifier.ts`), `BpeStepper` (`src/lib/bpe.ts`) and
+`AttentionExplorer` (props `random`, `heads`, `causal`; `src/lib/attention.ts`; the example
+sentence uses hand-built vectors, so its WidgetFrame fidelity is `illustration`).
 Every number quoted in a page's text is computed by code (the page's own
 Minimal code, a figure, or a script), never by hand.
 
@@ -86,6 +88,9 @@ Minimal code, a figure, or a script), never by hand.
 5. **One notation.** Symbols come from `content/notation.yaml`. Adam's betas are
    always subscripted (β₁, β₂); bare β is the KL or preference strength; 𝔼 is expectation.
    Hessian eigenvalues are always subscripted (λᵢ, λ_max, λ_min); bare λ is weight decay.
+   Attention's queries, keys and values are bold (𝐐, 𝐊, 𝐕); plain V is the vocabulary size.
+   An RNN state is always h_t with its step; bare h is the number of heads. σ(·) always
+   has its argument; σ² is a variance.
 6. **Stay host-agnostic.** Static output only. No serverless functions, edge
    middleware, host image services, host storage or host analytics SDKs. Host
    config stays in `vercel.json` and holds only build settings, headers and
@@ -104,14 +109,12 @@ Minimal code, a figure, or a script), never by hand.
 
 ## Current phase
 
-Phases 0 to 2 are done: skeleton v1 is frozen (277 concepts) and the
-"Optimizers from scratch" track is written as drafts. The site is live at
-https://ai-notes-sable.vercel.app. Phase 3 (foundations to the transformer) is
-in progress, in two parts. Part 1 is written: supervised learning, logistic and
-softmax regression, cross-entropy, the neuron, the MLP, backpropagation and
-embeddings, with the classifier playground. Part 2 is next: language modelling,
-neural language models, RNNs, attention, self-attention, multi-head attention,
-the transformer block and the decoder-only transformer, with the attention and
-tokenizer widgets. A redesign of the site's look is planned; the user will list
+Phases 0 to 3 are written as drafts: skeleton v1 is frozen (277 concepts), and
+the "Optimizers from scratch" and "From regression to the transformer" tracks
+are complete, plus the tokenization page. The site is live at
+https://ai-notes-sable.vercel.app. Widgets: optimizer playground, batch-size
+explorer, schedule explorer, classifier playground, BPE stepper, attention
+explorer. Next: Phase 4 (training at scale and post-training), and an
+independent technical review of the written pages. A redesign of the site's look is planned; the user will list
 the changes. Image generation and classic ML beyond the
 basics are deferred, to be added later.

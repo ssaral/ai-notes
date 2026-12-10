@@ -1,0 +1,30 @@
+---
+// A sketch of Bengio et al.'s (2003) fixed-window neural language model.
+const words = ['the', 'cat', 'sat'];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 560 300" width="100%" role="img" aria-label="Three previous words are looked up in an embedding table, joined, passed through a hidden layer and a softmax over the vocabulary to predict the next word">
+    <defs>
+      <marker id="wm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker>
+    </defs>
+    {words.map((w, i) => (
+      <g>
+        <rect x={40 + i * 110} y="250" width="80" height="30" rx="6" class="fig-node" />
+        <text x={80 + i * 110} y="270" text-anchor="middle" class="fig-node-text">{w}</text>
+        <line x1={80 + i * 110} y1="250" x2={80 + i * 110} y2="212" class="fig-edge" marker-end="url(#wm-arrow)" />
+        <rect x={45 + i * 110} y="180" width="70" height="30" rx="6" class="fig-node" />
+        <text x={80 + i * 110} y="200" text-anchor="middle" class="fig-tick">embedding</text>
+        <line x1={80 + i * 110} y1="180" x2="190" y2="142" class="fig-edge" marker-end="url(#wm-arrow)" />
+      </g>
+    ))}
+    <rect x="110" y="108" width="160" height="32" rx="8" class="fig-node" />
+    <text x="190" y="129" text-anchor="middle" class="fig-node-text">hidden layer (tanh)</text>
+    <line x1="270" y1="124" x2="338" y2="124" class="fig-edge" marker-end="url(#wm-arrow)" />
+    <rect x="340" y="108" width="180" height="32" rx="8" class="fig-node" />
+    <text x="430" y="129" text-anchor="middle" class="fig-node-text">softmax over V words</text>
+    <line x1="430" y1="108" x2="430" y2="66" class="fig-edge" marker-end="url(#wm-arrow)" />
+    <text x="430" y="52" text-anchor="middle" class="fig-node-text">P(next word | the, cat, sat)</text>
+    <text x="40" y="164" class="fig-tick">same table for every position</text>
+  </svg>
+</div>

@@ -1,0 +1,36 @@
+---
+// Attention weights of the example sentence for one head (hand-built query
+// and key vectors), with or without the causal mask.
+import { SENTENCE, HEADS, exampleScores, attentionWeights } from '../../lib/attention';
+
+interface Props {
+  head?: number;
+  causal?: boolean;
+  title?: string;
+}
+const { head = 0, causal = true } = Astro.props;
+const W = attentionWeights(exampleScores(head), 1, causal);
+const T = SENTENCE.length;
+const cell = 24;
+const left = 60;
+const top = 58;
+const size = left + T * cell + 4;
+const title = Astro.props.title ?? HEADS[head].name;
+---
+
+<div class="chart-fig">
+  <p class="fig-panel-title">{title}</p>
+  <svg viewBox={`0 0 ${size} ${size}`} width="100%" style={`max-width:${size + 40}px`} role="img" aria-label={`Attention weights for the head "${title}"`}>
+    {SENTENCE.map((l, j) => (
+      <text x={left + j * cell + cell / 2} y={top - 6} class="fig-tick" transform={`rotate(-50 ${left + j * cell + cell / 2} ${top - 6})`}>{l}</text>
+    ))}
+    {SENTENCE.map((l, i) => (
+      <text x={left - 6} y={top + i * cell + cell / 2 + 4} text-anchor="end" class="fig-tick">{l}</text>
+    ))}
+    {W.map((r, i) =>
+      r.map((w, j) => (
+        <rect x={left + j * cell} y={top + i * cell} width={cell - 1} height={cell - 1} fill={causal && j > i ? 'var(--border)' : '#4e79a7'} fill-opacity={causal && j > i ? 0.5 : Math.max(0.04, w).toFixed(3)} />
+      )),
+    )}
+  </svg>
+</div>

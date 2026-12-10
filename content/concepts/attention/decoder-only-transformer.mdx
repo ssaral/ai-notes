@@ -3,14 +3,116 @@ id: decoder-only-transformer
 title: Decoder-only transformers
 summary: 'A stack of causally masked transformer blocks trained to predict the next token: the GPT recipe.'
 region: attention
-status: stub
+status: draft
 requires: [transformer-block, causal-masking, positional-information, language-modeling]
-fixes: []
+fixes:
+  - node: rnn
+    problem: Recurrent language models train one step at a time and forget distant context.
 same_idea_as: []
 generalizes: []
-alternative_to: []
+alternative_to: [encoder-decoder-models, encoder-only-models]
 tension: []
-threads: []
-aliases: []
-sources: []
+threads: [residual-stream]
+aliases: [gpt, decoder-only, causal-transformer]
+sources: [radford-2019, vaswani-2017]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import DecoderStackDiagram from '@/components/figures/DecoderStackDiagram.astro';
+import AttentionExplorer from '@/widgets/AttentionExplorer';
+
+## Why it exists
+
+The original transformer had two halves: an encoder that read the source sentence and a decoder that wrote the translation (<C id="encoder-decoder-models" />). For <C id="language-modeling" /> there is no separate source: the text is both the input and the thing to predict. Keeping only the decoder half, with its causal mask, gives one stack that reads a sequence and predicts every next token in parallel. Scaled up, this is the design of GPT-2 (Radford et al., 2019) and of most large language models since.
+
+## Plain-words intuition
+
+Everything on this track, assembled. Tokens are cut from text (<C id="tokenization" />), looked up in an embedding table and tagged with their positions. A tall stack of identical <C id="transformer-block" />s lets each position gather what it needs from earlier positions and think about it. At the top, every position turns its vector into a probability for every possible next token, and training compares those with the tokens that actually came next.
+
+Where the analogy breaks: "assembled" suggests the parts work separately. The blocks only become useful together, trained end to end on enormous amounts of text.
+
+## Picture
+
+<Figure kind="sketch" caption="A decoder-only transformer, bottom to top: embed, stack masked blocks, normalize, score the vocabulary. Every position predicts the token after it, in one pass.">
+  <DecoderStackDiagram />
+</Figure>
+
+## The equation, decoded
+
+After the last block, each position's vector is normalized and scored against the whole vocabulary:
+
+<Eq
+  tex="\ta{z_t} = \tb{W_U}\, \tc{\mathrm{LN}}\big(\td{x_t^{\text{out}}}\big), \qquad \te{P}(x_{t+1} \mid x_1, \dots, x_t) = \mathrm{softmax}(\ta{z_t})"
+  read="the final vector at position t, normalized and multiplied by the output matrix, gives one score per token; the softmax turns the scores into the prediction for the next token."
+  terms={[
+    { tex: 'z_t', symbol: 'z', meaning: 'the logits at position t: one score for each of the V tokens' },
+    { tex: 'W_U', symbol: 'W', meaning: 'the output (unembedding) matrix, V × d; often the transpose of the embedding table' },
+    { tex: '\\mathrm{LN}', symbol: 'LN(·), FFN(·)', meaning: 'the final layer norm' },
+    { tex: 'x_t^{\\text{out}}', symbol: 'x', meaning: 'the vector at position t after the last block' },
+    { tex: 'P', symbol: 'P(·)', meaning: 'the model\'s distribution over the next token' },
+  ]}
+/>
+
+At the bottom, $x_t^{(0)}$ is the token's embedding plus its position information (<C id="positional-information" />). Thanks to the <C id="causal-masking">causal mask</C>, position $t$ only ever sees tokens $1$ to $t$, so one forward pass over a training sequence yields a valid next-token prediction at every position.
+
+**Worked example.** GPT-2's four models range from 12 blocks of width 768 to 48 blocks of width 1,600, with a 50,257-token vocabulary and 1,024-token context (Radford et al., 2019). Counting every weight from those settings (embeddings, positions, $12d^2$ per block plus biases and norms) gives 124.4 million parameters for the smallest model, which the paper's table lists as 117 million, and 1,557.6 million for the largest, listed as 1,542 million.
+
+<Deeper title="Why decoder-only won">
+
+Three properties fit together. Every token of every document is a training example, so no labels are needed. The causal mask makes training fully parallel while generation stays a simple loop: predict, append, repeat (<C id="autoregressive-decoding" />). And one architecture handles every task that can be phrased as text continuation, so a single scaled-up model covers translation, question answering and code without task-specific heads. Encoder-only models (<C id="encoder-only-models" />) see in both directions and suit classification, but cannot generate in this simple way.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="What does the causal mask let each position see?"
+  tryThis="Keep the mask on and click down the rows: each word sees only itself and what came before, which is exactly what it may use to predict the next word."
+  fidelity="illustration"
+>
+  <AttentionExplorer client:visible />
+</WidgetFrame>
+
+- **Training is next-token prediction on everything.** The loss is <C id="cross-entropy-loss" /> averaged over every position of every sequence (<C id="next-token-pretraining" />).
+- **Size is set by depth, width and vocabulary;** parameter count and training compute follow from them (<C id="parameter-count-flops" />), and how loss improves with size and data is the subject of <C id="scaling-laws" />.
+- **Generation reuses work.** Keys and values of earlier tokens are cached, so each new token costs one pass for one position, not a full recomputation (<C id="kv-cache" />).
+- **Most modern changes are swaps of parts,** not new designs: rotary positions (<C id="rope" />), RMSNorm, gated feed-forward blocks, grouped-query attention, mixtures of experts. The skeleton is the one on this page.
+
+## Check yourself
+
+<details>
+<summary>A training sequence has 1,024 tokens. How many next-token predictions does one forward pass produce, and why are they all valid?</summary>
+
+1,024 (the last one predicts the token after the sequence, so 1,023 have a target inside it). They are valid because the causal mask stops each position from seeing the token it must predict.
+</details>
+
+<details>
+<summary>Why does the smallest GPT-2 model spend about a third of its parameters before the first block?</summary>
+
+The embedding table is 50,257 × 768 ≈ 38.6 million parameters, against about 85 million in the twelve blocks. In small models with large vocabularies, the table is a big share; in large models it becomes small.
+</details>
+
+## Minimal code
+
+```python
+def gpt2_parameters(layers, d, vocab=50_257, context=1_024):
+    embeddings = vocab * d + context * d               # token table + learned positions
+    attention = 4 * d * d + 4 * d                      # W_Q, W_K, W_V, W_O and biases
+    feed_forward = 8 * d * d + 5 * d                   # d -> 4d -> d, with biases
+    norms = 4 * d                                      # two layer norms per block
+    return embeddings + layers * (attention + feed_forward + norms) + 2 * d   # + final norm
+
+for layers, d, listed in [(12, 768, 117), (24, 1024, 345), (36, 1280, 762), (48, 1600, 1542)]:
+    print(listed, round(gpt2_parameters(layers, d) / 1e6, 1))
+# 117 124.4
+# 345 354.8
+# 762 774.0
+# 1542 1557.6
+```
+
+In PyTorch with Hugging Face: `transformers.GPT2LMHeadModel.from_pretrained("gpt2")`; `sum(p.numel() for p in model.parameters())` counts the weights.

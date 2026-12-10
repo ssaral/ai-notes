@@ -209,6 +209,8 @@ One file, `content/notation.yaml`, defines every symbol: meaning, shape, and the
 
 Collisions like the β and E cases are decided once, here, and recorded in the decision log. Hessian eigenvalues follow the β rule: always subscripted (λᵢ, λ\_max, λ\_min), because bare λ is weight decay; the condition number is κ.
 
+Three more collisions were settled when the transformer pages were written. Attention's queries, keys and values are bold (𝐐, 𝐊, 𝐕), because plain V is the vocabulary size. A recurrent network's state is always written with its step (h\_t), because bare h is the number of heads. The sigmoid is always written with its argument, σ(·), because σ² is a variance.
+
 ## Visuals
 
 Make a visual interactive only when the intuition comes from changing something. Everything else is a clean static SVG, and most visuals should be static.
@@ -472,16 +474,18 @@ The work runs in six phases, each opened by a gate. No dates are set yet; the ph
 
 Phase 2 is the decisive gate: it fixes the page template, visual language and widget spec on about 15 concepts before anything scales. Once it passes, phases 3 to 5 can run in parallel.
 
-**Progress, as of 2026-12-10:** Phases 0 to 2 are done: skeleton v1 is frozen, the 16-page optimization track is written as drafts, and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 3 runs in two parts. Part 1 is written: supervised learning, logistic and softmax regression, cross-entropy, the neuron, the MLP, backpropagation and embeddings, with the classifier playground. Part 2 is next: language modelling to the decoder-only transformer, with the attention and tokenizer widgets. The technical review of written pages and the site redesign are still to come.
+**Progress, as of 2026-12-10:** Phases 0 to 3 are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Both the optimization track (16 pages) and the regression-to-transformer track (17 pages) read end to end, which is the Phase 3 gate, and the tokenization page is written. Six widgets are live: the optimizer playground, the batch-size and schedule explorers, the classifier playground, the BPE stepper and the attention explorer. Next: Phase 4 (training at scale and post-training), the technical review of written pages, and the site redesign.
 
 ## Decisions, open questions and parking lot
 
-Twenty-four decisions are made; seven questions are still open.
+Twenty-six decisions are made; seven questions are still open.
 
 **Decision log** (newest first)
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-10 | Phase 3 gate passed: the regression-to-transformer track reads end to end | All 17 pages are drafts; review against the definition of done comes with the technical review |
+| 2026-12-10 | Bold 𝐐, 𝐊, 𝐕 for attention; h\_t for RNN states; σ(·) with its argument | Plain V stays the vocabulary size, bare h the number of heads, σ² a variance |
 | 2026-12-10 | Site live at ai-notes-sable.vercel.app | Deploys from main on every push; SITE\_URL set to that address; updates arrive as git bundles |
 | 2026-12-10 | Phase 3 in two parts | Part 1: supervised learning to embeddings, with the classifier playground; part 2: language modelling to the decoder-only transformer, with the attention and tokenizer widgets |
 | 2026-12-10 | Page template and equation style approved | Colour-coded terms with a plain-words reading; widget look and behaviour reviewed after deployment |

@@ -3,14 +3,119 @@ id: multi-head-attention
 title: Multi-head attention
 summary: Run several attention operations side by side, each in its own smaller subspace.
 region: attention
-status: stub
+status: draft
 requires: [self-attention]
-fixes: []
+fixes:
+  - node: self-attention
+    problem: One attention pattern per layer averages together different kinds of relations a token needs at the same time.
 same_idea_as: []
-generalizes: []
+generalizes: [self-attention]
 alternative_to: []
 tension: []
 threads: [low-rank]
-aliases: []
-sources: []
+aliases: [attention-heads, mha]
+sources: [vaswani-2017, michel-2019]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import AttentionMap from '@/components/figures/AttentionMap.astro';
+import AttentionExplorer from '@/widgets/AttentionExplorer';
+
+## Why it exists
+
+A token often needs several things at once: the noun its pronoun refers to, the word just before it, the verb of its clause. With a single <C id="self-attention" /> pattern per layer, each token gets one weighted average, and these different needs blur into one mix. Multi-head attention runs several attention operations in parallel, each with its own queries, keys and values, so each head can specialize in one kind of relation (Vaswani et al., 2017).
+
+## Plain-words intuition
+
+Instead of one reader skimming a page for everything, a team of readers each looks for one kind of thing: one tracks who is doing what, another watches the word just before, another notes punctuation. Their notes are pinned side by side and then summarized together.
+
+Where the analogy breaks: nobody assigns the heads their jobs. Specializations emerge in training, are often hard to name, and many heads turn out to be redundant.
+
+## Picture
+
+<Figure kind="synthetic" caption="Three heads on the same sentence, each attending by a different rule: who the word is about, the previous word, and the function words around it. Hand-built to show the kinds of patterns trained heads learn.">
+  <AttentionMap head={0} title="Head 1: who is this about?" />
+  <AttentionMap head={1} title="Head 2: previous word" />
+  <AttentionMap head={2} title="Head 3: function words" />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\mathrm{MHA}}(X) = \big[\,\mathrm{head}_1;\ \dots;\ \mathrm{head}_{\tb{h}}\,\big]\, \tc{W_O}, \qquad \mathrm{head}_i = \mathrm{Attention}\big(X \tc{W_Q^{(i)}},\ X \tc{W_K^{(i)}},\ X \tc{W_V^{(i)}}\big)"
+  read="run h attention operations, each with its own projections into a smaller space, place their outputs side by side, and mix them with one more matrix."
+  terms={[
+    { tex: '\\mathrm{MHA}', symbol: 'MHA(·)', meaning: 'multi-head attention over the token vectors X' },
+    { tex: 'h', symbol: 'h', meaning: 'the number of heads; each works in d_k = d / h dimensions' },
+    { tex: 'W_O, W_Q^{(i)}, \\dots', symbol: 'W', meaning: 'per-head projections into the head\'s subspace, and the output projection that mixes the heads' },
+  ]}
+/>
+
+Because each head works in $d/h$ dimensions, all $h$ heads together cost the same as one full-width head: the projections still have $4d^2$ parameters in total. In code, the heads are not separate operations; the projected matrices are reshaped into $h$ slices and attended in one batched computation.
+
+**Worked example.** GPT-2's smallest model has $d = 768$ and 12 heads, so each head attends in $768 / 12 = 64$ dimensions. The four projection matrices hold $4 \times 768^2 = 2{,}359{,}296$ weights per layer, exactly as many as a single 768-wide head would need.
+
+<Deeper title="Heads, low rank, and redundancy">
+
+Each head's score matrix $X W_Q^{(i)} (X W_K^{(i)})^\top$ has rank at most $d_k$, so a head can only express relations that fit in its small subspace; more heads buy more distinct patterns per layer at the same cost. But not all are needed: Michel et al. (2019) found that a large share of heads can be removed from trained models at test time with little loss, and some layers keep working with a single head. Variants that share keys and values across heads cut the memory needed at generation time (<C id="multi-query-attention" />, <C id="grouped-query-attention" />).
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="How do different heads read the same sentence?"
+  tryThis="Switch between the three heads and click the rows for 'it', 'mat' and 'tired'. The same token gathers completely different information in each head."
+  fidelity="illustration"
+>
+  <AttentionExplorer client:visible heads />
+</WidgetFrame>
+
+- **Specialized heads do appear in trained models,** for example heads that look at the previous token, and pairs of heads that together copy a pattern seen earlier in the context (<C id="induction-heads" />).
+- **Head count is a tuning choice, not a capacity knob.** With $d$ fixed, more heads means narrower heads at the same parameter count; common choices keep each head at 64 or 128 dimensions.
+- **At generation time, heads multiply memory.** Each head's keys and values are cached per token, which is why sharing them across heads matters for long contexts (<C id="kv-cache" />).
+
+## Check yourself
+
+<details>
+<summary>A model has d = 4,096 and 32 heads. How wide is each head, and how many parameters do the four projection matrices have per layer?</summary>
+
+Each head is 4,096 / 32 = 128 wide. The projections have 4 × 4,096² ≈ 67.1 million parameters, the same as with any number of heads.
+</details>
+
+<details>
+<summary>Why not give every head the full width d?</summary>
+
+It would multiply the parameters and compute by h. Splitting the width keeps the cost of one full-width head while still allowing h different attention patterns.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+T, d, h = 5, 12, 3
+d_k = d // h                                          # each head works in a 4-number subspace
+X = rng.normal(size=(T, d))
+W_Q, W_K, W_V, W_O = (rng.normal(size=(d, d)) / np.sqrt(d) for _ in range(4))
+
+def split(M):                                         # (T, d) -> (h, T, d_k)
+    return M.reshape(T, h, d_k).transpose(1, 0, 2)
+
+Q, K, V = split(X @ W_Q), split(X @ W_K), split(X @ W_V)
+scores = Q @ K.transpose(0, 2, 1) / np.sqrt(d_k) + np.triu(np.full((T, T), -np.inf), 1)
+A = np.exp(scores - scores.max(-1, keepdims=True)); A /= A.sum(-1, keepdims=True)
+heads = A @ V                                         # (h, T, d_k): one result per head
+out = heads.transpose(1, 0, 2).reshape(T, d) @ W_O    # concatenate, then mix
+print(out.shape)                                      # (5, 12)
+print(np.round(A[:, 4], 2))                           # the last token's weights: one row per head
+print(4 * d * d, "parameters, however many heads")    # 576
+```
+
+In PyTorch: `torch.nn.MultiheadAttention(embed_dim=768, num_heads=12)`.
