@@ -1,18 +1,124 @@
 ---
 id: momentum
 title: Momentum
-summary: Keep a running average of past gradients, so consistent directions build speed and back-and-forth jitter cancels.
+summary: Keep a running sum of past gradients, so consistent directions build speed and back-and-forth jitter cancels.
 region: optimization
-status: stub
+status: draft
 requires: [sgd, conditioning]
 fixes:
-- node: sgd
-  problem: In narrow valleys SGD zig-zags across and crawls along.
+  - node: sgd
+    problem: In narrow valleys SGD zig-zags across and crawls along.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: [moving-averages]
-aliases: []
-sources: []
+aliases: [heavy-ball, polyak-momentum]
+sources: [polyak-1964, sutskever-2013, goh-2017]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import ContourRuns from '@/components/figures/ContourRuns.astro';
+import OptimizerPlayground from '@/widgets/OptimizerPlayground';
+
+## Why it exists
+
+In a narrow valley, <C id="sgd" /> spends its effort bouncing between the steep walls while creeping along the gentle floor. No single learning rate fixes this: one small enough to survive the walls is too small for the floor (<C id="conditioning" />). Momentum fixes it by remembering where previous steps went.
+
+## Plain-words intuition
+
+Roll a heavy ball down the valley instead of taking careful steps. Each push across the valley is followed by a push back, so the sideways motion cancels out. The pushes along the floor all point the same way, so the ball keeps gaining speed in that direction. The ball's inertia filters the noise and amplifies the trend.
+
+Where the analogy breaks: a real ball keeps rolling forever on a frictionless floor. Momentum has built-in friction, the coefficient μ: each step keeps only a fraction μ of the previous velocity.
+
+## Picture
+
+<Figure caption="Starting near one end of the narrow valley, gradient descent zig-zags across it and slows as it nears the minimum. Momentum builds speed along the floor and gets the loss below 0.001 in 28 steps instead of 57.">
+  <ContourRuns
+    surface="valley"
+    start={[-2.66, -0.91]}
+    runs={[
+      { label: 'gradient descent, η = 0.07', lr: 0.07, steps: 40, color: '#8a867d' },
+      { label: 'momentum, η = 0.03, μ = 0.7', optimizer: 'momentum', lr: 0.03, beta1: 0.7, steps: 40, color: '#e15759' },
+    ]}
+  />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{m_{t+1}} = \tb{\mu}\, \ta{m_t} + \tc{\nabla L(\theta_t)}, \qquad \theta_{t+1} = \theta_t - \td{\eta}\, \ta{m_{t+1}}"
+  read="the velocity is mostly the old velocity plus the new gradient, and the parameters move along the velocity."
+  terms={[
+    { tex: 'm', symbol: 'm', meaning: 'the velocity (momentum buffer): a running sum of past gradients' },
+    { tex: '\\mu', symbol: 'μ', meaning: 'how much of the old velocity to keep each step, typically 0.9' },
+    { tex: '\\nabla L', symbol: '∇L', meaning: 'the new gradient (from a minibatch, in practice)' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate' },
+  ]}
+/>
+
+If the gradient points the same way every step, the velocity grows to $1/(1-\mu)$ times the gradient: ten times for $\mu = 0.9$. So momentum multiplies the effective step along consistent directions, while gradients that flip sign keep cancelling.
+
+**Worked example.** On the narrow valley (curvatures 1 and 25), plain gradient descent with its best learning rate needs **87 steps** to shrink the distance to the minimum a thousandfold. Momentum with its best settings, $\eta = 0.111$ and $\mu = 0.444$, needs **27**. Momentum is not automatically faster, though: with the usual $\mu = 0.9$ and a learning rate of 0.01 or 0.02 left untuned, the same problem takes 94 to 108 steps, because the ball overshoots and sloshes back and forth.
+
+<Deeper title="Why momentum's speed-up is a square root">
+
+On a quadratic, gradient descent's best per-step rate is $(\kappa - 1)/(\kappa + 1)$, where $\kappa$ is the condition number. Polyak (1964) showed that with $\eta = 4/(\sqrt{\lambda_{\max}} + \sqrt{\lambda_{\min}})^2$ and $\mu = \left(\frac{\sqrt{\kappa} - 1}{\sqrt{\kappa} + 1}\right)^2$, the rate becomes $(\sqrt{\kappa} - 1)/(\sqrt{\kappa} + 1)$. Momentum effectively replaces $\kappa$ by $\sqrt{\kappa}$: for $\kappa = 25$ the rate improves from $24/26 \approx 0.92$ to $4/6 \approx 0.67$. Goh (2017) walks through this direction by direction. The guarantee is for quadratics near the minimum; on general losses momentum is a strong heuristic, not a theorem.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="Does momentum beat gradient descent in the narrow valley?"
+  tryThis="Compare the paths, then raise μ toward 0.99 and watch the ball overshoot and slosh. Switch on Nesterov: it looks ahead before it pushes, which damps the overshoot."
+  fidelity="real"
+>
+  <OptimizerPlayground client:visible surface="valley" optimizers={['gd', 'momentum', 'nesterov']} show={['gd', 'momentum']} beta1={0.7} lr={{ momentum: 0.03, nesterov: 0.03 }} start={[-2.66, -0.91]} />
+</WidgetFrame>
+
+- **Loss oscillates with a slow, regular rhythm:** momentum is too high, or the learning rate too high for that momentum. Lower one of them.
+- **Raising μ without lowering η makes training unstable:** the effective step along steady directions is about $\eta / (1 - \mu)$, so going from 0.9 to 0.99 makes it ten times larger.
+- **Momentum is a standard part of deep learning, not an optional extra.** Sutskever et al. (2013) found that SGD with well-tuned momentum and good initialization trains deep and recurrent networks that had seemed to need second-order methods. In <C id="adam" />, $\beta_1$ plays the same role.
+- **Nesterov momentum** (<C id="nesterov-momentum" />) evaluates the gradient at the point the velocity is about to carry you to, which corrects overshoots one step earlier.
+
+## Check yourself
+
+<details>
+<summary>With μ = 0.9 and a gradient that stays constant at g, what does the velocity settle to? And with μ = 0.99?</summary>
+
+10g and 100g. The velocity settles where m = μm + g, that is m = g / (1 − μ).
+</details>
+
+<details>
+<summary>Gradients alternate between +1 and −1 every step. Roughly what does the velocity do with μ = 0.9?</summary>
+
+It stays small, swinging between about +0.53 and −0.53 instead of growing: each new gradient mostly cancels the last. That is momentum damping zig-zag.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+h = np.array([1.0, 25.0])                      # curvatures of the narrow valley
+
+def steps_to_converge(lr, mu, tol=1e-3):
+    theta, m = np.ones(2), np.zeros(2)
+    for step in range(1, 10_000):
+        m = mu * m + h * theta                 # gradient of 0.5 * sum(h * theta^2)
+        theta = theta - lr * m
+        if np.abs(theta).max() < tol:
+            return step
+
+print(steps_to_converge(2 / 26, 0.0))          # 87: plain gradient descent, best rate
+print(steps_to_converge(4 / 36, 4 / 9))        # 27: momentum, best settings
+print(steps_to_converge(0.02, 0.9))            # 108: momentum, untuned
+```
+
+In PyTorch: `torch.optim.SGD(params, lr=0.01, momentum=0.9)`, and `nesterov=True` for Nesterov momentum.

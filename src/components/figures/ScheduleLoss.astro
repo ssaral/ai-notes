@@ -1,0 +1,29 @@
+---
+// Expected loss of SGD on the noisy quadratic model (the same model as the
+// batch-size explorer) under three learning-rate schedules with the same peak.
+// Computed exactly, step by step.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const H = Array.from({ length: 100 }, (_, i) => 1 / (i + 1));
+const T = 3000;
+const peak = 0.8;
+const noise = 0.02; // per-step gradient noise, sigma^2 / B
+const schedules: Record<string, { label: string; f: (t: number) => number; color: string; dashed?: boolean }> = {
+  constant: { label: 'constant learning rate', f: () => peak, color: '#8a867d', dashed: true },
+  cosine: { label: 'cosine decay', f: (t) => peak * 0.5 * (1 + Math.cos((Math.PI * t) / T)), color: RUN_COLORS[1] },
+  wsd: { label: 'warmup-stable-decay (cooldown: last 20%)', f: (t) => (t < 0.8 * T ? peak : (peak * (T - t)) / (0.2 * T)), color: RUN_COLORS[3] },
+};
+const series = Object.values(schedules).map((s) => {
+  let m = H.map(() => 1);
+  const pts: [number, number][] = [];
+  for (let t = 0; t < T; t++) {
+    const eta = s.f(t);
+    m = m.map((mi, i) => (1 - eta * H[i]) ** 2 * mi + eta * eta * noise * H[i]);
+    if (t % 10 === 9) pts.push([t + 1, 0.5 * m.reduce((acc, mi, i) => acc + H[i] * mi, 0)]);
+  }
+  return { label: s.label, color: s.color, dashed: s.dashed, points: pts };
+});
+---
+
+<LineChart series={series} xLabel="training step" yLabel="expected loss" yLog xDomain={[0, 3000]} yDomain={[1e-3, 0.1]} xTicks={[0, 1000, 2000, 3000]} width={520} height={290} />

@@ -1,0 +1,25 @@
+---
+// Effective step size per unit of gradient under AdaGrad and RMSProp when the
+// gradient stays the same (g = 1) every step. AdaGrad divides by the root of
+// the running sum of squares, RMSProp by the root of a moving average.
+import LineChart from './LineChart.astro';
+import { OPTIMIZER_COLORS } from '../../lib/palette';
+
+const T = 1000;
+const ada: [number, number][] = [];
+const rms: [number, number][] = [];
+let sum = 0;
+let avg = 0;
+for (let t = 1; t <= T; t++) {
+  sum += 1;
+  avg = 0.9 * avg + 0.1;
+  ada.push([t, 1 / Math.sqrt(sum)]);
+  rms.push([t, 1 / Math.sqrt(avg)]);
+}
+const series = [
+  { label: 'AdaGrad: 1 / √(sum of squared gradients)', color: OPTIMIZER_COLORS.adagrad, points: ada },
+  { label: 'RMSProp (β₂ = 0.9): 1 / √(moving average)', color: OPTIMIZER_COLORS.rmsprop, points: rms },
+];
+---
+
+<LineChart series={series} xLabel="step t" yLabel="step size per unit of learning rate" xLog yLog xDomain={[1, 1000]} yDomain={[0.01, 10]} width={520} height={280} />

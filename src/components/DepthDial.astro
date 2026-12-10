@@ -16,9 +16,9 @@
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('.depth-dial button')];
   const read = () => {
     try {
-      return localStorage.getItem(KEY) ?? '2';
+      return localStorage.getItem(KEY) ?? '1';
     } catch {
-      return '2';
+      return '1';
     }
   };
   const apply = (depth: string) => {
@@ -29,7 +29,7 @@
   };
   for (const b of buttons) {
     b.addEventListener('click', () => {
-      const depth = b.dataset.depth ?? '2';
+      const depth = b.dataset.depth ?? '1';
       try {
         localStorage.setItem(KEY, depth);
       } catch {

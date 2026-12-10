@@ -3,7 +3,7 @@ id: weight-decay
 title: Weight decay
 summary: Shrink every weight a little at each step, pulling the model towards smaller weights.
 region: training-dynamics
-status: stub
+status: draft
 requires: [l2-regularization, sgd]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,117 @@ alternative_to: []
 tension: [weight-decay-without-overfitting]
 threads: []
 aliases: []
-sources: []
+sources: [krogh-hertz-1991, loshchilov-hutter-2019, dangelo-2024-wd, touvron-2023-llama]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import ContourRuns from '@/components/figures/ContourRuns.astro';
+import OptimizerPlayground from '@/widgets/OptimizerPlayground';
+
+## Why it exists
+
+Left alone, a network's weights can grow as large as the data allows, and large weights let a model fit quirks of its training set. The classic fix is to prefer small weights (Krogh and Hertz, 1991): shrink every weight a little at each step, so a weight stays large only if the data keeps pushing it there.
+
+## Plain-words intuition
+
+Imagine every weight sitting on a spring that pulls it toward zero. The gradient pulls the weight toward wherever the data wants it; the spring pulls back. Where the loss cares a lot about a weight, the gradient wins and the weight barely moves. Where the loss hardly cares, the spring wins and the weight shrinks. Weight decay removes what the data does not insist on.
+
+Where the analogy breaks: in modern training, the "spring" matters less for keeping the model simple than for how it changes the path of optimization. See the reality check below.
+
+## Picture
+
+<Figure caption="With weight decay the run settles at a compromise between the loss minimum (the star) and zero. The shallow horizontal direction gives way far more than the steep vertical one.">
+  <ContourRuns
+    surface="offset"
+    runs={[
+      { label: 'gradient descent', lr: 0.3, steps: 60, color: '#8a867d' },
+      { label: 'gradient descent + weight decay, λ = 0.5', lr: 0.3, steps: 60, wd: 0.5, color: '#4e79a7' },
+    ]}
+  />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\theta_{t+1}} = (1 - \tb{\eta}\,\tc{\lambda})\, \ta{\theta_t} - \tb{\eta}\, \td{\nabla L(\theta_t)}"
+  read="shrink the weights by a small fraction, then take the usual gradient step."
+  terms={[
+    { tex: '\\theta', symbol: 'θ', meaning: 'the weights' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate' },
+    { tex: '\\lambda', symbol: 'λ', meaning: 'the weight-decay coefficient: how hard the spring pulls' },
+    { tex: '\\nabla L', symbol: '∇L', meaning: 'the gradient of the loss' },
+  ]}
+/>
+
+For plain gradient descent this is exactly the same as adding an <C id="l2-regularization" /> penalty $\frac{\lambda}{2}\lVert\theta\rVert^2$ to the loss: the penalty's gradient is $\lambda\theta$, and $\eta(\nabla L + \lambda\theta)$ expands to the equation above. For adaptive optimizers such as <C id="adam" /> the two are **not** the same, which is the story of <C id="adamw" />.
+
+**Worked example.** In the picture, the loss minimum is at $(1.8, 1.2)$ with curvatures 0.4 (horizontal) and 3 (vertical). With $\lambda = 0.5$ the run settles where gradient and spring balance, at $(0.8, 1.03)$: the shallow coordinate falls by more than half, the steep one by only 14%. And the spring alone is slow but relentless: with $\eta\lambda = 0.001$, a weight that gets no gradient shrinks to **37%** of its size after 1,000 steps.
+
+<Deeper title="Where the compromise lands">
+
+Adding $\frac{\lambda}{2}\lVert\theta\rVert^2$ to a quadratic loss with curvature $h_i$ along direction $i$ moves the minimum from $c_i$ to $\frac{h_i}{h_i + \lambda}\, c_i$. Directions with $h_i \gg \lambda$ keep their value; directions with $h_i \ll \lambda$ are pulled almost to zero. Weight decay is a soft filter that removes the directions the loss is flat in. In the picture, $\frac{0.4}{0.9} \times 1.8 = 0.8$ and $\frac{3}{3.5} \times 1.2 \approx 1.03$.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="Which directions does weight decay pull on hardest?"
+  tryThis="Slide the weight decay up from 0 and watch where the run ends: the flat horizontal direction gives way first, the steep vertical one last."
+  fidelity="real"
+>
+  <OptimizerPlayground client:visible surface="offset" optimizers={['gd', 'momentum']} show={['gd']} decay />
+</WidgetFrame>
+
+- **Typical values are small per step but large in effect.** LLaMA used a weight decay of 0.1 with AdamW (Touvron et al., 2023). What matters is the product $\eta\lambda$: the weights' memory of their starting values fades over roughly $1/(\eta\lambda)$ steps.
+- **Biases and normalization gains are often left undecayed** in transformer codebases, since pulling a layer-norm gain toward zero has no simplicity benefit.
+- **Too much decay:** the training loss stalls above where it should be, because the spring outweighs the data.
+- **The coefficient interacts with the learning rate.** Under SGD the shrink per step is $\eta\lambda$, so halving the learning rate halves the decay. Re-tune $\lambda$ when the learning rate or schedule changes.
+
+## Reality check
+
+<RealityCheckNote id="weight-decay-without-overfitting">
+Language models trained for about one pass over their data have little overfitting to prevent, yet weight decay still helps. D'Angelo et al. (2024) find that in this regime it lowers the training loss itself and improves stability, by changing the optimization dynamics rather than by regularizing.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>With η = 0.01 and λ = 0.1, roughly how many steps until a weight that receives no gradient has shrunk to about a third of its size?</summary>
+
+About 1,000. Each step multiplies it by 1 − ηλ = 0.999, and 0.999 to the power 1,000 is about e⁻¹ ≈ 0.37.
+</details>
+
+<details>
+<summary>The loss has curvature 100 along one direction and 0.01 along another, and λ = 1. Which minimum coordinate does weight decay change more?</summary>
+
+The flat one: it shrinks by the factor 0.01 / 1.01, almost to zero, while the steep one keeps 100 / 101 of its value.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+h = np.array([0.4, 3.0])                     # curvatures of the off-centre bowl
+center = np.array([1.8, 1.2])                # where the loss is lowest
+
+def train(lr=0.3, wd=0.0, steps=2000):
+    theta = np.array([-2.4, -2.2])
+    for _ in range(steps):
+        grad = h * (theta - center)
+        theta = (1 - lr * wd) * theta - lr * grad
+    return np.round(theta, 2)
+
+print(train())                     # [1.8 1.2]: no decay, the true minimum
+print(train(wd=0.5))               # [0.8  1.03]: pulled in, flat axis most
+print(round(0.999 ** 1000, 2))     # 0.37: decay alone over 1,000 steps
+```
+
+In PyTorch: `torch.optim.SGD(params, lr=0.1, weight_decay=5e-4)`; for Adam, use `torch.optim.AdamW`.

@@ -61,6 +61,12 @@ Surfaces, optimizer update rules and colours live in `src/lib/surfaces.ts`,
 `src/lib/optimizers.ts` and `src/lib/palette.ts`, shared by figures and widgets,
 so every picture uses the same landscapes, rules and colours.
 
+Widgets so far: `OptimizerPlayground` (props `surface`, `optimizers`, `show`, `lr`,
+`beta1`, `start`, `noise`, `decay` for the weight-decay controls, `lockSurface`),
+`BatchSizeExplorer` and `ScheduleExplorer` (both on the noisy quadratic model).
+Every number quoted in a page's text is computed by code (the page's own
+Minimal code, a figure, or a script), never by hand.
+
 ## Rules that are easy to break
 
 1. **Ids are permanent.** Never rename a concept id. To change a name, change
@@ -97,9 +103,10 @@ so every picture uses the same landscapes, rules and colours.
 ## Current phase
 
 Phases 0 and 1 are done; skeleton v1 is frozen (277 concepts). Phase 2, the
-vertical slice, is in progress: the page components, the optimizer playground,
-the batch-size explorer and the first seven pages of the optimization track
-(linear regression to batch size) are written as drafts. Next: the remaining
-nine pages of the track (momentum to warmup-stable-decay), after the template
-and visual language are approved. Image generation and classic ML beyond the
+vertical slice, is written: all 16 pages of the "Optimizers from scratch" track
+(linear regression to warmup-stable-decay) and its four reality checks are
+drafts, with the optimizer playground, the batch-size explorer and the schedule
+explorer. The template, the equation style and the Intuition default depth are
+approved. Next: an independent technical review of the track (draft to stable),
+deployment, then Phase 3. Image generation and classic ML beyond the
 basics are deferred, to be added later.

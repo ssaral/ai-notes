@@ -4,7 +4,7 @@
 // reproducible.
 import type { Vec } from './surfaces';
 
-export type OptimizerId = 'gd' | 'momentum' | 'nesterov' | 'rmsprop' | 'adam';
+export type OptimizerId = 'gd' | 'momentum' | 'nesterov' | 'adagrad' | 'rmsprop' | 'adam';
 
 export interface RunOptions {
   optimizer: OptimizerId;
@@ -18,6 +18,10 @@ export interface RunOptions {
   beta2?: number;
   eps?: number;
   seed?: number;
+  /** L2 penalty: adds l2 * θ to the gradient, before the optimizer sees it. */
+  l2?: number;
+  /** Decoupled weight decay (AdamW style): θ ← θ − lr · wd · θ after each step. */
+  decoupledWd?: number;
 }
 
 export interface Run {
@@ -51,6 +55,7 @@ export const OPTIMIZER_TITLES: Record<OptimizerId, string> = {
   gd: 'Gradient descent',
   momentum: 'Momentum',
   nesterov: 'Nesterov',
+  adagrad: 'AdaGrad',
   rmsprop: 'RMSProp',
   adam: 'Adam',
 };
@@ -61,6 +66,8 @@ export function runOptimizer(o: RunOptions): Run {
   const b1 = o.beta1 ?? 0.9;
   const b2 = o.beta2 ?? 0.999;
   const eps = o.eps ?? 1e-8;
+  const l2 = o.l2 ?? 0;
+  const wd = o.decoupledWd ?? 0;
   const normal = gaussian(o.seed ?? 1);
   let [x, y] = o.start;
   let v: Vec = [0, 0]; // momentum buffer, or Adam's first moment
@@ -68,7 +75,7 @@ export function runOptimizer(o: RunOptions): Run {
   const points: Vec[] = [[x, y]];
   const noisyGrad = (px: number, py: number): Vec => {
     const [gx, gy] = grad(px, py);
-    return [gx + noise * normal(), gy + noise * normal()];
+    return [gx + noise * normal() + l2 * px, gy + noise * normal() + l2 * py];
   };
   for (let t = 1; t <= steps; t++) {
     let dx: number;
@@ -84,6 +91,10 @@ export function runOptimizer(o: RunOptions): Run {
       const [gx, gy] = noisyGrad(x - lr * b1 * v[0], y - lr * b1 * v[1]);
       v = [b1 * v[0] + gx, b1 * v[1] + gy];
       [dx, dy] = [lr * v[0], lr * v[1]];
+    } else if (optimizer === 'adagrad') {
+      const [gx, gy] = noisyGrad(x, y);
+      s = [s[0] + gx * gx, s[1] + gy * gy];
+      [dx, dy] = [(lr * gx) / (Math.sqrt(s[0]) + eps), (lr * gy) / (Math.sqrt(s[1]) + eps)];
     } else if (optimizer === 'rmsprop') {
       const [gx, gy] = noisyGrad(x, y);
       s = [b2 * s[0] + (1 - b2) * gx * gx, b2 * s[1] + (1 - b2) * gy * gy];
@@ -96,8 +107,8 @@ export function runOptimizer(o: RunOptions): Run {
       const c2 = 1 - b2 ** t;
       [dx, dy] = [(lr * (v[0] / c1)) / (Math.sqrt(s[0] / c2) + eps), (lr * (v[1] / c1)) / (Math.sqrt(s[1] / c2) + eps)];
     }
-    x -= dx;
-    y -= dy;
+    x -= dx + lr * wd * x;
+    y -= dy + lr * wd * y;
     if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 1e4 || Math.abs(y) > 1e4) {
       return { points, diverged: true };
     }

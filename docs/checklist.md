@@ -1,6 +1,6 @@
 # AI field notes: design and content checklist
 
-> **Mirror.** The live version of this checklist is the Claude Doc [AI field notes: design and content checklist](https://claude.ai/artifact/D1yE2SQzYsPpXeSNiXsDi9). When the two differ, the live doc wins: update this file from it in the same pull request as any rule change. Last mirrored 2026-12-09.
+> **Mirror.** The live version of this checklist is the Claude Doc [AI field notes: design and content checklist](https://claude.ai/artifact/D1yE2SQzYsPpXeSNiXsDi9). When the two differ, the live doc wins: update this file from it in the same pull request as any rule change. Last mirrored 2026-12-10.
 
 ## How to use this checklist
 
@@ -472,16 +472,20 @@ The work runs in six phases, each opened by a gate. No dates are set yet; the ph
 
 Phase 2 is the decisive gate: it fixes the page template, visual language and widget spec on about 15 concepts before anything scales. Once it passes, phases 3 to 5 can run in parallel.
 
-**Progress, as of 2026-12-09:** Phases 0 and 1 are done and skeleton v1 is frozen (waiting for the first push and the Vercel connection). Phase 2 part 1 is built: the page components, the optimizer playground, the batch-size explorer, the batch-size reality check and seven draft pages from linear regression to batch size. Part 2, momentum to warmup-stable-decay, follows once the template is approved.
+**Progress, as of 2026-12-10:** Phases 0 and 1 are done and skeleton v1 is frozen; the code is on GitHub, waiting for the Vercel connection. Phase 2 is written: all 16 pages of the optimization track, from linear regression to warmup-stable-decay, are drafts, with four reality checks, the optimizer playground, the batch-size explorer and the schedule explorer. The page template, the equation style and the Intuition default are approved. Next: an independent technical review of the track before its pages move from draft to stable, then deployment and Phase 3.
 
 ## Decisions, open questions and parking lot
 
-Eighteen decisions are made; seven questions are still open.
+Twenty-two decisions are made; six questions are still open.
 
 **Decision log** (newest first)
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-10 | Page template and equation style approved | Colour-coded terms with a plain-words reading; widget look and behaviour reviewed after deployment |
+| 2026-12-10 | Pages open at the Intuition depth | Readers switch to Working or Deep with the depth dial, and the choice is remembered |
+| 2026-12-10 | Page length set by the topic | No fixed length; the seven sections stay, and each runs as long as the idea needs |
+| 2026-12-10 | Every number on a page is computed by code | Worked examples, captions and code comments come from the page's own code or figures, never from hand arithmetic |
 | 2026-12-09 | Phase 2 in two parts | Part 1: components, both widgets and the first seven pages, for template approval; part 2: the other nine pages of the track |
 | 2026-12-09 | Page components: `Eq`, `C`, `Figure`, `Deeper`, `WidgetFrame`, `RealityCheckNote`, depth dial | Equations colour-coded and checked against the notation registry; concept links fail the build if broken |
 | 2026-12-09 | Code on pages is run in CI | `npm run check:code` runs every Python block in the Minimal code sections |
@@ -503,7 +507,6 @@ Eighteen decisions are made; seven questions are still open.
 
 **Open questions**
 
-- [ ] Approve the page template, visual language and widget spec on the first seven pages (the Phase 2 gate).
 - [ ] An independent technical review of each written page before it moves from draft to stable: a fresh Claude session given only the page and its sources, or a human expert.
 - [ ] Keep the repository public, or make it private, and when.
 - [ ] A custom domain, so links survive any change of host.

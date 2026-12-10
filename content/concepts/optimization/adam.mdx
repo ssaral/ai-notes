@@ -3,14 +3,134 @@ id: adam
 title: Adam
 summary: Momentum plus RMSProp-style per-parameter scaling, with a correction for the first few steps.
 region: optimization
-status: stub
+status: draft
 requires: [momentum, rmsprop]
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: [adam-convergence]
-threads: [moving-averages]
-aliases: []
-sources: []
+threads: [moving-averages, normalization]
+aliases: [adam-optimizer]
+sources: [kingma-ba-2014, reddi-2018, touvron-2023-llama]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import AdamBias from '@/components/figures/AdamBias.astro';
+import OptimizerPlayground from '@/widgets/OptimizerPlayground';
+
+## Why it exists
+
+<C id="momentum" /> smooths the direction of the steps, and <C id="rmsprop" /> gives each parameter a step size that suits its own gradients. They fix different problems, so Kingma and Ba (2014) combined them, and added a correction for the fact that both running averages start at zero. The result, Adam, became the default optimizer of deep learning, and its variant <C id="adamw" /> trains most large language models.
+
+## Plain-words intuition
+
+Adam keeps two running averages for every parameter: one of its gradients (which way it has been pushed lately) and one of its squared gradients (how hard). Each step goes in the averaged direction, divided by the typical push size. A parameter whose gradient points the same way every time moves by about the learning rate per step; one whose gradient keeps flipping sign moves much less, because its averaged direction is near zero while its push size is not.
+
+So the learning rate in Adam is roughly a **distance per step**, not a multiplier on the gradient. That is why one learning rate can work for parameters whose gradients differ by factors of a thousand.
+
+## Picture
+
+<Figure caption="Both averages start at zero. Without correction, Adam's early steps would be up to 6.5 times too large in this example; bias correction removes the distortion, and after a few thousand steps it no longer matters.">
+  <AdamBias />
+</Figure>
+
+## The equation, decoded
+
+For each parameter separately, with $g_t$ its gradient at step $t$:
+
+<Eq
+  tex="\ta{m_t} = \tb{\beta_1}\, m_{t-1} + (1 - \tb{\beta_1})\, \tc{g_t}, \qquad \td{v_t} = \tb{\beta_2}\, v_{t-1} + (1 - \tb{\beta_2})\, \tc{g_t}^2"
+  read="one moving average of the gradient (the direction) and one of the squared gradient (its size)."
+  terms={[
+    { tex: 'm', symbol: 'm', meaning: 'first moment: moving average of the gradient, as in momentum' },
+    { tex: '\\beta_1, \\beta_2', symbol: 'β₁, β₂', meaning: 'how slowly each average forgets: 0.9 and 0.999 by default' },
+    { tex: 'g_t', symbol: 'g', meaning: 'the gradient at step t (from a minibatch)' },
+    { tex: 'v', symbol: 'v', meaning: 'second moment: moving average of the squared gradient, as in RMSProp' },
+  ]}
+/>
+
+<Eq
+  tex="\ta{\hat{m}_t} = \frac{m_t}{1 - \beta_1^{\,t}}, \quad \ta{\hat{v}_t} = \frac{v_t}{1 - \beta_2^{\,t}}, \qquad \theta_{t} = \theta_{t-1} - \tb{\eta}\, \frac{\ta{\hat{m}_t}}{\sqrt{\ta{\hat{v}_t}} + \tc{\epsilon}}"
+  read="undo the averages' start-at-zero bias, then step along the average direction divided by the typical size."
+  terms={[
+    { tex: '\\hat{m}, \\hat{v}', symbol: 'm̂, v̂', meaning: 'bias-corrected averages: the raw ones divided by the weight they have accumulated so far' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate (Kingma and Ba call it α); 0.001 by default' },
+    { tex: '\\epsilon', symbol: 'ε', meaning: 'keeps the division safe; 10⁻⁸ by default' },
+  ]}
+/>
+
+**Worked example.** Take a constant gradient $g = 1$. After one step, $m_1 = 0.1$ and $v_1 = 0.001$, so the raw ratio $m_1/\sqrt{v_1}$ is **3.16**: more than three times the steady-state step. Dividing by $1 - 0.9 = 0.1$ and $1 - 0.999 = 0.001$ gives $\hat{m}_1 = 1$ and $\hat{v}_1 = 1$, a step of exactly $\eta$. Without the correction the distortion would peak at about **6.5** around step 10 and still be **1.26** at step 1,000.
+
+<Deeper title="Why Adam's step is bounded">
+
+Because the update divides an average gradient by the root of an average squared gradient, its size depends on how consistent the gradients are, not on their scale. Multiply every gradient by 1,000 and $\hat{m}$ grows by 1,000 while $\sqrt{\hat{v}}$ does too: the step is unchanged. Kingma and Ba (2014, section 2.1) show that the step is at most about $\eta$ in common cases, and at most $\eta(1-\beta_1)/\sqrt{1-\beta_2}$ (about $3.2\,\eta$ with the defaults) in the worst case, which needs a very sparse gradient. This is why the learning rate sets a trust region: how far a parameter may move per step.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="How does Adam move through a curved valley compared with its parents?"
+  tryThis="Each optimizer starts at a learning rate that works reasonably on Rosenbrock. Adam reaches the minimum; try to tune momentum or RMSProp to match it. Then add gradient noise and watch which paths stay usable."
+  fidelity="real"
+>
+  <OptimizerPlayground client:visible surface="rosenbrock" optimizers={['gd', 'momentum', 'rmsprop', 'adam']} show={['momentum', 'rmsprop', 'adam']} lr={{ momentum: 0.0005, rmsprop: 0.1, adam: 0.1 }} />
+</WidgetFrame>
+
+- **The defaults are a starting point, not a law.** Language-model runs commonly lower $\beta_2$: LLaMA used $\beta_1 = 0.9$, $\beta_2 = 0.95$ (Touvron et al., 2023). A shorter memory for $v$ lets the denominator catch up faster when gradient sizes change.
+- **Loss spikes after a long calm stretch:** a parameter's gradient has been tiny, so $\hat{v}$ shrank, and a sudden large gradient produces a step far bigger than usual. Warmup, gradient clipping and a lower $\beta_2$ are the usual defences (<C id="learning-rate-warmup" />, <C id="gradient-clipping" />, <C id="loss-spikes" />).
+- **Adam costs memory.** It stores $m$ and $v$ for every parameter: two extra numbers per weight. For large models this optimizer state rivals the weights themselves, which motivates memory-saving variants such as <C id="adafactor" />.
+- **Adding an L2 penalty to Adam's loss does not do what it does with SGD.** The penalty's gradient gets divided by $\sqrt{\hat{v}}$ like everything else. <C id="adamw" /> fixes this.
+
+## Reality check
+
+<RealityCheckNote id="adam-convergence">
+Reddi et al. (2018) built a simple convex problem on which Adam converges to the worst possible answer, and proposed AMSGrad, which keeps the largest v seen so far, to restore the guarantee. Yet practitioners kept Adam: AdamW with tuned betas, warmup and clipping still trains most large language models.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>Every gradient in a run is multiplied by 100 (say, by scaling the loss). What happens to Adam's steps, ignoring ε? And to SGD's?</summary>
+
+Adam's steps do not change: m̂ and √v̂ both grow a hundredfold. SGD's steps grow a hundredfold, so its learning rate would need to shrink by 100.
+</details>
+
+<details>
+<summary>A parameter's gradient alternates between +1 and −1. Is its Adam step large or small?</summary>
+
+Small. v̂ is about 1, but m̂ averages +1 and −1 to nearly zero, so m̂ / √v̂ stays close to 0. Adam moves a parameter only when its gradient is consistent.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def adam_steps(grads, lr=1.0, b1=0.9, b2=0.999, eps=1e-8, correct=True):
+    m = v = 0.0
+    steps = []
+    for t, g in enumerate(grads, start=1):
+        m = b1 * m + (1 - b1) * g
+        v = b2 * v + (1 - b2) * g * g
+        m_hat, v_hat = (m / (1 - b1**t), v / (1 - b2**t)) if correct else (m, v)
+        steps.append(float(lr * m_hat / (np.sqrt(v_hat) + eps)))
+    return steps
+
+raw = adam_steps([1.0] * 1000, correct=False)
+print([round(raw[t - 1], 2) for t in (1, 10, 100, 1000)])  # [3.16, 6.53, 3.24, 1.26]
+
+print(round(adam_steps([1.0] * 1000)[-1], 2))      # 1.0: corrected steps are steady
+print(round(adam_steps([100.0] * 1000)[-1], 2))    # 1.0: gradient scale cancels out
+flip = adam_steps([1.0, -1.0] * 500)
+print(round(abs(flip[-1]), 3))                     # 0.053: flip-flopping barely moves
+```
+
+In PyTorch: `torch.optim.Adam(params, lr=1e-3, betas=(0.9, 0.999), eps=1e-8)`.

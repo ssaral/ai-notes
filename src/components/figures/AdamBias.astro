@@ -1,0 +1,15 @@
+---
+// How much larger Adam's step would be without bias correction, for a
+// constant gradient: (1 − β₁ᵗ) / √(1 − β₂ᵗ), with the default β₁ = 0.9, β₂ = 0.999.
+import LineChart from './LineChart.astro';
+import { OPTIMIZER_COLORS } from '../../lib/palette';
+
+const pts: [number, number][] = [];
+for (let t = 1; t <= 5000; t = t < 20 ? t + 1 : Math.ceil(t * 1.08)) pts.push([t, (1 - 0.9 ** t) / Math.sqrt(1 - 0.999 ** t)]);
+const series = [
+  { label: 'without bias correction', color: OPTIMIZER_COLORS.adam, points: pts },
+  { label: 'with bias correction', color: '#8a867d', dashed: true, points: [[1, 1], [5000, 1]] as [number, number][] },
+];
+---
+
+<LineChart series={series} xLabel="step t" yLabel="step size relative to the corrected step" xLog xDomain={[1, 5000]} yDomain={[0, 7]} yTicks={[0, 1, 2, 3, 4, 5, 6, 7]} width={520} height={280} />

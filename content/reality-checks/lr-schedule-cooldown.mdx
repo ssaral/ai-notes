@@ -4,6 +4,50 @@ title: The loss drops in the cooldown
 summary: With warmup-stable-decay schedules the learning rate stays flat for most of training and the loss falls sharply only in the final cooldown.
 claim: Convergence requires a steadily decaying learning rate.
 confidence: likely
-status: stub
-sources: []
+status: draft
+sources: [hu-2024-minicpm, hagele-2024, loshchilov-hutter-2017-sgdr, robbins-monro-1951]
+last_reviewed: 2026-12-10
 ---
+
+import C from '@/components/C.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import ScheduleExplorer from '@/widgets/ScheduleExplorer';
+
+## What actually happens
+
+Classical stochastic-approximation results, going back to Robbins and Monro (1951), let the step size shrink steadily toward zero, and schedules such as <C id="cosine-decay" /> follow that spirit. Many recent language models instead use a <C id="wsd-schedule" />: the learning rate stays at its peak for most of training and falls only in a short final cooldown. During the long flat phase the loss improves slowly; most of the visible gain arrives at the end, in a sharp drop. Hägele et al. (2024) report that this matches cosine decay on language models, while letting the run's length be decided late (Hu et al., 2024).
+
+## Why
+
+At a constant learning rate, noisy gradients keep the parameters bouncing around in a region whose size grows with the learning rate. The loss you measure is the distance still to travel plus that bounce. In the flat phase, the travelling continues but the bounce stays the same, so the loss looks stuck. The cooldown shrinks the bounce quickly, and the measured loss falls to reveal progress that was already made. What matters for the final result is that the learning rate is small at the end, not that it decreased steadily throughout.
+
+## The resolving picture
+
+<WidgetFrame
+  question="When does each schedule make its visible progress?"
+  tryThis="Compare cosine decay and warmup-stable-decay: the WSD loss sits on the constant-rate floor, then drops in the last 20%. Try a 50% cooldown."
+  fidelity="model"
+>
+  <ScheduleExplorer client:visible />
+</WidgetFrame>
+
+On this toy model cosine still ends a little lower; on real language models the gap closes with a well-chosen cooldown (Hägele et al., 2024).
+
+## When the textbook claim still holds
+
+- **For guarantees.** Convergence proofs for SGD need the step size to shrink; a constant learning rate only reaches a noise-limited neighbourhood of the minimum.
+- **When the end is known and fixed.** If you will train exactly once for a known length, a smooth decay such as cosine is a strong, simple default.
+
+## Watch out for
+
+- **Judging a WSD run before its cooldown.** Its loss looks worse than a cosine run's at the same step until it cools down.
+- **Too short a cooldown.** The drop needs enough steps; Hägele et al. find that the cooldown's length and shape matter.
+
+## Evidence
+
+- Hu et al. (2024), *MiniCPM*: the warmup-stable-decay schedule and its loss curves.
+- Hägele et al. (2024), *Scaling Laws and Compute-Optimal Training Beyond Fixed Training Durations*: constant learning rate with cooldown matches cosine.
+- Loshchilov and Hutter (2017), *SGDR*: cosine decay.
+- Robbins and Monro (1951): decreasing step sizes in stochastic approximation.
+
+**Confidence: likely.** Reported across several language-model studies; how well it carries over to every setting is still being tested.

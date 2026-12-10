@@ -112,7 +112,7 @@ def gradient_descent(grad, theta0, lr=0.1, steps=50):
         theta = theta - lr * grad(theta)
     return theta
 
-print(gradient_descent(lambda t: 2 * t, [3.0]))  # about 4.3e-05, close to the minimum at 0
+print(gradient_descent(lambda t: 2 * t, [3.0]))  # about 4.3e-05: close to 0
 ```
 
 In PyTorch, `torch.optim.SGD(params, lr=0.1)` applied to the loss over the full dataset performs exactly this update.

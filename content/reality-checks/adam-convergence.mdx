@@ -4,6 +4,40 @@ title: Adam can fail in theory but works in practice
 summary: There are proofs that Adam can fail to converge, yet AdamW trains almost every large model.
 claim: An optimizer without convergence guarantees should not be trusted.
 confidence: established
-status: stub
-sources: []
+status: draft
+sources: [reddi-2018, kingma-ba-2014, loshchilov-hutter-2019, touvron-2023-llama]
+last_reviewed: 2026-12-10
 ---
+
+import C from '@/components/C.astro';
+
+## What actually happens
+
+Reddi et al. (2018) constructed a simple convex problem on which <C id="adam" /> converges to the worst possible solution, and showed that the original convergence proof had a gap. They proposed <C id="amsgrad" />, which keeps the largest second-moment estimate seen so far and restores the guarantee. Yet the field did not switch. Adam's decoupled-decay variant, <C id="adamw" />, remained the standard optimizer for transformers, including large language models such as LLaMA (Touvron et al., 2023).
+
+## Why
+
+The counterexample needs a particular pattern: a large, informative gradient that arrives rarely, between many small misleading ones. Adam's moving average of squared gradients forgets the rare large gradient before it has had its effect, so the small misleading gradients win. Real training does contain rare large gradients, but they are not usually arranged adversarially, and the problems practitioners actually hit with Adam are different: early instability and loss spikes. Those have practical fixes that do not need a new optimizer: <C id="learning-rate-warmup" />, <C id="gradient-clipping" />, and adjusting $\beta_2$.
+
+## The resolving picture
+
+A convergence proof answers "can this ever fail?" on a class of problems. A practitioner asks "does this reach a good model quickly on my problem?" Adam answers the second question well on deep networks: its per-parameter scaling makes one learning rate work across layers whose gradients differ by orders of magnitude, which is worth more in practice than a guarantee about a worst case that rarely occurs.
+
+## When the textbook claim still holds
+
+- **When the failure pattern is real.** Problems with rare, large, informative gradients can trip Adam. Raising $\beta_2$ makes the squared-gradient average remember longer; AMSGrad removes the failure by construction.
+- **When you need a guarantee.** In settings where provable behaviour matters more than speed, such as some convex or online problems, use an optimizer with one.
+
+## Watch out for
+
+- **Treating a proof gap as a practical failure.** A missing guarantee means "not proven", not "fails in practice".
+- **Treating practical success as a guarantee.** Adam's track record is empirical. Loss spikes in large runs are real, and they are one reason why the defaults ($\beta_2 = 0.999$) are often lowered for language models.
+
+## Evidence
+
+- Reddi et al. (2018), *On the Convergence of Adam and Beyond*: the counterexample and AMSGrad.
+- Kingma and Ba (2014), *Adam: A Method for Stochastic Optimization*: the original algorithm and analysis.
+- Loshchilov and Hutter (2019), *Decoupled Weight Decay Regularization*: AdamW.
+- Touvron et al. (2023), *LLaMA*: AdamW with $\beta_2 = 0.95$, warmup and gradient clipping, a typical large-model recipe.
+
+**Confidence: established.** The counterexample is a theorem, and AdamW's dominance in practice is easy to observe; why Adam works so well on deep networks is still studied.

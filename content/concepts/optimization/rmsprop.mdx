@@ -3,16 +3,115 @@ id: rmsprop
 title: RMSProp
 summary: Like AdaGrad, but scale steps by a moving average of squared gradients so they never shrink to zero.
 region: optimization
-status: stub
+status: draft
 requires: [adagrad]
 fixes:
-- node: adagrad
-  problem: AdaGrad's accumulated squared gradients only grow, so its steps shrink towards zero.
+  - node: adagrad
+    problem: AdaGrad's accumulated squared gradients only grow, so its steps shrink towards zero.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: [moving-averages, normalization]
 aliases: []
-sources: []
+sources: [hinton-2012-rmsprop, goodfellow-2016]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import StepScale from '@/components/figures/StepScale.astro';
+import OptimizerPlayground from '@/widgets/OptimizerPlayground';
+
+## Why it exists
+
+<C id="adagrad" /> divides each step by the square root of a sum that only grows, so its steps shrink forever. In a long training run, that is fatal: after enough steps the model barely moves, even if it is far from a good solution. RMSProp, proposed by Hinton in a 2012 lecture rather than a paper, keeps AdaGrad's per-parameter scaling but forgets old gradients.
+
+## Plain-words intuition
+
+Instead of a lifetime tally of how hard each parameter has been pushed, keep a recent average. If a parameter's gradients have been large lately, take smaller steps; if they have been small lately, take larger ones. Because old gradients fade out, the step size tracks the current situation and settles at a steady level instead of decaying to nothing.
+
+Where the analogy breaks: "recent" has a definite length. With the decay rate $\beta_2 = 0.9$, the average mostly reflects the last ten or so steps; with 0.999, the last thousand.
+
+## Picture
+
+<Figure caption="With the same gradient every step, AdaGrad's step size keeps falling like 1 over the square root of the step count, while RMSProp's settles at a constant level after a handful of steps.">
+  <StepScale />
+</Figure>
+
+## The equation, decoded
+
+For each parameter separately:
+
+<Eq
+  tex="\ta{v_t} = \tb{\beta_2}\, \ta{v_{t-1}} + (1 - \tb{\beta_2})\, \tc{g_t}^2, \qquad \theta_{t+1} = \theta_t - \frac{\td{\eta}}{\sqrt{\ta{v_t}} + \epsilon}\, \tc{g_t}"
+  read="keep a moving average of the squared gradient, and divide each step by its square root, the gradient's recent typical size."
+  terms={[
+    { tex: 'v', symbol: 'v', meaning: 'moving average of the squared gradient: its recent typical size, squared' },
+    { tex: '\\beta_2', symbol: 'β₁, β₂', meaning: 'how slowly the average forgets; 0.9 in the original lecture' },
+    { tex: 'g_t', symbol: 'g', meaning: 'this parameter\'s gradient at step t' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the base learning rate' },
+  ]}
+/>
+
+The name says what $\sqrt{v_t}$ is: the **r**oot of the **m**ean **s**quare of recent gradients. Dividing by it makes each step roughly $\eta \times$ (gradient / its typical size), so a parameter whose gradients are steady moves by about $\eta$ per step, whatever their scale.
+
+**Worked example.** With a constant gradient $g = 1$ and $\beta_2 = 0.9$, the average starts at zero, so the first step is $\eta/\sqrt{0.1} \approx 3.16\,\eta$, more than three times the long-run size. It then settles to $\eta$. After 1,000 steps AdaGrad's step is $\eta/\sqrt{1000} \approx 0.032\,\eta$, thirty times smaller than RMSProp's.
+
+<Deeper title="The cold-start problem">
+
+Because $v$ starts at zero, its first values underestimate the true mean square, so early steps are too large: by a factor $1/\sqrt{1 - \beta_2^{\,t}}$ at step $t$ for a steady gradient. With $\beta_2 = 0.999$ that factor is about 31.6 at step 1. <C id="adam" /> divides $v$ by $(1 - \beta_2^{\,t})$ to remove this bias, and <C id="learning-rate-warmup" /> limits the damage of noisy early estimates.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="How do AdaGrad and RMSProp differ on a long, curved valley?"
+  tryThis="Both start with the same learning rate, 0.1, and take the same first step. AdaGrad's steps fade as its sum grows and it stalls partway along the valley; RMSProp keeps moving. Lower β₂ to make RMSProp forget faster."
+  fidelity="real"
+>
+  <OptimizerPlayground client:visible surface="rosenbrock" optimizers={['gd', 'adagrad', 'rmsprop']} show={['adagrad', 'rmsprop']} lr={{ adagrad: 0.1, rmsprop: 0.1 }} />
+</WidgetFrame>
+
+- **Parameters move at similar speeds regardless of gradient scale.** That is the point of dividing by the root mean square, and it is why RMSProp-style scaling is the backbone of <C id="adam" />.
+- **The loss jitters near the end instead of settling:** the step size never shrinks by itself, so noise keeps it moving. Pair it with a decaying learning rate (<C id="learning-rate-schedules" />).
+- **Very large first steps:** the average starts at zero. Bias correction (as in Adam) or warmup fixes it.
+
+## Check yourself
+
+<details>
+<summary>A parameter's gradients suddenly become 10 times larger and stay that way. What happens to its RMSProp step after the average catches up?</summary>
+
+Almost nothing changes: √v also grows tenfold, so gradient divided by √v is back to about the same size. RMSProp responds to changes in direction, not to changes in scale.
+</details>
+
+<details>
+<summary>With β₂ = 0.99, roughly how many recent steps does the average mostly reflect?</summary>
+
+About 100. An exponential moving average with decay β has an effective memory of about 1 / (1 − β) steps.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def step_sizes(steps, beta2=0.9):
+    s, v, ada, rms = 0.0, 0.0, [], []
+    for _ in range(steps):
+        g = 1.0                                   # same gradient every step
+        s += g * g                                # AdaGrad: sum
+        v = beta2 * v + (1 - beta2) * g * g       # RMSProp: moving average
+        ada.append(g / np.sqrt(s))
+        rms.append(g / np.sqrt(v))
+    return round(float(ada[-1]), 3), round(float(rms[0]), 3), round(float(rms[-1]), 3)
+
+print(step_sizes(1000))   # (0.032, 3.162, 1.0)
+# AdaGrad's step has faded; RMSProp's first step was large, its last is steady
+```
+
+In PyTorch: `torch.optim.RMSprop(params, lr=0.001, alpha=0.99)`, where `alpha` is β₂.

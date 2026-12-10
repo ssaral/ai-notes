@@ -3,14 +3,127 @@ id: learning-rate-schedules
 title: Learning-rate schedules
 summary: Change the learning rate over the course of training instead of holding it fixed.
 region: training-dynamics
-status: stub
+status: draft
 requires: [learning-rate]
-fixes: []
+fixes:
+  - node: sgd
+    problem: With a constant learning rate, noisy gradients keep the loss bouncing at a floor set by the learning rate.
 same_idea_as: []
 generalizes: []
 alternative_to: []
-tension: []
-threads: []
-aliases: []
-sources: []
+tension: [lr-schedule-cooldown]
+threads: [noise-as-regularizer]
+aliases: [lr-schedule, learning-rate-decay]
+sources: [loshchilov-hutter-2017-sgdr, vaswani-2017, goyal-2017, touvron-2023-llama, zhang-2019-nqm]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import ScheduleShapes from '@/components/figures/ScheduleShapes.astro';
+import ScheduleExplorer from '@/widgets/ScheduleExplorer';
+
+## Why it exists
+
+With <C id="sgd" />, a constant <C id="learning-rate" /> forces a bad trade. A large one makes fast early progress, but because every minibatch gradient is noisy, the loss stops improving and bounces at a floor. A small one reaches a lower floor, but crawls on the way there. A schedule gets both: large steps while far from a good solution, small steps once the noise is what holds you back.
+
+## Plain-words intuition
+
+Finding an address in a strange city: drive fast across town, then slow down for the last streets, then walk the final block. Speed is useful while you are far away; near the goal, every overshoot costs more than speed gains.
+
+Where the analogy breaks: a driver sees how close the destination is. A learning-rate schedule usually does not look at the loss at all. It is a fixed function of the step count, decided before training starts.
+
+## Picture
+
+<Figure caption="Common schedules over a 1,000-step run. They differ in when the learning rate comes down: in jumps, smoothly from the start, at the very end, or in proportion to 1/√t.">
+  <ScheduleShapes />
+</Figure>
+
+## The equation, decoded
+
+The most common schedule today, cosine decay (from Loshchilov and Hutter's SGDR, 2017):
+
+<Eq
+  tex="\ta{\eta(t)} = \tb{\eta_{\min}} + \tfrac{1}{2}\,(\tc{\eta_{\max}} - \tb{\eta_{\min}})\left(1 + \cos\!\left(\pi\, \frac{\td{t}}{\te{t_{\text{end}}}}\right)\right)"
+  read="start at the peak, follow half a cosine wave down, and arrive at the minimum exactly when training ends."
+  terms={[
+    { tex: '\\eta(t)', symbol: 'η', meaning: 'the learning rate at step t' },
+    { tex: '\\eta_{\\min}', symbol: 'η', meaning: 'where it ends: zero, or often 10% of the peak' },
+    { tex: '\\eta_{\\max}', symbol: 'η', meaning: 'the peak learning rate' },
+    { tex: 't', symbol: 't', meaning: 'the current step' },
+    { tex: 't_{\\text{end}}', symbol: 't_end, t_warm, t_cool', meaning: 'the total number of steps, which must be fixed in advance' },
+  ]}
+/>
+
+With $\eta_{\min} = 0$ the learning rate is 85% of the peak a quarter of the way through, 50% halfway and 15% at three quarters: it lingers near the top, falls fastest in the middle, and eases into zero.
+
+**Worked example.** On the noisy quadratic model used in the <C id="batch-size" /> explorer (3,000 steps, peak learning rate 0.8), a constant learning rate at the peak gets stuck at a loss of **0.0246**. A constant learning rate ten times smaller ends at about **0.003**, and cosine decay from the same peak ends at **0.0011**, below both: it gets the fast start of the large rate and the low floor of the small one.
+
+<Deeper title="Why the floor is proportional to the learning rate">
+
+Near a minimum with curvature $h$, one step of SGD shrinks the distance by a factor $(1 - \eta h)$ and adds noise of variance $\eta^2 \sigma^2 h / B$. The expected squared distance settles where the two balance: at $\eta \sigma^2 / \big(B\,(2 - \eta h)\big)$, about $\eta\sigma^2/(2B)$ for small $\eta$. Halve the learning rate and the floor halves; but progress along flat directions (small $h$) also takes twice as many steps. This is the noisy quadratic model of Zhang et al. (2019), and it is why decaying the learning rate at the end helps: the work of travelling is done, and only the floor remains.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="Which schedule reaches the lowest loss, and when does each one make its progress?"
+  tryThis="Compare cosine and warmup-stable-decay in the loss chart: one improves steadily, the other waits and then drops. Then raise the gradient noise and watch every constant schedule's floor rise."
+  fidelity="model"
+>
+  <ScheduleExplorer client:visible />
+</WidgetFrame>
+
+- **Language models mostly use warmup followed by cosine decay**, often to 10% of the peak rather than zero; LLaMA did exactly this (Touvron et al., 2023). The original transformer used a linear warmup over 4,000 steps followed by $1/\sqrt{t}$ decay (Vaswani et al., 2017).
+- **Classic image-classification recipes use step decay**, dividing the learning rate by 10 at a few fixed epochs (Goyal et al., 2017).
+- **The loss flattens, then drops sharply when the learning rate is cut:** the plateau was the noise floor, not a true limit of the model.
+- **Cosine needs the run's length in advance.** Stop a cosine run halfway and the learning rate is still at half its peak, so that checkpoint is worse than a run planned to end there. <C id="wsd-schedule" /> removes this constraint.
+- **The schedule and the peak are tuned together.** A schedule that decays early tolerates a higher peak; changing one means re-tuning the other.
+
+## Reality check
+
+<RealityCheckNote id="lr-schedule-cooldown">
+The textbook picture is a learning rate that decreases steadily. Many recent language models instead hold it constant for most of training and decay it only in a short final phase; most of the loss improvement then arrives at the very end.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>A cosine schedule to zero over 10,000 steps is stopped at step 5,000. What is the learning rate then, and why might that checkpoint be worse than a run planned for 5,000 steps?</summary>
+
+Half the peak. The model never had its low-learning-rate phase, so it is still bouncing at a high noise floor; a run planned for 5,000 steps would have decayed to zero by then.
+</details>
+
+<details>
+<summary>The training loss has been flat for days. You divide the learning rate by 10 and it drops quickly, then flattens again lower. What was the plateau?</summary>
+
+The noise floor of the old learning rate. The model could do better all along; the steps were too large to settle into it.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+h = 1 / np.arange(1, 101)                     # curvatures of 100 directions
+T, peak, noise = 3000, 0.8, 0.02              # steps, peak lr, gradient noise
+
+def final_loss(schedule):
+    m = np.ones(100)                          # expected squared distance
+    for t in range(T):
+        lr = schedule(t)
+        m = (1 - lr * h) ** 2 * m + lr**2 * noise * h
+    return round(float(0.5 * np.sum(h * m)), 4)
+
+cosine = lambda t: 0.5 * peak * (1 + np.cos(np.pi * t / T))
+print(final_loss(lambda t: peak))         # 0.0246 constant, high
+print(final_loss(lambda t: peak / 10))    # 0.0028 constant, low
+print(final_loss(cosine))                 # 0.0011 cosine decay
+```
+
+In PyTorch: `torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=total_steps)`.

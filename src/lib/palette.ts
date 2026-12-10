@@ -6,6 +6,7 @@ export const OPTIMIZER_COLORS: Record<OptimizerId, string> = {
   gd: '#8a867d',
   momentum: '#e15759',
   nesterov: '#b07aa1',
+  adagrad: '#d4a017',
   rmsprop: '#59a14f',
   adam: '#4e79a7',
 };

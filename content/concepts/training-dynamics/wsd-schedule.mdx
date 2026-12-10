@@ -3,14 +3,130 @@ id: wsd-schedule
 title: Warmup-stable-decay schedules
 summary: Warm up, hold the learning rate flat for most of training, then cool down quickly at the end.
 region: training-dynamics
-status: stub
-requires: [cosine-decay, learning-rate-warmup]
-fixes: []
+status: draft
+requires: [learning-rate-schedules, learning-rate-warmup]
+fixes:
+  - node: cosine-decay
+    problem: Cosine decay needs the total number of steps in advance, so a run cannot be extended or stopped early without losing quality.
 same_idea_as: []
 generalizes: []
 alternative_to: [cosine-decay]
 tension: [lr-schedule-cooldown]
 threads: []
-aliases: []
-sources: []
+aliases: [wsd, trapezoidal-schedule, constant-with-cooldown]
+sources: [hu-2024-minicpm, hagele-2024, zhang-2019-nqm]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import ScheduleShapes from '@/components/figures/ScheduleShapes.astro';
+import ScheduleLoss from '@/components/figures/ScheduleLoss.astro';
+import ScheduleExplorer from '@/widgets/ScheduleExplorer';
+
+## Why it exists
+
+<C id="cosine-decay" /> ties the shape of the whole schedule to the planned length of the run. You cannot stop early and get a good model, because the learning rate is still high; you cannot continue training past the end, because the learning rate is already near zero. For large models that is expensive: every experiment at a different length needs its own run from scratch. Warmup-stable-decay (WSD) holds the learning rate constant for most of the run and decays it only in a short final phase, so the length can be decided late (Hu et al., 2024).
+
+## Plain-words intuition
+
+Cruise at full speed on the motorway, and brake only when you reach your exit. You do not need to know at the start how far you are going: wherever you decide to get off, you brake there. A WSD run can save its constant-learning-rate checkpoints and branch off a short cooldown from any of them to get a finished model at that length.
+
+Where the analogy breaks: braking is where the real gain happens. During the stable phase the loss improves slowly; the cooldown then produces a sharp drop that a cosine run spreads over its whole length.
+
+## Picture
+
+<Figure caption="On a noisy quadratic model, the WSD run's loss sits at the constant-rate floor for 80% of training and drops steeply once the cooldown starts. On this toy model cosine still ends lower; on real language models, Hägele et al. found the two match with a well-chosen cooldown.">
+  <ScheduleLoss />
+</Figure>
+
+## The equation, decoded
+
+With a linear cooldown over the last $t_{\text{cool}}$ steps (warmup omitted):
+
+<Eq
+  tex="\ta{\eta(t)} = \begin{cases} \tb{\eta_{\text{peak}}} & t < \td{t_{\text{end}}} - \tc{t_{\text{cool}}} \\[4pt] \tb{\eta_{\text{peak}}} \cdot \dfrac{\td{t_{\text{end}}} - t}{\tc{t_{\text{cool}}}} & \text{otherwise} \end{cases}"
+  read="stay at the peak, then fall in a straight line to zero over the last few steps."
+  terms={[
+    { tex: '\\eta(t)', symbol: 'η', meaning: 'the learning rate at step t' },
+    { tex: '\\eta_{\\text{peak}}', symbol: 'η', meaning: 'the constant learning rate of the stable phase' },
+    { tex: 't_{\\text{cool}}', symbol: 't_end, t_warm, t_cool', meaning: 'the length of the cooldown: often 10% to 20% of the run' },
+    { tex: 't_{\\text{end}}', symbol: 't_end, t_warm, t_cool', meaning: 'the step at which you decide to stop; only the cooldown depends on it' },
+  ]}
+/>
+
+**Worked example.** In the picture, the WSD run's loss is **0.0246** at 80% of training, exactly where the constant-learning-rate run sits, and **0.0030** at the end: an eightfold drop in the last 600 of 3,000 steps. Cosine decay spends its whole run on the same descent and ends at **0.0011**. Lengthening the cooldown on this toy model helps: a 50% cooldown ends at 0.0019.
+
+<Deeper title="Why the drop comes at the end">
+
+At a constant learning rate, the loss is the sum of two parts: how far the optimizer still has to travel, and the noise floor that the step size maintains (<C id="learning-rate-schedules" />). During the stable phase the travelling part keeps shrinking but the floor stays put, so the measured loss barely moves. The cooldown removes the floor. The improvement was being banked all along and is cashed in at the end. Hägele et al. (2024) report that in language-model training this effect lets a constant learning rate plus a short cooldown match cosine, and that the cooldown's shape and length matter.
+
+</Deeper>
+
+## What it does in training
+
+<Figure caption="WSD next to cosine decay over the same run. Both warm up; WSD keeps the peak until the last 20%.">
+  <ScheduleShapes only={['cosine', 'wsd']} />
+</Figure>
+
+<WidgetFrame
+  question="How do the length of the cooldown and the noise level change WSD's result?"
+  tryThis="Set the WSD cooldown to 10%, 20% and 50% and compare the final loss with cosine's. Then raise the gradient noise: the stable phase's floor rises, and the drop at the cooldown gets bigger."
+  fidelity="model"
+>
+  <ScheduleExplorer client:visible />
+</WidgetFrame>
+
+- **One long run, many finished models.** Keep stable-phase checkpoints and run a short cooldown from any of them to get a model trained for that many tokens. This makes scaling-law experiments much cheaper, which was Hägele et al.'s main motivation.
+- **Training can be extended.** If more data arrives, continue the stable phase from the last checkpoint before the cooldown, rather than restarting a cosine schedule.
+- **Do not judge a WSD run by its stable-phase loss.** It looks worse than a cosine run at the same step until the cooldown; compare runs only after both have cooled down.
+- **The cooldown is where data choices bite.** Because the loss falls fastest there, some recipes switch to their highest-quality data during it (Hu et al., 2024).
+
+## Reality check
+
+<RealityCheckNote id="lr-schedule-cooldown">
+Classical convergence results ask for a learning rate that decays steadily. WSD keeps it flat for most of training, and the loss barely moves until the final cooldown, where most of the visible improvement happens at once. On language models it matches cosine decay, and it frees the run from a fixed length.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>Halfway through a WSD run, its loss is higher than a cosine run's at the same step. Is WSD losing?</summary>
+
+Not necessarily. The cosine run has already lowered its learning rate, so part of its lead is a lower noise floor that WSD will collect in its cooldown. Compare after both have cooled down.
+</details>
+
+<details>
+<summary>You trained with WSD for 100,000 steps, cooled down, and now have twice the data. What is the cheapest way to continue?</summary>
+
+Go back to the last checkpoint before the cooldown, continue the stable phase on the new data, and cool down again at the new end.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+h = 1 / np.arange(1, 101)                     # the noisy quadratic model again
+T, peak, noise = 3000, 0.8, 0.02
+
+def losses(schedule, at=(0.5, 0.8, 1.0)):
+    m, out = np.ones(100), []
+    for t in range(T):
+        lr = schedule(t)
+        m = (1 - lr * h) ** 2 * m + lr**2 * noise * h
+        if t + 1 in [int(f * T) for f in at]:
+            out.append(round(float(0.5 * np.sum(h * m)), 4))
+    return out
+
+wsd = lambda t: peak if t < 0.8 * T else peak * (T - t) / (0.2 * T)
+cosine = lambda t: 0.5 * peak * (1 + np.cos(np.pi * t / T))
+print(losses(wsd))      # [0.0246, 0.0246, 0.003]: flat, then the cooldown drop
+print(losses(cosine))   # [0.0114, 0.0026, 0.0011]: steady descent
+```
+
+PyTorch has no built-in WSD scheduler; a `LambdaLR` with the function above does it.

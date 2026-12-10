@@ -3,16 +3,117 @@ id: adagrad
 title: AdaGrad
 summary: Give each parameter its own step size, shrinking it where gradients have been large.
 region: optimization
-status: stub
+status: draft
 requires: [sgd, conditioning]
 fixes:
-- node: sgd
-  problem: One learning rate for all parameters is wrong when their gradients differ by orders of magnitude.
+  - node: sgd
+    problem: One learning rate for all parameters is wrong when their gradients differ by orders of magnitude.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
-threads: []
+threads: [normalization]
 aliases: []
-sources: []
+sources: [duchi-2011, goodfellow-2016]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import ContourRuns from '@/components/figures/ContourRuns.astro';
+import OptimizerPlayground from '@/widgets/OptimizerPlayground';
+
+## Why it exists
+
+<C id="sgd" /> uses one learning rate for every parameter. But parameters can live on very different scales: a weight attached to a rare word sees a gradient now and then, a weight attached to a common one sees large gradients all the time. A step size that is safe for the busy parameter is far too small for the quiet one. AdaGrad (Duchi et al., 2011) gives every parameter its own step size, learned from its own history.
+
+## Plain-words intuition
+
+Keep a running tally, for each parameter, of how much it has been pushed so far. Divide each new push by the square root of that tally. Parameters that have been pushed hard get gentler steps; parameters that have barely moved get relatively bigger ones. Steep directions slow down and shallow directions speed up, without anyone tuning them separately.
+
+Where the analogy breaks: the tally only ever grows, so every parameter's steps keep shrinking, even when it would be better to keep moving. That is the problem <C id="rmsprop" /> was built to fix.
+
+## Picture
+
+<Figure caption="When the valley is lined up with the axes, AdaGrad's per-parameter step sizes cancel the difference in curvature: it glides in without bouncing, while gradient descent zig-zags between the walls.">
+  <ContourRuns
+    surface="aligned"
+    runs={[
+      { label: 'gradient descent, η = 0.07', lr: 0.07, steps: 40, color: '#8a867d' },
+      { label: 'AdaGrad, η = 0.5', optimizer: 'adagrad', lr: 0.5, steps: 40, color: '#d4a017' },
+    ]}
+  />
+</Figure>
+
+## The equation, decoded
+
+For each parameter separately, with $g_t$ its gradient at step $t$:
+
+<Eq
+  tex="\ta{s_t} = \ta{s_{t-1}} + \tb{g_t}^2, \qquad \theta_{t+1} = \theta_t - \frac{\tc{\eta}}{\sqrt{\ta{s_t}} + \td{\epsilon}}\, \tb{g_t}"
+  read="add the squared gradient to a running total, and divide the step by the square root of that total."
+  terms={[
+    { tex: 's', symbol: 's', meaning: 'running sum of this parameter\'s squared gradients' },
+    { tex: 'g_t', symbol: 'g', meaning: 'this parameter\'s gradient at step t' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the base learning rate, shared by all parameters' },
+    { tex: '\\epsilon', symbol: 'ε', meaning: 'a tiny constant so the division is safe when s is zero' },
+  ]}
+/>
+
+**Worked example.** Parameter A always gets gradient 10; parameter B always gets 0.1, a hundred times smaller. Under SGD, A's steps are a hundred times larger than B's. Under AdaGrad, both move by $1.0\,\eta$ on the first step, $0.707\,\eta$ on the second, $0.577\,\eta$ on the third: the scale of the gradient cancels out, and only the number of steps so far, $1/\sqrt{t}$, remains.
+
+<Deeper title="Per-parameter scaling is diagonal preconditioning">
+
+Dividing each coordinate by its own number is multiplying the gradient by a diagonal matrix. If the loss's steep and shallow directions line up with the parameter axes, as in the picture, this can undo bad conditioning almost completely. If they lie at an angle to the axes, it cannot: no rescaling of individual parameters makes a tilted valley round. Try the narrow valley, which is tilted, in the widget below. Fully undoing a tilted valley needs a non-diagonal preconditioner, the idea behind <C id="second-order-methods" /> and <C id="shampoo" />.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="When does per-parameter scaling help?"
+  tryThis="Compare the aligned valley with the tilted narrow valley, then look at how AdaGrad's steps shrink on Rosenbrock."
+  fidelity="real"
+>
+  <OptimizerPlayground client:visible surface="aligned" optimizers={['gd', 'adagrad']} show={['gd', 'adagrad']} />
+</WidgetFrame>
+
+- **Rare features learn quickly.** Parameters with small or infrequent gradients keep large step sizes, which is why AdaGrad worked well for sparse problems such as word features.
+- **Training slows to a crawl over long runs:** the running sum only grows, so every step size keeps shrinking roughly like $1/\sqrt{t}$. For the long runs of deep learning, that decay is usually too aggressive; this is the problem <C id="rmsprop" /> fixes.
+- **The base learning rate can be larger than for SGD.** AdaGrad's first step moves each parameter by about $\eta$, whatever the gradient's size, so $\eta$ sets a distance rather than a multiplier.
+
+## Check yourself
+
+<details>
+<summary>A parameter's gradient is 0 for 99 steps and then 1. What is AdaGrad's step for it at step 100, compared with a parameter that saw gradient 1 every step?</summary>
+
+The quiet parameter's sum is 1, so it moves by η. The busy one's sum is 100, so it moves by η/10. The rarely updated parameter gets a step ten times larger.
+</details>
+
+<details>
+<summary>Why can AdaGrad not fix the tilted narrow valley, even though it fixes the aligned one?</summary>
+
+It rescales each parameter separately. In the tilted valley the steep direction mixes both parameters, so no separate rescaling of x and y makes the bowl round.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def adagrad_steps(grads, lr=1.0, eps=1e-8):
+    s, steps = 0.0, []
+    for g in grads:
+        s += g * g                           # running sum of squared gradients
+        steps.append(round(float(lr * g / (np.sqrt(s) + eps)), 3))
+    return steps
+
+print(adagrad_steps([10.0, 10.0, 10.0]))     # [1.0, 0.707, 0.577]
+print(adagrad_steps([0.1, 0.1, 0.1]))        # [1.0, 0.707, 0.577]: scale cancels
+print(adagrad_steps([0.0] * 99 + [1.0])[-1]) # 1.0: a rare gradient gets a full step
+```
+
+In PyTorch: `torch.optim.Adagrad(params, lr=0.01)`.

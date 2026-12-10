@@ -3,16 +3,113 @@ id: learning-rate-warmup
 title: Learning-rate warmup
 summary: Start with a tiny learning rate and ramp it up over the first steps.
 region: training-dynamics
-status: stub
+status: draft
 requires: [learning-rate-schedules, adam]
 fixes:
-- node: adam
-  problem: Adam's early statistics come from very few gradients, so large first steps can blow up the run.
+  - node: adam
+    problem: Adam's early statistics come from very few gradients, so large first steps can blow up the run.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [warmup, lr-warmup]
+sources: [goyal-2017, liu-2020-radam, vaswani-2017, touvron-2023-llama, kingma-ba-2014]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import AdamEarlySteps from '@/components/figures/AdamEarlySteps.astro';
+import ScheduleShapes from '@/components/figures/ScheduleShapes.astro';
+
+## Why it exists
+
+A learning rate that works well for most of training can wreck the first few hundred steps: the loss spikes, or turns into NaN, and the run never recovers. Two things are different at the start. The network is at its random initialization, where gradients are large and unrepresentative. And <C id="adam" />'s running averages have seen almost no gradients, so its per-parameter step sizes are guesses. Warmup starts the learning rate near zero and raises it to its peak over the first steps.
+
+## Plain-words intuition
+
+You do not floor the accelerator on a cold engine. For the first minutes you drive gently, while everything comes up to temperature, then use the full power. Warmup gives the optimizer a few hundred or thousand cheap steps to calibrate before its steps reach full size.
+
+Where the analogy breaks: driving slowly at first costs very little here. A warmup of a few thousand steps is usually a fraction of a percent of a large run, so it is cheap insurance.
+
+## Picture
+
+<Figure kind="synthetic" caption="Adam's first steps are its biggest. At step 1 every parameter moves by exactly the learning rate; once the averages fill in, steps on noisy gradients shrink to about a fifth of that. Most of that early motion is noise.">
+  <AdamEarlySteps />
+</Figure>
+
+## The equation, decoded
+
+The usual linear warmup, followed by whatever schedule comes next:
+
+<Eq
+  tex="\ta{\eta(t)} = \tb{\eta_{\text{peak}}} \cdot \min\!\left(1,\ \frac{\tc{t}}{\td{t_{\text{warm}}}}\right) \quad \text{for the first } \td{t_{\text{warm}}} \text{ steps}"
+  read="grow the learning rate in a straight line from zero to its peak over the warmup steps, then hand over to the main schedule."
+  terms={[
+    { tex: '\\eta(t)', symbol: 'η', meaning: 'the learning rate at step t' },
+    { tex: '\\eta_{\\text{peak}}', symbol: 'η', meaning: 'the peak learning rate the main schedule starts from' },
+    { tex: 't', symbol: 't', meaning: 'the current step' },
+    { tex: 't_{\\text{warm}}', symbol: 't_end, t_warm, t_cool', meaning: 'the length of the warmup, in steps' },
+  ]}
+/>
+
+**Worked example.** With pure-noise gradients, Adam's average step is exactly $1.0\,\eta$ at step 1, $0.27\,\eta$ at step 10 and settles near $0.18\,\eta$ by step 100. Multiply by a 100-step linear warmup and the actual update becomes $0.01\,\eta$ at step 1 and $0.027\,\eta$ at step 10: a hundred times smaller at step 1 and ten times smaller at step 10, just when Adam's statistics are least reliable. By step 100 the warmup is over and nothing has changed for the rest of the run.
+
+<Deeper title="Why Adam's first step is sign descent">
+
+After one step, the bias-corrected averages are $\hat{m}_1 = g_1$ and $\hat{v}_1 = g_1^2$, so the update is $\eta\, g_1/|g_1| = \pm\eta$ for every parameter, whatever its gradient's size or reliability. The second-moment estimate is built from a single sample, and Liu et al. (2020) show that the variance of Adam's adaptive scale $1/\sqrt{\hat{v}_t}$ is very large in the first steps. Their RAdam turns the adaptive scaling off until enough gradients have accumulated, and they argue warmup works by keeping steps small during exactly this period.
+
+</Deeper>
+
+## What it does in training
+
+<Figure caption="Warmup is a short ramp in front of the main schedule. In these examples it lasts 5% of the run; in large language-model runs it is often around 2,000 steps, under 1% of training.">
+  <ScheduleShapes only={['cosine', 'wsd', 'invsqrt']} />
+</Figure>
+
+- **Large-batch training needs it.** Goyal et al. (2017) scaled the learning rate linearly with the batch size to train on ImageNet with minibatches of 8,192 images; without a gradual warmup over the first epochs, that scaled learning rate made early training fail.
+- **Transformers almost always use it.** The original transformer warmed up linearly over 4,000 steps (Vaswani et al., 2017); LLaMA used 2,000 warmup steps (Touvron et al., 2023).
+- **The loss spikes or goes to NaN in the first few hundred steps:** lengthen the warmup or lower the peak. If spikes come later in training, warmup is not the cure; see <C id="loss-spikes" /> and <C id="gradient-clipping" />.
+- **Too long a warmup only wastes time.** It is rarely harmful, but steps spent below the peak make less progress.
+
+## Check yourself
+
+<details>
+<summary>Why does Adam's very first step move every parameter by the same amount, ±η?</summary>
+
+With bias correction, m̂₁ = g₁ and v̂₁ = g₁², so the step is η · g₁ / |g₁|: only the sign of the first gradient survives.
+</details>
+
+<details>
+<summary>A run diverges at step 50,000, long after its 2,000-step warmup. Will a longer warmup fix it?</summary>
+
+Probably not. Warmup protects the start, when Adam's statistics and the network are uncalibrated. A late divergence points to other causes, such as a learning rate too high for that stage, a bad batch, or a growing instability; look at gradient clipping, the peak learning rate, or β₂.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+g = rng.standard_normal((1000, 10_000))   # pure-noise gradients: 1,000 steps
+m = v = np.zeros(10_000)                  # for 10,000 parameters
+for t in range(1, 1001):
+    m = 0.9 * m + 0.1 * g[t - 1]
+    v = 0.999 * v + 0.001 * g[t - 1] ** 2
+    step = (m / (1 - 0.9**t)) / np.sqrt(v / (1 - 0.999**t))  # in units of lr
+    warm = min(1.0, t / 100)              # linear warmup over 100 steps
+    if t in (1, 10, 100, 1000):
+        size = float(np.abs(step).mean())
+        print(t, round(size, 2), round(warm * size, 3))
+# 1 1.0 0.01        first step: full size without warmup, a hundredth with it
+# 10 0.27 0.027
+# 100 0.18 0.182    warmup over: no difference from here on
+# 1000 0.18 0.183
+```
+
+In PyTorch: `torch.optim.lr_scheduler.LinearLR(optimizer, start_factor=0.01, total_iters=warmup_steps)`, chained with the main schedule through `SequentialLR`.

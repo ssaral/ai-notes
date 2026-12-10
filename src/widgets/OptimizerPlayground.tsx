@@ -7,16 +7,18 @@ import { SURFACES, type Surface, type Vec } from '../lib/surfaces';
 import { runOptimizer, OPTIMIZER_TITLES, type OptimizerId, type Run } from '../lib/optimizers';
 import { OPTIMIZER_COLORS } from '../lib/palette';
 
-const ALL: OptimizerId[] = ['gd', 'momentum', 'nesterov', 'rmsprop', 'adam'];
+const ALL: OptimizerId[] = ['gd', 'momentum', 'nesterov', 'adagrad', 'rmsprop', 'adam'];
 
 // Starting learning rates per surface, chosen so each optimizer makes visible progress.
 const DEFAULT_LR: Record<string, Record<OptimizerId, number>> = {
-  bowl: { gd: 0.15, momentum: 0.05, nesterov: 0.05, rmsprop: 0.08, adam: 0.15 },
-  valley: { gd: 0.07, momentum: 0.02, nesterov: 0.02, rmsprop: 0.06, adam: 0.12 },
-  saddle: { gd: 0.1, momentum: 0.04, nesterov: 0.04, rmsprop: 0.05, adam: 0.1 },
-  rosenbrock: { gd: 0.001, momentum: 0.0003, nesterov: 0.0003, rmsprop: 0.01, adam: 0.05 },
+  bowl: { gd: 0.15, momentum: 0.05, nesterov: 0.05, adagrad: 0.5, rmsprop: 0.08, adam: 0.15 },
+  valley: { gd: 0.07, momentum: 0.02, nesterov: 0.02, adagrad: 0.5, rmsprop: 0.06, adam: 0.12 },
+  aligned: { gd: 0.07, momentum: 0.02, nesterov: 0.02, adagrad: 0.5, rmsprop: 0.06, adam: 0.12 },
+  offset: { gd: 0.3, momentum: 0.1, nesterov: 0.1, adagrad: 0.5, rmsprop: 0.08, adam: 0.15 },
+  saddle: { gd: 0.1, momentum: 0.04, nesterov: 0.04, adagrad: 0.3, rmsprop: 0.05, adam: 0.1 },
+  rosenbrock: { gd: 0.001, momentum: 0.0003, nesterov: 0.0003, adagrad: 0.3, rmsprop: 0.01, adam: 0.05 },
 };
-const DEFAULT_STEPS: Record<string, number> = { bowl: 60, valley: 120, saddle: 120, rosenbrock: 400 };
+const DEFAULT_STEPS: Record<string, number> = { bowl: 60, valley: 120, aligned: 120, offset: 80, saddle: 120, rosenbrock: 400 };
 
 interface Props {
   surface?: string;
@@ -28,6 +30,12 @@ interface Props {
   lockSurface?: boolean;
   /** Override starting learning rates, per optimizer. */
   lr?: Partial<Record<OptimizerId, number>>;
+  /** Show the weight-decay controls (strength, and L2 penalty or decoupled). */
+  decay?: boolean;
+  /** Starting value of β₁ (momentum's μ). */
+  beta1?: number;
+  /** Starting point on the first surface, instead of the surface's own. */
+  start?: Vec;
 }
 
 interface Theme {
@@ -53,10 +61,12 @@ export default function OptimizerPlayground(props: Props) {
   const [enabled, setEnabled] = useState<Set<OptimizerId>>(new Set(props.show ?? listed));
   const [lrs, setLrs] = useState<Record<OptimizerId, number>>({ ...DEFAULT_LR[surfaceId], ...props.lr });
   const [noise, setNoise] = useState(props.noise ?? 0);
-  const [beta1, setBeta1] = useState(0.9);
+  const [beta1, setBeta1] = useState(props.beta1 ?? 0.9);
   const [beta2, setBeta2] = useState(0.99);
-  const [start, setStart] = useState<Vec>(surface.start);
+  const [start, setStart] = useState<Vec>(props.start ?? surface.start);
   const [seed, setSeed] = useState(7);
+  const [wd, setWd] = useState(0);
+  const [wdMode, setWdMode] = useState<'l2' | 'decoupled'>('l2');
   const steps = DEFAULT_STEPS[surfaceId] ?? 120;
   const [frame, setFrame] = useState(0);
   const [view, setView] = useState({ az: -0.7, el: 0.85 });
@@ -93,10 +103,22 @@ export default function OptimizerPlayground(props: Props) {
     const out: Partial<Record<OptimizerId, Run>> = {};
     for (const id of listed) {
       if (!enabled.has(id)) continue;
-      out[id] = runOptimizer({ optimizer: id, lr: lrs[id], steps, start, grad: surface.grad, noise, beta1, beta2, seed });
+      out[id] = runOptimizer({
+        optimizer: id,
+        lr: lrs[id],
+        steps,
+        start,
+        grad: surface.grad,
+        noise,
+        beta1,
+        beta2,
+        seed,
+        l2: wdMode === 'l2' ? wd : 0,
+        decoupledWd: wdMode === 'decoupled' ? wd : 0,
+      });
     }
     return out;
-  }, [listed, enabled, lrs, steps, start, surface, noise, beta1, beta2, seed]);
+  }, [listed, enabled, lrs, steps, start, surface, noise, beta1, beta2, seed, wd, wdMode]);
 
   // Replay the animation whenever the runs change.
   useEffect(() => {
@@ -361,7 +383,7 @@ export default function OptimizerPlayground(props: Props) {
               New noise
             </button>
           )}
-          <button type="button" onClick={() => setStart(surface.start)}>
+          <button type="button" onClick={() => setStart(surfaceId === props.surface && props.start ? props.start : surface.start)}>
             Reset start
           </button>
         </div>
@@ -422,6 +444,21 @@ export default function OptimizerPlayground(props: Props) {
                 <output>{beta2.toFixed(3)}</output>
               </label>
             )}
+          </div>
+        )}
+        {props.decay && (
+          <div className="opt-row">
+            <label>
+              Weight decay λ <input type="range" min={0} max={0.8} step={0.05} value={wd} onChange={(e) => setWd(Number(e.target.value))} />{' '}
+              <output>{wd.toFixed(2)}</output>
+            </label>
+            <label>
+              Applied as{' '}
+              <select value={wdMode} onChange={(e) => setWdMode(e.target.value as 'l2' | 'decoupled')}>
+                <option value="l2">an L2 penalty in the loss</option>
+                <option value="decoupled">decoupled decay (AdamW style)</option>
+              </select>
+            </label>
           </div>
         )}
         <p className="opt-note">

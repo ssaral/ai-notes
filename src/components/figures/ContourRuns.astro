@@ -15,6 +15,9 @@ interface RunSpec {
   noise?: number;
   seed?: number;
   beta1?: number;
+  beta2?: number;
+  l2?: number;
+  wd?: number;
   color?: string;
 }
 
@@ -42,6 +45,9 @@ const drawn = runs.map((r, i) => {
     noise: r.noise ?? 0,
     seed: r.seed ?? 7,
     beta1: r.beta1,
+    beta2: r.beta2,
+    l2: r.l2,
+    decoupledWd: r.wd,
     start: start ?? surface.start,
     grad: surface.grad,
   });

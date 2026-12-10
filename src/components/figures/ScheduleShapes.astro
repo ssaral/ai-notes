@@ -1,0 +1,28 @@
+---
+// Learning-rate schedules over a 1,000-step run, as fractions of the peak.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+interface Props {
+  only?: string[];
+}
+const T = 1000;
+const warm = 50;
+// Colours match the schedule explorer, so a schedule looks the same everywhere.
+const all: Record<string, { label: string; color: string; f: (t: number) => number; dashed?: boolean }> = {
+  constant: { label: 'constant', color: '#8a867d', f: () => 1, dashed: true },
+  step: { label: 'step decay (×0.1 at 50% and 75%)', color: RUN_COLORS[0], f: (t) => (t < 500 ? 1 : t < 750 ? 0.1 : 0.01) },
+  cosine: { label: 'warmup, then cosine decay', color: RUN_COLORS[1], f: (t) => (t < warm ? t / warm : 0.5 * (1 + Math.cos((Math.PI * (t - warm)) / (T - warm)))) },
+  wsd: { label: 'warmup-stable-decay (cooldown: last 20%)', color: RUN_COLORS[3], f: (t) => (t < warm ? t / warm : t < 800 ? 1 : (T - t) / 200) },
+  invsqrt: { label: 'warmup, then 1/√t (original transformer)', color: RUN_COLORS[4], f: (t) => Math.min((t + 1) / warm, Math.sqrt(warm / (t + 1))) },
+};
+const keys = Astro.props.only ?? Object.keys(all);
+const series = keys.map((k) => ({
+  label: all[k].label,
+  color: all[k].color,
+  dashed: all[k].dashed,
+  points: Array.from({ length: T + 1 }, (_, t) => [t, all[k].f(t)] as [number, number]),
+}));
+---
+
+<LineChart series={series} xLabel="training step" yLabel="learning rate (fraction of peak)" xDomain={[0, 1000]} yDomain={[0, 1.05]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={520} height={280} />

@@ -86,3 +86,89 @@
   venue: ICLR 2025 (arXiv 2024)
   url: https://arxiv.org/abs/2410.21676
   note: In language-model pretraining, the critical batch size grows mainly with data size rather than model size.
+- id: polyak-1964
+  title: Some methods of speeding up the convergence of iteration methods
+  authors: B. T. Polyak
+  year: 1964
+  venue: USSR Computational Mathematics and Mathematical Physics 4(5)
+  url: https://doi.org/10.1016/0041-5553(64)90137-5
+  note: The heavy-ball (momentum) method.
+- id: sutskever-2013
+  title: On the importance of initialization and momentum in deep learning
+  authors: Ilya Sutskever, James Martens, George Dahl, Geoffrey Hinton
+  year: 2013
+  venue: ICML 2013
+  url: https://proceedings.mlr.press/v28/sutskever13.html
+  note: Carefully tuned momentum trains deep and recurrent networks without second-order methods.
+- id: duchi-2011
+  title: Adaptive Subgradient Methods for Online Learning and Stochastic Optimization
+  authors: John Duchi, Elad Hazan, Yoram Singer
+  year: 2011
+  venue: Journal of Machine Learning Research 12
+  url: https://www.jmlr.org/papers/v12/duchi11a.html
+  note: AdaGrad.
+- id: hinton-2012-rmsprop
+  title: "Neural Networks for Machine Learning, Lecture 6e: rmsprop"
+  authors: Geoffrey Hinton, Nitish Srivastava, Kevin Swersky
+  year: 2012
+  venue: Coursera lecture slides
+  url: https://www.cs.toronto.edu/~tijmen/csc321/slides/lecture_slides_lec6.pdf
+  note: RMSProp, introduced in a lecture rather than a paper.
+- id: reddi-2018
+  title: On the Convergence of Adam and Beyond
+  authors: Sashank J. Reddi, Satyen Kale, Sanjiv Kumar
+  year: 2018
+  venue: ICLR 2018
+  url: https://arxiv.org/abs/1904.09237
+  note: A convex example where Adam fails to converge, and AMSGrad.
+- id: krogh-hertz-1991
+  title: A Simple Weight Decay Can Improve Generalization
+  authors: Anders Krogh, John A. Hertz
+  year: 1991
+  venue: NIPS 1991
+  url: https://papers.nips.cc/paper/1991/hash/8eefcfdf5990e441f0fb6f3fad709e21-Abstract.html
+  note: Why weight decay improves generalization in linear networks.
+- id: loshchilov-hutter-2017-sgdr
+  title: "SGDR: Stochastic Gradient Descent with Warm Restarts"
+  authors: Ilya Loshchilov, Frank Hutter
+  year: 2017
+  venue: ICLR 2017 (arXiv 2016)
+  url: https://arxiv.org/abs/1608.03983
+  note: Cosine annealing of the learning rate.
+- id: liu-2020-radam
+  title: On the Variance of the Adaptive Learning Rate and Beyond
+  authors: Liyuan Liu, Haoming Jiang, Pengcheng He, Weizhu Chen, Xiaodong Liu, Jianfeng Gao, Jiawei Han
+  year: 2020
+  venue: ICLR 2020 (arXiv 2019)
+  url: https://arxiv.org/abs/1908.03265
+  note: Warmup as variance reduction for the adaptive learning rate early in training.
+- id: hu-2024-minicpm
+  title: "MiniCPM: Unveiling the Potential of Small Language Models with Scalable Training Strategies"
+  authors: Shengding Hu, Yuge Tu, and others
+  year: 2024
+  url: https://arxiv.org/abs/2404.06395
+  note: The warmup-stable-decay (WSD) schedule.
+- id: hagele-2024
+  title: Scaling Laws and Compute-Optimal Training Beyond Fixed Training Durations
+  authors: Alexander Hägele, Elie Bakouch, Atli Kosson, Loubna Ben Allal, Leandro Von Werra, Martin Jaggi
+  year: 2024
+  url: https://arxiv.org/abs/2405.18392
+  note: A constant learning rate with a cooldown scales like cosine, without fixing the training length in advance.
+- id: vaswani-2017
+  title: Attention Is All You Need
+  authors: Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Łukasz Kaiser, Illia Polosukhin
+  year: 2017
+  url: https://arxiv.org/abs/1706.03762
+  note: The transformer, trained with Adam and a linear-warmup, inverse-square-root learning-rate schedule.
+- id: touvron-2023-llama
+  title: "LLaMA: Open and Efficient Foundation Language Models"
+  authors: Hugo Touvron et al.
+  year: 2023
+  url: https://arxiv.org/abs/2302.13971
+  note: Section 2.3 lists AdamW with β₁ = 0.9, β₂ = 0.95, weight decay 0.1, gradient clipping 1.0, 2,000 warmup steps, and cosine decay to 10% of the peak.
+- id: dangelo-2024-wd
+  title: Why Do We Need Weight Decay in Modern Deep Learning?
+  authors: Francesco D'Angelo, Maksym Andriushchenko, Aditya Varre, Nicolas Flammarion
+  year: 2024
+  url: https://arxiv.org/abs/2310.04415
+  note: NeurIPS 2024. For language models trained for about one epoch, weight decay lowers the training loss and improves stability by changing optimization dynamics, not by acting as a regularizer.

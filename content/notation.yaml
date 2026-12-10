@@ -49,9 +49,9 @@
   introduced_in: null
 - symbol: β₁, β₂
   latex: \beta_1, \beta_2
-  meaning: Adam's decay rates for the first and second moment; always subscripted
+  meaning: Adam's decay rates for the first and second moment (β₂ is also RMSProp's); always subscripted
   shape: scalars
-  introduced_in: null
+  introduced_in: adam
 - symbol: β
   latex: \beta
   meaning: KL or preference strength (RLHF, DPO); never subscripted, to avoid clashing with Adam
@@ -61,7 +61,7 @@
   latex: \lambda
   meaning: weight decay coefficient
   shape: scalar
-  introduced_in: null
+  introduced_in: weight-decay
 - symbol: π, π_ref
   latex: \pi, \pi_{\text{ref}}
   meaning: policy being trained, and the frozen reference model
@@ -167,3 +167,38 @@
   meaning: the loss on a single example i; the full loss L is their average
   shape: scalar
   introduced_in: sgd
+- symbol: m
+  latex: m
+  meaning: running (moving) sum or average of past gradients; the momentum buffer, and Adam's first moment
+  shape: same as θ
+  introduced_in: momentum
+- symbol: μ
+  latex: \mu
+  meaning: momentum coefficient in SGD with momentum (Adam's equivalent is β₁)
+  shape: scalar in [0, 1)
+  introduced_in: momentum
+- symbol: s
+  latex: s
+  meaning: AdaGrad's running sum of squared gradients, per parameter
+  shape: same as θ
+  introduced_in: adagrad
+- symbol: v
+  latex: v
+  meaning: moving average of squared gradients, per parameter (RMSProp, Adam's second moment)
+  shape: same as θ
+  introduced_in: rmsprop
+- symbol: m̂, v̂
+  latex: \hat{m}, \hat{v}
+  meaning: Adam's bias-corrected moment estimates
+  shape: same as θ
+  introduced_in: adam
+- symbol: ε
+  latex: \epsilon
+  meaning: a tiny constant added to a denominator to avoid dividing by zero
+  shape: scalar
+  introduced_in: adagrad
+- symbol: t_end, t_warm, t_cool
+  latex: t_{\text{end}}, t_{\text{warm}}, t_{\text{cool}}
+  meaning: total training steps, the length of warmup, and the length of the final cooldown (T is reserved for sequence length)
+  shape: integers
+  introduced_in: learning-rate-schedules

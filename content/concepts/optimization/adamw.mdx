@@ -3,16 +3,134 @@ id: adamw
 title: AdamW
 summary: Adam with weight decay applied directly to the weights instead of through the loss.
 region: optimization
-status: stub
+status: draft
 requires: [adam, weight-decay]
 fixes:
-- node: adam
-  problem: An L2 penalty added to the loss gets rescaled by Adam's denominator, so it stops acting as real weight decay.
+  - node: adam
+    problem: An L2 penalty added to the loss gets rescaled by Adam's denominator, so it stops acting as real weight decay.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: [weight-decay-without-overfitting]
 threads: [moving-averages]
-aliases: []
-sources: []
+aliases: [decoupled-weight-decay]
+sources: [loshchilov-hutter-2019, kingma-ba-2014, touvron-2023-llama]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import ContourRuns from '@/components/figures/ContourRuns.astro';
+import EffectiveDecay from '@/components/figures/EffectiveDecay.astro';
+import OptimizerPlayground from '@/widgets/OptimizerPlayground';
+
+## Why it exists
+
+With SGD, <C id="weight-decay" /> and an L2 penalty on the loss are the same thing, so libraries implemented weight decay as an L2 penalty. With <C id="adam" /> they are not the same: the penalty's gradient is divided by Adam's per-parameter denominator like every other gradient. Loshchilov and Hutter (2019) showed this silently weakens the decay exactly where it matters, and that applying the decay directly to the weights ("decoupling" it) makes Adam generalize much better.
+
+## Plain-words intuition
+
+Adam divides every push by how hard that parameter is usually pushed. An L2 penalty is just one more push, so it gets divided too. For a parameter with large gradients, the penalty is divided by a large number and nearly vanishes; for one with tiny gradients, it is divided by a tiny number and becomes huge. The spring that should pull every weight equally ends up strongest on the quiet weights and weakest on the busy ones.
+
+AdamW takes the spring out of the gradient. It runs Adam on the loss alone, then shrinks every weight by the same fraction, the way weight decay was always meant to work.
+
+## Picture
+
+<Figure caption="For a weight of size 1 (η = 0.001, λ = 0.1), AdamW pulls every parameter toward zero equally. With an L2 penalty inside Adam, parameters with small gradients are pulled ten times harder and those with large gradients a hundred times more weakly.">
+  <EffectiveDecay />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\theta_{t} = \theta_{t-1} - \tb{\eta} \left( \ta{\frac{\hat{m}_t}{\sqrt{\hat{v}_t} + \epsilon}} + \tc{\lambda}\, \td{\theta_{t-1}} \right)"
+  read="take the ordinary Adam step, then shrink the weights by η·λ of their size, untouched by Adam's scaling."
+  terms={[
+    { tex: '\\hat{m}/\\sqrt{\\hat{v}}', symbol: 'm̂, v̂', meaning: 'Adam\'s step direction and scaling, computed from the loss gradient only' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate, which also scales the decay' },
+    { tex: '\\lambda', symbol: 'λ', meaning: 'the weight-decay coefficient' },
+    { tex: '\\theta', symbol: 'θ', meaning: 'the weights themselves: decay pulls them toward zero' },
+  ]}
+/>
+
+Compare Adam with an L2 penalty, where $\lambda\theta$ is added to the gradient *before* the moment estimates, so it ends up divided by $\sqrt{\hat{v}_t}$. That is the whole difference: one term moved outside the fraction.
+
+**Worked example.** Take $\eta = 0.001$, $\lambda = 0.1$ and a weight of size 1. Under AdamW it is pulled toward zero by $\eta\lambda = 0.0001$ per step, whatever its gradients look like. Under Adam with an L2 penalty, the pull is divided by $\sqrt{\hat{v}}$. If the parameter's gradients are noisy with typical size 10, $\sqrt{\hat{v}} \approx 10$ and the pull drops to **0.00001**, ten times weaker. If its gradients are tiny, the penalty itself dominates $\hat{v}$ and the pull becomes about $\eta$ = **0.001** per step, ten times stronger.
+
+<Deeper title="The schedule multiplier, and two conventions for λ">
+
+Loshchilov and Hutter write the update with a schedule multiplier $\eta_t$ on both the Adam step and the decay, and a separate base rate $\alpha$ on the Adam step only, so the decay follows the schedule but not the base learning rate. PyTorch's `AdamW` multiplies the decay by the full learning rate, as in the equation above. The two conventions need different values of $\lambda$ for the same effect, so copy $\lambda$ only together with the code it came from.
+
+</Deeper>
+
+## What it does in training
+
+<Figure caption="On the off-centre bowl, Adam with an L2 penalty settles at the same compromise as gradient descent with L2. AdamW with the same coefficient settles elsewhere: it gives way less along the flat direction and more along the steep one.">
+  <ContourRuns
+    surface="offset"
+    runs={[
+      { label: 'Adam + L2 penalty, λ = 0.5', optimizer: 'adam', lr: 0.05, steps: 150, l2: 0.5, color: '#e15759' },
+      { label: 'AdamW, λ = 0.5', optimizer: 'adam', lr: 0.05, steps: 150, wd: 0.5, color: '#4e79a7' },
+    ]}
+  />
+</Figure>
+
+<WidgetFrame
+  question="Does Adam's denominator change what weight decay does?"
+  tryThis="Set the weight decay to 0.5 and switch between the two ways of applying it: Adam's end point moves. Switch on gradient descent too: for it, both ways give the same path."
+  fidelity="real"
+>
+  <OptimizerPlayground client:visible surface="offset" optimizers={['gd', 'adam']} show={['adam']} decay />
+</WidgetFrame>
+
+- **AdamW is the default optimizer for transformers.** LLaMA, for example, used AdamW with $\beta_2 = 0.95$ and weight decay 0.1 (Touvron et al., 2023).
+- **Learning rate and weight decay become easier to tune separately.** Loshchilov and Hutter found that decoupling makes the best weight decay depend much less on the learning rate.
+- **"weight_decay" means different things in different optimizers.** In PyTorch, `Adam(weight_decay=...)` is the L2 penalty and `AdamW(weight_decay=...)` is decoupled decay. Switching one for the other with the same number changes the regularization completely.
+
+## Check yourself
+
+<details>
+<summary>Under Adam with an L2 penalty, which parameters get the least weight decay?</summary>
+
+Those with the largest gradients. The penalty's push is divided by √v̂, which is large for them, so their weights are barely pulled toward zero.
+</details>
+
+<details>
+<summary>With plain SGD, is there any difference between an L2 penalty and decoupled weight decay?</summary>
+
+No (up to how λ is scaled). SGD does not rescale the gradient per parameter, so adding λθ to the gradient and shrinking θ by ηλ are the same update.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def final_weight(grad_size, wd, decoupled, lr=1e-3, steps=200):
+    theta, m, v = 1.0, 0.0, 0.0
+    for t in range(1, steps + 1):
+        g = grad_size * (-1) ** t           # a busy gradient that averages to zero
+        if not decoupled:
+            g += wd * theta                 # L2 penalty: part of the gradient
+        m = 0.9 * m + 0.1 * g
+        v = 0.999 * v + 0.001 * g * g
+        step = lr * (m / (1 - 0.9**t)) / (np.sqrt(v / (1 - 0.999**t)) + 1e-8)
+        theta -= step + (lr * wd * theta if decoupled else 0.0)
+    return theta
+
+def decay_per_step(grad_size, decoupled, wd=0.1, steps=200):
+    free = final_weight(grad_size, 0.0, decoupled)
+    pulled = free - final_weight(grad_size, wd, decoupled)
+    return f"{pulled / steps:.0e}"          # extra distance toward zero, per step
+
+for size in (0.001, 10.0):
+    adamw, adam_l2 = decay_per_step(size, True), decay_per_step(size, False)
+    print(size, "AdamW", adamw, "Adam+L2", adam_l2)
+# 0.001 AdamW 1e-04 Adam+L2 1e-03   quiet parameter: L2 pulls ten times harder
+# 10.0 AdamW 1e-04 Adam+L2 1e-05    busy parameter: L2 pulls ten times weaker
+```
+
+In PyTorch: `torch.optim.AdamW(params, lr=1e-3, weight_decay=0.01)`.

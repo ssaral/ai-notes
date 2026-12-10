@@ -23,19 +23,20 @@ const identity = (v: number) => v;
 const range = (from: number, to: number, n: number) =>
   Array.from({ length: n }, (_, i) => from + ((to - from) * i) / (n - 1));
 
-/** A quadratic 0.5 * (h1 u^2 + h2 v^2) in coordinates rotated by `angle` degrees. */
-export function quadratic(id: string, title: string, about: string, h1: number, h2: number, angle: number, start: Vec): Surface {
+/** A quadratic 0.5 * (h1 u^2 + h2 v^2) in coordinates rotated by `angle` degrees, centred on `center`. */
+export function quadratic(id: string, title: string, about: string, h1: number, h2: number, angle: number, start: Vec, center: Vec = [0, 0]): Surface {
   const a = (angle * Math.PI) / 180;
   const c = Math.cos(a);
   const s = Math.sin(a);
+  const [cx, cy] = center;
   const f = (x: number, y: number) => {
-    const u = c * x + s * y;
-    const v = -s * x + c * y;
+    const u = c * (x - cx) + s * (y - cy);
+    const v = -s * (x - cx) + c * (y - cy);
     return 0.5 * (h1 * u * u + h2 * v * v);
   };
   const grad = (x: number, y: number): Vec => {
-    const u = c * x + s * y;
-    const v = -s * x + c * y;
+    const u = c * (x - cx) + s * (y - cy);
+    const v = -s * (x - cx) + c * (y - cy);
     const gu = h1 * u;
     const gv = h2 * v;
     return [c * gu - s * gv, s * gu + c * gv];
@@ -49,7 +50,7 @@ export function quadratic(id: string, title: string, about: string, h1: number, 
     grad,
     domain: { x: [-3, 3], y: [-3, 3] },
     start,
-    minima: [[0, 0]],
+    minima: [center],
     height: identity,
     levels: range(0, Math.sqrt(top), 12).slice(1).map((r) => r * r),
   };
@@ -65,6 +66,25 @@ export const SURFACES: Record<string, Surface> = {
     25,
     25,
     [-2.6, 1.2],
+  ),
+  aligned: quadratic(
+    'aligned',
+    'Aligned valley',
+    'As narrow as the valley, but lined up with the axes, so each parameter has its own curvature.',
+    1,
+    25,
+    0,
+    [-2.6, 1.2],
+  ),
+  offset: quadratic(
+    'offset',
+    'Off-centre bowl',
+    'The minimum sits away from the origin, along a shallow direction: weight decay pulls the answer back toward zero.',
+    0.4,
+    3,
+    0,
+    [-2.4, -2.2],
+    [1.8, 1.2],
   ),
   saddle: {
     id: 'saddle',

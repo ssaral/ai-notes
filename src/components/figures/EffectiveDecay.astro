@@ -1,0 +1,24 @@
+---
+// How far weight decay pulls a weight of size 1 toward zero per step, under
+// AdamW and under Adam with an L2 penalty, against the typical size G of that
+// parameter's (noisy) gradients. With L2 inside Adam the decay term λθ is
+// divided by √v̂ ≈ √(G² + (λθ)²), so busy parameters are barely decayed and
+// quiet ones are pulled by about η per step.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const eta = 1e-3;
+const lambda = 0.1;
+const theta = 1;
+const sizes = Array.from({ length: 41 }, (_, i) => 10 ** (-3 + (i * 4) / 40));
+const series = [
+  { label: 'AdamW: η·λ·θ, the same for every parameter', color: RUN_COLORS[0], points: sizes.map((g) => [g, eta * lambda * theta] as [number, number]) },
+  {
+    label: 'Adam + L2: η·λθ / √(G² + (λθ)²)',
+    color: RUN_COLORS[2],
+    points: sizes.map((g) => [g, (eta * lambda * theta) / Math.sqrt(g * g + (lambda * theta) ** 2)] as [number, number]),
+  },
+];
+---
+
+<LineChart series={series} xLabel="typical gradient size G of the parameter" yLabel="pull toward zero per step" xLog yLog xDomain={[1e-3, 10]} yDomain={[1e-6, 1e-2]} width={520} height={280} />
