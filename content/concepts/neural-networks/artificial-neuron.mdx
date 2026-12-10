@@ -3,7 +3,7 @@ id: artificial-neuron
 title: The artificial neuron
 summary: A weighted sum of inputs passed through a nonlinearity; logistic regression is exactly one neuron.
 region: neural-networks
-status: stub
+status: draft
 requires: [logistic-regression]
 fixes: []
 same_idea_as: [logistic-regression]
@@ -11,6 +11,111 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [neuron, perceptron, unit]
+sources: [rosenblatt-1958, minsky-papert-1969, goodfellow-2016]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import NeuronDiagram from '@/components/figures/NeuronDiagram.astro';
+import DecisionRegions from '@/components/figures/DecisionRegions.astro';
+import ClassifierPlayground from '@/widgets/ClassifierPlayground';
+
+## Why it exists
+
+To build big learning machines, you want one small part that can be copied millions of times and wired together. The artificial neuron is that part: it takes some numbers in, weighs each one, adds them up, and passes the sum through a simple function. Rosenblatt's perceptron (1958) was the first neuron that learned its own weights. On its own, one neuron is just <C id="logistic-regression" />; its power comes from stacking many of them (<C id="mlp" />).
+
+## Plain-words intuition
+
+A neuron is a small voter. Each input casts a vote, scaled by how much the neuron trusts it: a large positive weight means "this input argues strongly for yes", a negative weight means "this argues for no". The neuron adds the votes, adds its own leaning (the bias), and then decides how strongly to fire.
+
+Where the analogy breaks: biological neurons inspired the name, but the resemblance ends there. Real neurons spike in time, have thousands of complex connections and learn by other rules. An artificial neuron is one line of arithmetic.
+
+## Picture
+
+<Figure caption="One neuron with three inputs: multiply, add, squash. The weighted sum comes to −0.8, and the sigmoid turns it into an output of 0.31.">
+  <NeuronDiagram />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{a} = \tb{\phi}\big(\tc{w} \cdot \td{x} + \te{b}\big)"
+  read="weigh each input, add them up with a bias, and pass the sum through an activation function."
+  terms={[
+    { tex: 'a', symbol: 'a', meaning: 'the neuron\'s output, its activation' },
+    { tex: '\\phi', symbol: 'φ', meaning: 'the activation function: sigmoid, tanh, ReLU, or a step for the original perceptron' },
+    { tex: 'w', symbol: 'w', meaning: 'one weight per input' },
+    { tex: 'x', symbol: 'x', meaning: 'the inputs: features, or outputs of other neurons' },
+    { tex: 'b', symbol: 'b', meaning: 'the bias: how easily the neuron fires when the inputs are zero' },
+  ]}
+/>
+
+With $\phi = \sigma$ (the sigmoid) this is exactly logistic regression. The choice of $\phi$ matters once neurons are stacked: see <C id="activation-functions" />.
+
+**Worked example.** Inputs $x = (1.0,\ 2.0,\ -1.0)$, weights $w = (0.5,\ -0.3,\ 0.8)$ and bias $b = 0.1$ give $z = 0.5 - 0.6 - 0.8 + 0.1 = -0.8$. The sigmoid gives $\sigma(-0.8) = 0.31$; tanh would give $-0.66$; ReLU would give $0$, because the sum is negative.
+
+<Deeper title="What one neuron cannot do">
+
+The set of inputs where a neuron's weighted sum is positive is one side of a flat boundary, $w \cdot x + b = 0$. So a single neuron can only separate classes that a straight line (a hyperplane) can separate. Minsky and Papert (1969) analysed these limits in detail; the simplest example is XOR, where opposite corners share a label. Their analysis is often credited with cooling interest in neural networks for years. The way out, layers of neurons trained by <C id="backpropagation" />, came into wide use in the 1980s.
+
+</Deeper>
+
+## What it does in training
+
+<Figure caption="One neuron on XOR: whatever its weights, a straight boundary gets about half the points wrong.">
+  <DecisionRegions dataset="xor" title="One neuron (logistic regression) on XOR" />
+</Figure>
+
+<WidgetFrame
+  question="Can one neuron learn XOR?"
+  tryThis="Watch a single neuron fail on XOR. Then give it hidden units: with 4 tanh units the problem is solved."
+  fidelity="real"
+>
+  <ClassifierPlayground client:visible dataset="xor" hiddenChoices={[0, 2, 4, 8]} />
+</WidgetFrame>
+
+- **A modern network has millions to billions of them,** organized into layers so that a whole layer is computed as one matrix multiplication (<C id="matrix-multiplication" />). Nobody computes neurons one by one.
+- **"Neuron" usually means a unit in a hidden layer.** In a transformer's feed-forward block, each of the hidden units is a neuron in exactly this sense.
+- **Dead neurons:** with ReLU, a neuron whose weighted sum is negative for every input outputs 0 and gets zero gradient, so it never recovers. A too-high learning rate is a common cause.
+
+## Check yourself
+
+<details>
+<summary>A neuron with a step activation (output 1 if the sum is positive, else 0), weights (1, 1) and bias −1.5. What does it compute on the inputs (0,0), (0,1), (1,0), (1,1)?</summary>
+
+0, 0, 0, 1: logical AND. With bias −0.5 instead, it computes OR. No choice of weights and bias gives XOR.
+</details>
+
+<details>
+<summary>Why does the bias matter? What can a neuron without one not do?</summary>
+
+Without a bias the boundary w · x = 0 must pass through the origin. The bias lets it shift anywhere.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def neuron(x, w, b, activation):
+    return activation(np.dot(w, x) + b)
+
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+relu = lambda z: np.maximum(0.0, z)
+x, w, b = np.array([1.0, 2.0, -1.0]), np.array([0.5, -0.3, 0.8]), 0.1
+print(round(float(neuron(x, w, b, sigmoid)), 2))   # 0.31
+print(round(float(neuron(x, w, b, np.tanh)), 2))   # -0.66
+print(float(neuron(x, w, b, relu)))                # 0.0
+
+step = lambda z: (z > 0).astype(int)
+corners = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+print(step(corners @ np.array([1, 1]) - 1.5))      # [0 0 0 1]  AND
+print(step(corners @ np.array([1, 1]) - 0.5))      # [0 1 1 1]  OR
+```
+
+In PyTorch, a layer of neurons is `torch.nn.Linear(n_in, n_out)` followed by an activation such as `torch.nn.ReLU()`.

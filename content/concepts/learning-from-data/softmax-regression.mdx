@@ -3,14 +3,118 @@ id: softmax-regression
 title: Softmax regression
 summary: 'Logistic regression for many classes: one score per class, turned into probabilities by softmax.'
 region: learning-from-data
-status: stub
+status: draft
 requires: [logistic-regression, softmax]
 fixes: []
 same_idea_as: []
 generalizes: [logistic-regression]
 alternative_to: []
 tension: []
-threads: []
-aliases: []
-sources: []
+threads: [likelihood, softmax-temperature]
+aliases: [multinomial-logistic-regression]
+sources: [goodfellow-2016, bengio-2003]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import DecisionRegions from '@/components/figures/DecisionRegions.astro';
+import ClassifierPlayground from '@/widgets/ClassifierPlayground';
+
+## Why it exists
+
+<C id="logistic-regression" /> answers yes-or-no questions. Many questions have more than two answers: which digit is in this image, which of 50,000 tokens comes next. Softmax regression gives every class its own score and turns the scores into a probability distribution over all the classes at once. The last layer of a language model is exactly this, with one class per token in the vocabulary.
+
+## Plain-words intuition
+
+Each class gets a judge who scores the input: how much does this look like my class? Then the scores are compared. Softmax exaggerates differences between scores and makes them sum to one: the highest-scoring class gets the largest share of the probability, but every class keeps some.
+
+Where the analogy breaks: the judges are not independent. Training pushes the correct class's score up and every other class's score down at the same time, in proportion to how much probability each one wrongly claimed.
+
+## Picture
+
+<Figure caption="With three classes, each region is where one class's score is highest. The boundaries between regions are still straight lines, because every score is a weighted sum of the inputs.">
+  <DecisionRegions dataset="three" title="Softmax regression, three classes" />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{z} = \tb{W} \tc{x} + \td{b}, \qquad \te{\hat{y}_k} = \frac{e^{\ta{z_k}}}{\sum_{j=1}^{\tf{K}} e^{\ta{z_j}}}"
+  read="compute one score per class, exponentiate each, and divide by the total so the probabilities sum to one."
+  terms={[
+    { tex: 'z', symbol: 'z', meaning: 'the scores (logits), one per class' },
+    { tex: 'W', symbol: 'W', meaning: 'the weights: one row per class, one column per input feature' },
+    { tex: 'x', symbol: 'x', meaning: 'the input features' },
+    { tex: 'b', symbol: 'b', meaning: 'one bias per class' },
+    { tex: '\\hat{y}_k', symbol: 'ŷ', meaning: 'the predicted probability of class k' },
+    { tex: 'K', symbol: 'K', meaning: 'the number of classes' },
+  ]}
+/>
+
+Training minimizes <C id="cross-entropy-loss" />, $-\log \hat{y}_{\text{correct}}$, and the gradient with respect to the scores is just $\hat{y} - y$: the predicted distribution minus the one-hot target. The correct class is pushed up by how much probability it lacked; every other class is pushed down by exactly the probability it claimed.
+
+**Worked example.** Scores $z = (2.0,\ 1.0,\ 0.1)$ give probabilities $(0.659,\ 0.242,\ 0.099)$. Adding 5 to every score gives exactly the same probabilities: only differences between scores matter. With two classes, softmax of $(2.0,\ 1.0)$ gives 0.731 for the first, which is $\sigma(2.0 - 1.0)$: logistic regression is the two-class case.
+
+<Deeper title="Why softmax and not just dividing by the sum">
+
+Dividing raw scores by their sum fails as soon as a score is negative or zero. Exponentiating first makes every term positive, and it makes the log-probability of a class simply its score minus a shared normalizer, $\log \hat{y}_k = z_k - \log\sum_j e^{z_j}$. That is what makes the cross-entropy gradient so clean. In code the normalizer is computed with the largest score subtracted first, $\log\sum_j e^{z_j - \max z} + \max z$, so that $e^{z}$ never overflows.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="How do three classes share the plane?"
+  tryThis="Watch the three regions form. Lower the learning rate and see the probabilities sharpen more slowly; the boundaries settle long before the confidence does."
+  fidelity="real"
+>
+  <ClassifierPlayground client:visible dataset="three" />
+</WidgetFrame>
+
+- **In a language model, K is the vocabulary size.** The output layer computes a score for every token at every position, so with tens of thousands of tokens it is one of the largest matrix multiplications in the model (<C id="output-logits" />).
+- **The probabilities are only as calibrated as the training.** A softmax always produces a distribution, even for inputs unlike anything in training; high probability is not proof of a correct answer.
+- **Dividing the scores by a temperature reshapes the distribution** without retraining: below 1 sharpens it, above 1 flattens it. This is how sampling is controlled at generation time (<C id="sampling-temperature" />).
+
+## Check yourself
+
+<details>
+<summary>The scores are (3, 3, 3). What are the probabilities? And for (100, 100, 100)?</summary>
+
+One third each in both cases. Softmax only sees differences between scores, and here all differences are zero.
+</details>
+
+<details>
+<summary>The model gives the correct class probability 0.7 and two wrong classes 0.2 and 0.1. What is the gradient with respect to the three scores?</summary>
+
+ŷ − y = (0.7 − 1, 0.2, 0.1) = (−0.3, 0.2, 0.1). Gradient descent raises the correct score by 0.3 times the learning rate and lowers the others by 0.2 and 0.1 times it.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def softmax(z):
+    e = np.exp(z - z.max(axis=-1, keepdims=True))   # subtract the max for safety
+    return e / e.sum(axis=-1, keepdims=True)
+
+print(np.round(softmax(np.array([2.0, 1.0, 0.1])), 3))   # [0.659 0.242 0.099]
+
+rng = np.random.default_rng(0)
+centers = np.array([[0, 1.3], [-1.15, -0.65], [1.15, -0.65]])
+labels = np.repeat(np.arange(3), 60)
+X = centers[labels] + 0.5 * rng.normal(size=(180, 2))
+W, b = np.zeros((3, 2)), np.zeros(3)
+for step in range(500):
+    p = softmax(X @ W.T + b)                        # predicted distributions
+    d = p - np.eye(3)[labels]                       # gradient at the scores
+    W -= 0.5 * d.T @ X / len(X)
+    b -= 0.5 * d.mean(axis=0)
+print(round(float(np.mean(p.argmax(axis=1) == labels)), 3))   # 0.983 correct
+```
+
+In PyTorch: `torch.nn.Linear(d, K)` followed by `torch.nn.CrossEntropyLoss()`, which applies the softmax itself and expects raw scores.

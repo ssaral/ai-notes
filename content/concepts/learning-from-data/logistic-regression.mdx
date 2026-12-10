@@ -3,14 +3,115 @@ id: logistic-regression
 title: Logistic regression
 summary: Predict the probability of a yes-or-no outcome by passing a weighted sum through the sigmoid function.
 region: learning-from-data
-status: stub
+status: draft
 requires: [linear-regression, probability-basics]
-fixes: []
+fixes:
+  - node: linear-regression
+    problem: A straight line fitted to yes/no labels predicts "probabilities" below 0 and above 1.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
-threads: []
-aliases: []
-sources: []
+threads: [likelihood]
+aliases: [logit-model, binary-classifier]
+sources: [cox-1958, goodfellow-2016]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import SigmoidFit from '@/components/figures/SigmoidFit.astro';
+import ClassifierPlayground from '@/widgets/ClassifierPlayground';
+
+## Why it exists
+
+Many questions have yes-or-no answers: will this student pass, is this email spam, is this token the right one. <C id="linear-regression" /> fitted to 0/1 labels gives a line, and a line keeps going: for large enough inputs it predicts "probabilities" above 1, for small ones below 0. Logistic regression keeps the weighted sum and bends it into the range 0 to 1, so its output can be read as a probability (Cox, 1958).
+
+## Plain-words intuition
+
+First compute a score, exactly as linear regression does: add up the inputs, each times its weight. A high score means "probably yes", a low one "probably no". Then squash the score into a probability with an S-shaped curve: very negative scores become almost 0, very positive ones almost 1, and a score of 0 becomes exactly one half.
+
+Where the analogy breaks: the "score" has a precise meaning, not just "higher is likelier". It is the log of the odds, so each unit of score multiplies the odds by the same factor.
+
+## Picture
+
+<Figure caption="On yes/no data, the sigmoid stays between 0 and 1 and gets steep exactly where passing becomes likely. A straight line through the same points runs below 0 and above 1.">
+  <SigmoidFit />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\hat{y}} = \tb{\sigma}(\tc{z}), \qquad \tc{z} = \td{w} \cdot \te{x} + \tf{b}, \qquad \tb{\sigma}(z) = \frac{1}{1 + e^{-z}}"
+  read="compute a weighted score, then squash it into a probability between 0 and 1."
+  terms={[
+    { tex: '\\hat{y}', symbol: 'ŷ', meaning: 'the predicted probability that the answer is yes (label 1)' },
+    { tex: '\\sigma', symbol: 'σ(·)', meaning: 'the sigmoid: 0 for very negative z, ½ at z = 0, 1 for very positive z' },
+    { tex: 'z', symbol: 'z', meaning: 'the score, or logit: the log of the odds ŷ / (1 − ŷ)' },
+    { tex: 'w', symbol: 'w', meaning: 'one weight per input feature' },
+    { tex: 'x', symbol: 'x', meaning: 'the input features' },
+    { tex: 'b', symbol: 'b', meaning: 'the bias: shifts where the probability crosses one half' },
+  ]}
+/>
+
+The model is trained by minimizing <C id="cross-entropy-loss" />, which is the same as choosing the weights under which the observed labels are most probable (<C id="maximum-likelihood" />). Its gradient is remarkably simple: $(\hat{y} - y)\,x$ for each example, the same form as linear regression's.
+
+**Worked example.** Suppose training finds $w = 1.1$ per hour of study and $b = -5.5$. After 3 hours, $z = -2.2$ and $\hat{y} = 0.10$; after 5 hours, $z = 0$ and $\hat{y} = 0.50$; after 7 hours, $\hat{y} = 0.90$. Every extra hour adds 1.1 to the log-odds, so it multiplies the odds of passing by $e^{1.1} \approx 3.0$.
+
+<Deeper title="Why the sigmoid, and why the boundary is a straight line">
+
+If $\hat{y} = \sigma(z)$, then $z = \log\frac{\hat{y}}{1-\hat{y}}$: the model says the log-odds are linear in the inputs. The decision "predict yes when $\hat{y} > \frac{1}{2}$" is the same as "$w \cdot x + b > 0$", which is a straight line in two dimensions and a flat hyperplane in more. Logistic regression is therefore a linear classifier; it cannot separate classes that need a curved boundary unless you give it curved features. That limit is what <C id="mlp" /> removes.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="What boundary can logistic regression draw?"
+  tryThis="On the two clusters, the boundary is a straight line and the shading shows the probability fading across it. Switch to XOR: no straight line works, and accuracy stays near 50%."
+  fidelity="real"
+>
+  <ClassifierPlayground client:visible datasets={['blobs', 'xor']} />
+</WidgetFrame>
+
+- **The outputs are probabilities you can act on.** A spam filter can use a threshold of 0.99 instead of 0.5 when false alarms are costly; the model does not need retraining.
+- **Perfectly separable data makes the weights grow without bound.** If a line separates the classes exactly, the loss keeps falling as the weights grow, pushing probabilities toward exactly 0 and 1. Regularization (<C id="l2-regularization" />) or early stopping keeps them finite.
+- **It is the last layer of almost every classifier.** A neural network for a yes/no task is a learned feature extractor followed by logistic regression; a language model ends in its many-class version, <C id="softmax-regression" />.
+
+## Check yourself
+
+<details>
+<summary>The model outputs ŷ = 0.5 for some input. What is z there?</summary>
+
+Zero. The sigmoid crosses one half exactly at z = 0, so the input lies on the decision boundary w · x + b = 0.
+</details>
+
+<details>
+<summary>Doubling every weight and the bias: does the decision boundary move? Do the probabilities change?</summary>
+
+The boundary stays where it is, because 2(w · x + b) = 0 exactly where w · x + b = 0. The probabilities become more extreme: the sigmoid gets twice as steep, so the model is more confident on both sides.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+hours = rng.uniform(0, 10, 200)
+passed = (rng.uniform(size=200) < 1 / (1 + np.exp(-1.1 * (hours - 5)))).astype(float)
+
+w, b = 0.0, 0.0
+for step in range(20_000):
+    p = 1 / (1 + np.exp(-(w * hours + b)))      # predicted probability
+    w -= 0.05 * np.mean((p - passed) * hours)     # gradient of cross-entropy
+    b -= 0.05 * np.mean(p - passed)
+
+print(round(w, 2), round(b, 2))     # 1.19 -6.35: near the true 1.1 and -5.5
+print(round(-b / w, 2))             # 5.34: the hours at which p crosses 0.5
+```
+
+In scikit-learn: `sklearn.linear_model.LogisticRegression().fit(X, y)`; in PyTorch, a `torch.nn.Linear(d, 1)` trained with `torch.nn.BCEWithLogitsLoss()`.

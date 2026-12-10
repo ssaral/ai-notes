@@ -472,16 +472,18 @@ The work runs in six phases, each opened by a gate. No dates are set yet; the ph
 
 Phase 2 is the decisive gate: it fixes the page template, visual language and widget spec on about 15 concepts before anything scales. Once it passes, phases 3 to 5 can run in parallel.
 
-**Progress, as of 2026-12-10:** Phases 0 and 1 are done and skeleton v1 is frozen; the code is on GitHub, waiting for the Vercel connection. Phase 2 is written: all 16 pages of the optimization track, from linear regression to warmup-stable-decay, are drafts, with four reality checks, the optimizer playground, the batch-size explorer and the schedule explorer. The page template, the equation style and the Intuition default are approved. Next: an independent technical review of the track before its pages move from draft to stable, then deployment and Phase 3.
+**Progress, as of 2026-12-10:** Phases 0 to 2 are done: skeleton v1 is frozen, the 16-page optimization track is written as drafts, and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 3 runs in two parts. Part 1 is written: supervised learning, logistic and softmax regression, cross-entropy, the neuron, the MLP, backpropagation and embeddings, with the classifier playground. Part 2 is next: language modelling to the decoder-only transformer, with the attention and tokenizer widgets. The technical review of written pages and the site redesign are still to come.
 
 ## Decisions, open questions and parking lot
 
-Twenty-two decisions are made; six questions are still open.
+Twenty-four decisions are made; seven questions are still open.
 
 **Decision log** (newest first)
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-10 | Site live at ai-notes-sable.vercel.app | Deploys from main on every push; SITE\_URL set to that address; updates arrive as git bundles |
+| 2026-12-10 | Phase 3 in two parts | Part 1: supervised learning to embeddings, with the classifier playground; part 2: language modelling to the decoder-only transformer, with the attention and tokenizer widgets |
 | 2026-12-10 | Page template and equation style approved | Colour-coded terms with a plain-words reading; widget look and behaviour reviewed after deployment |
 | 2026-12-10 | Pages open at the Intuition depth | Readers switch to Working or Deep with the depth dial, and the choice is remembered |
 | 2026-12-10 | Page length set by the topic | No fixed length; the seven sections stay, and each runs as long as the idea needs |
@@ -513,6 +515,7 @@ Twenty-two decisions are made; six questions are still open.
 - [ ] Code language for snippets: NumPy from scratch plus a PyTorch one-liner is the proposal.
 - [ ] Licence for text and code (for example CC BY-SA for text, MIT for code).
 - [ ] Human expert reviewers, and for which regions.
+- [ ] Redesign of the site's look: the current design works for now, but many changes are planned; list them before the redesign starts.
 
 **Parking lot** (good ideas, not now)
 

@@ -172,3 +172,58 @@
   year: 2024
   url: https://arxiv.org/abs/2310.04415
   note: NeurIPS 2024. For language models trained for about one epoch, weight decay lowers the training loss and improves stability by changing optimization dynamics, not by acting as a regularizer.
+- id: cox-1958
+  title: The Regression Analysis of Binary Sequences
+  authors: David R. Cox
+  year: 1958
+  venue: Journal of the Royal Statistical Society, Series B 20(2)
+  url: https://doi.org/10.1111/j.2517-6161.1958.tb00292.x
+  note: Models the chance of a 1 in a binary sequence with the logistic function; a founding paper of logistic regression.
+- id: rosenblatt-1958
+  title: "The Perceptron: A Probabilistic Model for Information Storage and Organization in the Brain"
+  authors: Frank Rosenblatt
+  year: 1958
+  venue: Psychological Review 65(6)
+  url: https://doi.org/10.1037/h0042519
+  note: The perceptron, the first trainable artificial neuron.
+- id: minsky-papert-1969
+  title: "Perceptrons: An Introduction to Computational Geometry"
+  authors: Marvin Minsky, Seymour Papert
+  year: 1969
+  venue: MIT Press
+  note: Analysed what single-layer perceptrons cannot compute, such as XOR-like parity.
+- id: rumelhart-1986
+  title: Learning representations by back-propagating errors
+  authors: David E. Rumelhart, Geoffrey E. Hinton, Ronald J. Williams
+  year: 1986
+  venue: Nature 323
+  url: https://doi.org/10.1038/323533a0
+  note: Backpropagation for multilayer networks; hidden units learn useful features of the task.
+- id: cybenko-1989
+  title: Approximation by Superpositions of a Sigmoidal Function
+  authors: George Cybenko
+  year: 1989
+  venue: Mathematics of Control, Signals, and Systems 2(4)
+  url: https://doi.org/10.1007/BF02551274
+  note: One hidden layer of sigmoid units can approximate any continuous function on the unit cube arbitrarily well.
+- id: baydin-2018
+  title: "Automatic Differentiation in Machine Learning: a Survey"
+  authors: Atılım Güneş Baydin, Barak A. Pearlmutter, Alexey Andreyevich Radul, Jeffrey Mark Siskind
+  year: 2018
+  venue: Journal of Machine Learning Research 18(153)
+  url: https://jmlr.org/papers/v18/17-468.html
+  note: Backpropagation as a special case of reverse-mode automatic differentiation.
+- id: bengio-2003
+  title: A Neural Probabilistic Language Model
+  authors: Yoshua Bengio, Réjean Ducharme, Pascal Vincent, Christian Jauvin
+  year: 2003
+  venue: Journal of Machine Learning Research 3
+  url: https://www.jmlr.org/papers/v3/bengio03a.html
+  note: Learns a vector for each word together with the next-word model, to fight the curse of dimensionality.
+- id: mikolov-2013
+  title: Distributed Representations of Words and Phrases and their Compositionality
+  authors: Tomas Mikolov, Ilya Sutskever, Kai Chen, Greg Corrado, Jeffrey Dean
+  year: 2013
+  venue: NeurIPS 2013
+  url: https://arxiv.org/abs/1310.4546
+  note: Word2vec skip-gram with negative sampling; word vectors whose differences encode relations, such as Madrid − Spain + France ≈ Paris.

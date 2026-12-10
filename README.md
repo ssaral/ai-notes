@@ -10,9 +10,11 @@ paths through the map. Where practice disagrees with the textbook (bigger
 batches are not always better, for example), a reality-check page says when
 each side holds.
 
+Live site: https://ai-notes-sable.vercel.app (deployed from `main` on every push).
+
 ## Run it locally
 
-Requires Node.js 22.23.4 or later.
+Requires Node.js 22 (22.23.4 or later).
 
 ```sh
 npm install

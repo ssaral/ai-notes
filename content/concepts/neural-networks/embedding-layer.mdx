@@ -3,7 +3,7 @@ id: embedding-layer
 title: Embedding layers
 summary: A learned table of vectors, one per token or category; the same as multiplying a one-hot vector by a matrix.
 region: neural-networks
-status: stub
+status: draft
 requires: [matrix-multiplication, mlp]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,100 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [embedding, embedding-table, token-embedding]
+sources: [bengio-2003, mikolov-2013, goodfellow-2016]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import EmbeddingMap from '@/components/figures/EmbeddingMap.astro';
+
+## Why it exists
+
+Neural networks work on vectors of numbers, but words, tokens, users and product ids are categories. Numbering them (cat = 1, dog = 2) invents an order and distances that mean nothing. A one-hot vector, all zeros except a 1 at the category's position, avoids that but treats every pair of categories as equally different, so nothing learned about "cat" helps with "dog". An embedding layer gives each category a short learned vector, so that categories that behave alike can end up close together (Bengio et al., 2003).
+
+## Plain-words intuition
+
+A phone book for meanings. Every token has an entry, and the entry is a list of a few hundred numbers. Looking a token up just copies its entry. At first the entries are random; training adjusts them so that tokens used in similar ways get similar entries, because that helps the rest of the network predict well.
+
+Where the analogy breaks: no single number in an entry means "is an animal" or "is plural". The meaning is spread across all of them, and only distances and directions between entries carry it.
+
+## Picture
+
+<Figure caption="A toy next-word model with two-number embeddings. Nothing told it which words belong together; words that are followed by the same things moved next to each other because that made prediction easier.">
+  <EmbeddingMap panel="before" />
+  <EmbeddingMap panel="after" />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{x}^{\top} \tb{W_E} = \tb{W_E}[\,i,\ :\,]"
+  read="multiplying a one-hot vector by the embedding matrix just picks out one row of it: the embedding of token i."
+  terms={[
+    { tex: 'x', symbol: 'x', meaning: 'the one-hot vector for token i: V entries, all 0 except a 1 at position i' },
+    { tex: 'W_E', symbol: 'W_E', meaning: 'the embedding matrix: V rows (one per token) of d numbers each; row i is the token\'s embedding' },
+  ]}
+/>
+
+So an embedding layer is a <C id="mlp" /> layer without bias or activation, applied to one-hot inputs, and implemented as a table lookup because the multiplication would waste almost all its work on zeros. Its gradient touches only the rows of the tokens that appeared in the batch.
+
+**Worked example.** A vocabulary of $V = 50{,}000$ tokens with $d = 1{,}024$ numbers each is a table of 51.2 million parameters. Multiplying a one-hot vector by it would take 51.2 million multiply-adds per token; looking up the row copies 1,024 numbers. In the code below, after training a toy model like the one in the picture, "cat" and "dog" sit 0.05 apart while "cat" and "runs" are 4.01 apart.
+
+<Deeper title="Why similar words get similar vectors">
+
+The rest of the network sees a token only through its embedding. If two tokens are followed by the same words, the loss is lowest when the network makes the same predictions for both, and the easiest way to do that is to give them nearby embeddings. That is the distributional idea: words that appear in similar contexts have similar meanings. Mikolov et al. (2013) showed that embeddings trained this way also encode some relations as directions: the vector for Madrid minus Spain plus France lands nearest to Paris. See <C id="word-embeddings" />.
+
+</Deeper>
+
+## What it does in training
+
+- **Every language model starts with one.** The first layer of a transformer maps each input token to its embedding; position information is added or applied separately (<C id="positional-information" />).
+- **The table is often shared with the output layer.** The same matrix that maps tokens to vectors at the input can score vectors against tokens at the output, saving $V \times d$ parameters (<C id="weight-tying" />).
+- **Rare tokens are trained rarely.** A row is updated only when its token appears in a batch, so tokens that almost never occur keep nearly random embeddings. The model can behave oddly when such a token shows up.
+- **The table is a large share of a small model and a small share of a large one.** With 50,000 tokens and $d = 1{,}024$ it is about a third of a 150-million-parameter model; with $d = 8{,}192$ (410 million parameters) it is under 1% of a 70-billion-parameter model.
+
+## Check yourself
+
+<details>
+<summary>An embedding table has V = 32,000 rows and d = 4,096 columns. How many parameters is that, and how many of them get a gradient from a batch that contains 500 distinct tokens?</summary>
+
+131,072,000 parameters (about 131 million). Only the 500 rows of the tokens in the batch get a gradient: 2,048,000 of them.
+</details>
+
+<details>
+<summary>Why not just feed the network the one-hot vectors directly?</summary>
+
+It would amount to the same thing: the first layer would multiply them by a V × d matrix, which is an embedding table. Doing it as a lookup avoids V × d multiply-adds per token.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+V, d = 6, 3
+W_E = rng.normal(size=(V, d)).round(2)        # the embedding table
+token = 4
+one_hot = np.eye(V)[token]
+print(np.allclose(one_hot @ W_E, W_E[token]))  # True: matmul with one-hot = row lookup
+
+words = ["cat", "dog", "cow", "fox", "runs", "eats", "sleeps", "jumps",
+         "fast", "slowly", "often", "quietly"]
+group = np.repeat(np.arange(3), 4)            # animals, verbs, adverbs
+target = (group[None, :] == (group[:, None] + 1) % 3) * 0.25   # what follows what
+E, W, c = rng.normal(size=(12, 2)), 0.5 * rng.normal(size=(12, 2)), np.zeros(12)
+for step in range(3000):
+    z = E @ W.T + c                           # next-word scores for each word
+    p = np.exp(z - z.max(1, keepdims=True)); p /= p.sum(1, keepdims=True)
+    d_z = (p - target) / 12                   # cross-entropy gradient
+    E, W, c = E - 0.5 * d_z @ W, W - 0.5 * d_z.T @ E, c - 0.5 * d_z.sum(0)
+dist = lambda a, b: np.linalg.norm(E[words.index(a)] - E[words.index(b)])
+print(round(dist("cat", "dog"), 2), round(dist("cat", "runs"), 2))   # 0.05 4.01
+```
+
+In PyTorch: `torch.nn.Embedding(V, d)`, called with a tensor of token indices.

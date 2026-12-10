@@ -1,0 +1,40 @@
+---
+// Cross-entropy and squared error for a two-class sigmoid output, as a
+// function of the probability p the model gives the correct class. Panel
+// "loss": the losses themselves. Panel "grad": the size of the gradient with
+// respect to the logit z, which is what drives learning: |p − 1| for
+// cross-entropy, |2 (p − 1) p (1 − p)| for squared error.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+interface Props {
+  panel: 'loss' | 'grad';
+}
+const ps = Array.from({ length: 199 }, (_, i) => (i + 1) / 200);
+const ce = RUN_COLORS[0];
+const se = RUN_COLORS[2];
+const series =
+  Astro.props.panel === 'loss'
+    ? [
+        { label: 'cross-entropy: −log p', color: ce, points: ps.map((p) => [p, -Math.log(p)] as [number, number]) },
+        { label: 'squared error: (1 − p)²', color: se, points: ps.map((p) => [p, (1 - p) ** 2] as [number, number]) },
+      ]
+    : [
+        { label: 'cross-entropy', color: ce, points: ps.map((p) => [p, 1 - p] as [number, number]) },
+        { label: 'squared error', color: se, points: ps.map((p) => [p, 2 * (1 - p) * p * (1 - p)] as [number, number]) },
+      ];
+const loss = Astro.props.panel === 'loss';
+---
+
+<LineChart
+  title={loss ? 'The loss' : 'Its push on the logit (gradient size)'}
+  series={series}
+  xLabel="probability given to the correct class, p"
+  yLabel={loss ? 'loss' : '|∂loss / ∂z|'}
+  xDomain={[0, 1]}
+  yDomain={loss ? [0, 5] : [0, 1]}
+  xTicks={[0, 0.25, 0.5, 0.75, 1]}
+  yTicks={loss ? [0, 1, 2, 3, 4, 5] : [0, 0.25, 0.5, 0.75, 1]}
+  width={360}
+  height={260}
+/>

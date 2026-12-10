@@ -3,7 +3,7 @@ id: supervised-learning
 title: Supervised learning
 summary: Learn a mapping from inputs to outputs from labelled examples.
 region: learning-from-data
-status: stub
+status: draft
 requires: []
 fixes: []
 same_idea_as: []
@@ -11,6 +11,109 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [learning-from-examples]
+sources: [goodfellow-2016]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import RegressionFit from '@/components/figures/RegressionFit.astro';
+import DecisionRegions from '@/components/figures/DecisionRegions.astro';
+import ClassifierPlayground from '@/widgets/ClassifierPlayground';
+
+## Why it exists
+
+Some rules are easy to write down; most useful ones are not. Nobody can write a program that says exactly which emails are spam or which word comes next. But we can collect examples where the right answer is known. Supervised learning turns those examples into a program: it picks, from a family of possible functions, the one that best reproduces the answers, and hopes it also works on cases it has never seen.
+
+## Plain-words intuition
+
+A student learning from a book of solved exercises. Each exercise is an input with its answer. The student adjusts their method until it gets the book's answers right, and the real test is the exam: new exercises, never seen before.
+
+Where the analogy breaks: the student understands why an answer is right. A model only adjusts numbers to match the answers, so it can match them for the wrong reasons, and then fail on the exam.
+
+## Picture
+
+<Figure caption="Two kinds of supervised learning from the same recipe. Regression predicts a number, here a straight line through the points. Classification predicts a label, here a boundary between two groups.">
+  <RegressionFit />
+  <DecisionRegions dataset="blobs" title="Classification" />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\theta^{*}} = \arg\min_{\theta}\ \frac{1}{\tb{N}} \sum_{i=1}^{\tb{N}} \tc{\ell}\big(\td{f_\theta(x_i)},\ \te{y_i}\big)"
+  read="choose the parameters that make the average loss over the labelled examples as small as possible."
+  terms={[
+    { tex: '\\theta^{*}', symbol: 'θ', meaning: 'the chosen parameters of the model' },
+    { tex: 'N', symbol: 'N', meaning: 'the number of labelled examples' },
+    { tex: '\\ell', symbol: 'ℓᵢ', meaning: 'the loss on one example: how wrong the prediction is' },
+    { tex: 'f_\\theta(x_i)', symbol: 'ŷ', meaning: 'the model\'s prediction for input xᵢ' },
+    { tex: 'y_i', symbol: 'y', meaning: 'the known right answer for that input' },
+  ]}
+/>
+
+Three choices define every supervised method: the **model family** $f_\theta$ (a line, a neural network), the **loss** $\ell$ (<C id="mse-loss" /> for numbers, <C id="cross-entropy-loss" /> for labels), and the **optimizer** that searches for $\theta^*$ (usually <C id="gradient-descent" />).
+
+**Worked example.** Ten noisy points from a smooth curve, fitted by polynomials. A straight line gets a training error of 0.116 and an error of 0.296 on 500 new points from the same curve. A cubic gets 0.004 and 0.081. A degree-9 polynomial passes through all ten points (training error 0.0) but its error on new points is **31.5**: perfect on the book, useless in the exam.
+
+<Deeper title="What the training loss estimates">
+
+The quantity we care about is the expected loss on new examples drawn from the same distribution as the training data, $\mathbb{E}_{(x,y)}[\ell(f_\theta(x), y)]$. The average over the training set is an estimate of it, but a biased one once $\theta$ has been chosen to make that same average small. This is why a separate test set, never used for choosing $\theta$, is needed to measure the real quantity (<C id="train-validation-test-split" />), and why the gap between training and test error is the central worry of the field (<C id="generalization" />).
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="What does learning from labelled examples look like?"
+  tryThis="Watch the boundary settle on the two clusters. Then pick the circle: a linear model cannot draw a round boundary, and a network with hidden units can."
+  fidelity="real"
+>
+  <ClassifierPlayground client:visible datasets={['blobs', 'three', 'circle']} hiddenChoices={[0, 8]} />
+</WidgetFrame>
+
+- **The labels are the bottleneck.** Labelled data is expensive, which is why modern language models are first trained on text whose "labels" come free from the text itself, the next word: <C id="self-supervised-learning" />. Fine-tuning on labelled examples comes later (<C id="sft" />).
+- **Training error near zero, test error high:** the model memorized the examples. More data, a simpler model or regularization help (<C id="overfitting-underfitting" />).
+- **Both errors high:** the model family is too simple or training stopped too early.
+- **Test data that differs from training data breaks the promise.** Everything rests on new inputs coming from the same distribution as the examples.
+
+## Check yourself
+
+<details>
+<summary>Is predicting tomorrow's temperature from today's weather regression or classification? And predicting whether it will rain?</summary>
+
+Temperature is a number, so regression. Rain or no rain is a label, so classification, usually by predicting the probability of rain.
+</details>
+
+<details>
+<summary>A model gets 100% accuracy on its training data. What do you still not know?</summary>
+
+How well it does on new data. Perfect training accuracy is compatible with memorization; only a held-out test set tells you.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(1)
+x = np.sort(rng.uniform(0, 1, 10))                    # ten labelled examples
+y = np.sin(2 * np.pi * x) + rng.normal(0, 0.25, 10)
+x_new = rng.uniform(x.min(), x.max(), 500)            # the "exam": unseen inputs
+y_new = np.sin(2 * np.pi * x_new) + rng.normal(0, 0.25, 500)
+
+for degree in (1, 3, 9):
+    coeffs = np.polyfit(x, y, degree)                 # least-squares fit
+    train = np.mean((np.polyval(coeffs, x) - y) ** 2)
+    test = np.mean((np.polyval(coeffs, x_new) - y_new) ** 2)
+    print(degree, round(float(train), 3), round(float(test), 3))
+# 1 0.116 0.296
+# 3 0.004 0.081
+# 9 0.0 31.499    perfect on the examples, wild in between
+```
+
+In scikit-learn every supervised model has the same shape: `model.fit(X, y)`, then `model.predict(X_new)`.

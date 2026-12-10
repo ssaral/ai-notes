@@ -3,14 +3,123 @@ id: backpropagation
 title: Backpropagation
 summary: Compute every parameter's gradient in one backward sweep by applying the chain rule from the loss back to the inputs.
 region: neural-networks
-status: stub
+status: draft
 requires: [chain-rule, computational-graph, mlp]
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
-threads: []
-aliases: []
-sources: []
+threads: [compute-for-memory]
+aliases: [backprop, backward-pass]
+sources: [rumelhart-1986, baydin-2018, goodfellow-2016]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import BackpropGraph from '@/components/figures/BackpropGraph.astro';
+import ClassifierPlayground from '@/widgets/ClassifierPlayground';
+
+## Why it exists
+
+<C id="gradient-descent" /> needs the gradient of the loss with respect to every parameter, and a network can have billions of them. The naive way, nudging each parameter and measuring the change in the loss, costs one full forward pass per parameter. Backpropagation gets all of them in one backward sweep that costs about as much as a forward pass, by reusing shared intermediate results (Rumelhart et al., 1986). Without it, training a large network would be hopeless.
+
+## Plain-words intuition
+
+Blame flows backward. The loss asks: how much did each thing that fed into me contribute to the error? Each node passes the blame it received to its own inputs, scaled by how sensitive it is to each of them. A weight's share of the blame is its gradient. Because every node passes blame on just once, the whole network is covered in one sweep, however many weights there are.
+
+Where the analogy breaks: "blame" can be negative. A negative gradient means increasing that weight would lower the loss.
+
+## Picture
+
+<Figure caption="One forward pass computes the values (black); one backward pass, from the loss to the weights, computes every gradient (colour). Each node multiplies the gradient it receives by its own local derivative.">
+  <BackpropGraph />
+</Figure>
+
+## The equation, decoded
+
+For a network with one hidden layer, $a = \phi(z_1)$ with $z_1 = W_1 x + b_1$, and output scores $z_2 = W_2 a + b_2$ trained with <C id="cross-entropy-loss" />:
+
+<Eq
+  tex="\ta{\delta_2} = \tb{\hat{y}} - \tc{y}, \quad \ta{\delta_1} = \big(\td{W_2}^{\top} \ta{\delta_2}\big) \odot \te{\phi'}(z_1), \quad \frac{\partial L}{\partial \td{W_2}} = \ta{\delta_2}\, \tf{a}^{\top}, \quad \frac{\partial L}{\partial \td{W_1}} = \ta{\delta_1}\, x^{\top}"
+  read="start with the error at the output, send it back through the weights and the activation's slope, and each weight's gradient is the error at its output times the activation at its input."
+  terms={[
+    { tex: '\\delta', symbol: 'δ', meaning: 'the error signal ∂L/∂z at a layer\'s pre-activations' },
+    { tex: '\\hat{y}', symbol: 'ŷ', meaning: 'the predicted probabilities' },
+    { tex: 'y', symbol: 'y', meaning: 'the one-hot target' },
+    { tex: 'W', symbol: 'W', meaning: 'the weights; the error travels back through their transpose' },
+    { tex: '\\phi\'', symbol: 'φ', meaning: 'the slope of the activation function at the forward value' },
+    { tex: 'a', symbol: 'a', meaning: 'the hidden activations feeding W₂; for W₁ the input x plays this role' },
+  ]}
+/>
+
+Everything here is the <C id="chain-rule" />, organized so that each intermediate product is computed once and reused.
+
+**Worked example.** In the picture, inputs $x = (2, -1)$, weights $w = (0.5, 1.0)$ and bias $-0.5$ give $z = -0.5$, a probability $p = 0.378$ and a loss $-\log p = 0.974$ (target $y = 1$). Backward: $\partial L / \partial z = p - 1 = -0.622$. Each weight's gradient is that times its input: $\partial L/\partial w_1 = -1.245$, $\partial L/\partial w_2 = +0.622$, and $\partial L/\partial b = -0.622$. All three come out of the same backward sweep.
+
+<Deeper title="Reverse mode, and why it costs so little">
+
+Backpropagation is the special case of reverse-mode <C id="automatic-differentiation" /> for a scalar loss (Baydin et al., 2018). The forward pass records the <C id="computational-graph" />; the backward pass visits each node once, in reverse order, multiplying by local derivatives. Its cost is a small constant multiple of the forward pass, however many parameters there are. Forward-mode differentiation or finite differences would instead need one pass per parameter. The price is memory: the backward pass needs the forward values, so every layer's activations are kept until it runs.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="What does backpropagation make possible?"
+  tryThis="Every step here is one forward pass and one backward pass over all the points. Watch the hidden units learn features that bend the boundary into a spiral."
+  fidelity="real"
+>
+  <ClassifierPlayground client:visible datasets={['spiral', 'circle']} hiddenChoices={[4, 16, 32]} hidden={16} />
+</WidgetFrame>
+
+- **Activations dominate training memory.** Every layer's forward values are stored for the backward pass; for long sequences they can outweigh the parameters. <C id="activation-checkpointing" /> stores fewer and recomputes the rest: compute traded for memory.
+- **You almost never write it by hand.** Frameworks record the forward computation and run the backward pass for you (`loss.backward()` in PyTorch). Writing it once, as below, is still the best way to understand what goes wrong when gradients vanish or explode (<C id="vanishing-exploding-gradients" />).
+- **Check a hand-written gradient numerically.** Comparing it with finite differences on a few parameters catches most bugs; the two should agree to many digits.
+
+## Check yourself
+
+<details>
+<summary>In the picture, why is ∂L/∂w₂ positive when ∂L/∂w₁ is negative?</summary>
+
+Both receive the same error, ∂L/∂z = −0.622, multiplied by their own inputs: x₁ = 2 and x₂ = −1. The negative input flips the sign.
+</details>
+
+<details>
+<summary>A ReLU unit's input was negative on the forward pass. What gradient do its incoming weights get from this example?</summary>
+
+Zero. The ReLU's slope there is 0, so no error passes back through it.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+x, y = rng.normal(size=3), np.array([0.0, 1.0])          # one input, one-hot target
+W1, W2 = rng.normal(size=(4, 3)), rng.normal(size=(2, 4))
+
+def loss(W1, W2):
+    a = np.tanh(W1 @ x)
+    z = W2 @ a
+    return -np.log(np.exp(z[1]) / np.exp(z).sum()), a, z
+
+L, a, z = loss(W1, W2)
+p = np.exp(z) / np.exp(z).sum()
+d2 = p - y                                  # error at the output scores
+gW2 = np.outer(d2, a)
+d1 = (W2.T @ d2) * (1 - a**2)               # back through W2 and tanh
+gW1 = np.outer(d1, x)
+
+eps, E = 1e-6, np.zeros_like(W1)            # check one entry numerically
+E[2, 1] = eps
+numeric = (loss(W1 + E, W2)[0] - loss(W1 - E, W2)[0]) / (2 * eps)
+print(abs(numeric - gW1[2, 1]) < 1e-8)      # True: backprop matches
+```
+
+In PyTorch: compute the loss, call `loss.backward()`, and every parameter's `.grad` holds its gradient.

@@ -1,0 +1,68 @@
+---
+// Backpropagation on a two-input neuron with cross-entropy loss (target
+// y = 1): the forward pass writes each node's value, the backward pass
+// writes ∂L/∂(node) beneath it, in one sweep from the loss back to the weights.
+const x1 = 2;
+const x2 = -1;
+const w1 = 0.5;
+const w2 = 1.0;
+const b = -0.5;
+const m1 = w1 * x1;
+const m2 = w2 * x2;
+const z = m1 + m2 + b;
+const p = 1 / (1 + Math.exp(-z));
+const L = -Math.log(p);
+const dL = 1;
+const dp = -1 / p; // ∂L/∂p
+const dz = dp * p * (1 - p); // = p − 1
+const dm1 = dz;
+const dm2 = dz;
+const db = dz;
+const dw1 = dm1 * x1;
+const dw2 = dm2 * x2;
+const f = (v: number) => (v < 0 ? `−${Math.abs(v).toFixed(3)}` : v.toFixed(3));
+const nodes = [
+  { id: 'w1', x: 50, y: 50, label: 'w₁', v: w1, d: dw1 },
+  { id: 'w2', x: 50, y: 190, label: 'w₂', v: w2, d: dw2 },
+  { id: 'm1', x: 170, y: 50, label: '× x₁', v: m1, d: dm1 },
+  { id: 'm2', x: 170, y: 190, label: '× x₂', v: m2, d: dm2 },
+  { id: 'b', x: 170, y: 120, label: 'b', v: b, d: db },
+  { id: 'z', x: 290, y: 120, label: '+ → z', v: z, d: dz },
+  { id: 'p', x: 410, y: 120, label: 'σ → p', v: p, d: dp },
+  { id: 'L', x: 530, y: 120, label: '−log → L', v: L, d: dL },
+];
+const at = (id: string) => nodes.find((n) => n.id === id)!;
+const edges = [
+  ['w1', 'm1'],
+  ['w2', 'm2'],
+  ['m1', 'z'],
+  ['m2', 'z'],
+  ['b', 'z'],
+  ['z', 'p'],
+  ['p', 'L'],
+];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 250" width="100%" role="img" aria-label={`Computational graph: forward values and, beneath them, gradients. z = ${f(z)}, p = ${f(p)}, L = ${f(L)}; ∂L/∂w1 = ${f(dw1)}, ∂L/∂w2 = ${f(dw2)}, ∂L/∂b = ${f(db)}`}>
+    <defs>
+      <marker id="bp-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" class="fig-arrow" />
+      </marker>
+    </defs>
+    {edges.map(([a, c]) => {
+      const A = at(a);
+      const C = at(c);
+      return <line x1={A.x + 34} y1={A.y} x2={C.x - 36} y2={C.y} class="fig-edge" marker-end="url(#bp-arrow)" />;
+    })}
+    {nodes.map((n) => (
+      <g>
+        <rect x={n.x - 34} y={n.y - 18} width="68" height="36" rx="8" class="fig-node" />
+        <text x={n.x} y={n.y - 2} text-anchor="middle" class="fig-node-text">{n.label}</text>
+        <text x={n.x} y={n.y + 12} text-anchor="middle" class="fig-tick">{f(n.v)}</text>
+        <text x={n.x} y={n.y + 34} text-anchor="middle" class="fig-grad">∂L = {f(n.d)}</text>
+      </g>
+    ))}
+    <text x="20" y="242" class="fig-tick">Inputs x₁ = 2, x₂ = −1, target y = 1. Black: forward values. Colour: ∂L/∂(node), filled in from right to left.</text>
+  </svg>
+</div>

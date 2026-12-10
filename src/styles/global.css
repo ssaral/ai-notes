@@ -253,6 +253,12 @@ svg .fig-label { fill: var(--muted); font-size: 12px; font-family: inherit; }
 svg .fig-point { fill: var(--accent); fill-opacity: 0.8; }
 svg .fig-line { stroke: var(--accent); stroke-width: 2.2; fill: none; }
 svg .fig-residual { stroke: var(--warn); stroke-width: 1.3; stroke-dasharray: 3 3; }
+/* Diagrams: nodes, edges and gradient labels (neuron, computational graphs). */
+svg .fig-node { fill: var(--surface); stroke: var(--muted); stroke-width: 1.3; }
+svg .fig-node-text { fill: var(--text); font-size: 12.5px; font-family: inherit; }
+svg .fig-edge { stroke: var(--muted); stroke-width: 1.3; fill: none; }
+svg .fig-arrow { fill: var(--muted); }
+svg .fig-grad { fill: #e15759; font-size: 11px; font-family: inherit; font-weight: 500; }
 
 /* Deeper (depth 3) */
 details.deeper { background: var(--bg); border-style: dashed; }

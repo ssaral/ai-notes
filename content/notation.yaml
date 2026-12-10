@@ -99,7 +99,7 @@
   introduced_in: linear-regression
 - symbol: b
   latex: b
-  meaning: bias (intercept) of a linear model
+  meaning: bias (intercept) of a linear model; b₁, b₂ for the layers of a network
   shape: scalar
   introduced_in: linear-regression
 - symbol: N
@@ -202,3 +202,43 @@
   meaning: total training steps, the length of warmup, and the length of the final cooldown (T is reserved for sequence length)
   shape: integers
   introduced_in: learning-rate-schedules
+- symbol: z
+  latex: z
+  meaning: a weighted sum before any nonlinearity; at the output, the logit (one per class)
+  shape: scalar, or [K] for K classes
+  introduced_in: logistic-regression
+- symbol: σ(·)
+  latex: \sigma(\cdot)
+  meaning: the sigmoid function 1 / (1 + e^(−z)); always written with its argument, because σ² is a variance
+  shape: function
+  introduced_in: logistic-regression
+- symbol: K
+  latex: K
+  meaning: number of classes
+  shape: integer
+  introduced_in: softmax-regression
+- symbol: W
+  latex: W
+  meaning: a weight matrix, one row per output unit; W₁, W₂ for the layers of a network
+  shape: matrix
+  introduced_in: softmax-regression
+- symbol: a
+  latex: a
+  meaning: the activations of a hidden layer, after the nonlinearity
+  shape: vector, [hidden units]
+  introduced_in: mlp
+- symbol: φ
+  latex: \phi
+  meaning: an activation function (tanh, ReLU, ...), applied to each unit separately
+  shape: function
+  introduced_in: artificial-neuron
+- symbol: δ
+  latex: \delta
+  meaning: the error signal at a node, ∂L/∂z; backpropagation passes it from layer to layer
+  shape: same as z
+  introduced_in: backpropagation
+- symbol: W_E
+  latex: W_E
+  meaning: the embedding matrix, one row per token
+  shape: matrix, [V × d]
+  introduced_in: embedding-layer

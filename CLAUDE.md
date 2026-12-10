@@ -63,7 +63,9 @@ so every picture uses the same landscapes, rules and colours.
 
 Widgets so far: `OptimizerPlayground` (props `surface`, `optimizers`, `show`, `lr`,
 `beta1`, `start`, `noise`, `decay` for the weight-decay controls, `lockSurface`),
-`BatchSizeExplorer` and `ScheduleExplorer` (both on the noisy quadratic model).
+`BatchSizeExplorer` and `ScheduleExplorer` (both on the noisy quadratic model), and
+`ClassifierPlayground` (props `dataset`, `datasets`, `hidden`, `hiddenChoices`, `activation`, `lr`,
+`lossChoice`; models and toy data in `src/lib/classifier.ts`).
 Every number quoted in a page's text is computed by code (the page's own
 Minimal code, a figure, or a script), never by hand.
 
@@ -102,11 +104,14 @@ Minimal code, a figure, or a script), never by hand.
 
 ## Current phase
 
-Phases 0 and 1 are done; skeleton v1 is frozen (277 concepts). Phase 2, the
-vertical slice, is written: all 16 pages of the "Optimizers from scratch" track
-(linear regression to warmup-stable-decay) and its four reality checks are
-drafts, with the optimizer playground, the batch-size explorer and the schedule
-explorer. The template, the equation style and the Intuition default depth are
-approved. Next: an independent technical review of the track (draft to stable),
-deployment, then Phase 3. Image generation and classic ML beyond the
+Phases 0 to 2 are done: skeleton v1 is frozen (277 concepts) and the
+"Optimizers from scratch" track is written as drafts. The site is live at
+https://ai-notes-sable.vercel.app. Phase 3 (foundations to the transformer) is
+in progress, in two parts. Part 1 is written: supervised learning, logistic and
+softmax regression, cross-entropy, the neuron, the MLP, backpropagation and
+embeddings, with the classifier playground. Part 2 is next: language modelling,
+neural language models, RNNs, attention, self-attention, multi-head attention,
+the transformer block and the decoder-only transformer, with the attention and
+tokenizer widgets. A redesign of the site's look is planned; the user will list
+the changes. Image generation and classic ML beyond the
 basics are deferred, to be added later.
