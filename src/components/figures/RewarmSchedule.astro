@@ -1,0 +1,23 @@
+---
+// Continued pretraining: the original run's schedule ends at a low learning
+// rate; continued pretraining re-warms it, then decays it again, while
+// replaying some of the old data (Ibrahim et al., 2024). Fractions of the peak.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const T1 = 1000;
+const T2 = 500;
+const first = Array.from({ length: T1 + 1 }, (_, t) => [t, t < 50 ? t / 50 : 0.1 + 0.45 * (1 + Math.cos((Math.PI * (t - 50)) / (T1 - 50)))] as [number, number]);
+const second = Array.from({ length: T2 + 1 }, (_, s) => {
+  const t = T1 + s;
+  const warm = 50;
+  const peak = 0.5;
+  return [t, s < warm ? 0.1 + ((peak - 0.1) * s) / warm : 0.1 + 0.5 * (peak - 0.1) * (1 + Math.cos((Math.PI * (s - warm)) / (T2 - warm)))] as [number, number];
+});
+const series = [
+  { label: 'original pretraining', color: RUN_COLORS[0], points: first },
+  { label: 'continued pretraining: re-warm, then re-decay', color: RUN_COLORS[1], points: second },
+];
+---
+
+<LineChart series={series} xLabel="training step" yLabel="learning rate (fraction of the original peak)" xDomain={[0, 1500]} yDomain={[0, 1.05]} xTicks={[0, 500, 1000, 1500]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={520} height={260} />

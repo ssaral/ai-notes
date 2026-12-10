@@ -1,0 +1,39 @@
+---
+// Plain data parallelism versus ZeRO-3 / FSDP on four GPUs.
+const gpus = [0, 1, 2, 3];
+const parts = [
+  { name: 'weights', c: '#4e79a7' },
+  { name: 'gradients', c: '#f28e2b' },
+  { name: 'optimizer state', c: '#e15759' },
+];
+const colW = 110;
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 560 330" width="100%" role="img" aria-label="With plain data parallelism every GPU holds a full copy of weights, gradients and optimizer state; with ZeRO-3 each GPU holds one quarter of each">
+    <text x="20" y="20" class="fig-node-text">Data parallel: every GPU holds everything</text>
+    {gpus.map((g) => (
+      <g>
+        <rect x={20 + g * colW} y="30" width={colW - 14} height="110" rx="6" class="fig-node" />
+        <text x={20 + g * colW + (colW - 14) / 2} y="132" text-anchor="middle" class="fig-tick">GPU {g + 1}</text>
+        {parts.map((p, k) => <rect x={28 + g * colW} y={38 + k * 26} width={colW - 30} height="20" rx="3" fill={p.c} fill-opacity="0.85" />)}
+      </g>
+    ))}
+    <text x="20" y="180" class="fig-node-text">ZeRO-3 / FSDP: each GPU holds a quarter, and gathers weights when a layer needs them</text>
+    {gpus.map((g) => (
+      <g>
+        <rect x={20 + g * colW} y="190" width={colW - 14} height="110" rx="6" class="fig-node" />
+        <text x={20 + g * colW + (colW - 14) / 2} y="292" text-anchor="middle" class="fig-tick">GPU {g + 1}</text>
+        {parts.map((p, k) => (
+          <g>
+            <rect x={28 + g * colW} y={198 + k * 26} width={colW - 30} height="20" rx="3" fill="none" stroke={p.c} stroke-dasharray="3 3" />
+            <rect x={28 + g * colW + (g * (colW - 30)) / 4} y={198 + k * 26} width={(colW - 30) / 4} height="20" rx="2" fill={p.c} fill-opacity="0.85" />
+          </g>
+        ))}
+      </g>
+    ))}
+    {parts.map((p, k) => (
+      <g><rect x={460} y={36 + k * 26} width="12" height="12" fill={p.c} /><text x={478} y={46 + k * 26} class="fig-tick">{p.name}</text></g>
+    ))}
+  </svg>
+</div>

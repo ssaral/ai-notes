@@ -1,0 +1,35 @@
+---
+// Bit layouts of the floating-point formats used in training, drawn to scale.
+import { FORMATS, stats } from '../../lib/numformats';
+
+const cell = 15;
+const left = 92;
+const rowH = 34;
+const W = left + 32 * cell + 96;
+const H = FORMATS.length * rowH + 30;
+const fmt = (v: number) => (v >= 1e4 || v < 1e-2 ? v.toExponential(1).replace('e+', 'e') : String(Number(v.toPrecision(3))));
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Bit layouts: sign, exponent and mantissa bits for FP32, BF16, FP16, FP8 E4M3 and FP8 E5M2">
+    {FORMATS.map((f, r) => {
+      const s = stats(f);
+      const bits = [{ n: 1, c: '#8a867d' }, { n: f.exp, c: '#4e79a7' }, { n: f.man, c: '#f28e2b' }];
+      let x = left;
+      return (
+        <g>
+          <text x={left - 8} y={r * rowH + 20} text-anchor="end" class="fig-node-text">{f.name}</text>
+          {bits.flatMap((b) => Array.from({ length: b.n }, () => {
+            const el = <rect x={x} y={r * rowH + 6} width={cell - 2} height={20} rx="2" fill={b.c} fill-opacity="0.85" />;
+            x += cell;
+            return el;
+          }))}
+          <text x={x + 6} y={r * rowH + 20} class="fig-tick">max {fmt(s.max)}</text>
+        </g>
+      );
+    })}
+    <rect x={left} y={H - 18} width="12" height="12" fill="#8a867d" /><text x={left + 16} y={H - 8} class="fig-tick">sign</text>
+    <rect x={left + 70} y={H - 18} width="12" height="12" fill="#4e79a7" /><text x={left + 86} y={H - 8} class="fig-tick">exponent: range</text>
+    <rect x={left + 210} y={H - 18} width="12" height="12" fill="#f28e2b" /><text x={left + 226} y={H - 8} class="fig-tick">mantissa: precision</text>
+  </svg>
+</div>

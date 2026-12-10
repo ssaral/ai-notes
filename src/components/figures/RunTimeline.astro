@@ -1,0 +1,27 @@
+---
+// The stages of a modern pretraining run, with the Llama 3 405B settings as
+// an example (Llama Team, 2024). A sketch, not to scale.
+const stages = [
+  { x: 20, w: 46, label: 'warmup', sub: '8,000 steps to the peak learning rate', c: '#f28e2b' },
+  { x: 66, w: 304, label: 'main pretraining', sub: 'cosine decay; batch 4M → 8M → 16M tokens', c: '#4e79a7' },
+  { x: 370, w: 86, label: 'long context', sub: 'context 8K → 128K over about 800B tokens', c: '#76b7b2' },
+  { x: 456, w: 84, label: 'annealing', sub: 'last 40M tokens: high-quality data, learning rate → 0', c: '#59a14f' },
+];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 560 200" width="100%" role="img" aria-label="Pretraining stages: warmup, main pretraining with cosine decay and batch size ramp, long-context extension, and annealing on high-quality data">
+    <path d="M20 150 L66 40 C 200 42, 300 90, 370 112 L456 118 L540 150" fill="none" class="fig-edge" stroke-width="2.2" />
+    <text x="72" y="32" class="fig-tick">learning rate (sketch)</text>
+    {stages.map((s) => (
+      <g>
+        <rect x={s.x} y="158" width={s.w - 2} height="16" rx="3" fill={s.c} fill-opacity="0.8" />
+        <text x={s.x + s.w / 2} y="192" text-anchor="middle" class="fig-node-text">{s.label}</text>
+      </g>
+    ))}
+  </svg>
+  <ul class="fig-legend">
+    {stages.map((s) => <li><span class="swatch" style={`background:${s.c}`}></span>{s.label}: {s.sub}</li>)}
+    <li>In total 15.6T tokens; afterwards, checkpoint averaging and post-training.</li>
+  </ul>
+</div>

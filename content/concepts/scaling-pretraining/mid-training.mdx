@@ -3,14 +3,115 @@ id: mid-training
 title: Mid-training and annealing
 summary: Shift the data mix towards high-quality, code, math and long-context data as the learning rate cools.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [next-token-pretraining, wsd-schedule, data-mixtures]
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
-tension: []
+tension: [lr-schedule-cooldown]
 threads: []
-aliases: []
-sources: []
+aliases: [annealing, late-stage-curriculum, data-annealing]
+sources: [dubey-2024-llama3, olmo-2024, hu-2024-minicpm, hagele-2024]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import RunTimeline from '@/components/figures/RunTimeline.astro';
+import ScheduleExplorer from '@/widgets/ScheduleExplorer';
+
+## Why it exists
+
+The best data is scarce: carefully filtered web text, textbooks, code, math, worked reasoning. The bulk of pretraining needs volume and variety, so it uses a broad mix. But the end of training is when the model settles: the learning rate falls and the noise floor drops (<C id="wsd-schedule" />), so whatever data the model sees then has an outsized effect on where it ends up. Mid-training, also called annealing, uses that window for the highest-quality and most targeted data.
+
+## Plain-words intuition
+
+Studying for an exam. Most of the term you read widely. In the final week you slow down and work through the best material for the subjects that matter most. What you study last, carefully, is what you remember best on the day.
+
+Where the analogy breaks: the model does not choose what to study. The data mix for this phase is decided by the people running training, usually by measuring the effect of candidate mixes with small annealing experiments.
+
+## Picture
+
+<Figure kind="sketch" caption="Annealing is the last stage of pretraining: the learning rate falls to zero while the data mix shifts toward high-quality sources. In Llama 3 405B it covered the final 40 million tokens.">
+  <RunTimeline />
+</Figure>
+
+## The equation, decoded
+
+During annealing, both the learning rate and the data mixture change with the training step:
+
+<Eq
+  tex="\ta{\theta_{t+1}} = \ta{\theta_t} - \tb{\eta(t)}\, \tc{g_t}, \qquad \tc{g_t} \text{ from a batch drawn from } \td{\omega(t)}"
+  read="the update is the usual one, but the step size shrinks and the batches come from a mixture whose weights shift toward the best data."
+  terms={[
+    { tex: '\\theta', symbol: 'θ', meaning: 'the model\'s parameters' },
+    { tex: '\\eta(t)', symbol: 'η', meaning: 'the learning rate, annealed toward zero' },
+    { tex: 'g_t', symbol: 'g', meaning: 'the gradient on a batch from the current mixture' },
+    { tex: '\\omega(t)', symbol: 'ω', meaning: 'the mixture weights over data sources, shifted toward high-quality data' },
+  ]}
+/>
+
+Because the learning rate is falling, the model converges toward the optimum of the annealing mix rather than the main mix, with little of the noise that a high learning rate would add.
+
+**Worked example.** In the toy below, a two-parameter model is pulled toward "web" or "math" depending on which data each step uses. Trained to the end on a 90/10 mix, it finishes at (0.86, 0.10), with a loss of 0.78 on math data. Switching to a 50/50 mix only for the last 10% of steps, while the learning rate falls, moves it to (0.48, 0.51) and the math loss to 0.24.
+
+<Deeper title="What goes into the annealing mix">
+
+Recipes publish the outline rather than the exact mix. Llama 3 annealed its 405B model over the final 40 million tokens with the learning rate going linearly to zero, a mix shifted toward very high-quality sources, and averaged the checkpoints from that phase (Llama Team, 2024). OLMo 2 introduced a dedicated late-stage data mix, Dolmino Mix 1124, added during the annealing phase (OLMo Team, 2024). MiniCPM switched to high-quality data in the decay phase of its WSD schedule (Hu et al., 2024). Annealing experiments are also cheap probes: anneal a checkpoint briefly on a candidate dataset and measure the benchmarks.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="Why does the end of the schedule matter so much?"
+  tryThis="Compare cosine and warmup-stable-decay: most of the WSD run's visible improvement happens in its cooldown, which is exactly the window mid-training fills with the best data."
+  fidelity="model"
+>
+  <ScheduleExplorer client:visible />
+</WidgetFrame>
+
+- **It sits between pretraining and post-training.** Mid-training is still next-token prediction on documents, but it often includes long-context data, code, math and instruction-like text that prepares the model for <C id="supervised-fine-tuning" />.
+- **It is where benchmark scores move.** A short anneal on targeted data can lift math or code scores noticeably, which is also why contaminated data in this phase is especially misleading (<C id="data-contamination" />).
+- **WSD schedules make it flexible.** With a constant learning rate for most of training, you can branch several annealing runs with different mixes from the same checkpoint (<C id="wsd-schedule" />).
+
+## Check yourself
+
+<details>
+<summary>Why put the best data at the end rather than spreading it over the whole run?</summary>
+
+When the learning rate is low, the model settles near the optimum of whatever it is currently seeing, without noise washing it out. Early data is partly overwritten by everything that comes after.
+</details>
+
+<details>
+<summary>Annealing on a narrow mix of math data for too long: what could go wrong?</summary>
+
+The model could drift away from broad abilities it learned earlier, the same forgetting seen in continued pretraining. Annealing mixes keep a share of general data for that reason.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+web, math_ = np.array([1.0, 0.0]), np.array([0.0, 1.0])   # where each kind of data pulls the weights
+
+def train(schedule, steps=4000):
+    w = np.zeros(2)
+    for t in range(steps):
+        lr, share = schedule(t / steps)              # learning rate and share of math data
+        target = math_ if rng.uniform() < share else web
+        grad = w - target + 0.3 * rng.normal(size=2) # noisy gradient of 0.5 |w - target|^2
+        w -= lr * grad
+    return np.round(w, 2), round(float(0.5 * np.sum((w - math_) ** 2)), 3)
+
+flat = lambda f: (0.05 if f < 0.9 else 0.05 * (1 - f) / 0.1, 0.1)               # same mix throughout
+anneal = lambda f: (0.05, 0.1) if f < 0.9 else (0.05 * (1 - f) / 0.1, 0.5)      # shift mix in the cooldown
+print(train(flat))     # (array([0.86, 0.1 ]), 0.776): weights, loss on math data
+print(train(anneal))   # (array([0.48, 0.51]), 0.235)
+```

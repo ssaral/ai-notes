@@ -3,14 +3,98 @@ id: loss-spikes
 title: Loss spikes and divergence
 summary: Sudden jumps in the loss during large runs, their usual causes and the standard remedies.
 region: training-dynamics
-status: stub
+status: draft
 requires: [loss-curves, adam, learning-rate]
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
-threads: []
-aliases: []
-sources: []
+threads: [numerical-precision]
+aliases: [training-instability, divergence]
+sources: [chowdhery-2022, wortsman-2023, xiong-2020, goyal-2017]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import LossSpikeSketch from '@/components/figures/LossSpikeSketch.astro';
+
+## Why it exists
+
+Large training runs are not smooth. The loss sometimes jumps up within a few steps: often it recovers, sometimes it never does and the run diverges, wasting days of compute. PaLM's 540-billion-parameter model hit about 20 such spikes even with gradient clipping, while its smaller siblings did not (Chowdhery et al., 2022). Knowing the usual causes and remedies is part of running anything large.
+
+## Plain-words intuition
+
+A car taking a fast bend. Most of the time the steering is fine; on an unlucky patch of road at the wrong speed, the car skids. A small skid you can steer out of; a big one ends in the ditch. Spikes come from the optimizer briefly taking steps that are too large for the local shape of the loss.
+
+Where the analogy breaks: the "patch of road" is not just bad data. PaLM's team found the same batches did not cause a spike when replayed from an earlier checkpoint: it was the combination of particular batches with a particular state of the model.
+
+## Picture
+
+<Figure kind="sketch" caption="A spike that recovers, and a run that diverges. The common remedy is to roll back to a checkpoint from before the spike and change something: skip the batches around it, or lower the learning rate.">
+  <LossSpikeSketch />
+</Figure>
+
+## The equation, decoded
+
+The simplest mechanism: gradient descent on a direction with curvature $h$ is stable only if the step is small enough,
+
+<Eq
+  tex="\tb{\eta} \cdot \ta{h} < 2"
+  read="if the learning rate times the local curvature exceeds 2, each step overshoots further than the last and the loss grows instead of shrinking."
+  terms={[
+    { tex: 'h', symbol: 'λᵢ', meaning: 'the curvature of the loss in the sharpest direction (the largest Hessian eigenvalue)' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate; with Adam, the effective per-parameter step' },
+  ]}
+/>
+
+Curvature is not fixed during training. If some weights grow, for example the scale of attention logits, the sharpest direction can steepen until the current learning rate crosses the line; the loss jumps, and the optimizer then either finds its way back or keeps overshooting (<C id="conditioning" />).
+
+**Worked example.** On a single direction with curvature 10, the stable limit is a learning rate of 0.2. With 0.19 the loss falls from 5 to 0.009 in 30 steps; with 0.21 it rises to 1,500.
+
+<Deeper title="Known culprits and fixes">
+
+Wortsman et al. (2023) reproduced two large-scale instabilities in small models at high learning rates: attention logits that grow until the softmax saturates, and output logits that drift away from normalized log-probabilities. Normalizing queries and keys before the dot product (QK-norm) and a small auxiliary loss that keeps the softmax normalizer near 1 (z-loss) address them, and learning-rate warmup, weight decay and μP reduce the sensitivity to the learning rate. Optimizer settings matter too: a lower Adam $\beta_2$ lets the second-moment estimate react faster to a sudden large gradient (<C id="adam" />).
+
+</Deeper>
+
+## What it does in training
+
+- **The first response is operational: roll back and skip.** PaLM restarted from a checkpoint about 100 steps before each spike and skipped roughly 200 to 500 batches; the spikes did not return (Chowdhery et al., 2022).
+- **Prevention is architectural and numerical.** Pre-norm blocks (<C id="transformer-block" />), QK-norm, z-loss, careful initialization, and keeping softmax and normalization in FP32 (<C id="mixed-precision" />).
+- **The usual optimizer knobs:** a lower peak learning rate, longer <C id="learning-rate-warmup" />, <C id="gradient-clipping" />, and a lower $\beta_2$.
+- **Watch the right signals.** Gradient norms, the size of attention and output logits, and Adam's update sizes often start to drift before the loss itself moves.
+
+## Check yourself
+
+<details>
+<summary>A spike happens at step 80,000. You restart from step 79,900 with exactly the same data order and settings. Will it spike again?</summary>
+
+Usually yes, since the computation is the same. That is why the remedy changes something: skip the batches near the spike, or lower the learning rate for a while.
+</details>
+
+<details>
+<summary>Why can a run be stable for weeks and then spike?</summary>
+
+The model's state keeps changing: weights and logits can slowly grow, sharpening the loss, until the same learning rate that was safe becomes too large.
+</details>
+
+## Minimal code
+
+```python
+curvature = 10.0                       # how sharply the loss bends: L = 0.5 * h * w^2
+for lr in (0.19, 0.21):                # the stable limit is 2 / h = 0.2
+    w = 1.0
+    losses = []
+    for step in range(30):
+        w -= lr * curvature * w        # gradient descent
+        losses.append(0.5 * curvature * w * w)
+    print(lr, f"{losses[9]:.2e}", f"{losses[29]:.2e}")
+# 0.19 6.08e-01 8.99e-03   shrinking: stable
+# 0.21 3.36e+01 1.52e+03   growing: diverging
+```
+
+In PyTorch, `torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)` before `optimizer.step()` caps the gradient norm; logging it every step is the cheapest early warning.

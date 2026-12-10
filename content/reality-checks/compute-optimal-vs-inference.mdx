@@ -4,6 +4,50 @@ title: Compute-optimal is not deployment-optimal
 summary: Widely used models are trained on far more tokens per parameter than compute-optimal scaling suggests, because inference cost dominates.
 claim: Train with about 20 tokens per parameter for a given compute budget.
 confidence: established
-status: stub
-sources: []
+status: draft
+sources: [hoffmann-2022, sardana-2024, meta-2024-llama3-blog, touvron-2023-llama]
+last_reviewed: 2026-12-10
 ---
+
+import C from '@/components/C.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import ComputeOptimal from '@/widgets/ComputeOptimal';
+
+## What actually happens
+
+Chinchilla's result, about 20 training tokens per parameter for the lowest loss at a given training budget, is right for the question it answers (Hoffmann et al., 2022). But the models people actually deploy are trained far past it. Meta reported that Llama 3's 8B and 70B models kept improving log-linearly up to 15 trillion tokens, about two orders of magnitude beyond the roughly 200 billion that would be Chinchilla-optimal for the 8B model (Meta AI, 2024).
+
+## Why
+
+Compute-optimal minimizes training compute only. A deployed model is run billions of times, and every generated token costs about $2N$ FLOPs, so a smaller model is cheaper forever after. Training it longer to reach the same quality costs more once, at training time. Sardana et al. (2024) added inference to the scaling laws and found that with large inference demand, around a billion requests, the best model is smaller and trained on more data than Chinchilla-optimal; quality kept improving up to 10,000 tokens per parameter in their experiments.
+
+## The resolving picture
+
+<WidgetFrame
+  question="How does the best model change once serving is counted?"
+  tryThis="Raise the tokens served after training: the cheapest model for the same predicted loss gets smaller and its tokens per parameter climb far past 20."
+  fidelity="model"
+>
+  <ComputeOptimal client:visible inference />
+</WidgetFrame>
+
+Both statements are true for different objectives. "20 tokens per parameter" answers: what is the best model I can train with this compute? "Train far longer" answers: what is the cheapest model to train and serve at this quality? See <C id="overtraining-for-inference" />.
+
+## When the textbook claim still holds
+
+- **Research and scaling studies,** where the point is the best loss per training FLOP and the model is not deployed widely.
+- **Models that will rarely be used,** or very large models where data, not compute, is the constraint.
+
+## Watch out for
+
+- **Extrapolating scaling laws to extreme ratios.** Sardana et al. found that laws fitted at ordinary ratios overestimate the gains at very high ones.
+- **Running out of data.** At thousands of tokens per parameter, a large model would need more unique high-quality text than exists, and repeated data helps less (<C id="epochs-and-data-repetition" />).
+
+## Evidence
+
+- Hoffmann et al. (2022): the compute-optimal recipe.
+- Sardana et al. (2024): inference-aware scaling laws.
+- Meta AI (2024): Llama 3 8B and 70B still improving at 15 trillion tokens.
+- Touvron et al. (2023): LLaMA 7B still improving after 1 trillion tokens.
+
+**Confidence: established.** Practice across open-model families and published scaling analyses agree.

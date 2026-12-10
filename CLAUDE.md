@@ -91,6 +91,8 @@ Minimal code, a figure, or a script), never by hand.
    Attention's queries, keys and values are bold (𝐐, 𝐊, 𝐕); plain V is the vocabulary size.
    An RNN state is always h_t with its step; bare h is the number of heads. σ(·) always
    has its argument; σ² is a variance.
+   In scaling-law formulas N is the parameter count, D the token count, C the compute, and
+   E, A, B, α, β the fit's constants; elsewhere N counts examples and β is the KL strength.
 6. **Stay host-agnostic.** Static output only. No serverless functions, edge
    middleware, host image services, host storage or host analytics SDKs. Host
    config stays in `vercel.json` and holds only build settings, headers and
@@ -112,9 +114,10 @@ Minimal code, a figure, or a script), never by hand.
 Phases 0 to 3 are written as drafts: skeleton v1 is frozen (277 concepts), and
 the "Optimizers from scratch" and "From regression to the transformer" tracks
 are complete, plus the tokenization page. The site is live at
-https://ai-notes-sable.vercel.app. Widgets: optimizer playground, batch-size
-explorer, schedule explorer, classifier playground, BPE stepper, attention
-explorer. Next: Phase 4 (training at scale and post-training), and an
-independent technical review of the written pages. A redesign of the site's look is planned; the user will list
-the changes. Image generation and classic ML beyond the
+https://ai-notes-sable.vercel.app. Phase 4 runs in three parts: part 1
+(pretraining at scale, 12 pages, widgets ComputeOptimal, NumberFormats,
+TrainingMemory) is written; part 2 is post-training (SFT to GRPO); part 3 is the
+capstone page type, the "Life of a training run" capstone (the Phase 4 gate)
+and the rest of the training-at-scale track. The site redesign comes last and is mostly the landing page; the
+user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.

@@ -1,0 +1,30 @@
+---
+// A sketch of a training loss with a spike that recovers, one that diverges,
+// and the rollback remedy. Not data from a real run.
+import { linear } from '../../lib/plot';
+const W = 520;
+const H = 260;
+const m = { l: 40, r: 14, t: 14, b: 34 };
+const sx = linear([0, 100], [m.l, W - m.r]);
+const sy = linear([1.8, 4], [H - m.b, m.t]);
+const base = (t: number) => 2 + 1.6 * Math.exp(-t / 14);
+const path = (f: (t: number) => number, t0 = 0, t1 = 100) =>
+  Array.from({ length: 201 }, (_, i) => t0 + ((t1 - t0) * i) / 200).map((t, i) => `${i ? 'L' : 'M'}${sx(t).toFixed(1)} ${sy(Math.min(4, f(t))).toFixed(1)}`).join('');
+const spike = (t: number) => base(t) + 1.1 * Math.exp(-((t - 45) ** 2) / 3) + 0.25 * Math.exp(-Math.max(0, t - 45) / 8) * (t > 45 ? 1 : 0);
+const diverge = (t: number) => (t < 70 ? base(t) : base(t) + 0.06 * Math.exp((t - 70) / 4.5));
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Sketch: a loss curve with a spike that recovers, and one that diverges after step 70; the remedy is to roll back to an earlier checkpoint and skip the batches around the spike">
+    <line x1={m.l} x2={m.l} y1={m.t} y2={H - m.b} class="fig-axis" />
+    <line x1={m.l} x2={W - m.r} y1={H - m.b} y2={H - m.b} class="fig-axis" />
+    <text x={(m.l + W - m.r) / 2} y={H - 8} text-anchor="middle" class="fig-label">training step</text>
+    <text x="14" y={(m.t + H - m.b) / 2} text-anchor="middle" class="fig-label" transform={`rotate(-90 14 ${(m.t + H - m.b) / 2})`}>loss</text>
+    <path d={path(diverge, 60, 100)} fill="none" stroke="#e15759" stroke-width="2" stroke-dasharray="5 4" />
+    <path d={path(spike)} fill="none" stroke="#4e79a7" stroke-width="2.2" />
+    <line x1={sx(40)} x2={sx(40)} y1={m.t} y2={H - m.b} stroke="#59a14f" stroke-dasharray="3 3" />
+    <text x={sx(40) - 4} y={m.t + 12} text-anchor="end" class="fig-tick">checkpoint to roll back to</text>
+    <text x={sx(47)} y={sy(3.55)} class="fig-tick">spike, then recovery</text>
+    <text x={sx(84)} y={sy(3.3)} text-anchor="middle" class="fig-grad">divergence</text>
+  </svg>
+</div>

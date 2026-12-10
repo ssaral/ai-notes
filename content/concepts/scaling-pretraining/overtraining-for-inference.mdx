@@ -3,16 +3,128 @@ id: overtraining-for-inference
 title: Training past compute-optimal
 summary: Train smaller models on far more tokens because inference cost, not training cost, dominates.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [compute-optimal-training]
 fixes:
-- node: compute-optimal-training
-  problem: Compute-optimal ignores the cost of serving the model, which dominates for widely used models.
+  - node: compute-optimal-training
+    problem: Compute-optimal ignores the cost of serving the model, which dominates for widely used models.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: [compute-optimal-vs-inference]
 threads: []
-aliases: []
-sources: []
+aliases: [overtraining, inference-aware-scaling]
+sources: [sardana-2024, touvron-2023-llama, meta-2024-llama3-blog, hoffmann-2022]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import LossVsTokens from '@/components/figures/LossVsTokens.astro';
+import ComputeOptimal from '@/widgets/ComputeOptimal';
+
+## Why it exists
+
+<C id="compute-optimal-training" /> answers "what is the best model for this training budget?". But a model that is deployed to millions of users is trained once and run billions of times, and each generated token costs about $2N$ operations. A smaller model is cheaper on every one of those tokens. It can match a larger model's quality if it is trained on more data, at a higher training cost that is paid only once. Sardana et al. (2024) put inference into the scaling laws and found that with large inference demand, the best model is smaller and trained far longer.
+
+## Plain-words intuition
+
+Buying a car you will drive for years. The cheapest car to buy is not the cheapest to own if it burns more fuel. A smaller engine that took more effort to build can win once you count every kilometre you will drive.
+
+Where the analogy breaks: the smaller model does not become better than the large one; it reaches the same quality by reading more. Past some point, more tokens help ever less, so the trade has limits.
+
+## Picture
+
+<Figure caption="Smaller models keep improving with more tokens, far past 20 per parameter. A 7B model trained long enough reaches a loss a compute-optimal run would give a larger model.">
+  <LossVsTokens />
+</Figure>
+
+## The equation, decoded
+
+To reach a target quality, choose the model size that minimizes training plus inference compute:
+
+<Eq
+  tex="\min_{\ta{N}}\ \Big[\, 6\, \ta{N}\, \tb{D}(\ta{N}) \;+\; 2\, \ta{N}\, \tc{D_{\text{inf}}} \,\Big]"
+  read="for each model size, count the training cost of reaching the target loss plus the cost of serving all future tokens, and pick the size where the total is smallest."
+  terms={[
+    { tex: 'N', symbol: 'N', meaning: 'the number of parameters' },
+    { tex: 'D(N)', symbol: 'D', meaning: 'the training tokens a model of size N needs to reach the target loss, from the scaling law' },
+    { tex: 'D_{\\text{inf}}', symbol: 'D', meaning: 'the number of tokens the model will generate over its lifetime' },
+  ]}
+/>
+
+With no inference ($D_{\text{inf}} = 0$) this is the compute-optimal model. As $D_{\text{inf}}$ grows, the second term pushes $N$ down, and $D(N)$ grows quickly to compensate.
+
+**Worked example.** For a $10^{23}$-FLOP training budget, the compute-optimal model (by the Besiroglu et al. refit) is 29.4B parameters on 0.57T tokens. If it will then generate $10^{13}$ tokens, an 11.4B model trained on 2.43T tokens, 214 per parameter, reaches the same predicted loss: training costs 65% more ($1.65 \times 10^{23}$), but the total falls from $6.9 \times 10^{23}$ to $3.9 \times 10^{23}$ FLOPs.
+
+<Deeper title="How far can you push it?">
+
+Llama's 7B model was still improving after 1 trillion tokens (Touvron et al., 2023), and Meta reported that Llama 3's 8B and 70B models kept improving log-linearly up to 15 trillion tokens; for the 8B model that is close to 1,900 tokens per parameter, against about 200 billion tokens (25 per parameter) that would be Chinchilla-optimal (Meta AI, 2024). Sardana et al. found quality kept improving up to 10,000 tokens per parameter, but also that laws fitted at ordinary ratios overestimate the gains at such extremes. Data availability eventually binds too: repeating data gives diminishing returns (<C id="epochs-and-data-repetition" />).
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="Once inference is counted, which model is cheapest for the same quality?"
+  tryThis="Raise the number of tokens served after training: the cheapest model shrinks and its tokens per parameter climb from about 20 into the hundreds or thousands."
+  fidelity="model"
+>
+  <ComputeOptimal client:visible inference />
+</WidgetFrame>
+
+- **Open models are heavily overtrained by Chinchilla's standard,** because they will be run by many people on modest hardware; a small, long-trained model is what fits.
+- **Training runs get longer, not bigger.** The same cluster spends more steps on a smaller model, so data volume and quality become the bottleneck.
+- **Smaller models are also faster to sample from,** which matters beyond FLOPs: lower latency and less memory per request (<C id="kv-cache" />).
+
+## Reality check
+
+<RealityCheckNote id="compute-optimal-vs-inference">
+Compute-optimal is the cheapest way to reach a loss if you only pay for training. Once serving is counted, the best model is smaller and trained on many more tokens; Llama 3's 8B model saw about 1,900 tokens per parameter.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>A model will generate 10 trillion tokens over its life. How do its inference FLOPs compare with its training FLOPs if it is 30B parameters trained on 600B tokens?</summary>
+
+Inference: 2 × 3 × 10¹⁰ × 10¹³ = 6 × 10²³. Training: 6 × 3 × 10¹⁰ × 6 × 10¹¹ ≈ 1.1 × 10²³. Inference costs more than five times as much as training.
+</details>
+
+<details>
+<summary>Why can't you shrink the model indefinitely and make up for it with more tokens?</summary>
+
+Each model size has a floor its loss approaches however much data it sees (the A/N^α term never goes away). Below some size the target loss is unreachable, and near it the tokens needed explode.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+E, A, B, a, b = 1.8172, 482.01, 2085.43, 0.3478, 0.3658      # Besiroglu et al. (2024) refit
+loss = lambda N, D: E + A / N**a + B / D**b
+tokens_for = lambda N, L: (B / (L - E - A / N**a)) ** (1 / b)   # data needed to reach loss L
+
+C = 1e23                                                      # training budget
+G = ((a * A) / (b * B)) ** (1 / (a + b))
+N0 = G * (C / 6) ** (b / (a + b)); D0 = C / (6 * N0)          # compute-optimal model
+target = loss(N0, D0)
+
+served = 1e13                                                 # tokens generated after training
+sizes = N0 * np.logspace(-1.5, 0, 400)
+sizes = sizes[A / sizes**a < target - E]                      # sizes that can reach the target
+total = [6 * N * tokens_for(N, target) + 2 * N * served for N in sizes]
+N1 = sizes[int(np.argmin(total))]; D1 = tokens_for(N1, target)
+
+for name, N, D in (("compute-optimal", N0, D0), ("inference-aware", N1, D1)):
+    train, serve = 6 * N * D, 2 * N * served
+    print(f"{name}: {N/1e9:.1f}B on {D/1e12:.2f}T ({D/N:.0f}/param), "
+          f"train {train:.2e} + serve {serve:.2e} = {train + serve:.2e} FLOPs")
+# compute-optimal: 29.4B on 0.57T (19/param), train 1.00e+23 + serve 5.89e+23 = 6.89e+23 FLOPs
+# inference-aware: 11.4B on 2.43T (214/param), train 1.65e+23 + serve 2.27e+23 = 3.93e+23 FLOPs
+```

@@ -3,14 +3,124 @@ id: scaling-laws
 title: Scaling laws
 summary: Loss falls as a smooth power law in parameters, data and compute, which lets small runs predict large ones.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [next-token-pretraining, parameter-count-flops]
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
-tension: []
+tension: [lower-loss-better-model]
 threads: []
-aliases: []
-sources: []
+aliases: [neural-scaling-laws, power-laws]
+sources: [kaplan-2020, hoffmann-2022, besiroglu-2024]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import IsoFlopCurves from '@/components/figures/IsoFlopCurves.astro';
+import ComputeOptimal from '@/widgets/ComputeOptimal';
+
+## Why it exists
+
+A frontier pretraining run costs months and a fortune, so you get one try. Scaling laws make the decision less of a gamble: across a huge range, the pretraining loss of language models turns out to be a smooth, predictable function of model size, data and compute. Fit the curve on cheap small runs, and you can predict the loss of a run a thousand times larger, and choose its size and token count before spending the money (Kaplan et al., 2020).
+
+## Plain-words intuition
+
+Diminishing returns with no wall. Every tenfold increase in compute buys about the same fractional cut in the reducible part of the loss: big at first in absolute terms, smaller later, but it keeps coming. Plotted on log-log axes, the loss above its floor falls along a straight line, and a straight line is easy to extend.
+
+Where the analogy breaks: the laws describe the pretraining loss, not abilities. A capability can appear suddenly while the loss moves smoothly, and the fitted constants change with the data, the tokenizer and the architecture.
+
+## Picture
+
+<Figure caption="Each curve is one compute budget: every model size it could train, and the loss each would reach. Too small a model is starved of capacity, too large a model is starved of data; the dashed line joins the best model for each budget.">
+  <IsoFlopCurves />
+</Figure>
+
+## The equation, decoded
+
+The form fitted by Hoffmann et al. (2022):
+
+<Eq
+  tex="\ta{L}(\tb{N}, \tc{D}) = \td{E} + \frac{\te{A}}{\tb{N}^{\tf{\alpha}}} + \frac{\te{B}}{\tc{D}^{\tf{\beta}}}"
+  read="the loss is a floor plus one term that shrinks as the model grows and another that shrinks as the data grows."
+  terms={[
+    { tex: 'L', symbol: 'L', meaning: 'the predicted pretraining loss' },
+    { tex: 'N', symbol: 'N', meaning: 'the number of parameters' },
+    { tex: 'D', symbol: 'D', meaning: 'the number of training tokens' },
+    { tex: 'E', symbol: 'E, A, B, α, β', meaning: 'the irreducible loss: the entropy of the text, which no model removes' },
+    { tex: 'A, B', symbol: 'E, A, B, α, β', meaning: 'how large the model-limited and data-limited parts of the loss are' },
+    { tex: '\\alpha, \\beta', symbol: 'E, A, B, α, β', meaning: 'how fast each part shrinks: about 0.35 for both in the refit' },
+  ]}
+/>
+
+With $C \approx 6ND$ fixed, minimizing $L$ gives the best $N$ and $D$ for each budget (<C id="compute-optimal-training" />). The constants are fitted, not derived: they hold for one data distribution, tokenizer and model family.
+
+**Worked example.** The code below fits a curve of loss against compute to five small runs (10 million to 1 billion parameters), then predicts a run with 10,000 times the compute of the largest. It predicts 1.942 where the underlying law gives 1.955: close, but the fitted floor came out at 1.80 instead of 1.82, and small errors in the floor grow when extrapolating that far.
+
+<Deeper title="Two famous fits that disagreed">
+
+Kaplan et al. (2020) concluded that compute is best spent on very large models trained on relatively little data and stopped early. Hoffmann et al. (2022) found instead that parameters and tokens should grow together, and their 70B Chinchilla, trained on about four times Gopher's data with the same compute, beat the 280B Gopher. Even Hoffmann et al.'s published parametric fit has problems: Besiroglu et al. (2024) found it fits the data poorly and implies about 70 tokens per parameter, not the 20 Chinchilla used; their refit gives about 20. Switch between the two fits in the widget.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="For a given compute budget, which model size gives the lowest loss?"
+  tryThis="Slide the budget and watch the optimum move right: bigger budgets want bigger models and more tokens, in roughly equal proportion. Then switch to the published fit and see how much its advice differs."
+  fidelity="model"
+>
+  <ComputeOptimal client:visible />
+</WidgetFrame>
+
+- **Small runs plan big ones.** Labs fit scaling curves on a ladder of small models before committing to a large run, and use them to compare data mixes and architectures at equal compute.
+- **The laws predict loss, not behaviour.** Downstream scores can jump, plateau or depend on the data mix in ways the loss does not show (see the reality check on <C id="next-token-pretraining" />).
+- **Fits are local.** Change the tokenizer, the data or the architecture and the constants move; laws fitted at one ratio of tokens to parameters can mislead at extreme ratios (<C id="overtraining-for-inference" />).
+
+## Check yourself
+
+<details>
+<summary>On log-log axes, what quantity falls in a straight line as compute grows: the loss, or something else?</summary>
+
+The loss above its floor, L − E. The loss itself flattens out toward E, which is why the floor has to be estimated too.
+</details>
+
+<details>
+<summary>Why can't the loss keep falling as a power law forever?</summary>
+
+Text has an irreducible entropy: some continuations are genuinely uncertain. The floor E is the scaling law's estimate of it.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+E, A, B, a, b = 1.8172, 482.01, 2085.43, 0.3478, 0.3658      # Besiroglu et al. (2024) refit
+law = lambda N, D: E + A / N**a + B / D**b
+
+rng = np.random.default_rng(0)
+small = np.array([1e7, 3e7, 1e8, 3e8, 1e9])                  # five small "runs", 20 tokens/param
+C = 6 * small * 20 * small
+L = law(small, 20 * small) * (1 + 0.003 * rng.normal(size=5))   # measured with a little noise
+
+best = None                                                   # fit L = E' + k * C^-g
+for E_guess in np.linspace(1.0, 2.2, 241):
+    if np.any(L <= E_guess): continue
+    slope, intercept = np.polyfit(np.log(C), np.log(L - E_guess), 1)
+    err = np.sum((E_guess + np.exp(intercept) * C**slope - L) ** 2)
+    if best is None or err < best[0]:
+        best = (err, E_guess, np.exp(intercept), -slope)
+_, E_fit, k, g = best
+
+big = 1e11                                                    # 100x the largest model, 10,000x compute
+C_big = 6 * big * 20 * big
+print(round(E_fit, 2), round(g, 3))                           # 1.8 0.177: fitted floor and exponent
+print(round(E_fit + k * C_big**-g, 3), round(law(big, 20 * big), 3))   # 1.942 1.955
+```
+
+Real fits use many more runs and robust losses (Hoffmann et al. used a Huber loss), but the idea is this: fit small, extrapolate, then check.

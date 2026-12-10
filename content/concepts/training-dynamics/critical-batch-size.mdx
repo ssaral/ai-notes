@@ -3,14 +3,122 @@ id: critical-batch-size
 title: Critical batch size
 summary: The batch size beyond which extra examples per step stop saving steps, predicted by the gradient noise scale.
 region: training-dynamics
-status: stub
+status: draft
 requires: [batch-size]
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: [batch-size-steps-vs-tokens]
-threads: []
-aliases: []
-sources: []
+threads: [noise-as-regularizer]
+aliases: [gradient-noise-scale, b-crit]
+sources: [mccandlish-2018, zhang-2024-cbs, dubey-2024-llama3, shallue-2018]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import CriticalBatchCurve from '@/components/figures/CriticalBatchCurve.astro';
+import BatchSizeExplorer from '@/widgets/BatchSizeExplorer';
+
+## Why it exists
+
+Large runs want large batches: more examples per step means fewer sequential steps, and steps are what take wall-clock time. But a bigger batch only helps while the gradient estimate is noisy. Once the average over the batch is already close to the true gradient, extra examples barely improve each step, and they are wasted. McCandlish et al. (2018) showed where that turning point lies and how to measure it: the critical batch size, predicted by the gradient noise scale.
+
+## Plain-words intuition
+
+Asking for directions in a foggy town. If everyone you ask gives a different rough answer, asking more people per decision gets you a much better direction. Once you have asked enough people that the average is clear, asking more adds nothing; you would do better walking on and asking again further along.
+
+Where the analogy breaks: the fog thins as you get closer. Near a good solution the true gradient shrinks while the noise does not, so the number of people worth asking grows as training goes on.
+
+## Picture
+
+<Figure caption="To reach a fixed loss, a larger batch needs fewer steps but more examples. Below the critical batch size, steps fall almost for free; above it, examples rise almost as fast as steps fall. At the critical batch size both are twice their minimum.">
+  <CriticalBatchCurve />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{B_{\text{noise}}} = \frac{\operatorname{tr}(\tb{\Sigma})}{|\tc{G}|^2}, \qquad \Big(\frac{S}{S_{\min}} - 1\Big)\Big(\frac{E}{E_{\min}} - 1\Big) = 1"
+  read="the noise scale is the total variance of single-example gradients divided by the squared size of the true gradient; steps and examples then trade off along a hyperbola."
+  terms={[
+    { tex: 'B_{\\text{noise}}', symbol: 'B_noise', meaning: 'the gradient noise scale: roughly the batch size at which noise and signal in the averaged gradient are equal' },
+    { tex: '\\Sigma', symbol: 'σ²', meaning: 'the covariance of per-example gradients; its trace adds up their variances' },
+    { tex: 'G', symbol: '∇L', meaning: 'the true gradient over all the data' },
+  ]}
+/>
+
+$S$ and $E$ are the steps and examples needed to reach a target loss; $S_{\min}$ and $E_{\min}$ their minimum possible values (very large and very small batches). The critical batch size is $B_{\text{crit}} = E_{\min}/S_{\min}$, and the simple noise scale above approximates it.
+
+**Worked example.** In the code below, a linear regression starts far from its solution, with a noise scale of 11: batches beyond a few dozen examples are wasted. As training gets closer, the true gradient shrinks while the per-example noise stays, and the noise scale rises to 14, then 35, then 262.
+
+<Deeper title="Why runs ramp up the batch size">
+
+Because the noise scale grows as the loss falls, the useful batch size grows during training. Large runs therefore often start with a smaller batch and increase it: Llama 3's 405B model started at 4 million tokens per batch, doubled to 8 million after 252 million tokens and to 16 million after 2.87 trillion (Llama Team, 2024). Zhang et al. (2025) found that in language-model pretraining the critical batch size grows mainly with the amount of data, not with model size.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="Where do bigger batches stop paying off?"
+  tryThis="Compare the cost-against-batch chart with the critical batch size line: steps fall steeply to its left and flatten to its right, while the examples consumed start to climb."
+  fidelity="model"
+>
+  <BatchSizeExplorer client:visible />
+</WidgetFrame>
+
+- **Below the critical batch size, double the batch and roughly halve the steps,** usually with a proportionally higher learning rate. Above it, the extra hardware mostly buys nothing (Shallue et al., 2018).
+- **It is measurable during training.** The noise scale can be estimated from gradients computed on two batch sizes, which lets a run check whether its batch is too big.
+- **It sets how far data parallelism can usefully go.** The number of GPUs times the per-GPU batch is the global batch; past the critical batch size, adding GPUs stops shortening the run (<C id="data-parallelism" />).
+
+## Reality check
+
+<RealityCheckNote id="batch-size-steps-vs-tokens">
+Bigger batches make each step better but do not make the model better per token: past the critical batch size they cost more data for the same loss. Batch size is a speed knob, not a quality knob.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>The noise scale is 1,000 and you train with a batch of 100. Roughly how much faster, in steps, would a batch of 200 be?</summary>
+
+Nearly twice as fast: with B well below B_noise, steps scale about as 1 + B_noise/B, from 11 S_min to 6 S_min.
+</details>
+
+<details>
+<summary>Why does the noise scale usually grow as training progresses?</summary>
+
+The true gradient shrinks as the model approaches a good solution, while the disagreement between individual examples does not. The ratio of noise to signal rises.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+n, d = 10_000, 10
+X = rng.normal(size=(n, d)); w_true = rng.normal(size=d)
+y = X @ w_true + 0.5 * rng.normal(size=n)
+
+def noise_scale(w):
+    per_example = (X @ w - y)[:, None] * X          # gradient of 0.5 (x.w - y)^2, one row per example
+    G = per_example.mean(0)                          # the true (full-batch) gradient
+    var = per_example.var(0).sum()                   # tr(Sigma): total per-example variance
+    return var / (G @ G)                             # B_simple = tr(Sigma) / |G|^2
+
+for frac in (1.0, 0.3, 0.1, 0.03):                  # start far away, then move toward the optimum
+    w = w_true + frac * (np.zeros(d) - w_true)
+    loss = 0.5 * np.mean((X @ w - y) ** 2)
+    print(frac, round(float(loss), 3), round(float(noise_scale(w)), 1))
+# 1.0 5.304 11.4
+# 0.3 0.593 13.9
+# 0.1 0.178 35.2
+# 0.03 0.13 261.7
+```

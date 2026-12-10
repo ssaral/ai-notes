@@ -3,7 +3,7 @@ id: continued-pretraining
 title: Continued pretraining (CPT)
 summary: Keep pretraining a finished model on new domain or language data.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [next-token-pretraining]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,99 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [cpt, domain-adaptive-pretraining, dapt, continual-pretraining]
+sources: [gururangan-2020, ibrahim-2024]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RewarmSchedule from '@/components/figures/RewarmSchedule.astro';
+
+## Why it exists
+
+A pretrained model knows what was in its data. For a new domain (medicine, law, a company's code), a new language or simply newer text, training a new model from scratch wastes everything the old one learned. Continued pretraining picks up the finished model and keeps doing next-token prediction on new data. Gururangan et al. (2020) showed that a second phase of pretraining on in-domain text helps across domains, even for large models.
+
+## Plain-words intuition
+
+An experienced generalist joining a specialist team: instead of going back to school, they spend months reading the team's literature. They keep most of what they knew, but if they read nothing else for long enough, some of it fades.
+
+Where the analogy breaks: the forgetting can be sudden and lopsided. A learning rate that is too high at the restart can disturb the old knowledge faster than the new data builds anything.
+
+## Picture
+
+<Figure caption="The original run ends at a low learning rate. Continued pretraining warms it up again to a moderate peak, then decays it once more on the new data.">
+  <RewarmSchedule />
+</Figure>
+
+## The equation, decoded
+
+The objective is the same next-token loss, on a mixture of new data and a little replayed old data:
+
+<Eq
+  tex="\ta{L} = (1 - \tb{r})\, \tc{L_{\text{new}}} + \tb{r}\, \td{L_{\text{old}}}"
+  read="mostly learn from the new data, but keep a share r of batches from the original data so old abilities are rehearsed."
+  terms={[
+    { tex: 'L', symbol: 'L', meaning: 'the continued-pretraining loss' },
+    { tex: 'r', symbol: 'ω', meaning: 'the replay share: the fraction of batches taken from the original data' },
+    { tex: 'L_{\\text{new}}', symbol: 'L', meaning: 'next-token loss on the new domain or language' },
+    { tex: 'L_{\\text{old}}', symbol: 'L', meaning: 'next-token loss on the original pretraining data' },
+  ]}
+/>
+
+Ibrahim et al. (2024) found that three simple measures, re-warming the learning rate, decaying it again, and replaying old data, together match retraining from scratch on all the data, at a fraction of the compute.
+
+**Worked example.** In the toy below, the two domains want opposite weights. Continuing on new data alone drives the new-domain loss to 0.0 but the old-domain loss up to 1.5, complete forgetting; replaying 25% old data ends at 0.11 and 0.79. In a toy with one set of weights every bit of replay costs new-domain loss; a large network has room for both, which is why modest replay works well in practice.
+
+<Deeper title="CPT, fine-tuning and mid-training">
+
+Continued pretraining is still unsupervised next-token prediction on documents, usually billions of tokens or more; <C id="supervised-fine-tuning" /> trains on prompt–response pairs to change behaviour, with far less data. <C id="mid-training" /> is the special case built into the original run's final phase. Gururangan et al. also found that a further, smaller step of pretraining on the task's own unlabeled text (task-adaptive pretraining) helps even after domain-adaptive pretraining.
+
+</Deeper>
+
+## What it does in training
+
+- **The learning rate matters most.** Restarting at the original peak disturbs too much; staying at the final, tiny rate learns too little. A moderate re-warm followed by a decay is the usual compromise.
+- **Replay is cheap insurance.** A few percent of original data in each batch reduces forgetting; with no access to the original data, similar general-purpose data can stand in.
+- **Tokenizers can be a bottleneck.** For a new language or script, the original tokenizer may split words into many pieces, making the new data expensive (<C id="tokenizer-fertility" />).
+- **It comes before post-training.** A domain-adapted base model is then fine-tuned and aligned like any other (<C id="supervised-fine-tuning" />).
+
+## Check yourself
+
+<details>
+<summary>You continue pretraining a model on legal text only, with a high learning rate, for a long time. What is likely to happen to its general abilities?</summary>
+
+They degrade: catastrophic forgetting. The legal loss falls, but performance on general text and tasks drops. Replay and a moderate learning rate reduce it.
+</details>
+
+<details>
+<summary>Why re-warm the learning rate at all, instead of continuing at the final low rate?</summary>
+
+At the tiny final rate, the model barely moves: it would need enormous amounts of new data to adapt. Raising the rate lets it learn the new distribution in a reasonable number of steps.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+old, new = np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 1.0])   # each domain's preferred weights
+loss = lambda w, t: round(float(0.5 * np.sum((w - t) ** 2)), 3)
+
+w = old.copy()                                  # a model pretrained on the old domain
+def continue_training(w, replay, steps=2000, lr=0.02):
+    w = w.copy()
+    for _ in range(steps):
+        target = old if rng.uniform() < replay else new
+        w -= lr * (w - target)
+    return w
+
+for replay in (0.0, 0.25):
+    w2 = continue_training(w, replay)
+    print(replay, loss(w2, new), loss(w2, old))   # new-domain loss, old-domain loss
+# 0.0 0.0 1.5      complete forgetting
+# 0.25 0.114 0.787 replay keeps part of the old domain
+```

@@ -4,6 +4,39 @@ title: Lower loss is not always a better model
 summary: Lower pretraining loss usually means a stronger base model, but assistant quality depends heavily on post-training and on what is measured.
 claim: Lower loss means a better model.
 confidence: established
-status: stub
-sources: []
+status: draft
+sources: [liu-2023-same-loss, kaplan-2020, hoffmann-2022]
+last_reviewed: 2026-12-10
 ---
+
+import C from '@/components/C.astro';
+
+## What actually happens
+
+Pretraining loss is the most reliable number in a training run: it falls smoothly and predictably with scale (<C id="scaling-laws" />), and across model families, lower loss does go with better base models on most benchmarks. But it is not the whole story. Liu et al. (2023) trained language models to the same minimal pretraining loss in different ways (longer training after convergence, larger models, different algorithms) and found that they transferred differently to downstream tasks. Two models can be equally good at predicting the next token and unequally useful.
+
+## Why
+
+The loss averages over every token of the training distribution. Much of it is spent on text that matters little for a given use, such as boilerplate or the exact spelling of names, and a model can gain there while gaining nothing on reasoning, or the reverse. Liu et al. tie the difference between equal-loss models to the implicit bias of the optimizer: among solutions with the same loss, flatter ones transferred better in their experiments. On top of that, what users experience is shaped by post-training, which can make a base model far more or less useful (<C id="base-vs-assistant-models" />).
+
+## The resolving picture
+
+Treat loss as a strong signal for comparing runs of the same recipe on the same data, and as a weak one across recipes, data mixes or tokenizers. A change of tokenizer, for example, changes what one "token" of loss even means. Downstream evaluations measure the thing you care about directly, but they are noisy and can be gamed; good practice tracks both.
+
+## When the textbook claim still holds
+
+- **Within one model family and data mix,** lower loss reliably means a better model; this is what makes scaling laws useful for planning.
+- **For pure language modelling** tasks such as compression, perplexity is the target itself.
+
+## Watch out for
+
+- **Comparing losses across tokenizers.** Per-token loss is not comparable when tokens differ; bits per character or per byte are.
+- **Contaminated evaluations.** A model that has seen the test questions can look better without being better (<C id="data-contamination" />).
+- **Equating base-model loss with assistant quality.** Post-training can change behaviour far more than a small loss difference suggests.
+
+## Evidence
+
+- Liu, Xie, Li and Ma (2023), *Same Pre-training Loss, Better Downstream*: equal-loss models that transfer differently, and the role of flatness.
+- Kaplan et al. (2020) and Hoffmann et al. (2022): the smooth scaling of loss that makes it a good planning signal.
+
+**Confidence: established.** That loss and downstream quality can diverge is well documented; how much it matters depends on the comparison.

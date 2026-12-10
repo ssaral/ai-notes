@@ -3,16 +3,111 @@ id: zero-fsdp
 title: ZeRO and FSDP
 summary: Shard weights, gradients and optimizer state across data-parallel GPUs instead of copying them everywhere.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [data-parallelism, adam]
 fixes:
-- node: data-parallelism
-  problem: Every GPU holds a full copy of the weights and optimizer state, which wastes memory.
+  - node: data-parallelism
+    problem: Every GPU holds a full copy of the weights and optimizer state, which wastes memory.
 same_idea_as: []
 generalizes: []
-alternative_to: []
+alternative_to: [tensor-parallelism]
 tension: []
 threads: [compute-for-memory]
-aliases: []
-sources: []
+aliases: [zero, fsdp, fully-sharded-data-parallel, zero-redundancy-optimizer]
+sources: [rajbhandari-2020, zhao-2023-fsdp, micikevicius-2018]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import ShardingDiagram from '@/components/figures/ShardingDiagram.astro';
+import TrainingMemory from '@/widgets/TrainingMemory';
+
+## Why it exists
+
+In plain <C id="data-parallelism" />, every GPU holds a complete copy of the model, its gradients and its optimizer state, and they all hold exactly the same numbers. With mixed-precision Adam that is 16 bytes per parameter: 120 GB for a 7.5-billion-parameter model, more than one GPU's memory before a single activation is stored. ZeRO (Rajbhandari et al., 2020) removes the duplication: each GPU keeps only its share and fetches the rest when needed. PyTorch's implementation is FSDP (Zhao et al., 2023).
+
+## Plain-words intuition
+
+A team cooking from one enormous recipe book. Instead of printing a full copy for every cook, tear it into chapters and give each cook one. When the team reaches a chapter, its owner reads it out to everyone, they all cook that step, and the shared copy is thrown away again.
+
+Where the analogy breaks: reading the chapter aloud is not free. Every layer's weights are sent between GPUs on every step, so sharding trades memory for network traffic.
+
+## Picture
+
+<Figure kind="sketch" caption="Plain data parallelism stores everything on every GPU. ZeRO-3 / FSDP stores a quarter on each of four GPUs and gathers a layer's weights only while that layer is being computed.">
+  <ShardingDiagram />
+</Figure>
+
+## The equation, decoded
+
+Memory per GPU for the model states of $\Psi$ parameters across $N_d$ GPUs, with mixed-precision Adam:
+
+<Eq
+  tex="\underbrace{16\,\ta{\Psi}}_{\text{plain DP}} \;\to\; \underbrace{4\,\ta{\Psi} + \tfrac{12\,\ta{\Psi}}{\tb{N_d}}}_{\text{ZeRO-1}} \;\to\; \underbrace{2\,\ta{\Psi} + \tfrac{14\,\ta{\Psi}}{\tb{N_d}}}_{\text{ZeRO-2}} \;\to\; \underbrace{\tfrac{16\,\ta{\Psi}}{\tb{N_d}}}_{\text{ZeRO-3}}"
+  read="shard the optimizer state, then also the gradients, then also the weights; with all three sharded, memory per GPU falls in proportion to the number of GPUs."
+  terms={[
+    { tex: '\\Psi', symbol: 'Ψ', meaning: 'the number of parameters (written Ψ in the ZeRO paper)' },
+    { tex: 'N_d', symbol: 'N', meaning: 'the number of data-parallel GPUs sharing the model states' },
+  ]}
+/>
+
+The 16 bytes are 2 for 16-bit weights, 2 for 16-bit gradients, and 12 for the optimizer: an FP32 master copy of the weights and Adam's two moments (<C id="mixed-precision" />, <C id="adam" />).
+
+**Worked example.** For 7.5B parameters on 64 GPUs, the ZeRO paper gives 120 GB per GPU for plain data parallelism, 31.4 GB with optimizer state sharded, 16.6 GB with gradients sharded too, and 1.88 GB with weights sharded as well. The first two stages need no more communication than plain data parallelism; the third about 1.5 times as much.
+
+<Deeper title="What actually moves between GPUs">
+
+Plain data parallelism averages gradients with an all-reduce, which can be split into a reduce-scatter (each GPU ends with the averaged gradient for its shard) and an all-gather. ZeRO-2 keeps only the reduce-scatter half for gradients: each GPU updates its own shard of the weights, then the updated weights are all-gathered. ZeRO-3 / FSDP also all-gathers each layer's weights just before its forward and again before its backward computation, then frees them. Overlapping these transfers with computation is what keeps the GPUs busy.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="How much memory do the model states take per GPU, and what does sharding buy?"
+  tryThis="Set 70B parameters and 8 GPUs: nothing fits without full sharding. Then add GPUs and watch ZeRO-3's bar shrink in proportion while the others stay stuck above the line."
+  fidelity="real"
+>
+  <TrainingMemory client:visible />
+</WidgetFrame>
+
+- **It is the default way to train models that do not fit on one GPU,** often combined with <C id="tensor-parallelism" /> and <C id="pipeline-parallelism" /> for the largest models.
+- **Activations are not sharded by ZeRO.** They grow with batch size and sequence length and are handled separately, by <C id="activation-checkpointing" /> or by splitting the sequence (<C id="context-parallelism" />).
+- **More GPUs mean smaller shards but more messages.** Past some point the all-gathers dominate the step time, especially across slow links between machines.
+
+## Check yourself
+
+<details>
+<summary>Which of the three stages saves the most memory on its own, and why?</summary>
+
+ZeRO-1, sharding the optimizer state: it is 12 of the 16 bytes per parameter with mixed-precision Adam.
+</details>
+
+<details>
+<summary>With ZeRO-3, does any GPU ever hold a full layer's weights?</summary>
+
+Yes, briefly: each layer's weights are gathered onto every GPU just before that layer is computed and freed right after. What no GPU holds is all the layers at once.
+</details>
+
+## Minimal code
+
+```python
+def model_state_gb(params, gpus, stage):
+    """Bytes per GPU for mixed-precision Adam: 2 (weights) + 2 (grads) + 12 (fp32 copy, m, v)."""
+    w, g, opt = 2 * params, 2 * params, 12 * params
+    if stage >= 1: opt /= gpus             # ZeRO-1: shard optimizer state
+    if stage >= 2: g /= gpus               # ZeRO-2: shard gradients too
+    if stage >= 3: w /= gpus               # ZeRO-3 / FSDP: shard weights too
+    return (w + g + opt) / 1e9
+
+for stage in range(4):
+    print(stage, round(model_state_gb(7.5e9, 64, stage), 2))
+# 0 120.0   1 31.41   2 16.64   3 1.88   (Rajbhandari et al., 2020)
+print(round(model_state_gb(70e9, 512, 3), 2))   # 2.19: a 70B model across 512 GPUs
+```
+
+In PyTorch: wrap the model with `torch.distributed.fsdp.fully_shard` (FSDP2), or use DeepSpeed's ZeRO stages 1 to 3.

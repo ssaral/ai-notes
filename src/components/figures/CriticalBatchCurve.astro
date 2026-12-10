@@ -1,0 +1,20 @@
+---
+// McCandlish et al. (2018): steps and examples needed to reach a fixed loss
+// as functions of batch size, S = S_min (1 + B_noise / B) and
+// E = E_min (1 + B / B_noise). Below B_crit = E_min / S_min, bigger batches
+// save steps almost for free; above it they mostly waste examples.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const Smin = 1000;
+const Bnoise = 1000;
+const Emin = Smin * Bnoise;
+const Bs = Array.from({ length: 61 }, (_, i) => 10 ** (1 + (i * 4) / 60));
+const series = [
+  { label: 'steps S, relative to the minimum', color: RUN_COLORS[0], points: Bs.map((B) => [B, 1 + Bnoise / B] as [number, number]) },
+  { label: 'examples E, relative to the minimum', color: RUN_COLORS[2], points: Bs.map((B) => [B, 1 + B / Bnoise] as [number, number]) },
+  { label: 'twice the minimum', color: '#8a867d', dashed: true, points: [[10, 2], [1e5, 2]] as [number, number][] },
+];
+---
+
+<LineChart series={series} xLabel="batch size B, in units where B_crit = 1,000" yLabel="cost relative to its minimum" xLog yLog xDomain={[10, 1e5]} yDomain={[1, 100]} yTicks={[1, 2, 5, 10, 20, 50, 100]} width={520} height={280} />

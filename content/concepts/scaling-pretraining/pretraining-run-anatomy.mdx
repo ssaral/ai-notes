@@ -3,7 +3,7 @@ id: pretraining-run-anatomy
 title: Anatomy of a pretraining run
 summary: How data, tokenizer, architecture, optimizer, schedule, batch size and parallelism come together in one run.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [next-token-pretraining, wsd-schedule, critical-batch-size, zero-fsdp, mixed-precision]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,98 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [pretraining-recipe, training-run]
+sources: [dubey-2024-llama3, hoffmann-2022, chowdhery-2022, olmo-2024]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RunTimeline from '@/components/figures/RunTimeline.astro';
+
+## Why it exists
+
+Each piece of pretraining has its own page: the loss, the optimizer, the schedule, the batch size, the precision, the sharding. A real run has to choose all of them together, and the choices interact: the budget fixes the model size and token count, the token count and batch size fix the number of steps, the steps fix the schedule, and the model size and hardware fix the parallelism. This page follows one published recipe, Llama 3's 405B model (Llama Team, 2024), from start to finish.
+
+## Plain-words intuition
+
+Planning an expedition. The budget decides the team size and the distance; the distance and daily pace decide the number of days; the route has a gentle start, a long steady middle and a careful final approach. Every choice is made before setting out, with contingency plans for storms.
+
+Where the analogy breaks: unlike an expedition, a run is rehearsed in miniature. Small runs with the same recipe are used to fit scaling laws and tune settings before the big one starts.
+
+## Picture
+
+<Figure kind="sketch" caption="The stages of a large pretraining run, with Llama 3 405B's settings: a short warmup, a long main phase with a growing batch size, an extension to long contexts, and a final annealing phase on high-quality data.">
+  <RunTimeline />
+</Figure>
+
+## The equation, decoded
+
+The arithmetic that ties the plan together:
+
+<Eq
+  tex="\ta{C} \approx 6\, \tb{N}\, \tc{D}, \qquad \td{S} = \sum_{\text{phases}} \frac{\tc{D}_{\text{phase}}}{\te{B}_{\text{phase}}}"
+  read="compute is six times parameters times tokens; the number of optimizer steps is each phase's tokens divided by that phase's batch size, added up."
+  terms={[
+    { tex: 'C', symbol: 'C', meaning: 'training compute in FLOPs' },
+    { tex: 'N', symbol: 'N', meaning: 'the number of parameters' },
+    { tex: 'D', symbol: 'D', meaning: 'training tokens, in total or in one phase' },
+    { tex: 'S', symbol: 'S', meaning: 'the number of optimizer steps' },
+    { tex: 'B', symbol: 'B', meaning: 'the batch size, in tokens' },
+  ]}
+/>
+
+**Worked example.** Llama 3 405B: 405 billion parameters, 15.6 trillion tokens, so about $3.8 \times 10^{25}$ FLOPs and 39 tokens per parameter, about twice the compute-optimal ratio. The batch started at 4 million tokens, doubled to 8 million after 252 million tokens and to 16 million after 2.87 trillion: about 1.15 million optimizer steps. AdamW peaked at a learning rate of $8 \times 10^{-5}$ after 8,000 warmup steps (under 1% of the run) and followed a cosine decay to $8 \times 10^{-7}$ over 1.2 million steps.
+
+<Deeper title="The decisions, in the order they are made">
+
+1. **Budget and size**: compute available and expected inference load give the model size and token count (<C id="compute-optimal-training" />, <C id="overtraining-for-inference" />).
+2. **Data**: sources, filtering, deduplication and mixture weights, plus a plan for changing the mix late in training (<C id="data-mixtures" />, <C id="mid-training" />).
+3. **Tokenizer and architecture**: vocabulary, width, depth, heads, context length (<C id="tokenization" />, <C id="decoder-only-transformer" />).
+4. **Optimizer and schedule**: AdamW settings, peak learning rate tuned on small proxies, warmup, decay shape (<C id="adamw" />, <C id="learning-rate-schedules" />).
+5. **Batch size**: below the critical batch size, often ramped up (<C id="critical-batch-size" />).
+6. **Systems**: precision, sharding and parallelism to fit the model and keep GPUs busy (<C id="mixed-precision" />, <C id="zero-fsdp" />).
+7. **Operations**: checkpoints, evaluation, monitoring, and a plan for spikes (<C id="loss-spikes" />).
+
+</Deeper>
+
+## What it does in training
+
+- **The run has phases, not one setting.** Context length often starts short and is extended near the end, since long sequences are expensive; Llama 3 grew it from 8K to 128K tokens in six steps over about 800 billion tokens.
+- **The end of the run is special.** The learning rate is annealed toward zero and the data mix shifts to the highest-quality sources; Llama 3 annealed over its final 40 million tokens and averaged checkpoints from that phase. OLMo 2 calls its version late-stage curriculum training (OLMo Team, 2024).
+- **Interruptions are normal.** Hardware fails over a months-long run on thousands of GPUs; frequent checkpoints and fast restarts are part of the recipe.
+- **The output is a base model,** the starting point for post-training (<C id="supervised-fine-tuning" />).
+
+## Check yourself
+
+<details>
+<summary>If Llama 3 had kept a 16-million-token batch from the start, roughly how many steps would 15.6 trillion tokens take?</summary>
+
+15.6 × 10¹² / 1.6 × 10⁷ ≈ 975,000 steps, about 180,000 fewer. The smaller early batches spent more steps where they were most useful.
+</details>
+
+<details>
+<summary>Why extend the context length near the end rather than training at 128K tokens throughout?</summary>
+
+Attention cost grows with the square of the sequence length, and most of what a model learns does not need very long contexts. Training short first and extending at the end buys long-context ability for a small share of the compute.
+</details>
+
+## Minimal code
+
+```python
+# Llama 3 405B's pretraining recipe (Llama Team, 2024), and what follows from it.
+params = 405e9
+tokens = 15.6e12
+ramp = [(4e6, 252e6), (8e6, 2.87e12), (16e6, tokens)]   # (tokens per batch, until this many tokens)
+
+steps, seen = 0, 0.0
+for batch, until in ramp:
+    steps += (until - seen) / batch
+    seen = until
+print(f"{steps:,.0f} optimizer steps")                  # 1,154,406 (the paper's cosine runs 1.2M)
+print(f"{6 * params * tokens:.1e} FLOPs")               # 3.8e+25
+print(f"warmup: {8000 / steps:.1%} of the steps")        # 0.7%
+print(f"tokens per parameter: {tokens / params:.0f}")   # 39
+```

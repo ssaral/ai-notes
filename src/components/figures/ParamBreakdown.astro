@@ -1,0 +1,35 @@
+---
+// Where GPT-2 small's parameters live, counted from its published settings
+// (12 blocks, width 768, 50,257 tokens, 1,024 positions; Radford et al., 2019).
+import { RUN_COLORS } from '../../lib/palette';
+const L = 12;
+const d = 768;
+const parts = [
+  { name: 'token embeddings', n: 50257 * d, c: RUN_COLORS[4] },
+  { name: 'position embeddings', n: 1024 * d, c: RUN_COLORS[5] },
+  { name: 'attention (12 blocks)', n: L * (4 * d * d + 4 * d), c: RUN_COLORS[0] },
+  { name: 'feed-forward (12 blocks)', n: L * (8 * d * d + 5 * d), c: RUN_COLORS[1] },
+  { name: 'layer norms', n: L * 4 * d + 2 * d, c: '#8a867d' },
+];
+const total = parts.reduce((s, p) => s + p.n, 0);
+const W = 520;
+const barW = 480;
+let x = 20;
+---
+
+<div class="chart-fig">
+  <p class="fig-panel-title">GPT-2 small: {(total / 1e6).toFixed(1)}M parameters</p>
+  <svg viewBox={`0 0 ${W} 70`} width="100%" role="img" aria-label="Parameter breakdown of GPT-2 small">
+    {parts.map((p) => {
+      const w = (p.n / total) * barW;
+      const el = <rect x={x} y="10" width={w} height="36" fill={p.c} fill-opacity="0.85" />;
+      x += w;
+      return el;
+    })}
+  </svg>
+  <ul class="fig-legend">
+    {parts.map((p) => (
+      <li><span class="swatch" style={`background:${p.c}`}></span>{p.name}: {(p.n / 1e6).toFixed(1)}M ({((100 * p.n) / total).toFixed(0)}%)</li>
+    ))}
+  </ul>
+</div>

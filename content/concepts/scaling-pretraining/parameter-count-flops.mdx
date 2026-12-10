@@ -3,7 +3,7 @@ id: parameter-count-flops
 title: Counting parameters and FLOPs
 summary: Where a transformer's parameters live, and the rule of thumb of about 6 FLOPs per parameter per training token.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [transformer-block, matrix-multiplication]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,94 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [flops, 6nd, compute-budget]
+sources: [kaplan-2020, hoffmann-2022, radford-2019, dubey-2024-llama3]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import ParamBreakdown from '@/components/figures/ParamBreakdown.astro';
+
+## Why it exists
+
+Every decision about a large run starts with arithmetic: how big a model fits in memory, how many tokens a budget buys, how long training takes. Two counts carry most of it. The number of parameters $N$ sets memory and the cost per token; the number of training tokens $D$ multiplies it. Their product, times a small constant, is the training compute $C$, the currency of <C id="scaling-laws" /> and <C id="compute-optimal-training" />.
+
+## Plain-words intuition
+
+Training cost is like the cost of reading a library aloud with a team: every word (token) has to pass by every member (parameter) a fixed number of times. Twice the team or twice the library means twice the work. Almost all of a transformer's work is matrix multiplication, and each parameter takes part in one multiply and one add per token on the way forward, and about twice that on the way back.
+
+Where the analogy breaks: attention adds a cost that depends on the context length, not just on the parameter count. For typical settings it is a modest correction.
+
+## Picture
+
+<Figure caption="Where GPT-2 small's parameters live. Two thirds of each block is the feed-forward network; in this small model with a large vocabulary, the embedding table is almost a third of the total.">
+  <ParamBreakdown />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{C} \approx 6\, \tb{N}\, \tc{D}, \qquad \tb{N} \approx 12\, L_{\text{blocks}}\, \td{d}^{\,2}"
+  read="training compute is about six operations per parameter per token; a transformer's non-embedding parameters are about twelve times the number of blocks times the width squared."
+  terms={[
+    { tex: 'C', symbol: 'C', meaning: 'training compute in floating-point operations (FLOPs)' },
+    { tex: 'N', symbol: 'N', meaning: 'the number of parameters (here: not counting embeddings)' },
+    { tex: 'D', symbol: 'D', meaning: 'the number of training tokens' },
+    { tex: 'd', symbol: 'd', meaning: 'the model width; each block has 4d² attention and 8d² feed-forward weights' },
+  ]}
+/>
+
+Each weight does one multiply and one add per token in the forward pass: $2N$ FLOPs. The backward pass computes gradients with respect to both the activations and the weights, about twice the forward cost: $4N$. Together, $6N$ per token (Kaplan et al., 2020).
+
+**Worked example.** GPT-2 small has about 85 million non-embedding parameters and 39 million in its embedding tables. Training it on 10 billion tokens takes about $6 \times 124\text{M} \times 10\text{B} \approx 7.5 \times 10^{18}$ FLOPs, roughly 21 hours on hardware sustaining $10^{14}$ FLOPs per second. Attention's score computations add about 11% to the forward cost at its 1,024-token context.
+
+<Deeper title="The attention term and other fine print">
+
+Kaplan et al. count the forward pass as $2N + 2\, L_{\text{blocks}}\, n_{\text{ctx}}\, d$ per token: the second term is the $\mathbf{Q}\mathbf{K}^\top$ and weights-times-$\mathbf{V}$ products, which grow with the context length $n_{\text{ctx}}$. It matters at long contexts and in small models. Other conventions differ in whether $N$ includes embeddings and whether recomputation from <C id="activation-checkpointing" /> is counted; hardware utilization is reported against the useful $6ND$, so recomputed work counts as overhead.
+
+</Deeper>
+
+## What it does in training
+
+- **Budgets are quoted in FLOPs.** Llama 3 405B on 15.6 trillion tokens comes to about $3.8 \times 10^{25}$ by this rule (Llama Team, 2024).
+- **Wall-clock time is FLOPs divided by sustained throughput,** and sustained throughput is a fraction of the hardware's peak: memory traffic, communication between GPUs and pipeline bubbles all eat into it (<C id="gpu-memory-and-bandwidth" />).
+- **Memory is a different budget.** Parameters, gradients and optimizer state cost about 16 bytes per parameter with mixed-precision Adam, before any activations (<C id="zero-fsdp" />).
+- **Inference costs about $2N$ per generated token,** a third of a training token, which is why a model served to many users can cost more to run than to train (<C id="overtraining-for-inference" />).
+
+## Check yourself
+
+<details>
+<summary>A 7-billion-parameter model is trained on 2 trillion tokens. Roughly how many FLOPs is that?</summary>
+
+6 × 7 × 10⁹ × 2 × 10¹² = 8.4 × 10²² FLOPs.
+</details>
+
+<details>
+<summary>Doubling the width d of a transformer, with the same number of blocks: what happens to its non-embedding parameter count?</summary>
+
+It roughly quadruples, because each block has about 12d² weights.
+</details>
+
+## Minimal code
+
+```python
+def transformer_counts(layers, d, vocab, context):
+    per_block = 12 * d * d                       # attention 4d^2 + feed-forward 8d^2
+    non_embedding = layers * per_block
+    embedding = vocab * d + context * d
+    attention_scores = 2 * layers * context * d  # extra forward FLOPs per token for QK^T and AV
+    return non_embedding, embedding, attention_scores
+
+N, emb, attn = transformer_counts(layers=12, d=768, vocab=50_257, context=1_024)
+print(N, emb)                                    # 84934656 39383808
+print(round(attn / (2 * N), 3))                  # 0.111: attention scores add about 11%
+
+tokens = 10e9
+flops = 6 * (N + emb) * tokens                   # 6 FLOPs per parameter per token
+print(f"{flops:.2e}", round(flops / 1e14 / 3600, 1))   # 7.46e+18 20.7: hours at 100 TFLOP/s
+```
+
+In PyTorch, `sum(p.numel() for p in model.parameters())` counts parameters; FLOP counters such as `torch.utils.flop_counter.FlopCounterMode` measure a real step.

@@ -474,16 +474,18 @@ The work runs in six phases, each opened by a gate. No dates are set yet; the ph
 
 Phase 2 is the decisive gate: it fixes the page template, visual language and widget spec on about 15 concepts before anything scales. Once it passes, phases 3 to 5 can run in parallel.
 
-**Progress, as of 2026-12-10:** Phases 0 to 3 are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Both the optimization track (16 pages) and the regression-to-transformer track (17 pages) read end to end, which is the Phase 3 gate, and the tokenization page is written. Six widgets are live: the optimizer playground, the batch-size and schedule explorers, the classifier playground, the BPE stepper and the attention explorer. Next: Phase 4 (training at scale and post-training), the technical review of written pages, and the site redesign.
+**Progress, as of 2026-12-10:** Phases 0 to 3 are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 4 runs in three parts. Part 1, pretraining at scale, is written: twelve pages from next-token pretraining to continued pretraining, two reality checks, and three widgets (compute-optimal calculator, number-format explorer, training-memory calculator). Part 2 is post-training (SFT to GRPO); part 3 is the life-of-a-training-run capstone, which is the Phase 4 gate, and the rest of training at scale. The technical review of written pages is still to come, and the site redesign comes last.
 
 ## Decisions, open questions and parking lot
 
-Twenty-six decisions are made; seven questions are still open.
+Twenty-eight decisions are made; six questions are still open.
 
 **Decision log** (newest first)
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-10 | Phase 4 in three parts | 1: pretraining at scale; 2: post-training, SFT to GRPO; 3: the capstone page type, the life-of-a-training-run capstone and the rest of training at scale |
+| 2026-12-10 | Site redesign comes last, mostly the landing page | The user lists the design changes once the content phases are done |
 | 2026-12-10 | Phase 3 gate passed: the regression-to-transformer track reads end to end | All 17 pages are drafts; review against the definition of done comes with the technical review |
 | 2026-12-10 | Bold 𝐐, 𝐊, 𝐕 for attention; h\_t for RNN states; σ(·) with its argument | Plain V stays the vocabulary size, bare h the number of heads, σ² a variance |
 | 2026-12-10 | Site live at ai-notes-sable.vercel.app | Deploys from main on every push; SITE\_URL set to that address; updates arrive as git bundles |
@@ -519,7 +521,6 @@ Twenty-six decisions are made; seven questions are still open.
 - [ ] Code language for snippets: NumPy from scratch plus a PyTorch one-liner is the proposal.
 - [ ] Licence for text and code (for example CC BY-SA for text, MIT for code).
 - [ ] Human expert reviewers, and for which regions.
-- [ ] Redesign of the site's look: the current design works for now, but many changes are planned; list them before the redesign starts.
 
 **Parking lot** (good ideas, not now)
 

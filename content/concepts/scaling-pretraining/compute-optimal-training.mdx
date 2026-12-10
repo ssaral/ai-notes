@@ -3,7 +3,7 @@ id: compute-optimal-training
 title: Compute-optimal training (Chinchilla)
 summary: For a fixed compute budget, grow parameters and tokens together; about 20 tokens per parameter.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [scaling-laws]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,110 @@ generalizes: []
 alternative_to: []
 tension: [compute-optimal-vs-inference]
 threads: []
-aliases: []
-sources: []
+aliases: [chinchilla, chinchilla-optimal, chinchilla-scaling]
+sources: [hoffmann-2022, besiroglu-2024, kaplan-2020]
+last_reviewed: 2026-12-10
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import IsoFlopCurves from '@/components/figures/IsoFlopCurves.astro';
+import ComputeOptimal from '@/widgets/ComputeOptimal';
+
+## Why it exists
+
+A compute budget can buy a big model trained on few tokens or a small model trained on many, since $C \approx 6ND$. Before 2022 the field leaned toward big models: GPT-3 and Gopher had hundreds of billions of parameters but were trained on about 300 billion tokens. Hoffmann et al. (2022) asked directly which split minimizes the loss for a given budget, and found the large models were undertrained: parameters and tokens should grow in equal proportion.
+
+## Plain-words intuition
+
+A fixed amount of study time, split between how big a brain you have and how many books it reads. A huge brain that reads a few books wastes its capacity; a small brain that reads everything cannot hold it. For each total amount of effort there is a sweet spot, and as the effort grows, brain size and reading should grow together.
+
+Where the analogy breaks: "optimal" here means lowest pretraining loss for the training compute alone. It ignores what the model costs to use afterwards, which often matters more (<C id="overtraining-for-inference" />).
+
+## Picture
+
+<Figure caption="For each budget (one curve), the best model sits at the bottom of the valley. Moving to a bigger budget moves the bottom right and down: larger models, more tokens, lower loss.">
+  <IsoFlopCurves />
+</Figure>
+
+## The equation, decoded
+
+Minimizing the fitted law $L = E + A/N^\alpha + B/D^\beta$ subject to $6ND = C$:
+
+<Eq
+  tex="\ta{N_{\text{opt}}} \propto \tb{C}^{\,\tc{\beta}/(\tc{\alpha}+\tc{\beta})}, \qquad \ta{D_{\text{opt}}} \propto \tb{C}^{\,\tc{\alpha}/(\tc{\alpha}+\tc{\beta})}"
+  read="as the budget grows, parameters and tokens both grow as powers of it; when the two exponents are equal, each grows as the square root of the budget, so their ratio stays fixed."
+  terms={[
+    { tex: 'N_{\\text{opt}}, D_{\\text{opt}}', symbol: 'N', meaning: 'the compute-optimal number of parameters and of training tokens' },
+    { tex: 'C', symbol: 'C', meaning: 'the training budget in FLOPs' },
+    { tex: '\\alpha, \\beta', symbol: 'E, A, B, α, β', meaning: 'the scaling-law exponents for model size and data' },
+  ]}
+/>
+
+With $\alpha \approx \beta$, both exponents are about one half: double the budget, multiply parameters and tokens by $\sqrt{2}$ each. The constant in front fixes the famous ratio of about 20 tokens per parameter.
+
+**Worked example.** Chinchilla's budget was $6 \times 70\text{B} \times 1.4\text{T} \approx 5.9 \times 10^{23}$ FLOPs. With Besiroglu et al.'s refit, the optimum for that budget is 73B parameters on 1.34T tokens, 18 tokens per parameter, close to what Chinchilla did; the refit also predicts Chinchilla's loss (1.974) below Gopher's (2.000, 280B on 300B tokens). The published fit puts the optimum at 41B on 2.41T, 59 tokens per parameter.
+
+<Deeper title="Three methods, one answer, one awkward fit">
+
+Hoffmann et al. used three approaches: the lower envelope of many training curves, minima of iso-FLOP curves like the picture, and a parametric fit of $L(N, D)$. The first two agreed on scaling $N$ and $D$ equally. Besiroglu et al. (2024) reconstructed the data and found the third, parametric fit inconsistent with the other two and with implausibly narrow confidence intervals; refitted, it agrees with them. The 20-tokens-per-parameter rule rests on the first two methods.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="How should a training budget be split between model size and data?"
+  tryThis="Move the budget across seven orders of magnitude: the optimal tokens per parameter barely moves under the refit. Switch to the published fit: the optimum shifts to smaller models on more data."
+  fidelity="model"
+>
+  <ComputeOptimal client:visible />
+</WidgetFrame>
+
+- **It changed how models were sized.** After Chinchilla, new models at a given budget became smaller and were trained on far more tokens.
+- **It is optimal for one objective only.** Training loss per training FLOP. If the model will serve many requests, a smaller model trained longer is cheaper overall: see the reality check.
+- **The ratio depends on the data and the tokenizer.** Twenty is a property of one setup, not a law of nature; data quality and repetition shift it (<C id="epochs-and-data-repetition" />).
+
+## Reality check
+
+<RealityCheckNote id="compute-optimal-vs-inference">
+Compute-optimal is the cheapest way to reach a loss if you only pay for training. Widely used models pay mostly for inference, so they are trained far beyond 20 tokens per parameter: smaller, longer-trained models cost more to train but less to serve.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>Under the 20-tokens-per-parameter rule, how many tokens should a compute-optimal 10-billion-parameter model see, and what does that cost?</summary>
+
+About 200 billion tokens, and 6 × 10¹⁰ × 2 × 10¹¹ = 1.2 × 10²² FLOPs.
+</details>
+
+<details>
+<summary>The budget grows 100 times. By how much should the model and the data grow under Chinchilla scaling?</summary>
+
+About 10 times each, since both grow as roughly the square root of the budget.
+</details>
+
+## Minimal code
+
+```python
+fits = {
+    "refit (Besiroglu et al. 2024)": (1.8172, 482.01, 2085.43, 0.3478, 0.3658),
+    "published (Hoffmann et al. 2022)": (1.6934, 406.4, 410.7, 0.3392, 0.2849),
+}
+C = 6 * 70e9 * 1.4e12                           # Chinchilla's own budget, about 5.9e23 FLOPs
+
+for name, (E, A, B, a, b) in fits.items():
+    G = ((a * A) / (b * B)) ** (1 / (a + b))    # minimize E + A/N^a + B/D^b with 6ND = C
+    N = G * (C / 6) ** (b / (a + b))
+    D = C / (6 * N)
+    loss = lambda N, D: E + A / N**a + B / D**b
+    print(name, f"N={N/1e9:.0f}B D={D/1e12:.2f}T tokens/param={D/N:.0f}",
+          f"Chinchilla {loss(70e9, 1.4e12):.3f} Gopher {loss(280e9, 300e9):.3f}")
+# refit (Besiroglu et al. 2024) N=73B D=1.34T tokens/param=18 Chinchilla 1.974 Gopher 2.000
+# published (Hoffmann et al. 2022) N=41B D=2.41T tokens/param=59 Chinchilla 1.921 Gopher 1.967
+```

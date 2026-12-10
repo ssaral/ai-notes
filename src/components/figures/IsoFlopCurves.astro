@@ -1,0 +1,24 @@
+---
+// Iso-FLOP curves from the Besiroglu et al. (2024) refit of the Chinchilla
+// law: for each training budget C = 6ND, the predicted loss of every model
+// size, and the compute-optimal frontier through their minima.
+import LineChart from './LineChart.astro';
+import { FITS, loss, optimal } from '../../lib/scaling';
+import { RUN_COLORS } from '../../lib/palette';
+
+const fit = FITS[0];
+const budgets = [1e19, 1e21, 1e23, 1e25];
+const Ns = Array.from({ length: 61 }, (_, i) => 10 ** (7 + (i * 6) / 60));
+const series = budgets.map((C, k) => ({
+  label: `C = 10^${Math.log10(C)} FLOPs`,
+  color: RUN_COLORS[k],
+  points: Ns.map((N) => [N, loss(fit, N, C / (6 * N))] as [number, number]).filter(([N, L]) => C / (6 * N) >= N / 10 && L < 4.2),
+}));
+const frontier = Array.from({ length: 25 }, (_, i) => 10 ** (18.5 + i * 0.3)).map((C) => {
+  const o = optimal(fit, C);
+  return [o.N, o.loss] as [number, number];
+});
+series.push({ label: 'compute-optimal model for each budget', color: '#8a867d', points: frontier, dashed: true } as never);
+---
+
+<LineChart series={series} xLabel="parameters N (training tokens D = C / 6N)" yLabel="predicted loss" xLog xDomain={[1e7, 1e13]} yDomain={[1.8, 4.2]} width={520} height={300} />

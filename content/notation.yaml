@@ -104,7 +104,7 @@
   introduced_in: linear-regression
 - symbol: N
   latex: N
-  meaning: number of training examples
+  meaning: number of training examples; in scaling-law formulas (with C and D), the number of parameters
   shape: integer
   introduced_in: mse-loss
 - symbol: t
@@ -277,3 +277,33 @@
   meaning: an attention weight, how much a query takes from position j; positive and summing to 1 over positions
   shape: scalar, or [T × T] for all queries
   introduced_in: attention-mechanism
+- symbol: C
+  latex: C
+  meaning: training compute, in floating-point operations (FLOPs)
+  shape: scalar
+  introduced_in: parameter-count-flops
+- symbol: D
+  latex: D
+  meaning: the number of training tokens
+  shape: scalar
+  introduced_in: parameter-count-flops
+- symbol: E, A, B, α, β
+  latex: E, A, B, \alpha, \beta
+  meaning: the constants of a fitted scaling law L = E + A/N^α + B/D^β; E is the irreducible loss. Used only inside scaling-law formulas
+  shape: scalars
+  introduced_in: scaling-laws
+- symbol: sign, exponent, mantissa
+  latex: \text{sign}, \text{exponent}, \text{mantissa}
+  meaning: the three bit fields of a floating-point number, written out in words to avoid clashing with other symbols
+  shape: integers
+  introduced_in: mixed-precision
+- symbol: Ψ
+  latex: \Psi
+  meaning: the number of model parameters in memory formulas, following the ZeRO paper
+  shape: scalar
+  introduced_in: zero-fsdp
+- symbol: ω
+  latex: \omega
+  meaning: data-mixture weights, the share of each data source in the training batches
+  shape: vector, one entry per source, summing to 1
+  introduced_in: mid-training

@@ -1,0 +1,20 @@
+---
+// Predicted pretraining loss against training tokens for three model sizes,
+// from the Besiroglu et al. (2024) refit of the Chinchilla law. The dashed
+// line is the fit's irreducible loss E.
+import LineChart from './LineChart.astro';
+import { FITS, loss } from '../../lib/scaling';
+import { RUN_COLORS } from '../../lib/palette';
+
+const fit = FITS[0];
+const Ds = Array.from({ length: 61 }, (_, i) => 10 ** (9 + (i * 4) / 60));
+const sizes = [1e9, 7e9, 70e9];
+const series = sizes.map((N, k) => ({
+  label: `${N / 1e9}B parameters`,
+  color: RUN_COLORS[k],
+  points: Ds.map((D) => [D, loss(fit, N, D)] as [number, number]),
+}));
+series.push({ label: `irreducible loss E = ${fit.E.toFixed(2)}`, color: '#8a867d', dashed: true, points: [[1e9, fit.E], [1e13, fit.E]] } as never);
+---
+
+<LineChart series={series} xLabel="training tokens D" yLabel="predicted loss" xLog xDomain={[1e9, 1e13]} yDomain={[1.7, 3.6]} width={520} height={290} />
