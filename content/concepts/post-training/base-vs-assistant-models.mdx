@@ -1,16 +1,104 @@
 ---
 id: base-vs-assistant-models
 title: Base models and assistants
-summary: A pretrained model continues text; an assistant answers. Post-training turns the first into the second.
+summary: A pretrained base model continues text; post-training turns it into an assistant that follows instructions.
 region: post-training
-status: stub
+status: draft
 requires: [next-token-pretraining]
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
-tension: []
+tension: [lower-loss-better-model]
 threads: []
-aliases: []
-sources: []
+aliases: [base-model, instruct-model, chat-model, post-training]
+sources: [ouyang-2022, zhou-2023-lima, wei-2022-flan]
+last_reviewed: 2026-12-14
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import BaseVsAssistant from '@/components/figures/BaseVsAssistant.astro';
+
+## Why it exists
+
+Pretraining produces a model that is very good at one thing: predicting how text continues (<C id="next-token-pretraining" />). Ask it a question and it may answer, or it may continue with three more questions, as a web page would. Post-training reshapes that model into an assistant: one that treats the input as a request, answers helpfully, follows a conversation format and declines harmful requests. Ouyang et al. (2022) showed how much this matters: people preferred the outputs of a 1.3-billion-parameter instruction-following model over those of the 175-billion-parameter GPT-3 it was derived from.
+
+## Plain-words intuition
+
+A base model is an enormously well-read improviser who continues whatever scene you start. An assistant is the same improviser after being taught one role, the helpful assistant in a conversation, and to stay in it. The knowledge comes almost entirely from the reading; the training afterwards mostly teaches which part to play and how.
+
+Where the analogy breaks: post-training can also change what the model knows how to do, for example through long reinforcement learning on math and code (<C id="reasoning-models" />). It is not only a change of manners.
+
+## Picture
+
+<Figure kind="sketch" caption="The same prompt to a base model and to an assistant. The base model continues the text the way similar pages do; the assistant treats it as a request. Text written for illustration, not real model output.">
+  <BaseVsAssistant />
+</Figure>
+
+## The equation, decoded
+
+Both models are next-token predictors; post-training changes the distribution they predict from:
+
+<Eq
+  tex="\ta{\pi_{\text{base}}}(y \mid x) \approx P_{\text{web}}(y \mid x) \quad\longrightarrow\quad \tb{\pi}(y \mid x) \approx P_{\text{helpful assistant}}(y \mid x)"
+  read="the base model imitates how text on the web continues; the assistant imitates, and is then optimized toward, how a helpful assistant would reply."
+  terms={[
+    { tex: '\\pi_{\\text{base}}', symbol: 'π, π_ref', meaning: 'the pretrained base model, later used as the reference model' },
+    { tex: '\\pi', symbol: 'π, π_ref', meaning: 'the post-trained policy: the assistant' },
+  ]}
+/>
+
+The usual recipe has two stages: <C id="supervised-fine-tuning" /> on demonstrations of good replies, then preference or reward-based training (<C id="rlhf" />, <C id="dpo" />, <C id="rl-verifiable-rewards" />). The base model stays in the picture as the reference that training is kept close to (<C id="kl-regularized-rl" />).
+
+**Worked example.** Ouyang et al. (2022) built InstructGPT in three steps: fine-tune GPT-3 on demonstrations written by labelers, train a reward model on labelers' rankings of outputs, then optimize the model against that reward with reinforcement learning. The 1.3B result was preferred to the 175B base model despite having about 100 times fewer parameters. LIMA (Zhou et al., 2023) went further in the other direction: a 65B model fine-tuned on only 1,000 curated examples, with no reinforcement learning, was often judged as good as much more heavily trained assistants.
+
+<Deeper title="What post-training changes, and what it does not">
+
+LIMA's authors concluded that almost all of a model's knowledge comes from pretraining, and that a small amount of instruction data mainly teaches the format and style of good answers. Instruction tuning on many tasks phrased as instructions also improves zero-shot behaviour on unseen tasks (Wei et al., 2022). Post-training cannot easily add knowledge the base model lacks. It also narrows the model: an assistant answers in a consistent voice, which is the point, but the same pressure makes its outputs less varied than the base model's samples.
+
+</Deeper>
+
+## What it does in training
+
+- **Post-training is cheap compared with pretraining** in compute, but expensive in human effort: demonstrations, preference labels and evaluation.
+- **A chat template turns conversations into text** with special tokens marking who is speaking; the assistant learns to produce its own turns and stop (<C id="special-tokens-chat-templates" />).
+- **The base model is kept as a reference.** Most methods penalize drifting too far from it, which protects fluency and knowledge (<C id="kl-regularized-rl" />).
+- **Evaluate the right model.** Base models are judged by perplexity and few-shot benchmarks; assistants by instruction following, helpfulness and safety (<C id="evaluating-language-models" />).
+
+## Check yourself
+
+<details>
+<summary>You prompt a base model with "Q: What is 2 + 2? A:". Why does it often answer correctly, while "What is 2 + 2?" alone may not get an answer?</summary>
+
+The first prompt looks like a question-and-answer document, so the most likely continuation is an answer. The bare question could equally continue as a list of questions or a forum post. A base model only continues the pattern it sees.
+</details>
+
+<details>
+<summary>Why can a 1.3B instruction-tuned model be preferred over a 175B base model, even though it knows less?</summary>
+
+People judge what the model does with a request. The base model often does not even try to answer; the smaller model reliably does what is asked, in a useful form.
+</details>
+
+## Minimal code
+
+```python
+def chat_template(messages):
+    """Turn a conversation into the single string the model actually sees."""
+    text = ""
+    for m in messages:
+        text += f"<|{m['role']}|>\n{m['content']}<|end|>\n"
+    return text + "<|assistant|>\n"              # the model continues from here
+
+prompt = chat_template([
+    {"role": "system", "content": "You are a helpful assistant."},
+    {"role": "user", "content": "How do I boil an egg?"},
+])
+print(prompt)
+# <|system|> ... <|user|> ... <|assistant|>: a base model has never seen this format;
+# an assistant was trained to write its reply here and then emit <|end|>.
+```
+
+With Hugging Face: `tokenizer.apply_chat_template(messages, add_generation_prompt=True)` builds this string for a given model.

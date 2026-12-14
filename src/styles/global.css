@@ -320,3 +320,8 @@ section.widget { border: 1px solid var(--border); border-radius: calc(var(--radi
 
 /* Attention explorer */
 .att-bar { display: inline-block; height: 0.6rem; background: #4e79a7; border-radius: 2px; vertical-align: middle; }
+
+/* Base vs assistant figure */
+.bva { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.8rem; }
+.bva-col { border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.8rem; background: var(--surface); }
+.bva-col p { margin: 0.2rem 0; }
