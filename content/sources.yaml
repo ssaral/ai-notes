@@ -416,3 +416,80 @@
   year: 2024
   url: https://ai.meta.com/blog/meta-llama-3/
   note: The 8B and 70B models kept improving log-linearly up to 15T tokens, about two orders of magnitude past the roughly 200B tokens that would be Chinchilla-optimal for 8B.
+- id: ouyang-2022
+  title: Training language models to follow instructions with human feedback
+  authors: Long Ouyang, Jeff Wu, Xu Jiang, Diogo Almeida, Carroll L. Wainwright, Pamela Mishkin, et al.
+  year: 2022
+  url: https://arxiv.org/abs/2203.02155
+  note: InstructGPT. Supervised fine-tuning on demonstrations, a reward model trained on rankings, then RL; the 1.3B InstructGPT was preferred over the 175B GPT-3.
+- id: wei-2022-flan
+  title: Finetuned Language Models Are Zero-Shot Learners
+  authors: Jason Wei, Maarten Bosma, Vincent Y. Zhao, et al.
+  year: 2022
+  venue: ICLR 2022
+  url: https://arxiv.org/abs/2109.01652
+  note: Instruction tuning a 137B model on over 60 tasks phrased as instructions; it beat zero-shot 175B GPT-3 on 20 of 25 tasks.
+- id: zhou-2023-lima
+  title: "LIMA: Less Is More for Alignment"
+  authors: Chunting Zhou et al.
+  year: 2023
+  url: https://arxiv.org/abs/2305.11206
+  note: A 65B LLaMA fine-tuned on 1,000 curated examples, no RL; almost all knowledge comes from pretraining.
+- id: shi-2024-im
+  title: Instruction Tuning With Loss Over Instructions
+  authors: Zhengyan Shi et al.
+  year: 2024
+  url: https://arxiv.org/abs/2405.14394
+  note: Also training on the instruction tokens helps when instructions are long, outputs short and examples few, by reducing overfitting.
+- id: sutton-barto-2018
+  title: "Reinforcement Learning: An Introduction (second edition)"
+  authors: Richard S. Sutton, Andrew G. Barto
+  year: 2018
+  venue: MIT Press
+  url: http://incompleteideas.net/book/the-book-2nd.html
+  note: The standard textbook; returns, value functions, policy gradients, baselines and actor-critic methods.
+- id: williams-1992
+  title: Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning
+  authors: Ronald J. Williams
+  year: 1992
+  venue: Machine Learning 8
+  url: https://doi.org/10.1007/BF00992696
+  note: REINFORCE, the score-function policy gradient, with a reinforcement baseline.
+- id: schulman-2017-ppo
+  title: Proximal Policy Optimization Algorithms
+  authors: John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford, Oleg Klimov
+  year: 2017
+  url: https://arxiv.org/abs/1707.06347
+  note: A clipped surrogate objective that allows several epochs of minibatch updates on each batch of data; simpler than TRPO.
+- id: schulman-2016-gae
+  title: High-Dimensional Continuous Control Using Generalized Advantage Estimation
+  authors: John Schulman, Philipp Moritz, Sergey Levine, Michael Jordan, Pieter Abbeel
+  year: 2016
+  venue: ICLR 2016
+  url: https://arxiv.org/abs/1506.02438
+  note: An exponentially weighted advantage estimator analogous to TD(λ); value functions cut variance at the cost of some bias.
+- id: ziegler-2019
+  title: Fine-Tuning Language Models from Human Preferences
+  authors: Daniel M. Ziegler, Nisan Stiennon, Jeffrey Wu, Tom B. Brown, Alec Radford, Dario Amodei, Paul Christiano, Geoffrey Irving
+  year: 2019
+  url: https://arxiv.org/abs/1909.08593
+  note: RL from a learned reward with a KL penalty to the pretrained model, R = r − β log(π/ρ), with β fixed or adapted to a target KL.
+- id: korbak-2022
+  title: RL with KL penalties is better viewed as Bayesian inference
+  authors: Tomasz Korbak, Ethan Perez, Christopher L. Buckley
+  year: 2022
+  url: https://arxiv.org/abs/2205.11275
+  note: KL-regularised RL approximates a Bayesian posterior over the original LM; without the KL term the LM collapses to a degenerate distribution.
+- id: rafailov-2023
+  title: "Direct Preference Optimization: Your Language Model is Secretly a Reward Model"
+  authors: Rafael Rafailov, Archit Sharma, Eric Mitchell, Stefano Ermon, Christopher D. Manning, Chelsea Finn
+  year: 2023
+  venue: NeurIPS 2023
+  url: https://arxiv.org/abs/2305.18290
+  note: The KL-regularized optimal policy has a closed form, so RLHF can be solved with a classification loss on preference pairs, without sampling during training.
+- id: yu-2025-dapo
+  title: "DAPO: An Open-Source LLM Reinforcement Learning System at Scale"
+  authors: Qiying Yu et al.
+  year: 2025
+  url: https://arxiv.org/abs/2503.14476
+  note: Drops the KL penalty to the reference model when training long chain-of-thought reasoning, since the policy is expected to move far from its starting point.
