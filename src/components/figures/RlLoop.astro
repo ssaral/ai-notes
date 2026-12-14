@@ -1,0 +1,23 @@
+---
+// The reinforcement-learning loop, and the same loop for a language model.
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 560 230" width="100%" role="img" aria-label="An agent observes a state, takes an action, and the environment returns a reward and the next state. For a language model: the prompt and text so far is the state, the next token is the action, and a reward arrives when the response is finished.">
+    <defs>
+      <marker id="rl-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker>
+    </defs>
+    <rect x="40" y="70" width="150" height="60" rx="10" class="fig-node" />
+    <text x="115" y="96" text-anchor="middle" class="fig-node-text">policy π</text>
+    <text x="115" y="114" text-anchor="middle" class="fig-tick">the language model</text>
+    <rect x="370" y="70" width="150" height="60" rx="10" class="fig-node" />
+    <text x="445" y="96" text-anchor="middle" class="fig-node-text">environment</text>
+    <text x="445" y="114" text-anchor="middle" class="fig-tick">text + reward function</text>
+    <path d="M190 82 C 250 52, 310 52, 370 82" fill="none" class="fig-edge" marker-end="url(#rl-arrow)" />
+    <text x="280" y="22" text-anchor="middle" class="fig-node-text">action aₜ</text>
+    <text x="280" y="40" text-anchor="middle" class="fig-tick">the next token</text>
+    <path d="M370 118 C 310 150, 250 150, 190 118" fill="none" class="fig-edge" marker-end="url(#rl-arrow)" />
+    <text x="280" y="172" text-anchor="middle" class="fig-node-text">state sₜ₊₁ and reward r</text>
+    <text x="280" y="190" text-anchor="middle" class="fig-tick">the text so far; a score once the response is complete</text>
+  </svg>
+</div>

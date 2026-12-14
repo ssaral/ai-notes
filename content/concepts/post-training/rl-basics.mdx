@@ -1,9 +1,9 @@
 ---
 id: rl-basics
 title: Reinforcement learning basics
-summary: An agent takes actions, receives rewards, and learns a policy that maximizes expected return.
+summary: An agent acts, receives rewards, and learns a policy that maximizes the total reward it expects.
 region: post-training
-status: stub
+status: draft
 requires: [expectation-variance, probability-basics]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,93 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [reinforcement-learning, rl, mdp, markov-decision-process, policy, return]
+sources: [sutton-barto-2018, ouyang-2022]
+last_reviewed: 2026-12-14
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RlLoop from '@/components/figures/RlLoop.astro';
+
+## Why it exists
+
+Supervised learning needs the right answer for every input. Often we cannot write that answer down, but we can tell whether an outcome was good: a game was won, a proof checks, a person preferred one reply over another. Reinforcement learning (RL) learns from such scores. The learner tries things, sees how well they went, and shifts towards what scored well. For language models, RL is how post-training goes beyond imitating demonstrations (<C id="rlhf" />, <C id="rl-verifiable-rewards" />).
+
+## Plain-words intuition
+
+Learning a game without a manual. You make a move, and the game tells you only the score, sometimes not until the end. Over many games you come to prefer moves that tend to lead to high scores, including moves whose payoff comes much later.
+
+Where the analogy breaks: language-model RL is a strange game. Each episode is a single response, the "moves" are tokens, and usually the only score comes once the response is complete.
+
+## Picture
+
+<Figure kind="sketch" caption="The RL loop. The policy picks an action, the environment answers with the next state and a reward. For a language model, the state is the prompt and the text so far, the action is the next token, and the reward usually arrives once the response is finished.">
+  <RlLoop />
+</Figure>
+
+## The equation, decoded
+
+The goal is a policy with the highest expected return:
+
+<Eq
+  tex="\max_{\theta}\ \tf{\mathbb{E}}_{\tau \sim \ta{\pi_\theta}}\big[\tb{G_0}\big], \qquad \tb{G_t} = \sum_{k \ge 0} \tc{\gamma}^{k}\, \td{r}_{t+k}"
+  read="choose parameters so that, averaged over the episodes the policy produces, the total discounted reward is as large as possible."
+  terms={[
+    { tex: '\\pi_\\theta', symbol: 'π, π_ref', meaning: 'the policy: the probability of each action given the state; for an LLM, the model itself' },
+    { tex: 'G_t', symbol: 'G_t', meaning: 'the return from step t: all rewards from then on, later ones discounted' },
+    { tex: '\\gamma', symbol: 'γ', meaning: 'the discount factor between 0 and 1; LLM training usually uses 1' },
+    { tex: 'r', symbol: 'r', meaning: 'the reward at each step; for an LLM, typically zero until a score for the whole response' },
+    { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over episodes τ sampled by running the policy' },
+  ]}
+/>
+
+The states sₜ and actions aₜ form an episode τ = (s₀, a₀, r₀, s₁, a₁, r₁, …). The expectation is over everything random in it: the policy's choices and the environment's responses.
+
+**Worked example.** An episode of four steps with a reward of 1 only at the end. With γ = 0.9, the returns from each step are 0.729, 0.81, 0.9 and 1.0: the further a step is from the reward, the less of it that step gets. With γ = 1, as in most LLM training, every token of the response gets the same return of 1.
+
+<Deeper title="Why RL is harder than supervised learning">
+
+Three things make it hard. The data depends on the policy: what the learner sees depends on what it does, so mistakes compound and the training distribution keeps moving. Credit assignment: a reward at the end must be divided among all the actions that led to it. Exploration: the learner only finds good behaviour it tries, so a policy that never tries something never learns it is good. Sutton and Barto (2018) is the standard introduction.
+
+</Deeper>
+
+## What it does in training
+
+- **The reward is the specification.** RL optimizes exactly what the reward measures, so gaps in the reward get exploited (<C id="reward-hacking" />).
+- **LLM RL is close to a bandit.** With one reward per complete response and γ = 1, much of the classical machinery for long-horizon credit assignment simplifies; methods like <C id="grpo" /> lean on this.
+- **Sampling dominates the cost.** Every update needs fresh responses from the current policy, so RL training is dominated by generation, not by gradient steps.
+- **It starts from a good policy.** RL for LLMs starts from an SFT model and stays close to it (<C id="kl-regularized-rl" />), because exploring from a random policy over 100,000 tokens is hopeless.
+
+## Check yourself
+
+<details>
+<summary>Why is a discount factor below 1 needed for tasks that never end?</summary>
+
+With γ = 1, a never-ending stream of rewards adds up to infinity, so returns cannot be compared. With γ = 0.9 and rewards of at most 1, the return is at most 1 / (1 − 0.9) = 10.
+</details>
+
+<details>
+<summary>In RL for an LLM, what is the action at each step, and what is the episode?</summary>
+
+The action is the next token; the episode is one complete response to one prompt.
+</details>
+
+## Minimal code
+
+```python
+def returns(rewards, gamma):
+    G, out = 0.0, []
+    for r in reversed(rewards):                  # G_t = r_t + gamma * G_{t+1}
+        G = r + gamma * G
+        out.append(round(G, 3))
+    return out[::-1]
+
+print(returns([0, 0, 0, 1], gamma=0.9))          # [0.729, 0.81, 0.9, 1.0]: later rewards count less
+print(returns([0, 0, 0, 1], gamma=1.0))          # [1.0, 1.0, 1.0, 1.0]: language-model style
+print(returns([1, 1, 1, 1, 1] * 20, gamma=0.9)[0])   # 10.0 at most: discounting keeps long sums finite
+```
+
+Gymnasium (`gymnasium.make("CartPole-v1")`) provides classic environments for trying RL algorithms.
