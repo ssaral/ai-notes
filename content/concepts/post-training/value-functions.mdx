@@ -1,9 +1,9 @@
 ---
 id: value-functions
 title: Value functions
-summary: How much future reward to expect from a state or a state-action pair.
+summary: The expected return from a state, or from a state and action; the Bellman equation lets you compute them step by step.
 region: post-training
-status: stub
+status: draft
 requires: [rl-basics]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,110 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [value-function, state-value, action-value, q-function, bellman-equation, value-iteration]
+sources: [sutton-barto-2018]
+last_reviewed: 2026-12-14
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import GridworldValues from '@/components/figures/GridworldValues.astro';
+
+## Why it exists
+
+Rewards often come late: a game is won at the end, a response is scored once it is complete. To judge a single step, we need to know how good the situation is that the step led to. A value function answers that: the return you can expect from here on. It turns a delayed reward into an immediate signal for every step, and it is the baseline that makes policy gradients practical (<C id="advantage-baselines" />).
+
+## Plain-words intuition
+
+A chess player's sense of a position. Long before the game ends, a strong player can look at the board and say "this is roughly winning". That judgment is a value function: an estimate, learned from many games, of how things will turn out from here.
+
+Where the analogy breaks: a value function belongs to a particular policy. The same position is worth more to a strong player than to a weak one, so when the policy improves, its values change too.
+
+## Picture
+
+<Figure caption="Values in a small gridworld. Reaching the green goal pays +1, the red pit −1, and the grey cell is a wall; future rewards are discounted by γ = 0.9 per step. Each cell shows the best achievable expected return from it, and the arrow the move that achieves it. Computed by value iteration.">
+  <GridworldValues />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{V(s)} = \tf{\mathbb{E}}\big[\tb{r}_t + \tc{\gamma}\, \ta{V(s_{t+1})} \;\big|\; s_t = s\big], \qquad \td{Q(s, a)} = \tf{\mathbb{E}}\big[\tb{r}_t + \tc{\gamma}\, \ta{V(s_{t+1})} \;\big|\; s_t = s,\ a_t = a\big]"
+  read="the value of a state is the reward you get now plus the discounted value of where you end up, averaged over what the policy and the environment do; Q is the same, after a particular first action."
+  terms={[
+    { tex: 'V(s)', symbol: 'V(s), Q(s, a)', meaning: 'the state value: the expected return from state s, following the policy' },
+    { tex: 'r_t', symbol: 'r', meaning: 'the reward received at this step' },
+    { tex: '\\gamma', symbol: 'γ', meaning: 'the discount factor' },
+    { tex: 'Q(s, a)', symbol: 'V(s), Q(s, a)', meaning: 'the action value: the expected return after taking action a in state s' },
+    { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over the policy\'s choices and the environment\'s randomness' },
+  ]}
+/>
+
+This is the Bellman equation. It defines each state's value through its neighbours' values, so values can be computed by repeating the update until nothing changes (value iteration), or learned from experience one step at a time.
+
+**Worked example.** In the gridworld, the cell next to the goal has value 1: one step, reward 1. The cell two steps away has 0.9 × 1 = 0.9, three steps away 0.81, and so on; each step of distance costs a factor of γ. The cell left of the pit is worth 0.9 and points away from it, because a safe path exists. Values depend on the policy: for a walker that moves at random, the cell next to the goal is worth only 0.27, and the cell beside the pit −0.31.
+
+<Deeper title="Learned value functions in LLM training">
+
+For a language model, a state is the prompt plus the tokens so far, so V(s) must be a neural network: usually a copy of the language model with a single-number output head, trained to predict the final reward from each prefix. That critic is as large as the policy, which is why PPO for LLMs needs four models in memory (policy, reference, reward model, critic), and why methods like <C id="grpo" /> replace the learned critic with the average reward of several sampled responses.
+
+</Deeper>
+
+## What it does in training
+
+- **It is the critic in actor-critic methods** (<C id="actor-critic" />): the policy acts, the value function judges.
+- **It gives per-token credit.** With a reward only at the end of a response, the change in V between tokens says which tokens helped (<C id="ppo" />).
+- **It is hard to learn for text.** Predicting the final score of a half-written response is difficult, and a poor critic gives poor advantages; this is one motivation for critic-free methods.
+- **The same idea scores partial solutions.** A process reward model, which scores each step of a reasoning chain, is a learned value-like judgment (<C id="reasoning-models" />).
+
+## Check yourself
+
+<details>
+<summary>In the gridworld, why is the value of a cell 0.9 times the value of the best neighbour?</summary>
+
+There are no rewards except at the goal and the pit, so the value is just the discounted value of the next cell: γ × V(next) with γ = 0.9.
+</details>
+
+<details>
+<summary>How are V(s) and Q(s, a) related?</summary>
+
+V(s) is the average of Q(s, a) over the actions the policy would take in s. The advantage Q(s, a) − V(s) says how much better action a is than the policy's average.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+N, gamma = 4, 0.9
+goal, pit, wall = (0, 3), (1, 3), (1, 1)
+moves = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+reward = lambda s: 1.0 if s == goal else -1.0 if s == pit else 0.0
+
+def step(s, m):
+    r, c = s[0] + m[0], s[1] + m[1]
+    return s if not (0 <= r < N and 0 <= c < N) or (r, c) == wall else (r, c)
+
+def backup(s, m, V):                                  # reward now + discounted value of the next cell
+    nxt = step(s, m)
+    return reward(nxt) + (0.0 if nxt in (goal, pit) else gamma * V[nxt])
+
+def values(choose, sweeps=500):                       # repeat the Bellman update until it settles
+    V = np.zeros((N, N))
+    for _ in range(sweeps):
+        new = np.zeros((N, N))
+        for r in range(N):
+            for c in range(N):
+                if (r, c) not in (goal, pit, wall):
+                    new[r, c] = choose([backup((r, c), m, V) for m in moves])
+        V = new
+    return np.round(V, 2)
+
+best, rand = values(max), values(np.mean)             # best move vs a policy that moves at random
+print(best[0], best[1, 2])   # [0.81 0.9 1. 0.]: each step from the goal costs a factor 0.9; 0.9
+print(rand[0], rand[1, 2])   # [0.05 0.13 0.27 0.]: the random walker is worth far less; -0.31
+```
+
+For learned values, the same update becomes a regression target: train V(sₜ) towards rₜ + γV(sₜ₊₁).
