@@ -1,0 +1,20 @@
+---
+// PPO's clipped objective against the probability ratio, at ε = 0.2, for a
+// positive and a negative advantage, with the unclipped ρ·A for comparison.
+import LineChart from './LineChart.astro';
+import { ppoObjective } from '../../lib/rl';
+import { RUN_COLORS } from '../../lib/palette';
+
+interface Props {
+  adv: number;
+}
+const eps = 0.2;
+const adv = Astro.props.adv;
+const rs = Array.from({ length: 201 }, (_, i) => (i / 200) * 2);
+const series = [
+  { label: 'unclipped ρ · A', color: '#8a867d', dashed: true, points: rs.map((r) => [r, r * adv] as [number, number]) },
+  { label: 'PPO: min(ρA, clip(ρ, 0.8, 1.2) A)', color: adv > 0 ? RUN_COLORS[0] : RUN_COLORS[2], points: rs.map((r) => [r, ppoObjective(r, adv, eps)] as [number, number]) },
+];
+---
+
+<LineChart title={adv > 0 ? 'Good action: advantage +1' : 'Bad action: advantage −1'} series={series} xLabel="probability ratio ρ" yLabel="objective" xDomain={[0, 2]} yDomain={adv > 0 ? [0, 2] : [-2, 0]} xTicks={[0, 0.5, 1, 1.5, 2]} width={340} height={250} />

@@ -326,3 +326,6 @@ section.widget { border: 1px solid var(--border); border-radius: calc(var(--radi
 .bva { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.8rem; }
 .bva-col { border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.8rem; background: var(--surface); }
 .bva-col p { margin: 0.2rem 0; }
+
+/* Two charts side by side, stacking on narrow screens */
+.fig-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.8rem; align-items: start; }
