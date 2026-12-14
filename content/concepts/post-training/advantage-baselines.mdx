@@ -1,18 +1,122 @@
 ---
 id: advantage-baselines
 title: Baselines and advantages
-summary: Subtract a baseline from the reward, so updates depend on whether an action did better or worse than expected.
+summary: Subtract an estimate of the expected reward, so the policy gradient pushes by how much better than expected an action was.
 region: post-training
-status: stub
+status: draft
 requires: [policy-gradient, expectation-variance]
 fixes:
-- node: policy-gradient
-  problem: Raw policy gradients are so noisy that learning is slow and unstable.
+  - node: policy-gradient
+    problem: Raw policy gradients are so noisy that learning is slow and unstable.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [baseline, advantage, advantage-function, variance-reduction]
+sources: [williams-1992, sutton-barto-2018, schulman-2016-gae]
+last_reviewed: 2026-12-14
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import BaselineVariance from '@/components/figures/BaselineVariance.astro';
+import PolicyGradientBandit from '@/widgets/PolicyGradientBandit';
+
+## Why it exists
+
+A plain policy gradient multiplies each sample's direction by its raw reward. If every reward is around 5, every sample gets a large push upward, and the useful information, which samples were better than others, is a small difference between large numbers. The gradient is correct on average but swings wildly from batch to batch. Subtracting a baseline, an estimate of the typical reward, keeps the average gradient the same and removes most of that noise (Williams, 1992).
+
+## Plain-words intuition
+
+Judging by surprise rather than by score. A student who usually gets 90% and scores 92% did slightly better than usual; one who usually gets 40% and scores 60% did much better. What should change behaviour is the difference from what was expected, not the raw score.
+
+Where the analogy breaks: the baseline must not depend on the action being judged. If it did, it could bias the gradient, rather than only reducing its noise.
+
+## Picture
+
+<Figure caption="Variance of the gradient estimate on the five-response problem from the policy-gradient page, as a constant is added to every reward. Without a baseline the noise grows with the square of the shift: about 0.24 at no shift, 77 at a shift of 10. With the batch mean subtracted it stays at 0.09. Measured at the starting policy, averaged over 200 batches of 8 samples.">
+  <BaselineVariance />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\nabla_\theta J = \tf{\mathbb{E}}\big[\, \ta{\hat{A}_t}\; \nabla_\theta \log \tb{\pi_\theta}(a_t \mid s_t)\big], \qquad \ta{\hat{A}_t} = \tc{G_t} - \td{V(s_t)}"
+  read="push each action up or down by its advantage: the return it led to minus what was expected from that state anyway."
+  terms={[
+    { tex: '\\hat{A}_t', symbol: 'Â_t', meaning: 'the advantage estimate: positive if the action did better than expected, negative if worse' },
+    { tex: '\\pi_\\theta', symbol: 'π, π_ref', meaning: 'the policy being trained' },
+    { tex: 'G_t', symbol: 'G_t', meaning: 'the return actually obtained from step t' },
+    { tex: 'V(s_t)', symbol: 'V(s), Q(s, a)', meaning: 'the baseline: the expected return from the state, before choosing the action' },
+    { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over sampled episodes' },
+  ]}
+/>
+
+Why the average is unchanged: the expected value of ∇log π over the policy's own samples is zero (probabilities sum to 1, so their total change is zero). Multiplying it by anything that does not depend on the action, such as V(sₜ), still averages to zero. The baseline removes noise and adds no bias.
+
+**Worked example.** The best baseline is close to the expected reward. Simple choices used in LLM training: the mean reward of a batch, the mean reward of several responses to the same prompt (<C id="grpo" />), or a learned value function (<C id="value-functions" />, <C id="actor-critic" />). In the code on the <C id="policy-gradient">policy-gradient page</C>, shifting all rewards by +5 drops the average of 20 runs from 0.891 to 0.651, with one run stuck at 0.11; subtracting the batch mean restores 0.888. The code below measures why: the shift multiplies the gradient's variance by about 90.
+
+<Deeper title="Advantage, value and Q">
+
+With a learned critic the advantage is A(s, a) = Q(s, a) − V(s): the value of taking action a minus the average value of the state. Estimating it well is its own problem. The return Gₜ is unbiased but noisy; the one-step estimate rₜ + γV(sₜ₊₁) − V(sₜ) is less noisy but inherits the critic's errors. Generalized advantage estimation blends the two (Schulman et al., 2016).
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="How much does subtracting a baseline help when rewards are shifted?"
+  tryThis="The baseline starts on. Slide the reward offset from 0 to 10: the curves barely move. Switch the baseline off at offset 5 and watch the gradient variance jump and the worst run stall."
+  fidelity="model"
+>
+  <PolicyGradientBandit baseline client:visible />
+</WidgetFrame>
+
+- **Every practical policy-gradient method uses one.** PPO uses a learned critic; GRPO and RLOO use the average reward of other samples for the same prompt.
+- **Normalizing advantages is common too.** Dividing by the standard deviation of the batch's advantages keeps step sizes stable as reward scales change, though it changes the weighting between prompts (<C id="grpo" />).
+- **A baseline cannot fix a bad reward.** It reduces noise; it does nothing about a reward that measures the wrong thing (<C id="reward-hacking" />).
+
+## Check yourself
+
+<details>
+<summary>Why may the baseline depend on the state but not on the action?</summary>
+
+The proof that it adds no bias uses the fact that ∇log π averages to zero over actions. That only works if the baseline is the same for every action in that state.
+</details>
+
+<details>
+<summary>Four responses to one prompt score 1, 0, 0 and 1. With the group mean as the baseline, what are their advantages?</summary>
+
+The mean is 0.5, so the advantages are +0.5, −0.5, −0.5 and +0.5: the correct responses are pushed up and the wrong ones down, by equal amounts.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+p = np.array([0.2, 0.2, 0.2, 0.2, 0.2])               # a policy over five responses
+means = np.array([0.2, 0.5, 0.9, 0.4, 0.1])
+
+def grad_samples(offset, baseline, n=20_000, batch=8):
+    out = []
+    for _ in range(n):
+        k = rng.choice(5, size=batch, p=p)
+        r = means[k] + 0.3 * rng.normal(size=batch) + offset
+        b = r.mean() if baseline else 0.0
+        out.append(((np.eye(5)[k] - p) * (r - b)[:, None]).mean(0))
+    return np.array(out)
+
+for offset, baseline in ((0, False), (5, False), (5, True)):
+    g = grad_samples(offset, baseline)
+    print(offset, baseline, np.round(g.mean(0), 3), round(float(g.var(0).sum()), 3))
+# the mean gradient barely changes; its variance grows about 90-fold with the +5 shift,
+# and the batch-mean baseline brings it below even the unshifted value
+```
+
+Strictly, the batch mean includes the sample itself, which adds a small bias; leave-one-out baselines (RLOO) use the mean of the other samples instead.

@@ -1,0 +1,20 @@
+---
+// Variance of the REINFORCE gradient estimate on the five-response bandit
+// when a constant is added to every reward, with and without subtracting the
+// batch-mean baseline. Measured at the starting (uniform) policy, so the
+// numbers describe the estimator rather than how far training has got:
+// averaged over 200 batches of 8 samples.
+import LineChart from './LineChart.astro';
+import { reinforce } from '../../lib/rl';
+import { RUN_COLORS } from '../../lib/palette';
+
+const offsets = Array.from({ length: 11 }, (_, i) => i);
+const variance = (baseline: 'none' | 'mean', offset: number) =>
+  Array.from({ length: 200 }, (_, s) => reinforce({ steps: 1, batch: 8, lr: 0.5, baseline, offset, seed: s + 1 }).gradVar).reduce((a, b) => a + b, 0) / 200;
+const series = [
+  { label: 'no baseline: push by the raw reward', color: RUN_COLORS[2], points: offsets.map((o) => [o, variance('none', o)] as [number, number]) },
+  { label: 'baseline: push by reward − batch mean', color: RUN_COLORS[0], points: offsets.map((o) => [o, variance('mean', o)] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="constant added to every reward" yLabel="variance of the gradient estimate" yLog xDomain={[0, 10]} yDomain={[0.01, 100]} xTicks={[0, 2, 4, 6, 8, 10]} width={520} height={270} />
