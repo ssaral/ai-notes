@@ -1,6 +1,6 @@
 # AI field notes: design and content checklist
 
-> **Mirror.** The live version of this checklist is the Claude Doc [AI field notes: design and content checklist](https://claude.ai/artifact/D1yE2SQzYsPpXeSNiXsDi9). When the two differ, the live doc wins: update this file from it in the same pull request as any rule change. Last mirrored 2026-12-10.
+> **Mirror.** The live version of this checklist is the Claude Doc [AI field notes: design and content checklist](https://claude.ai/artifact/D1yE2SQzYsPpXeSNiXsDi9). When the two differ, the live doc wins: update this file from it in the same pull request as any rule change. Last mirrored 2026-12-14.
 
 ## How to use this checklist
 
@@ -211,6 +211,8 @@ Collisions like the β and E cases are decided once, here, and recorded in the d
 
 Three more collisions were settled when the transformer pages were written. Attention's queries, keys and values are bold (𝐐, 𝐊, 𝐕), because plain V is the vocabulary size. A recurrent network's state is always written with its step (h\_t), because bare h is the number of heads. The sigmoid is always written with its argument, σ(·), because σ² is a variance.
 
+The post-training pages settled five more. Value functions always carry their arguments, V(s) and Q(s, a), because plain V is the vocabulary size. The advantage is always written Â\_t, because A is a scaling-law constant. The temporal-difference error is δ\_t, because bare δ is backpropagation's error signal. GAE's mixing weight is λ\_GAE and PPO's clip range is ε\_clip, because bare λ is weight decay and bare ε is the optimizer's tiny constant.
+
 ## Visuals
 
 Make a visual interactive only when the intuition comes from changing something. Everything else is a clean static SVG, and most visuals should be static.
@@ -415,6 +417,7 @@ Track membership is not repeated in concept files: each `content/tracks/<id>.yam
 - Ids are kebab-case and permanent; renames go through `aliases` so old links keep working.
 - One concept per file. Shared tables (for `alternative_to` groups) live in one place and are embedded on every page in the group.
 - Every change goes through a pull request, even solo, so the build checks always run before anything goes live.
+- Commits are small and grouped by change, never one commit per phase. A source or notation batch, a library with the widget built on it, or a page with the figures only it uses each get their own commit; files share a commit only when their changes depend on each other. Each message has a one-line subject, then one line per file saying what changed in it. Update bundles start from the last commit confirmed pushed to GitHub.
 
 ## Workflow: adding and reviewing a concept
 
@@ -474,16 +477,19 @@ The work runs in six phases, each opened by a gate. No dates are set yet; the ph
 
 Phase 2 is the decisive gate: it fixes the page template, visual language and widget spec on about 15 concepts before anything scales. Once it passes, phases 3 to 5 can run in parallel.
 
-**Progress, as of 2026-12-10:** Phases 0 to 3 are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 4 runs in three parts. Part 1, pretraining at scale, is written: twelve pages from next-token pretraining to continued pretraining, two reality checks, and three widgets (compute-optimal calculator, number-format explorer, training-memory calculator). Part 2 is post-training (SFT to GRPO); part 3 is the life-of-a-training-run capstone, which is the Phase 4 gate, and the rest of training at scale. The technical review of written pages is still to come, and the site redesign comes last.
+**Progress, as of 2026-12-14:** Phases 0 to 3 are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 4 runs in three parts. Part 1, pretraining at scale, is written: twelve pages from next-token pretraining to continued pretraining, two reality checks, and three widgets (compute-optimal calculator, number-format explorer, training-memory calculator). Part 2, post-training, runs in two halves. 2a is written: ten pages from base models, SFT and loss masking through RL basics, policy gradients, baselines, value functions and actor-critic to PPO and KL-regularized RL, with three widgets (policy-gradient bandit, PPO clip explorer, KL-strength explorer). 2b covers preference data, reward models, RLHF, DPO, verifiable rewards, GRPO, reasoning models and distillation. Part 3 is the life-of-a-training-run capstone, which is the Phase 4 gate, and the rest of training at scale. The technical review of written pages is still to come, and the site redesign comes last.
 
 ## Decisions, open questions and parking lot
 
-Twenty-eight decisions are made; six questions are still open.
+Thirty-one decisions are made; six questions are still open.
 
 **Decision log** (newest first)
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-14 | Commits split by logical change, with a note per file | No single commit per phase; linked files share a commit; bundles start from the last commit confirmed on GitHub |
+| 2026-12-14 | Phase 4 part 2 in two halves | 2a: SFT and the RL foundations up to PPO and KL-regularized RL; 2b: preference data, reward models, RLHF, DPO, verifiable rewards, GRPO, reasoning models, distillation |
+| 2026-12-14 | RL notation: V(s) and Q(s, a) with arguments; Â\_t; δ\_t; λ\_GAE; ε\_clip | Plain V stays the vocabulary size, A a scaling-law constant, bare δ backprop's error signal, bare λ weight decay, bare ε the optimizer's constant |
 | 2026-12-10 | Phase 4 in three parts | 1: pretraining at scale; 2: post-training, SFT to GRPO; 3: the capstone page type, the life-of-a-training-run capstone and the rest of training at scale |
 | 2026-12-10 | Site redesign comes last, mostly the landing page | The user lists the design changes once the content phases are done |
 | 2026-12-10 | Phase 3 gate passed: the regression-to-transformer track reads end to end | All 17 pages are drafts; review against the definition of done comes with the technical review |
