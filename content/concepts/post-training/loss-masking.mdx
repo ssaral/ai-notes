@@ -1,9 +1,9 @@
 ---
 id: loss-masking
 title: Loss masking
-summary: Count the loss only on the response tokens, not on the prompt.
+summary: Compute the fine-tuning loss only on the tokens the model should learn to produce, not on prompts or padding.
 region: post-training
-status: stub
+status: draft
 requires: [supervised-fine-tuning]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,95 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [completion-only-loss, label-masking, ignore-index]
+sources: [ouyang-2022, shi-2024-im]
+last_reviewed: 2026-12-14
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import ChatTemplateMask from '@/components/figures/ChatTemplateMask.astro';
+
+## Why it exists
+
+A fine-tuning example contains text the model should read and text it should learn to write. If every token is in the loss, the model also learns to predict users' questions, system prompts and the template's markers, and a large share of the training signal is spent on text it will never produce. Loss masking keeps all tokens as input but counts only the reply in the loss. The same mechanism removes padding and separates examples that have been packed together.
+
+## Plain-words intuition
+
+Grading only the student's answers. The exam paper includes the questions, and the student must read them, but marks are given only for what the student wrote.
+
+Where the analogy breaks: sometimes it helps to "grade" the questions too. When instructions are long and answers short, also training on the prompt can reduce overfitting (Shi et al., 2024).
+
+## Picture
+
+<Figure kind="synthetic" caption="The model reads the whole conversation; the masked tokens (grey) contribute nothing to the loss, so gradients come only from the assistant's reply.">
+  <ChatTemplateMask />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{L} = \frac{\sum_{i} \tb{\mathbf{1}[i \in \text{reply}]}\, \tc{\ell_i}}{\sum_{i} \tb{\mathbf{1}[i \in \text{reply}]}}"
+  read="add up the loss of the tokens that belong to a reply, skip every other token, and divide by the number of reply tokens."
+  terms={[
+    { tex: 'L', symbol: 'L', meaning: 'the loss for the batch' },
+    { tex: '\\mathbf{1}[i \\in \\text{reply}]', symbol: '𝟙[·]', meaning: 'the loss mask: 1 if token i is part of a reply, 0 for prompts, template markers and padding' },
+    { tex: '\\ell_i', symbol: 'ℓᵢ', meaning: 'the next-token loss on token i; here every token is one example' },
+  ]}
+/>
+
+In code the mask is usually expressed through the labels: masked positions get a special label (−100 in PyTorch) that the loss function ignores.
+
+**Worked example.** Two packed examples: one with a 3-token prompt and 3-token reply, one with a 2-token prompt and 8-token reply. The average loss over all 16 tokens is 1.137, dominated by the hard-to-predict prompts; over the 11 reply tokens it is 0.700. Averaging per example first gives 0.606, because then the short reply counts as much as the long one.
+
+<Deeper title="Averaging over tokens or over examples">
+
+The choice of denominator changes what the model is trained to care about. Averaging over all reply tokens in a batch gives long replies more weight; averaging within each example first gives every example equal weight. Neither is wrong, but switching between them changes the effective learning rate and the balance between long and short answers, and it matters again in RL methods that average over tokens (<C id="grpo" />).
+
+</Deeper>
+
+## What it does in training
+
+- **Standard for chat fine-tuning.** Mask the system prompt, user turns and template tokens; keep the assistant's turns and their end-of-turn marker, so the model learns when to stop.
+- **Multi-turn conversations need care.** Usually every assistant turn is trained on; sometimes only the last one, when earlier turns came from a different model.
+- **Packing needs the mask to respect boundaries.** When several examples share one sequence, attention should not cross from one example into the next (<C id="sequence-packing" />).
+- **Not always best.** With long instructions, short answers and few examples, including the prompt in the loss can help (Shi et al., 2024).
+
+## Check yourself
+
+<details>
+<summary>Why keep the end-of-turn marker in the loss even though it is a template token?</summary>
+
+Producing it is part of the reply: it is how the model learns to stop. Masking it would leave the model unsure when its answer is finished.
+</details>
+
+<details>
+<summary>A batch has one 2,000-token reply and fifty 20-token replies. Under token averaging, how much of the loss comes from the long reply?</summary>
+
+2,000 of 3,000 reply tokens: two thirds of the loss, from one example out of fifty-one.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+# Two packed examples: prompt tokens get label -100 (ignored), response tokens keep their ids.
+labels = np.array([-100, -100, -100, 17, 42, 9,                  # example 1: 3 prompt, 3 response
+                   -100, -100, 5, 8, 13, 21, 34, 55, 89, 2])      # example 2: 2 prompt, 8 response
+token_loss = np.array([2.1, 1.9, 2.3, 0.4, 0.3, 0.5,
+                       2.0, 2.2, 0.9, 0.8, 0.9, 0.7, 0.8, 0.9, 0.8, 0.7])   # per-token loss
+example = np.array([0] * 6 + [1] * 10)
+
+keep = labels != -100
+print(round(float(token_loss.mean()), 3), round(float(token_loss[keep].mean()), 3))
+# 1.137 0.7: all tokens vs response tokens only
+
+per_example = [token_loss[keep & (example == e)].mean() for e in (0, 1)]
+print(round(float(np.mean(per_example)), 3))
+# 0.606: averaging per example first weighs the short response as much as the long one
+```
+
+In PyTorch: `torch.nn.functional.cross_entropy(logits, labels, ignore_index=-100)` skips the masked positions. In TRL, `SFTConfig(completion_only_loss=True)` or `assistant_only_loss=True` builds the mask for you.
