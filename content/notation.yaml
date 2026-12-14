@@ -56,7 +56,7 @@
   latex: \beta
   meaning: KL or preference strength (RLHF, DPO); never subscripted, to avoid clashing with Adam
   shape: scalar
-  introduced_in: null
+  introduced_in: kl-regularized-rl
 - symbol: λ
   latex: \lambda
   meaning: weight decay coefficient
@@ -66,12 +66,12 @@
   latex: \pi, \pi_{\text{ref}}
   meaning: policy being trained, and the frozen reference model
   shape: distributions over sequences
-  introduced_in: null
+  introduced_in: rl-basics
 - symbol: r
   latex: r
   meaning: reward
   shape: scalar
-  introduced_in: null
+  introduced_in: rl-basics
 - symbol: 𝔼
   latex: \mathbb{E}
   meaning: expectation (blackboard E, so plain E stays free for "examples processed")
@@ -307,3 +307,53 @@
   meaning: data-mixture weights, the share of each data source in the training batches
   shape: vector, one entry per source, summing to 1
   introduced_in: mid-training
+- symbol: s_t, a_t
+  latex: s_t, a_t
+  meaning: the state and the action at step t of an episode; for a language model, the text so far and the next token
+  shape: whatever the environment uses
+  introduced_in: rl-basics
+- symbol: γ
+  latex: \gamma
+  meaning: the discount factor, how much a reward one step later is worth
+  shape: scalar in [0, 1]
+  introduced_in: rl-basics
+- symbol: G_t
+  latex: G_t
+  meaning: the return, the (discounted) sum of rewards from step t to the end of the episode
+  shape: scalar
+  introduced_in: rl-basics
+- symbol: V(s), Q(s, a)
+  latex: V(s), Q(s, a)
+  meaning: value functions, the expected return from a state, or from a state after taking an action; always written with their arguments, because plain V is the vocabulary size
+  shape: functions
+  introduced_in: value-functions
+- symbol: Â_t
+  latex: \hat{A}_t
+  meaning: an estimate of the advantage, how much better an action was than expected; always with its hat and step, because A is a scaling-law constant
+  shape: scalar
+  introduced_in: advantage-baselines
+- symbol: ρ_t
+  latex: \rho_t
+  meaning: the probability ratio between the new and the old policy for the action taken at step t
+  shape: scalar
+  introduced_in: ppo
+- symbol: 𝟙[·]
+  latex: \mathbf{1}[\cdot]
+  meaning: the indicator, 1 when the condition in brackets holds and 0 otherwise
+  shape: scalar, 0 or 1
+  introduced_in: loss-masking
+- symbol: δ_t
+  latex: \delta_t
+  meaning: the temporal-difference (TD) error at step t, r_t + γV(s_{t+1}) − V(s_t); how much better the step went than the critic predicted
+  shape: scalar
+  introduced_in: actor-critic
+- symbol: λ_GAE
+  latex: \lambda_{\text{GAE}}
+  meaning: the mixing parameter of generalized advantage estimation, between 0 (one-step TD errors) and 1 (full returns); bare λ is weight decay
+  shape: scalar in [0, 1]
+  introduced_in: actor-critic
+- symbol: ε_clip
+  latex: \epsilon_{\text{clip}}
+  meaning: PPO's clip range, how far the probability ratio may move from 1 before the objective stops rewarding further change; bare ε is the optimizer's tiny constant
+  shape: scalar, typically 0.1 to 0.3
+  introduced_in: ppo
