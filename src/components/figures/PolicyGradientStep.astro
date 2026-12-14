@@ -1,0 +1,37 @@
+---
+// One REINFORCE step on the five-response problem: start from a uniform
+// policy, take a batch of 8 samples with their (noise-free) rewards, and
+// apply the policy-gradient update with learning rate 2, no baseline.
+import { ARMS, softmax } from '../../lib/rl';
+import { RUN_COLORS } from '../../lib/palette';
+
+const picks = [0, 1, 1, 2, 2, 3, 3, 4]; // which response each sample was
+const lr = 2;
+const K = ARMS.length;
+const before = new Array(K).fill(1 / K);
+const grad = before.map((_, j) =>
+  picks.reduce((s, k) => s + ((j === k ? 1 : 0) - before[j]) * ARMS[k].mean, 0) / picks.length,
+);
+const after = softmax(grad.map((g) => lr * g));
+const counts = ARMS.map((_, j) => picks.filter((k) => k === j).length);
+const W = 520;
+const rowH = 40;
+const H = K * rowH + 30;
+const x0 = 190;
+const scale = 300 / 0.4;
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Probability of each response before and after one policy-gradient step">
+    <text x="8" y="14" class="fig-tick">samples × reward</text>
+    <text x={x0} y="14" class="fig-tick">probability: before (grey), after one step (blue)</text>
+    {ARMS.map((a, j) => (
+      <g>
+        <text x="8" y={j * rowH + 44} class="fig-node-text">{a.name}: {counts[j]} × {a.mean.toFixed(1)}</text>
+        <rect x={x0} y={j * rowH + 26} width={before[j] * scale} height="12" rx="2" fill="#c9c5bb" />
+        <rect x={x0} y={j * rowH + 40} width={after[j] * scale} height="12" rx="2" fill={RUN_COLORS[0]} />
+        <text x={x0 + after[j] * scale + 6} y={j * rowH + 51} class="fig-tick">{after[j].toFixed(3)}</text>
+      </g>
+    ))}
+  </svg>
+</div>

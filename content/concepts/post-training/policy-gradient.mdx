@@ -3,7 +3,7 @@ id: policy-gradient
 title: Policy gradients
 summary: Raise the log-probability of actions in proportion to the reward they earned (REINFORCE).
 region: post-training
-status: stub
+status: draft
 requires: [rl-basics, maximum-likelihood, gradient, monte-carlo-estimation]
 fixes: []
 same_idea_as: [supervised-fine-tuning]
@@ -11,6 +11,111 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [likelihood]
-aliases: []
-sources: []
+aliases: [reinforce, score-function-estimator, log-derivative-trick]
+sources: [williams-1992, sutton-barto-2018]
+last_reviewed: 2026-12-14
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import PolicyGradientStep from '@/components/figures/PolicyGradientStep.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import PolicyGradientBandit from '@/widgets/PolicyGradientBandit';
+
+## Why it exists
+
+To improve a policy with gradient descent we need the gradient of the expected reward with respect to the parameters. The reward itself usually has no gradient: a verifier says right or wrong, a person picks a reply, and sampling a token is not a smooth operation. Policy gradients get around this. They need only the reward's value and the gradient of the policy's own log-probability, which a neural network always has. REINFORCE (Williams, 1992) is the basic form, and PPO and GRPO are refinements of it.
+
+## Plain-words intuition
+
+Try something, see how it went, and make it more likely in proportion to how well it went. Sample a response, score it, then nudge the model to make that exact response more probable if it scored well. Over many samples, good responses get pushed up more than bad ones.
+
+Where the analogy breaks: with all rewards positive, every sampled response gets pushed up, just by different amounts. Learning still works on average, because the pushes are balanced by the probabilities, but each individual step is very noisy. Fixing that is the job of a baseline (<C id="advantage-baselines" />).
+
+## Picture
+
+<Figure caption="One policy-gradient step from a uniform policy over five responses, using a batch of 8 samples. Every sample's reward is positive, so every sampled response is pushed up, yet A and E end lower than they started: their pushes were smaller than the others', and probabilities must sum to one. C, sampled twice with the highest reward, gains most.">
+  <PolicyGradientStep />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\nabla_\theta\, \tf{\mathbb{E}}_{y \sim \ta{\pi_\theta}}\big[\tb{r}(y)\big] = \tf{\mathbb{E}}_{y \sim \ta{\pi_\theta}}\big[\tb{r}(y)\, \tc{\nabla_\theta \log \pi_\theta(y)}\big]"
+  read="the gradient of the average reward equals the average, over sampled responses, of each response's reward times the direction that makes it more likely."
+  terms={[
+    { tex: '\\pi_\\theta', symbol: 'π, π_ref', meaning: 'the policy; for an LLM, the probability of a whole response y given the prompt' },
+    { tex: 'r', symbol: 'r', meaning: 'the reward for a response; only its value is needed, never its gradient' },
+    { tex: '\\nabla_\\theta \\log \\pi_\\theta(y)', symbol: '∇L', meaning: 'the gradient of the log-probability, the same quantity maximum likelihood uses' },
+    { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over responses sampled from the current policy' },
+  ]}
+/>
+
+The trick is the identity ∇π = π ∇log π, which turns the gradient of an average into an average of gradients, and an average can be estimated by sampling (<C id="monte-carlo-estimation" />). For a response of many tokens, log π(y) is the sum of the tokens' log-probabilities, so each token's gradient is weighted by the response's reward.
+
+**Worked example.** Compare it with <C id="supervised-fine-tuning" />. SFT follows the gradient of log π(y) for demonstrations y with weight 1. The policy gradient follows the same gradient for the model's own samples, weighted by their rewards. SFT is a policy gradient where someone else chose the responses and every reward was 1; the policy gradient is maximum likelihood on your own samples, weighted by how well they did.
+
+<Deeper title="Why sampling from the current policy matters">
+
+The estimate is only correct for samples drawn from the policy whose gradient you want. After an update the old samples come from a different policy, so reusing them gives a biased gradient unless they are reweighted by the ratio of probabilities, πnew/πold. That reweighting is the starting point of <C id="ppo" />.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="Can the model learn which of five responses is best from noisy rewards alone?"
+  tryThis="With the defaults it finds the best response (expected reward near 0.9). Now add a constant to every reward: nothing about which response is best changes, yet runs get slower and some lock onto a bad response. Then switch the baseline on."
+  fidelity="model"
+>
+  <PolicyGradientBandit client:visible />
+</WidgetFrame>
+
+- **It works with any reward.** Human preferences through a reward model (<C id="rlhf" />), unit tests or checked answers (<C id="rl-verifiable-rewards" />): anything that returns a number.
+- **It is noisy.** One sampled response says little about the gradient. In the widget, 20 runs with rewards shifted by +5 reach an expected reward of only about 0.68 after 200 steps on average, and the worst run gets stuck near 0.2.
+- **Subtracting a baseline fixes most of the noise** without biasing the gradient (<C id="advantage-baselines" />).
+- **It needs fresh samples.** Each update needs responses from the current model, which is why generation dominates the cost of RL training.
+
+## Check yourself
+
+<details>
+<summary>The reward model is a black box API that returns a score. Can you still train with policy gradients?</summary>
+
+Yes. Only the score's value is used; the gradient comes from the policy's own log-probability.
+</details>
+
+<details>
+<summary>All rewards are positive. Does every sampled response become more likely?</summary>
+
+Each step pushes up all sampled responses, by amounts proportional to their reward. Because probabilities must sum to 1, the responses that were not sampled, or got small pushes, lose probability. On average the best responses gain, but individual steps are noisy.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+means = np.array([0.2, 0.5, 0.9, 0.4, 0.1])          # true mean reward of five responses
+rng = np.random.default_rng(0)
+
+def run(baseline, offset=0.0, steps=200, batch=8, lr=0.5):
+    theta = np.zeros(5)                               # the policy's logits
+    for _ in range(steps):
+        p = np.exp(theta - theta.max()); p /= p.sum()
+        k = rng.choice(5, size=batch, p=p)            # sample responses
+        r = means[k] + 0.3 * rng.normal(size=batch) + offset
+        b = r.mean() if baseline else 0.0
+        grad = ((np.eye(5)[k] - p) * (r - b)[:, None]).mean(0)   # REINFORCE estimate
+        theta += lr * grad
+    p = np.exp(theta - theta.max()); p /= p.sum()
+    return round(float(p @ means), 3)                 # expected reward of the final policy
+
+for baseline, offset in ((False, 0.0), (False, 5.0), (True, 5.0)):
+    results = [run(baseline, offset) for _ in range(20)]
+    print(baseline, offset, round(float(np.mean(results)), 3), min(results))   # mean and worst of 20 runs
+# False 0.0: 0.891, worst 0.888   False 5.0: 0.651, worst 0.11   True 5.0: 0.888, worst 0.884
+```
+
+For a softmax policy, the gradient of log p[k] with respect to the logits is onehot(k) − p, which is the `np.eye(5)[k] - p` above.
