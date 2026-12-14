@@ -1,0 +1,26 @@
+---
+// Actor-critic: the actor (policy) acts; the critic (value function) scores
+// how much better than expected the outcome was; that advantage trains the actor.
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 560 230" width="100%" role="img" aria-label="The actor chooses actions; the environment returns rewards; the critic estimates values and computes the advantage, which is used to update the actor, while the critic learns from the rewards">
+    <defs>
+      <marker id="ac-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker>
+    </defs>
+    <rect x="30" y="30" width="150" height="56" rx="10" class="fig-node" />
+    <text x="105" y="54" text-anchor="middle" class="fig-node-text">actor π</text>
+    <text x="105" y="72" text-anchor="middle" class="fig-tick">chooses actions</text>
+    <rect x="380" y="30" width="150" height="56" rx="10" class="fig-node" />
+    <text x="455" y="62" text-anchor="middle" class="fig-node-text">environment</text>
+    <rect x="200" y="150" width="160" height="56" rx="10" class="fig-node" />
+    <text x="280" y="174" text-anchor="middle" class="fig-node-text">critic V(s)</text>
+    <text x="280" y="192" text-anchor="middle" class="fig-tick">predicts the return</text>
+    <line x1="180" y1="50" x2="378" y2="50" class="fig-edge" marker-end="url(#ac-arrow)" />
+    <text x="280" y="42" text-anchor="middle" class="fig-tick">action</text>
+    <path d="M455 86 V 178 H 362" fill="none" class="fig-edge" marker-end="url(#ac-arrow)" />
+    <text x="462" y="140" class="fig-tick">reward, next state</text>
+    <path d="M200 178 H 105 V 88" fill="none" class="fig-edge" marker-end="url(#ac-arrow)" />
+    <text x="116" y="124" class="fig-grad">advantage Â = r + γV(s′) − V(s)</text>
+  </svg>
+</div>

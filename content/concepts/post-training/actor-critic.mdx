@@ -1,9 +1,9 @@
 ---
 id: actor-critic
 title: Actor-critic methods
-summary: Train a value network (the critic) alongside the policy (the actor) to supply the baseline.
+summary: Train a policy (the actor) with advantages estimated by a learned value function (the critic).
 region: post-training
-status: stub
+status: draft
 requires: [advantage-baselines, value-functions]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,98 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [actor-critic-methods, critic, td-error, temporal-difference]
+sources: [sutton-barto-2018, schulman-2016-gae]
+last_reviewed: 2026-12-14
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import ActorCriticDiagram from '@/components/figures/ActorCriticDiagram.astro';
+
+## Why it exists
+
+A policy gradient needs to know how much better each action was than expected. The full return answers that without bias but is very noisy, because it adds up the luck of every later step. A learned value function can answer it after one step: compare what happened next with what was predicted. Actor-critic methods train two parts together: the actor (the policy) and the critic (a value function that scores the actor's situations). PPO, the algorithm behind classic RLHF, is an actor-critic method.
+
+## Plain-words intuition
+
+A performer and a coach. The performer tries things; the coach, who has watched many performances, says after each move whether it went better or worse than expected. The performer adjusts by that judgment instead of waiting for the final applause. The coach, meanwhile, learns from the applause how to judge better.
+
+Where the analogy breaks: the coach learns while the performer changes, so the coach's judgments are always slightly out of date, and both can drift together if the critic is wrong.
+
+## Picture
+
+<Figure kind="sketch" caption="Actor-critic. The actor chooses actions; the environment returns rewards; the critic compares the outcome with its prediction and passes the difference, the advantage, back to the actor. The critic learns from the rewards at the same time.">
+  <ActorCriticDiagram />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\delta_t} = \tb{r}_t + \tc{\gamma}\, \td{V(s_{t+1})} - \td{V(s_t)}, \qquad \hat{A}_t = \sum_{k \ge 0} (\tc{\gamma}\, \te{\lambda_{\text{GAE}}})^k\, \ta{\delta_{t+k}}"
+  read="the one-step surprise is the reward plus the predicted value of the next state, minus the value predicted for this one; the advantage adds up these surprises, fading with distance."
+  terms={[
+    { tex: '\\delta_t', symbol: 'δ_t', meaning: 'the TD error: how much better this step went than the critic expected' },
+    { tex: 'r_t', symbol: 'r', meaning: 'the reward at step t' },
+    { tex: '\\gamma', symbol: 'γ', meaning: 'the discount factor' },
+    { tex: 'V(s)', symbol: 'V(s), Q(s, a)', meaning: 'the critic\'s predicted return from a state' },
+    { tex: '\\lambda_{\\text{GAE}}', symbol: 'λ_GAE', meaning: 'how far ahead to trust actual rewards over the critic; 0 uses one step, 1 the full return' },
+  ]}
+/>
+
+The actor follows the policy gradient with Âₜ as the weight. The critic is trained to predict returns, by regressing V(sₜ) towards rₜ + γV(sₜ₊₁) or towards the observed return. The sum on the right is <C id="gae">generalized advantage estimation</C>, GAE (Schulman et al., 2016).
+
+**Worked example.** A five-step episode with reward 1 at the end; the critic predicts 0.5, 0.4, 0.6, 0.7, 0.8 along the way; γ = 1. With λ = 0 the advantages are the TD errors: −0.1, 0.2, 0.1, 0.1, 0.2. Step 2 gets credit because the critic's estimate rose from 0.4 to 0.6 after it. With λ = 1 they are the full return minus each prediction: 0.5, 0.6, 0.4, 0.3, 0.2.
+
+<Deeper title="The bias–variance dial">
+
+λ chooses between two errors. Small λ leans on the critic: low variance, but if the critic is wrong, the advantages are wrong too. Large λ leans on actual rewards: unbiased, but noisy. λ = 0.95 is a common default, including in LLM frameworks, which usually also set γ = 1. Critic-free methods such as <C id="grpo" /> take the other route: the whole response's reward, minus the average reward of other responses to the same prompt, so there is no critic to be wrong.
+
+</Deeper>
+
+## What it does in training
+
+- **PPO for RLHF is actor-critic.** The critic is usually initialized from the reward model or the policy and has its own value head and loss (<C id="ppo" />).
+- **It costs a second large model.** The critic is often as big as the policy, doubling the memory for trainable weights and optimizer states (<C id="zero-fsdp" />).
+- **The critic needs warming up.** A random critic gives meaningless advantages; runs often train the value head briefly before updating the policy.
+- **Per-token credit is the payoff.** With a good critic, tokens that made success more likely get more credit than tokens that did not matter.
+
+## Check yourself
+
+<details>
+<summary>The critic predicts V = 0.3 for a state; after an action, the reward is 0 and the next state's predicted value is 0.7, with γ = 1. Was the action good?</summary>
+
+δ = 0 + 0.7 − 0.3 = 0.4. Positive: the action moved the agent to a state the critic thinks is better, so it gets pushed up.
+</details>
+
+<details>
+<summary>Why is the critic's error less harmful with λ close to 1?</summary>
+
+With λ = 1 the advantage is the full return minus V(sₜ): the critic only acts as a baseline, which cannot bias the gradient. With small λ, the critic's predictions of future states enter the advantage directly.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rewards = np.array([0.0, 0.0, 0.0, 0.0, 1.0])         # a 5-step episode, reward only at the end
+values  = np.array([0.5, 0.4, 0.6, 0.7, 0.8])         # the critic's predictions V(s_t)
+gamma = 1.0
+
+def advantages(lam):
+    next_v = np.append(values[1:], 0.0)               # V(s_{t+1}); 0 after the last step
+    delta = rewards + gamma * next_v - values         # one-step TD errors
+    adv, running = np.zeros(5), 0.0
+    for t in reversed(range(5)):                      # GAE: discounted sum of TD errors
+        running = delta[t] + gamma * lam * running
+        adv[t] = running
+    return np.round(adv, 2)
+
+print(advantages(0.0))   # [-0.1 0.2 0.1 0.1 0.2]: the TD errors (low variance, trusts the critic)
+print(advantages(1.0))   # [0.5 0.6 0.4 0.3 0.2]: return minus V(s_t) (unbiased, noisier)
+```
+
+In verl, `algorithm.adv_estimator=gae` selects this estimator and `algorithm.lam` sets λ; NeMo RL's PPO defaults are γ = 1 and λ = 0.95.
