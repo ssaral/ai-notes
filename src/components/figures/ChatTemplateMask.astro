@@ -1,0 +1,29 @@
+---
+// One supervised fine-tuning example in a chat template, split into rough
+// tokens. Only the assistant's reply (and its end marker) is trained on; the
+// template and the user's turn are masked out of the loss. Illustrative
+// tokenization, not a real tokenizer's output.
+const parts: { t: string; train: boolean; special?: boolean }[] = [
+  { t: '<|user|>', train: false, special: true },
+  ...'What is the capital of France ?'.split(' ').map((t) => ({ t, train: false })),
+  { t: '<|end|>', train: false, special: true },
+  { t: '<|assistant|>', train: false, special: true },
+  ...'The capital of France is Paris .'.split(' ').map((t) => ({ t, train: true })),
+  { t: '<|end|>', train: true, special: true },
+];
+const trained = parts.filter((p) => p.train).length;
+---
+
+<div class="chart-fig">
+  <div class="bpe-chips">
+    {parts.map((p) => (
+      <span class="bpe-chip" style={p.train ? 'background:#dbe7f3' : 'background:#ece9e2;color:#8a867d'}>
+        {p.special ? <code>{p.t}</code> : p.t}
+      </span>
+    ))}
+  </div>
+  <ul class="fig-legend">
+    <li><span class="swatch box" style="background:#dbe7f3"></span>in the loss: the model learns to produce these ({trained} tokens)</li>
+    <li><span class="swatch box" style="background:#ece9e2;outline:1px solid #d6d2c8"></span>masked: the model reads these but is not trained to predict them ({parts.length - trained} tokens)</li>
+  </ul>
+</div>

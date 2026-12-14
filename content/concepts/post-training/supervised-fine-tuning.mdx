@@ -1,18 +1,106 @@
 ---
 id: supervised-fine-tuning
 title: Supervised fine-tuning (SFT)
-summary: Keep training with the same next-token loss, but on curated prompt and response pairs.
+summary: Fine-tune a pretrained model on prompt–response demonstrations so it learns to follow instructions.
 region: post-training
-status: stub
+status: draft
 requires: [next-token-pretraining, special-tokens-chat-templates, base-vs-assistant-models]
 fixes:
-- node: next-token-pretraining
-  problem: A base model continues text; it does not follow instructions.
+  - node: next-token-pretraining
+    problem: A base model continues text; it does not follow instructions.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: [likelihood]
 aliases: [sft, instruction-tuning]
-sources: []
+sources: [ouyang-2022, wei-2022-flan, zhou-2023-lima]
+last_reviewed: 2026-12-14
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import ChatTemplateMask from '@/components/figures/ChatTemplateMask.astro';
+
+## Why it exists
+
+The quickest way to show a model how an assistant should behave is to give it examples: a prompt, and the reply we want. Supervised fine-tuning trains the pretrained model on such demonstrations with the same next-token loss it was pretrained with, restricted to the replies. It is the first post-training step in nearly every recipe (Ouyang et al., 2022), and on its own it already turns a base model into a usable assistant (<C id="base-vs-assistant-models" />).
+
+## Plain-words intuition
+
+An apprenticeship by imitation. The model watches thousands of worked examples of a good assistant at work and learns to produce the same kind of reply when it sees the same kind of request. Nothing new about the world is being taught; it is learning the role, the format and the standards.
+
+Where the analogy breaks: imitation copies whatever is in the examples, flaws included. If demonstrations confidently state things the model does not actually know, SFT can teach it to sound confident regardless.
+
+## Picture
+
+<Figure kind="synthetic" caption="One SFT example in a chat template. The model reads every token, but only the assistant's reply and its end marker are in the loss.">
+  <ChatTemplateMask />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{L}_{\text{SFT}}(\tb{\theta}) = -\sum_{t \,\in\, \tc{\text{response}}} \log \td{\pi_\theta}\big(y_t \mid x,\ y_{<t}\big)"
+  read="the usual next-token loss, summed only over the tokens of the reply, each predicted from the prompt and the reply so far."
+  terms={[
+    { tex: 'L', symbol: 'L', meaning: 'the fine-tuning loss for one example' },
+    { tex: '\\theta', symbol: 'θ', meaning: 'the model\'s parameters, starting from the pretrained ones' },
+    { tex: '\\text{response}', symbol: 'y', meaning: 'the demonstration reply y; only its positions count, the prompt x is skipped (loss masking)' },
+    { tex: '\\pi_\\theta', symbol: 'π, π_ref', meaning: 'the model being fine-tuned, as a policy over next tokens' },
+  ]}
+/>
+
+This is <C id="maximum-likelihood" /> on demonstrations: the same cross-entropy as pretraining, on a much smaller, curated dataset, with the prompt tokens masked (<C id="loss-masking" />). Typical runs use a small learning rate and a few epochs.
+
+**Worked example.** InstructGPT's first step was exactly this: GPT-3 fine-tuned on demonstrations that labelers wrote for prompts (Ouyang et al., 2022). LIMA fine-tuned a 65B model on just 1,000 carefully chosen examples and no other post-training (Zhou et al., 2023). In the picture, 8 of the 18 tokens carry loss.
+
+<Deeper title="Quality, diversity, quantity">
+
+Instruction tuning on many tasks phrased as instructions improves zero-shot behaviour on tasks the model never saw (Wei et al., 2022), so variety of tasks matters. LIMA showed quality and diversity can matter more than volume once the base model is strong. In practice, SFT data mixes human-written demonstrations, filtered model outputs (<C id="synthetic-data" />) and, for reasoning models, long worked solutions (<C id="knowledge-distillation" />).
+
+</Deeper>
+
+## What it does in training
+
+- **It teaches format and behaviour fast.** A few thousand good examples are enough to make a base model follow a chat template and answer in a consistent style.
+- **It imitates, so it inherits the data's flaws.** SFT cannot make the model better than its demonstrations, and it cannot tell it which of two plausible answers people prefer; that is the job of <C id="rlhf" /> and <C id="dpo" />.
+- **Too many epochs overfit.** The loss on held-out demonstrations rises while the model starts reciting training replies; quality is judged on generations, not only the loss.
+- **It is a starting point for RL.** Methods like PPO and GRPO start from the SFT model and use it as the reference (<C id="kl-regularized-rl" />).
+
+## Check yourself
+
+<details>
+<summary>How is the SFT loss different from the pretraining loss?</summary>
+
+The formula is the same next-token cross-entropy. The data is different (curated prompt–response pairs in a chat template), and only the response tokens are counted.
+</details>
+
+<details>
+<summary>Your demonstrations always answer, even questions the base model cannot know. What behaviour might SFT teach?</summary>
+
+Confident answers regardless of knowledge, which shows up as made-up facts. Demonstrations that say "I don't know" when appropriate, or later preference training, are needed to counter it.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+V, T = 50, 20                                     # vocabulary, tokens in the example
+tokens = rng.integers(0, V, size=T)
+response = np.zeros(T, bool); response[12:] = True   # the last 8 tokens are the reply
+
+logits = rng.normal(size=(T - 1, V))              # the model's scores for positions 1..T-1
+logp = logits - np.log(np.exp(logits).sum(1, keepdims=True))
+token_loss = -logp[np.arange(T - 1), tokens[1:]]  # loss for predicting each next token
+
+in_loss = response[1:]                            # predict only tokens that belong to the reply
+print(int(in_loss.sum()), round(float(token_loss[in_loss].mean()), 3))
+# 8 tokens trained; the prompt's 12 tokens are read but not learned
+```
+
+With Hugging Face TRL: `SFTTrainer(model, train_dataset=chats, args=SFTConfig(assistant_only_loss=True))` trains only on the assistant's turns of a conversational dataset.

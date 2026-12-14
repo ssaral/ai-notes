@@ -241,6 +241,7 @@ figcaption { font-size: 0.9rem; color: var(--muted); margin-top: 0.5rem; }
 .fig-panel-title { font-size: 0.85rem; font-weight: 500; margin: 0 0 0.35rem; }
 .fig-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; padding: 0; margin: 0.35rem 0 0; font-size: 0.82rem; color: var(--muted); }
 .swatch { display: inline-block; width: 0.9rem; height: 0.22rem; border-radius: 2px; margin-right: 0.4rem; vertical-align: middle; }
+.swatch.box { height: 0.8rem; }
 .swatch.dashed { height: 0; border-top: 2px dashed; background: none; }
 svg .fig-bg { fill: var(--surface); stroke: var(--border); }
 svg .fig-contour { fill: none; stroke: var(--muted); stroke-opacity: 0.35; stroke-width: 1; }
