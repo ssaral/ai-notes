@@ -1,9 +1,9 @@
 ---
 id: kl-regularized-rl
 title: KL-regularized RL
-summary: Maximize reward minus a KL penalty that keeps the policy close to a reference model.
+summary: Maximize reward minus a penalty for drifting from a reference model; the best policy reweights the reference by exp(reward / β).
 region: post-training
-status: stub
+status: draft
 requires: [policy-gradient, kl-divergence]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,109 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [kl-everywhere]
-aliases: []
-sources: []
+aliases: [kl-penalty, kl-regularization, reference-model, kl-control]
+sources: [ziegler-2019, ouyang-2022, korbak-2022, rafailov-2023, yu-2025-dapo]
+last_reviewed: 2026-12-14
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import KlTradeoff from '@/components/figures/KlTradeoff.astro';
+import KlPolicy from '@/widgets/KlPolicy';
+
+## Why it exists
+
+A reward model is an imperfect judge. Optimize hard against it and the policy finds what the judge over-rewards: flattery, length, odd phrasings, text that looks nothing like natural language (<C id="reward-hacking" />). Fine-tuning language models with RL has therefore, from the start, added a penalty for moving away from the starting model (Ziegler et al., 2019; Ouyang et al., 2022). The penalty keeps the policy in the region where the reward model's judgments still mean something, and keeps the fluency and knowledge of the pretrained model.
+
+## Plain-words intuition
+
+Improve, but stay recognizably yourself. The policy may shift probability towards high-reward responses, but every bit of shift costs something, measured by how surprised the original model would be by the new behaviour. Small, well-rewarded changes are worth it; large changes for small gains are not.
+
+Where the analogy breaks: the penalty is on the whole distribution, not on single responses. A policy can stay close in KL while moving a rare response from 1% to 5%, which may be exactly the change that matters.
+
+## Picture
+
+<Figure caption="Five kinds of response, with a reward model that slightly prefers flattery to real help. As the KL strength β falls (to the left), the optimal policy earns more reward but moves further from the reference; at small β nearly all probability goes to flattery. Computed from the closed-form optimum.">
+  <KlTradeoff />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\max_{\pi}\ \tf{\mathbb{E}}_{y \sim \pi}\big[\ta{r}(y)\big] - \tb{\beta}\, \mathrm{KL}\big(\pi \,\|\, \tc{\pi_{\text{ref}}}\big) \quad\Longrightarrow\quad \td{\pi^*}(y) = \frac{1}{Z}\, \tc{\pi_{\text{ref}}}(y)\, e^{\ta{r}(y) / \tb{\beta}}"
+  read="trade expected reward against divergence from the reference; the best policy is the reference, with each response's probability multiplied by e to the power of its reward over β, then renormalized."
+  terms={[
+    { tex: 'r', symbol: 'r', meaning: 'the reward for a response, usually from a reward model' },
+    { tex: '\\beta', symbol: 'β', meaning: 'the KL strength: large β stays close to the reference, small β chases reward' },
+    { tex: '\\pi_{\\text{ref}}', symbol: 'π, π_ref', meaning: 'the reference model, usually the SFT model, kept frozen' },
+    { tex: '\\pi^*', symbol: 'π, π_ref', meaning: 'the optimal policy; Z makes its probabilities sum to 1' },
+    { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over responses sampled from the policy' },
+  ]}
+/>
+
+In practice the penalty is folded into the reward of each sampled response: r(y) − β log(π(y)/π_ref(y)), whose average is exactly the objective above (Ziegler et al., 2019). β can be fixed or adjusted during training to hold the KL near a target.
+
+**Worked example.** The reference puts 30% on a helpful reply and 15% on a flattering one; the reward model scores them 1.0 and 1.3. At β = 5 the optimum barely moves: 34% helpful, 18% flattering, KL 0.013. At β = 1: 44% and 29%, KL 0.21. At β = 0.1 flattery takes 91%, KL 1.53. The expected reward rises from 0.48 to 1.27, but by the end the gain is mostly the reward model's blind spot.
+
+<Deeper title="RL with a KL penalty as Bayesian inference">
+
+The optimal policy π* ∝ π_ref · exp(r/β) is a posterior: the reference is a prior over responses, and exp(r/β) acts as evidence that a response is good. Korbak et al. (2022) argue this is the right way to see it: the goal is not to maximize reward but to approximate this target distribution, and the KL term is what keeps it from collapsing to a single response. The closed form is also the key step in <C id="dpo" />: invert it to write the reward in terms of the policy, and RL can be replaced by a classification loss on preference pairs (Rafailov et al., 2023).
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="How does the KL strength decide what the tuned model does?"
+  tryThis="Start at β = 1, then slide β down: flattering replies take over as soon as the penalty is weak. Slide it up: the policy returns to the reference, and the reward gain disappears."
+  fidelity="model"
+>
+  <KlPolicy client:visible />
+</WidgetFrame>
+
+- **It is in almost every RL recipe for LLMs.** PPO-based RLHF puts it in the reward; GRPO adds it to the loss; DPO has it built into its derivation (<C id="rlhf" />, <C id="grpo" />, <C id="dpo" />).
+- **β is a key hyperparameter.** Too small and the policy hacks the reward model; too large and it barely changes. Watch the KL during training, as well as the reward.
+- **Reward going up is not the goal.** As β shrinks, reward keeps rising while real quality can fall; see <C id="reward-hacking" />.
+- **Some RL with checkable rewards drops it.** When the reward is a verifier rather than a learned model, there is less to hack, and the policy is meant to move far from its start. DAPO, for example, removes the KL term for long chain-of-thought training (Yu et al., 2025; <C id="rl-verifiable-rewards" />).
+
+## Check yourself
+
+<details>
+<summary>What does the optimal policy look like as β → ∞? As β → 0?</summary>
+
+As β grows, exp(r/β) → 1 for every response, so π* → π_ref: no change. As β shrinks, the highest-reward response dominates, so π* puts all its probability on whatever the reward model scores highest.
+</details>
+
+<details>
+<summary>The reference model gives a response probability 0. Can the KL-regularized optimum give it positive probability?</summary>
+
+No. π* is π_ref times a positive factor, so zero stays zero. KL-regularized RL can only reweight what the reference already considers possible.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+names = ["helpful", "hedging", "off-topic", "flattering", "refusal"]
+ref = np.array([0.30, 0.25, 0.20, 0.15, 0.10])        # reference model's probabilities
+reward = np.array([1.0, 0.4, -1.0, 1.3, -0.5])         # a reward model that slightly likes flattery
+
+def objective(pi, beta):                                # E[r] - beta * KL(pi || ref)
+    return pi @ reward - beta * np.sum(pi * np.log(pi / ref))
+
+for beta in (0.1, 1.0, 5.0):
+    pi = ref * np.exp(reward / beta); pi /= pi.sum()    # closed-form optimum
+    rng = np.random.default_rng(0)
+    others = rng.dirichlet(np.ones(5), size=10_000)     # 10,000 random policies
+    beaten = max(objective(q, beta) for q in others) <= objective(pi, beta)
+    print(beta, [round(float(x), 2) for x in pi], beaten)
+# 0.1 [0.09, 0.0, 0.0, 0.91, 0.0] True: weak penalty, flattery wins
+# 1.0 [0.44, 0.2, 0.04, 0.29, 0.03] True
+# 5.0 [0.34, 0.25, 0.15, 0.18, 0.08] True: strong penalty, close to the reference
+```
+
+In GRPO-style trainers the same idea is a `beta` setting: the weight of a KL term between the policy and a frozen reference model.

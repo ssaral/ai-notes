@@ -1,0 +1,15 @@
+---
+// Expected reward and KL divergence of the optimal KL-regularized policy as
+// the KL strength β varies, for the five-response example.
+import LineChart from './LineChart.astro';
+import { klOptimal, KL_EXAMPLE } from '../../lib/rl';
+import { RUN_COLORS } from '../../lib/palette';
+
+const betas = Array.from({ length: 61 }, (_, i) => 10 ** (-1.5 + (i * 2.5) / 60));
+const series = [
+  { label: 'expected reward', color: RUN_COLORS[0], points: betas.map((b) => [b, klOptimal(KL_EXAMPLE.ref, KL_EXAMPLE.reward, b).expectedReward] as [number, number]) },
+  { label: 'KL from the reference (nats)', color: RUN_COLORS[2], points: betas.map((b) => [b, klOptimal(KL_EXAMPLE.ref, KL_EXAMPLE.reward, b).kl] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="KL strength β" yLabel="value" xLog xDomain={[0.0316, 10]} yDomain={[0, 2]} width={520} height={270} />
