@@ -1,0 +1,44 @@
+---
+// DeepSeek-R1's training, as described by DeepSeek-AI (2025): R1-Zero is RL
+// alone from the base model; R1 adds cold-start data and two more stages; its
+// outputs are then distilled into smaller models.
+const r1 = [
+  'cold-start SFT: thousands of long worked solutions',
+  'reasoning RL (GRPO), rule-based rewards + language consistency',
+  'rejection sampling: ~600k reasoning + ~200k other samples, then SFT',
+  'RL for all scenarios: rules for reasoning, reward models for helpfulness and harmlessness',
+];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 300" width="100%" role="img" aria-label="DeepSeek-R1-Zero: base model trained with GRPO and rule-based rewards only. DeepSeek-R1: four stages from cold-start SFT to RL for all scenarios, then distillation into smaller models.">
+    <defs>
+      <marker id="r1-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker>
+    </defs>
+    <rect x="8" y="120" width="110" height="56" rx="10" class="fig-node" />
+    <text x="63" y="145" text-anchor="middle" class="fig-node-text">base model</text>
+    <text x="63" y="162" text-anchor="middle" class="fig-tick">DeepSeek-V3-Base</text>
+    <path d="M118 135 C 150 60, 170 40, 200 40" fill="none" class="fig-edge" marker-end="url(#r1-arrow)" />
+    <rect x="202" y="14" width="250" height="52" rx="10" class="fig-node" />
+    <text x="327" y="36" text-anchor="middle" class="fig-node-text">R1-Zero: RL only</text>
+    <text x="327" y="54" text-anchor="middle" class="fig-tick">GRPO, accuracy + format rewards, no SFT</text>
+    {r1.map((s, i) => {
+      const x = 140 + (i % 2) * 230;
+      const y = 92 + Math.floor(i / 2) * 82;
+      return (
+        <g>
+          <rect x={x} y={y} width="214" height="62" rx="8" class="fig-node" />
+          <text x={x + 10} y={y + 18} class="fig-node-text">{i + 1}</text>
+          <foreignObject x={x + 24} y={y + 6} width="184" height="52"><div class="fig-fo" style="text-align:left">{s}</div></foreignObject>
+        </g>
+      );
+    })}
+    <line x1="118" y1="150" x2="138" y2="122" class="fig-edge" marker-end="url(#r1-arrow)" />
+    <line x1="354" y1="123" x2="368" y2="123" class="fig-edge" marker-end="url(#r1-arrow)" />
+    <path d="M477 154 C 477 165, 247 160, 247 172" fill="none" class="fig-edge" marker-end="url(#r1-arrow)" />
+    <line x1="354" y1="205" x2="368" y2="205" class="fig-edge" marker-end="url(#r1-arrow)" />
+    <line x1="477" y1="236" x2="477" y2="256" class="fig-edge" marker-end="url(#r1-arrow)" />
+    <text x="477" y="274" text-anchor="middle" class="fig-node-text">DeepSeek-R1</text>
+    <text x="440" y="292" text-anchor="middle" class="fig-grad">→ ~800k samples distilled into smaller models</text>
+  </svg>
+</div>
