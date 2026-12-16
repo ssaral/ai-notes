@@ -1,0 +1,46 @@
+---
+// A teacher's output distribution at temperatures 1, 2 and 5. Raising the
+// temperature reveals which wrong answers the teacher considers close.
+import { RUN_COLORS } from '../../lib/palette';
+
+const labels = ['cat', 'dog', 'fox', 'car', 'cup'];
+const logits = [6, 3.5, 3, 0.5, -1];
+const softmax = (z: number[], tau: number) => {
+  const m = Math.max(...z);
+  const e = z.map((v) => Math.exp((v - m) / tau));
+  const s = e.reduce((a, b) => a + b, 0);
+  return e.map((v) => v / s);
+};
+const taus = [1, 2, 5];
+const W = 540;
+const groupW = 100;
+const H = 210;
+const base = 170;
+const scale = 150;
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Teacher probabilities for five classes at temperatures 1, 2 and 5">
+    <line x1="20" x2={W - 10} y1={base} y2={base} class="fig-grid" />
+    {labels.map((lab, i) => (
+      <g>
+        {taus.map((tau, k) => {
+          const p = softmax(logits, tau)[i];
+          const x = 30 + i * groupW + k * 26;
+          return (
+            <g>
+              <rect x={x} y={base - p * scale} width="22" height={p * scale} rx="2" fill={RUN_COLORS[k]} />
+              <text x={x + 11} y={base - p * scale - 4} text-anchor="middle" class="fig-tick" style="font-size:10px">{p.toFixed(2)}</text>
+            </g>
+          );
+        })}
+        <text x={30 + i * groupW + 37} y={base + 18} text-anchor="middle" class="fig-node-text">{lab}</text>
+      </g>
+    ))}
+  </svg>
+  <ul class="fig-legend">
+    {taus.map((tau, k) => (
+      <li><span class="swatch box" style={`background:${RUN_COLORS[k]}`}></span>τ = {tau}</li>
+    ))}
+  </ul>
+</div>

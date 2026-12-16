@@ -3,7 +3,7 @@ id: knowledge-distillation
 title: Knowledge distillation
 summary: Train a smaller student to match a larger teacher's output distribution, not just its final answers.
 region: post-training
-status: stub
+status: draft
 requires: [kl-divergence, cross-entropy-loss]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,98 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [kl-everywhere, softmax-temperature]
-aliases: []
-sources: []
+aliases: [distillation, soft-targets, sequence-level-distillation, on-policy-distillation]
+sources: [hinton-2015, kim-rush-2016, agarwal-2024-gkd, deepseek-2025-r1]
+last_reviewed: 2026-12-16
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import SoftTargets from '@/components/figures/SoftTargets.astro';
+
+## Why it exists
+
+Large models are expensive to serve; small ones are cheap but weaker when trained on the same data. A trained large model knows more than its top answer: its full output distribution says which wrong answers are nearly right. Hinton et al. (2015) showed that training a small model to match those soft probabilities transfers much of that knowledge, more than training it on the hard labels alone. For language models, distillation is how strong small models are made, including small reasoning models (DeepSeek-AI, 2025).
+
+## Plain-words intuition
+
+Learning from a teacher's whole judgement, not just the answer key. "It's a cat, though I can see why you'd think dog, and it's certainly not a car" teaches more than "cat". The student learns the teacher's sense of what is similar to what.
+
+Where the analogy breaks: the student copies the teacher's mistakes and blind spots along with its knowledge, and a much smaller student cannot hold everything the teacher knows.
+
+## Picture
+
+<Figure caption="One teacher's output distribution at three temperatures. At τ = 1 it is almost all 'cat'; at higher temperature the near misses ('dog', 'fox') become visible and clearly separate from the absurd answers ('car', 'cup'). That structure is what the student learns from.">
+  <SoftTargets />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{L}_{\text{KD}} = \tc{\tau}^{2}\ \mathrm{KL}\big(\tb{p_{\text{teacher}}}^{(\tc{\tau})} \,\big\|\, \tb{p_{\text{student}}}^{(\tc{\tau})}\big)"
+  read="soften both the teacher's and the student's outputs with the same temperature, train the student to match the teacher, and multiply by τ² so the gradient keeps the same size at any temperature."
+  terms={[
+    { tex: 'L', symbol: 'L', meaning: 'the distillation loss for one example or token' },
+    { tex: '\\tau', symbol: 'τ', meaning: 'the temperature: logits divided by τ before the softmax' },
+    { tex: 'p_{\\text{teacher}}, p_{\\text{student}}', symbol: 'p_teacher, p_student', meaning: 'the teacher\'s and the student\'s output distributions at temperature τ' },
+  ]}
+/>
+
+Hinton et al. (2015) multiply by τ² because the soft targets' gradients shrink as 1/τ², and they usually add the ordinary loss on the true labels with a smaller weight. For a language model the distributions are over the next token, at every position.
+
+**Worked example.** A teacher's logits for (cat, dog, fox, car, cup) give probabilities 0.88, 0.07, 0.04, 0.00, 0.00 at τ = 1, and 0.37, 0.22, 0.20, 0.12, 0.09 at τ = 5. For one student, the raw gradient of the loss shrinks from 0.87 at τ = 1 to 0.06 at τ = 5; multiplied by τ² it is 0.87, 1.21 and 1.40 at τ = 1, 2 and 5: the same scale throughout.
+
+<Deeper title="Distilling language models: sequences, and on-policy">
+
+Matching per-token distributions needs the teacher's full output at every position. A cheaper form is sequence-level distillation: generate text with the teacher and fine-tune the student on it as ordinary SFT data (Kim and Rush, 2016). This is how DeepSeek made its small reasoning models: about 800,000 samples from R1, used to fine-tune Qwen and Llama models, gave a 32B model 72.6% on AIME 2024 against 47.0% for the same base trained with large-scale RL (DeepSeek-AI, 2025). Training only on teacher text has a mismatch: at inference the student continues its own text, mistakes included. On-policy distillation lets the student generate and has the teacher score its tokens (Agarwal et al., 2024).
+
+</Deeper>
+
+## What it does in training
+
+- **Makes small models strong.** Distillation from a larger model usually beats training the small model from scratch on the same data or with RL on its own (<C id="reasoning-models" />).
+- **Two forms:** matching the teacher's token distributions (needs the teacher's logits, so the same tokenizer) or fine-tuning on the teacher's generated text (works with any teacher you can sample from, including through an API, where the terms allow).
+- **Temperature is a real setting:** too low and the soft targets are nearly one-hot; too high and they become uninformative noise.
+- **The student inherits the teacher's flaws,** including its errors, biases and style.
+
+## Check yourself
+
+<details>
+<summary>Why does a soft target carry more information than a hard label?</summary>
+
+The hard label says only which answer is right. The soft target also says how plausible each wrong answer is, which tells the student which inputs and classes the teacher considers similar.
+</details>
+
+<details>
+<summary>You fine-tune a small model on 800,000 answers written by a large one. Which kind of distillation is that?</summary>
+
+Sequence-level distillation: the student learns from the teacher's generated text with an ordinary SFT loss, not from its token probabilities.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def softmax(z, tau=1.0):
+    e = np.exp((z - z.max()) / tau)
+    return e / e.sum()
+
+teacher_logits = np.array([6.0, 3.5, 3.0, 0.5, -1.0])   # cat, dog, fox, car, cup
+for tau in (1, 2, 5):
+    print(tau, np.round(softmax(teacher_logits, tau), 2))
+# tau = 1: almost one-hot; higher tau shows which wrong answers the teacher thinks are close
+
+student_logits = np.array([2.0, 1.0, 1.5, 0.0, 0.0])
+for tau in (1, 2, 5):
+    p, q = softmax(teacher_logits, tau), softmax(student_logits, tau)
+    loss = float(np.sum(p * np.log(p / q)))           # KL(teacher || student) at temperature tau
+    grad = (q - p) / tau                              # its gradient with respect to the student's logits
+    size = float(np.abs(grad).sum())
+    print(tau, round(loss, 3), round(size, 2), round(tau ** 2 * size, 2))
+# raw gradient 0.87, 0.3, 0.06: it shrinks with tau; times tau^2: 0.87, 1.21, 1.4
+```
+
+In PyTorch: `tau**2 * F.kl_div(F.log_softmax(s / tau, -1), F.softmax(t / tau, -1), reduction="batchmean")`.
