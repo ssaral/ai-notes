@@ -1,0 +1,15 @@
+---
+// pass@k before and after RL on 500 illustrative problems (src/lib/preference.ts).
+import LineChart from './LineChart.astro';
+import { passAtK, passAtKExample } from '../../lib/preference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const { base, rl } = passAtKExample();
+const ks = Array.from({ length: 41 }, (_, i) => 2 ** (i / 4));
+const series = [
+  { label: 'base model', color: '#8a867d', points: ks.map((k) => [k, passAtK(base, k)] as [number, number]) },
+  { label: 'after RL with verifiable rewards', color: RUN_COLORS[0], points: ks.map((k) => [k, passAtK(rl, k)] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="k, attempts per problem" yLabel="pass@k" xLog xDomain={[1, 1024]} yDomain={[0, 1]} xTicks={[1, 4, 16, 64, 256]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={520} height={270} />

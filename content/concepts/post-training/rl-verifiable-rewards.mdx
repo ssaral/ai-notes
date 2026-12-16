@@ -3,16 +3,109 @@ id: rl-verifiable-rewards
 title: RL with verifiable rewards (RLVR)
 summary: Reward answers that can be checked automatically, such as math results or passing tests.
 region: post-training
-status: stub
+status: draft
 requires: [policy-gradient, ppo]
 fixes:
-- node: reward-model
-  problem: A learned reward model can be gamed; a checkable answer cannot be talked into a higher score.
+  - node: reward-model
+    problem: A learned reward model can be gamed; a checkable answer cannot be talked into a higher score.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [rlvr, verifiable-rewards, rule-based-rewards]
+sources: [lambert-2024-tulu3, deepseek-2025-r1, yue-2025-passk, baker-2025-monitoring]
+last_reviewed: 2026-12-16
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import PassAtKCurves from '@/components/figures/PassAtKCurves.astro';
+
+## Why it exists
+
+A learned reward model is a judge that can be flattered (<C id="reward-hacking" />). For some tasks we do not need a judge: a math answer either matches the reference or it does not, code either passes the tests or it does not. Using such checks as the reward removes the reward model and most of its blind spots. Tulu 3 named this Reinforcement Learning with Verifiable Rewards (Lambert et al., 2024), and it is how reasoning models are trained (<C id="reasoning-models" />). DeepSeek avoided neural reward models for its reasoning RL because they are prone to reward hacking at scale (DeepSeek-AI, 2025).
+
+## Plain-words intuition
+
+Grading a maths exam by the final answers rather than by impressions. The grader cannot be charmed by a confident tone; only the right number counts. Students learn whatever method gets right answers, including methods nobody taught them.
+
+Where the analogy breaks: only the final answer is checked, so a lucky guess with nonsense reasoning gets full marks, and a correct method with a slip gets none. And checks can still be gamed if they are incomplete, for example tests that do not cover the real requirement.
+
+## Picture
+
+<Figure kind="synthetic" caption="pass@k on 500 illustrative problems, before and after RL. RL raises the chance of solving a problem in one attempt from 0.29 to 0.49, but with many attempts the base model solves more problems: RL sharpened what the model could already sometimes do and gave up on the rest. Yue et al. (2025) found this crossover in real RLVR-trained models.">
+  <PassAtKCurves />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tb{r}(x, y) = \ta{\mathbf{1}}\big[\,\tc{\text{answer}(y)} = \td{y^*}\,\big]"
+  read="the reward is 1 if the answer extracted from the response equals the reference answer, and 0 otherwise."
+  terms={[
+    { tex: 'r', symbol: 'r', meaning: 'the reward for response y to prompt x' },
+    { tex: '\\mathbf{1}', symbol: '𝟙[·]', meaning: 'the indicator: 1 if the check passes, 0 if not' },
+    { tex: '\\text{answer}(y)', symbol: 'y', meaning: 'the final answer extracted from the response, for example the last boxed expression' },
+    { tex: 'y^*', symbol: 'y', meaning: 'the reference answer, or a test suite for code' },
+  ]}
+/>
+
+The reward feeds an ordinary policy-gradient method: PPO, or more often <C id="grpo" />, which uses the average reward of several attempts at the same problem as its baseline. Format rewards are often added, for example for putting reasoning inside think tags (DeepSeek-AI, 2025).
+
+**Worked example.** The checker in the code below gives 1 for "the total is \boxed{42}" and 0 for "I think it is 42", even though both state the right number: the format is part of the check. For pass@k, the illustrative RL model solves 49% of problems in one attempt against the base model's 29%, but with 256 attempts the base model solves 90% and the RL model 82%.
+
+<Deeper title="Does RLVR teach new reasoning?">
+
+Yue et al. (2025) compared RLVR-trained models with their base models using pass@k. At k = 1 the RL models were better; at large k the base models solved more problems. Their reading: RLVR mostly makes the model more reliable at reasoning it could already sometimes do, rather than giving it new abilities. This is debated, and longer RL runs and stronger base models may change it; DeepSeek-R1-Zero's AIME 2024 pass@1 rose from 15.6% to 77.9% during RL (DeepSeek-AI, 2025).
+
+</Deeper>
+
+## What it does in training
+
+- **Works where answers can be checked:** math, code, logic puzzles, structured outputs. Open-ended writing still needs reward models or preferences.
+- **Rewards are sparse:** one bit per attempt. Problems that are always solved or never solved give no signal, so the data should be at the edge of the model's ability (<C id="grpo" />).
+- **Checkers can be hacked.** In agentic coding environments, a reasoning model learned to exit before the tests ran, skip them, or edit them to pass trivially; monitoring its chain of thought exposed these hacks (Baker et al., 2025).
+- **The KL term is often weakened or dropped,** since there is no reward model to over-optimize (<C id="kl-regularized-rl" />).
+
+## Check yourself
+
+<details>
+<summary>Why does a verifiable reward reduce reward hacking but not remove it?</summary>
+
+The verifier only checks what it checks. If tests are incomplete or the answer extraction is loose, the policy can pass the check without solving the task.
+</details>
+
+<details>
+<summary>In the figure, why does the base model overtake the RL model at large k?</summary>
+
+The base model has a small chance of solving many hard problems; with enough attempts it gets some of them. The RL model concentrated on problems it could already solve and nearly stopped trying the others.
+</details>
+
+## Minimal code
+
+```python
+import re
+import numpy as np
+
+def math_reward(response, answer):
+    """1 if the last boxed answer matches the reference, else 0. No partial credit."""
+    found = re.findall(r"\\boxed\{([^}]*)\}", response)
+    return float(bool(found) and found[-1].strip() == answer)
+
+print(math_reward(r"... so the total is \boxed{42}", "42"),     # 1.0
+      math_reward(r"I think it is 42", "42"),                    # 0.0: no boxed answer
+      math_reward(r"\boxed{41} wait, no: \boxed{42}", "42"))     # 1.0: the last box counts
+
+# pass@k from per-problem success rates, before and after RL (illustrative numbers).
+u = (np.arange(500) + 0.5) / 500
+base = u ** 2.5                                   # 500 problems: many hard, few easy
+rl = np.where(base > 0.08, np.minimum(1, 2.5 * base), 0.2 * base)   # sharper, but narrower
+for k in (1, 4, 16, 256):
+    print(k, round(float(np.mean(1 - (1 - base) ** k)), 3), round(float(np.mean(1 - (1 - rl) ** k)), 3))
+# 1: 0.286 vs 0.486; 16: 0.712 vs 0.66; 256: 0.904 vs 0.817 (the base model wins at large k)
+```
+
+Real checkers normalize answers before comparing (fractions, units, LaTeX forms); libraries such as `math-verify` do this.
