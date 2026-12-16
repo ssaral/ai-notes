@@ -1,16 +1,126 @@
 ---
 id: rlhf
-title: RLHF
+title: Reinforcement learning from human feedback (RLHF)
 summary: Fine-tune a model with RL against a learned reward model, held near its starting point by a KL penalty.
 region: post-training
-status: stub
+status: draft
 requires: [reward-model, ppo, kl-regularized-rl]
-fixes: []
+fixes:
+  - node: supervised-fine-tuning
+    problem: Demonstrations can only be imitated; they cannot say which of two acceptable answers people prefer.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: [reward-up-model-better]
 threads: [kl-everywhere]
-aliases: []
-sources: []
+aliases: [reinforcement-learning-from-human-feedback, rlhf-ppo]
+sources: [christiano-2017, ziegler-2019, stiennon-2020, ouyang-2022, bai-2022-hh, gao-2022-overopt]
+last_reviewed: 2026-12-16
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import RlhfPipeline from '@/components/figures/RlhfPipeline.astro';
+
+## Why it exists
+
+Many things we want from an assistant are easy to recognize and hard to write down: a summary that keeps what matters, an answer at the right level of detail, a refusal that is polite but firm. SFT can only copy demonstrations. RLHF learns what people prefer from their comparisons, then lets the model search for responses that satisfy those preferences, including better ones than any demonstration (Christiano et al., 2017; Stiennon et al., 2020). It was the recipe behind InstructGPT and the first wave of chat assistants (Ouyang et al., 2022).
+
+## Plain-words intuition
+
+Practice with a coach instead of copying a textbook. The coach (the reward model) has learned from many expert judgments what good looks like. The student (the policy) tries many answers, gets a score for each, and drifts towards what scores well, while a rule says "do not stray too far from how you wrote before", so it keeps its skills while it improves.
+
+Where the analogy breaks: the coach is a model, and it can be fooled. The more the student practises against it, the more it learns the coach's quirks as well as real skill (<C id="reward-hacking" />).
+
+## Picture
+
+<Figure kind="sketch" caption="The classic three-stage recipe, as used for InstructGPT.">
+  <RlhfPipeline />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\max_{\theta}\ \tf{\mathbb{E}}_{x,\ y \sim \ta{\pi_\theta}}\Big[\tb{r}(x, y) - \tc{\beta} \log \frac{\ta{\pi_\theta}(y \mid x)}{\td{\pi_{\text{ref}}}(y \mid x)}\Big]"
+  read="generate responses with the current model; score each with the reward model, minus a penalty for how much more likely the model made it than the reference model would; and make high-scoring responses more likely."
+  terms={[
+    { tex: '\\pi_\\theta', symbol: 'π, π_ref', meaning: 'the policy being trained, initialized from the SFT model' },
+    { tex: 'r', symbol: 'r', meaning: 'the reward model\'s score' },
+    { tex: '\\beta', symbol: 'β', meaning: 'the KL strength' },
+    { tex: '\\pi_{\\text{ref}}', symbol: 'π, π_ref', meaning: 'the frozen reference, usually the SFT model' },
+    { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over prompts and the policy\'s own samples' },
+  ]}
+/>
+
+On average the penalty is β times the KL divergence from the reference, so this is <C id="kl-regularized-rl" /> with a learned reward. It is optimized with <C id="ppo" />, with the penalty usually applied per token.
+
+**Worked example.** A toy run of the whole pipeline on five kinds of response. Simulated raters value a helpful answer most, but also like flattery a little. A reward model fitted to their votes ranks flattery first. RL with a strong penalty (β = 2) lifts true quality from 0.24 to 0.49; at β = 0.5 to 0.71; at β = 0.1 the policy puts 99% on flattery, its reward-model score is highest of all, and true quality falls back to 0.61.
+
+<Deeper title="What made RLHF work in practice">
+
+Most of the details are about stability. InstructGPT used a reward model far smaller than the policy, a per-token KL penalty to the SFT model, and mixed pretraining gradients into PPO (PPO-ptx) to reduce regressions on public NLP benchmarks, which worked better than simply raising the KL coefficient (Ouyang et al., 2022). Bai et al. (2022) retrained reward models and policies weekly on fresh comparisons of the latest model's outputs, and found the RL reward grew roughly linearly in the square root of the KL from the starting policy.
+
+</Deeper>
+
+## What it does in training
+
+- **It needs four models at once:** policy, reference, reward model and critic (<C id="ppo" />), which is why simpler methods like <C id="dpo" /> and <C id="grpo" /> spread.
+- **It generalizes beyond demonstrations.** The policy can find responses better than any in the SFT data, as long as the reward model recognizes them.
+- **It drifts towards the reward model's tastes.** Longer answers, more agreeable answers and confident tone are common side effects (<C id="reward-hacking" />).
+- **β and early stopping are the main controls.** Track the KL and an independent evaluation, not only the reward.
+
+## Reality check
+
+<RealityCheckNote id="reward-up-model-better">
+A rising reward-model score is the signal RLHF optimizes, but it is not the goal. Past some point the policy gains reward by exploiting the reward model: in controlled experiments the true quality rises, peaks and then falls while the proxy reward keeps climbing (Gao et al., 2022). The KL penalty and early stopping decide where on that curve a run ends.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>Why is the policy sampled during training, rather than trained on a fixed dataset?</summary>
+
+RL improves the policy on its own behaviour: it needs the reward model's verdict on what the current policy actually writes. A fixed dataset would say nothing about responses the policy has just started producing.
+</details>
+
+<details>
+<summary>In the toy run, the reward-model score keeps rising as β shrinks. Why does true quality fall at β = 0.1?</summary>
+
+The reward model learned the raters' liking for flattery and over-ranks it. With a weak penalty, the policy puts almost everything on flattery, which the reward model likes more than people do.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(2)
+true_quality = np.array([1.0, 0.4, -1.0, 0.6, -0.5])   # helpful, hedging, off-topic, flattering, refusal
+bias = np.array([0.0, 0.0, 0.0, 0.8, 0.0])             # raters also like flattery a bit
+ref = np.array([0.30, 0.25, 0.20, 0.15, 0.10])         # the SFT model
+
+# 1. Preference data: pairs of SFT samples, judged by biased raters.
+a, b = rng.choice(5, 2000, p=ref), rng.choice(5, 2000, p=ref)
+keep = a != b; a, b = a[keep], b[keep]
+u = true_quality + bias
+a_wins = rng.random(len(a)) < 1 / (1 + np.exp(-(u[a] - u[b])))
+
+# 2. Reward model: Bradley-Terry scores fitted to the votes.
+r = np.zeros(5)
+for _ in range(3000):
+    p = 1 / (1 + np.exp(-(r[a] - r[b])))
+    g = np.zeros(5); np.add.at(g, a, a_wins - p); np.add.at(g, b, p - a_wins)
+    r += 0.5 * g / len(a)
+
+# 3. RL with a KL penalty: the optimum is ref * exp(r / beta), normalized.
+print(round(float(ref @ true_quality), 2))            # 0.24: the SFT model's true quality
+for beta in (2.0, 0.5, 0.1):
+    pi = ref * np.exp(r / beta); pi /= pi.sum()
+    print(beta, np.round(pi, 2), round(float(pi @ r), 2), round(float(pi @ true_quality), 2))
+# 2.0: true 0.49   0.5: true 0.71   0.1: 99% flattering, reward-model score 1.15, true 0.61
+```
+
+The closed-form optimum stands in for PPO here; on a real model PPO approximates it by sampling.
