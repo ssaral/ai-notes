@@ -1,16 +1,109 @@
 ---
 id: bradley-terry-model
-title: The Bradley-Terry model
+title: The Bradley–Terry model
 summary: Turn a difference in scores into the probability that one item beats another; the core of reward models, DPO and arena ratings.
 region: losses
-status: stub
+status: draft
 requires: [logistic-regression]
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
-threads: []
-aliases: []
-sources: []
+threads: [likelihood]
+aliases: [bradley-terry, paired-comparisons, pairwise-preference-model]
+sources: [bradley-terry-1952, chiang-2024-arena, christiano-2017, ouyang-2022]
+last_reviewed: 2026-12-16
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import BtCurve from '@/components/figures/BtCurve.astro';
+
+## Why it exists
+
+People find it hard to give an answer a score out of 10, and their scores drift: one rater's 7 is another's 5. Saying which of two answers is better is easier and more consistent. The Bradley–Terry model (Bradley and Terry, 1952) turns such comparisons back into scores: each item gets a number, and the chance that one item beats another depends only on the difference of their numbers. Fit the numbers to many comparisons and you have a ranking, and a model that predicts comparisons it has never seen. Reward models (<C id="reward-model" />), <C id="dpo" /> and chatbot leaderboards (<C id="human-preference-arenas" />) all rest on it.
+
+## Plain-words intuition
+
+Ratings in a sports league. A team that is much stronger than another usually wins, but not always; two evenly matched teams win half the time each. Strength is a single number per team, and only the gap between two teams matters for who is likely to win.
+
+Where the analogy breaks: the model assumes there is one strength per item. Real preferences can be intransitive (A beats B, B beats C, C beats A) or depend on the person judging, and the model cannot represent either.
+
+## Picture
+
+<Figure caption="The Bradley–Terry curve. Equal scores give even odds; a gap of 2 gives the stronger item an 88% chance; the curve never quite reaches 0 or 1, so an upset is always possible.">
+  <BtCurve />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tc{P}(i \succ j) = \ta{\sigma}\big(\tb{\xi_i} - \tb{\xi_j}\big) = \frac{1}{1 + e^{-(\tb{\xi_i} - \tb{\xi_j})}}"
+  read="the probability that item i is preferred to item j is the sigmoid of the difference between their scores."
+  terms={[
+    { tex: 'P', symbol: 'P(·)', meaning: 'the probability that i is preferred to j' },
+    { tex: '\\sigma', symbol: 'σ(·)', meaning: 'the logistic sigmoid, which maps any number to a probability' },
+    { tex: '\\xi_i', symbol: 'ξᵢ', meaning: 'the score of item i; adding the same constant to every score changes nothing' },
+  ]}
+/>
+
+Fitting the scores is <C id="logistic-regression" />: each comparison is an example whose input is "+1 for i, −1 for j" and whose label is who won, and the scores are the weights. The loss is the familiar <C id="cross-entropy-loss" />, −log σ(ξ_winner − ξ_loser), summed over comparisons.
+
+**Worked example.** Six models with hidden strengths from 1.5 down to −1.2 play about 2,500 simulated head-to-head votes. Gradient ascent on the log-likelihood recovers scores within about 0.1 of the truth. The best model (1.5) beats the fourth (0.0) 82% of the time. Chess's Elo scale is the same curve with base 10 and a factor of 400, so one unit of score is about 174 Elo points.
+
+<Deeper title="From comparisons to reward models">
+
+For language models, the "items" are responses and the score comes from a network: ξ = r(x, y), the reward model's output for prompt x and response y. Training on comparisons with the Bradley–Terry loss is how reward models are learned from human preferences (Christiano et al., 2017; Ouyang et al., 2022). Chatbot Arena moved from online Elo updates to fitting Bradley–Terry coefficients on all votes at once, because the fitted coefficients are better suited to statistical estimation (Chiang et al., 2024).
+
+</Deeper>
+
+## What it does in training
+
+- **It is the loss of every reward model.** −log σ(r(x, y_w) − r(x, y_l)) on preference pairs (<C id="reward-model" />).
+- **It is inside DPO.** DPO plugs the policy's implicit reward into exactly this formula (<C id="dpo" />).
+- **Only differences are identified.** A reward model's absolute value means nothing; RL methods subtract a baseline anyway (<C id="advantage-baselines" />), and reward models are often normalized before use.
+- **Noisy labels cap accuracy.** If raters agree only 73% of the time, no model can predict their votes much better (<C id="preference-data" />).
+
+## Check yourself
+
+<details>
+<summary>Two responses have reward-model scores 2.0 and 2.0. What does the model predict, and what if you add 10 to both?</summary>
+
+A 50% chance either way, in both cases. Only the difference of scores matters, so adding the same amount to both changes nothing.
+</details>
+
+<details>
+<summary>Why can a Bradley–Terry model not fit "A beats B, B beats C, C beats A", each 90% of the time?</summary>
+
+90% wins need ξ_A > ξ_B > ξ_C by clear gaps, but then C beating A 90% of the time would need ξ_C > ξ_A. One number per item cannot be in a cycle.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+true = np.array([1.5, 0.8, 0.3, 0.0, -0.6, -1.2])    # hidden strengths of six models
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+
+i = rng.integers(0, 6, 3000); j = rng.integers(0, 6, 3000)
+keep = i != j; i, j = i[keep], j[keep]
+i_wins = rng.random(len(i)) < sigmoid(true[i] - true[j])     # simulated votes
+
+xi = np.zeros(6)                                     # fitted scores
+for step in range(2000):                             # gradient ascent on the log-likelihood
+    p = sigmoid(xi[i] - xi[j])
+    g = np.zeros(6)
+    np.add.at(g, i, i_wins - p); np.add.at(g, j, p - i_wins)
+    xi += 0.5 * g / len(i)
+xi -= xi.mean() - true.mean()                        # only differences are identified
+print(len(i), np.round(xi, 2))                       # 2,486 votes; scores within 0.1 of the truth
+print(round(float(sigmoid(true[0] - true[3])), 3))   # 0.818: the best beats the 4th 82% of the time
+print(round(float(400 / np.log(10)), 1))             # 173.7: Elo's 1/(1 + 10^(-D/400)) in score units
+```
+
+Packages such as `choix` fit Bradley–Terry scores directly from lists of comparisons.
