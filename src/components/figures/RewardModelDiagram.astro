@@ -1,0 +1,33 @@
+---
+// A reward model: the language model reads prompt + response, a linear head on
+// the last token's hidden state outputs one number. Trained on pairs.
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 560 250" width="100%" role="img" aria-label="Two copies of the same reward model score the preferred and the rejected response; the loss pushes the preferred score above the rejected one">
+    <defs>
+      <marker id="rm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker>
+    </defs>
+    {[0, 1].map((k) => {
+      const y = 20 + k * 110;
+      const label = k === 0 ? 'preferred response y_w' : 'rejected response y_l';
+      const out = k === 0 ? 'r(x, y_w)' : 'r(x, y_l)';
+      return (
+        <g>
+          <rect x="10" y={y} width="170" height="60" rx="8" class="fig-node" />
+          <text x="95" y={y + 26} text-anchor="middle" class="fig-tick">prompt x +</text>
+          <text x="95" y={y + 44} text-anchor="middle" class="fig-tick">{label}</text>
+          <line x1="180" y1={y + 30} x2="218" y2={y + 30} class="fig-edge" marker-end="url(#rm-arrow)" />
+          <rect x="220" y={y} width="130" height="60" rx="8" class="fig-node" />
+          <text x="285" y={y + 26} text-anchor="middle" class="fig-node-text">transformer</text>
+          <text x="285" y={y + 44} text-anchor="middle" class="fig-tick">+ scalar head</text>
+          <line x1="350" y1={y + 30} x2="388" y2={y + 30} class="fig-edge" marker-end="url(#rm-arrow)" />
+          <text x="394" y={y + 35} class="fig-node-text">{out}</text>
+        </g>
+      );
+    })}
+    <text x="285" y="105" text-anchor="middle" class="fig-tick">same weights</text>
+    <path d="M470 50 C 520 50, 520 160, 470 160" fill="none" class="fig-edge" />
+    <text x="460" y="215" text-anchor="middle" class="fig-grad">loss = −log σ(r(x, y_w) − r(x, y_l))</text>
+  </svg>
+</div>

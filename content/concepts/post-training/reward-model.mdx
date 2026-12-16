@@ -3,14 +3,110 @@ id: reward-model
 title: Reward models
 summary: A model trained on preference pairs to score how good a response is.
 region: post-training
-status: stub
+status: draft
 requires: [bradley-terry-model, supervised-fine-tuning, preference-data]
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
-tension: []
+tension: [reward-up-model-better]
 threads: []
-aliases: []
-sources: []
+aliases: [rm, preference-model, outcome-reward-model]
+sources: [ouyang-2022, stiennon-2020, singhal-2023, lightman-2023]
+last_reviewed: 2026-12-16
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RewardModelDiagram from '@/components/figures/RewardModelDiagram.astro';
+
+## Why it exists
+
+Reinforcement learning needs a reward for every response the policy produces, millions of them, and people cannot judge that many. A reward model learns to imitate the judges: trained on a few tens of thousands of human comparisons, it can then score any response instantly. It turns a slow, expensive human judgment into a fast function that RL can optimize (<C id="rlhf" />), that can pick the best of several samples (<C id="best-of-n-sampling" />), or that can filter data.
+
+## Plain-words intuition
+
+A trainee critic who has watched a senior critic compare thousands of dishes. The trainee does not need the senior critic in the room any more and can score a new dish immediately. The scores are useful exactly as far as the trainee learned the senior critic's taste.
+
+Where the analogy breaks: the trainee only learned from dishes the senior critic tasted. Dishes unlike any of those, which is what an optimizing policy tends to produce, get scores that mean little (<C id="reward-hacking" />).
+
+## Picture
+
+<Figure kind="sketch" caption="A reward model is a language model with a scalar head. The same network scores the preferred and the rejected response, and the loss pushes the preferred score above the rejected one.">
+  <RewardModelDiagram />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{L}_{\text{RM}} = -\,\tf{\mathbb{E}}_{(x,\, y_w,\, y_l)}\Big[\log \tb{\sigma}\big(\tc{r}(x, \td{y_w}) - \tc{r}(x, \td{y_l})\big)\Big]"
+  read="for every preference pair, make the score of the preferred response higher than the score of the rejected one, through the Bradley–Terry likelihood."
+  terms={[
+    { tex: 'L', symbol: 'L', meaning: 'the reward model\'s training loss' },
+    { tex: '\\sigma', symbol: 'σ(·)', meaning: 'the sigmoid: the Bradley–Terry probability that the first response wins' },
+    { tex: 'r', symbol: 'r', meaning: 'the reward model\'s scalar score for a prompt and response' },
+    { tex: 'y_w, y_l', symbol: 'y_w, y_l', meaning: 'the preferred and the rejected response' },
+    { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over the preference dataset' },
+  ]}
+/>
+
+This is the <C id="bradley-terry-model" /> with the score computed by a network. The network is usually initialized from the SFT model with its next-token head replaced by a single output, read at the last token (Ouyang et al., 2022).
+
+**Worked example.** Simulated labelers judge mostly on quality but lean slightly towards the longer of two answers. A reward model fitted to 4,000 of their votes learns weight 0.99 on quality and 0.41 on length: it has faithfully learned the labelers' taste for length along with their taste for quality. Its accuracy on the votes is 73.5%, the same as a model that knows the labelers' true preferences, because the votes themselves are noisy.
+
+<Deeper title="Outcome and process reward models">
+
+A reward model that scores the whole response is an outcome reward model. A process reward model scores each step of a solution, trained on labels for individual steps; on MATH, process supervision beat outcome supervision, and the process-supervised model solved 78% of a representative test subset (Lightman et al., 2023; <C id="process-reward-models" />). Reward models also inherit their data's biases: Singhal et al. (2023) found that reward models' preference for length explained most of RLHF's measured gains.
+
+</Deeper>
+
+## What it does in training
+
+- **It is the target RLHF optimizes**, so its blind spots become the policy's habits (<C id="reward-hacking" />). A KL penalty keeps the policy where the model is still reliable (<C id="kl-regularized-rl" />).
+- **Size and stability matter.** InstructGPT used a 6B reward model for its 175B policy, finding 175B reward-model training unstable (Ouyang et al., 2022).
+- **Accuracy is capped by agreement.** When labelers agree with each other 73% of the time, no reward model can predict their votes much better (<C id="preference-data" />).
+- **Only differences mean anything.** InstructGPT added a constant to its reward model so that labelers' demonstrations scored 0 on average before RL (Ouyang et al., 2022).
+
+## Check yourself
+
+<details>
+<summary>The reward model gives a response a score of 3.2. Is that a good response?</summary>
+
+You cannot tell from the number alone. Bradley–Terry training only fixes differences between scores, so 3.2 is meaningful only compared with other responses to the same prompt.
+</details>
+
+<details>
+<summary>Why initialize the reward model from the SFT model rather than from scratch?</summary>
+
+Judging a response needs the same language understanding as writing one. Starting from a pretrained, fine-tuned model reuses that understanding, so the small preference dataset only has to teach the judgment.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(1)
+n = 4000
+quality = rng.normal(size=(n, 2)); length = rng.normal(size=(n, 2))   # two responses per prompt
+# Labelers mostly judge quality, but also lean a little towards the longer answer.
+utility = quality + 0.4 * length
+prefer_first = rng.random(n) < 1 / (1 + np.exp(-(utility[:, 0] - utility[:, 1])))
+
+# Reward model: r = w_q * quality + w_len * length, trained with the Bradley-Terry loss.
+X = np.stack([quality[:, 0] - quality[:, 1], length[:, 0] - length[:, 1]], 1)
+y = prefer_first.astype(float)
+w = np.zeros(2)
+for _ in range(3000):
+    p = 1 / (1 + np.exp(-X @ w))
+    w += 0.5 * X.T @ (y - p) / n                      # gradient of the log-likelihood
+acc = np.mean((X @ w > 0) == prefer_first)
+ceiling = np.mean((utility[:, 0] > utility[:, 1]) == prefer_first)   # knowing the true utility
+print(np.round(w, 2), round(float(acc), 3), round(float(ceiling), 3))
+# [0.99 0.41]: the reward model learns the labelers' taste for length along with quality.
+# 0.735 accuracy, the same as the 0.736 ceiling: noisy votes cannot be predicted better.
+```
+
+With TRL: `RewardTrainer(model="Qwen/Qwen3-0.6B", train_dataset=pairs)` loads the model with a one-number head and trains on `chosen` and `rejected` columns.
