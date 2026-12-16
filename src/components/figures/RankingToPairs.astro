@@ -1,0 +1,22 @@
+---
+// One labeler's ranking of four responses becomes K(K − 1)/2 = 6 preference
+// pairs, each (preferred, rejected).
+const ranking = ['B', 'D', 'A', 'C'];
+const pairs: [string, string][] = [];
+ranking.forEach((w, i) => ranking.slice(i + 1).forEach((l) => pairs.push([w, l])));
+---
+
+<div class="chart-fig">
+  <p class="fig-panel-title">A labeler ranks four responses to one prompt, best first:</p>
+  <div class="bpe-chips">
+    {ranking.map((r, i) => (
+      <span class="pair-chip">{i + 1}. response {r}</span>
+    ))}
+  </div>
+  <p class="fig-panel-title" style="margin-top:0.7rem">which gives {pairs.length} preference pairs (preferred ≻ rejected):</p>
+  <div class="bpe-chips">
+    {pairs.map(([w, l]) => (
+      <span class="pair-chip"><strong>{w}</strong> ≻ {l}</span>
+    ))}
+  </div>
+</div>

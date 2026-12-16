@@ -3,7 +3,7 @@ id: preference-data
 title: Preference data
 summary: Pairs of responses to the same prompt, with a judgment of which one is better.
 region: post-training
-status: stub
+status: draft
 requires: [supervised-fine-tuning]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,87 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [comparison-data, preference-pairs, human-feedback]
+sources: [ouyang-2022, bai-2022-hh, bai-2022-cai, sharma-2023-sycophancy]
+last_reviewed: 2026-12-16
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RankingToPairs from '@/components/figures/RankingToPairs.astro';
+
+## Why it exists
+
+Demonstrations (<C id="supervised-fine-tuning" />) show the model one good answer, but they cannot say which of two decent answers is better, and writing excellent answers is slow and expensive. Judging is cheaper than writing: a person can compare two responses in a fraction of the time it takes to write one, and can recognize quality they could not produce themselves. Preference data records those judgments. It is the raw material for reward models, RLHF and DPO.
+
+## Plain-words intuition
+
+A wine tasting. Asking someone to score a wine from 1 to 100 gives noisy, inconsistent numbers; asking "which of these two do you prefer?" gives answers you can trust more, and many such answers rank the whole cellar.
+
+Where the analogy breaks: wine tasters judge taste, which is subjective by design. Preference labels are often meant to capture helpfulness, correctness and safety, and raters can be wrong about correctness, especially when a confident answer agrees with what they believe (Sharma et al., 2023).
+
+## Picture
+
+<Figure kind="synthetic" caption="One ranking yields many pairs. InstructGPT's labelers ranked between 4 and 9 responses per prompt, which gives 6 to 36 comparisons each.">
+  <RankingToPairs />
+</Figure>
+
+## The equation, decoded
+
+A preference dataset is a set of triples:
+
+<Eq
+  tex="\mathcal{D} = \big\{(\ta{x},\ \tb{y_w},\ \tc{y_l})\big\}"
+  read="each example is a prompt, the response the judge preferred, and the response the judge rejected."
+  terms={[
+    { tex: 'x', symbol: 'x', meaning: 'the prompt' },
+    { tex: 'y_w', symbol: 'y_w, y_l', meaning: 'the preferred ("winning") response' },
+    { tex: 'y_l', symbol: 'y_w, y_l', meaning: 'the rejected ("losing") response' },
+  ]}
+/>
+
+The responses usually come from the model being trained (on-policy) or from a mix of models. The judgment can come from people, from another model (<C id="rlaif" />, <C id="llm-as-judge" />), or from a check such as running tests.
+
+**Worked example.** InstructGPT's labelers saw between 4 and 9 responses per prompt and ranked them; each ranking of K responses gives K(K − 1)/2 pairs. The authors put all pairs from one prompt in the same batch, because shuffling them separately made the reward model overfit (Ouyang et al., 2022). Agreement was far from perfect: training labelers agreed with each other 72.6% of the time.
+
+<Deeper title="Who judges, and on what">
+
+Human labels are expensive and inconsistent, so much preference data is now labeled by models. Constitutional AI has a model compare responses against a written list of principles, and uses those AI labels for RL (Bai et al., 2022b). Freshness matters too: Bai et al. (2022a) collected new comparisons each week on samples from the latest policy, because a reward model trained on old samples judges new behaviour poorly. And the judges' biases travel with the data: preference data that favours answers agreeing with the user teaches models to agree (Sharma et al., 2023).
+
+</Deeper>
+
+## What it does in training
+
+- **Trains reward models.** Each pair is one Bradley–Terry example (<C id="bradley-terry-model" />, <C id="reward-model" />).
+- **Trains policies directly.** DPO and its variants learn from the pairs with no reward model (<C id="dpo" />, <C id="dpo-variants" />).
+- **Its distribution matters.** Pairs sampled from the current policy (on-policy) teach about the mistakes the policy actually makes; pairs from other models may not.
+- **Label noise sets a ceiling.** With 73% agreement between people, a reward model that predicts held-out votes about 70% of the time is close to the best possible.
+
+## Check yourself
+
+<details>
+<summary>How many preference pairs does a ranking of 6 responses produce?</summary>
+
+6 × 5 / 2 = 15.
+</details>
+
+<details>
+<summary>Why might comparing two responses be more reliable than scoring each from 1 to 10?</summary>
+
+Each person uses the 1–10 scale differently and inconsistently over time. A comparison only asks which is better, which removes the scale entirely.
+</details>
+
+## Minimal code
+
+```python
+from itertools import combinations
+
+ranking = ["B", "D", "A", "C"]                       # a labeler's order, best first
+pairs = [(w, l) for w, l in combinations(ranking, 2)]   # earlier in the list = preferred
+print(pairs)   # 6 pairs (y_w, y_l) from one ranking of 4 responses
+print([k * (k - 1) // 2 for k in range(4, 10)])     # [6, 10, 15, 21, 28, 36] for K = 4..9
+```
+
+Hugging Face datasets for preference training use columns `prompt`, `chosen` and `rejected`.
