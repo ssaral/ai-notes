@@ -3,16 +3,133 @@ id: dpo
 title: Direct preference optimization (DPO)
 summary: Train directly on preference pairs with a classification-style loss derived from the KL-regularized RLHF objective.
 region: post-training
-status: stub
+status: draft
 requires: [kl-regularized-rl, bradley-terry-model, lagrange-multipliers, preference-data]
 fixes:
-- node: rlhf
-  problem: RLHF needs a separate reward model, online sampling and a fragile PPO loop.
+  - node: rlhf
+    problem: RLHF needs a separate reward model, online sampling and a fragile PPO loop.
 same_idea_as: [rlhf]
 generalizes: []
 alternative_to: []
 tension: [dpo-vs-rlhf]
 threads: [kl-everywhere, likelihood]
-aliases: []
-sources: []
+aliases: [direct-preference-optimization, implicit-reward]
+sources: [rafailov-2023, razin-2024, xu-2024-dpo-ppo, ivison-2024, lambert-2024-tulu3]
+last_reviewed: 2026-12-16
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import DpoWeights from '@/components/figures/DpoWeights.astro';
+import DpoDisplacement from '@/widgets/DpoDisplacement';
+
+## Why it exists
+
+RLHF with PPO is heavy: train a reward model, then run RL with four models in memory, generating fresh samples at every step, with many settings that can make it unstable (<C id="ppo" />). Rafailov et al. (2023) noticed that the RLHF objective has a closed-form optimum, and that inverting it expresses the reward through the policy itself. Substituting that into the reward model's loss gives a loss on the policy alone. DPO trains on preference pairs like supervised learning: no reward model, no sampling, no RL loop.
+
+## Plain-words intuition
+
+Instead of hiring a critic and then practising against the critic, learn straight from the critic's raw verdicts. For each pair, make the preferred answer more likely and the rejected one less likely, measured relative to where the reference model started, and stop pushing on pairs that are already clearly ordered.
+
+Where the analogy breaks: "more likely relative to the rejected answer" is not the same as "more likely". DPO only controls the gap, so both probabilities can fall, with the probability going to answers that were never in the data (Razin et al., 2024).
+
+## Picture
+
+<Figure caption="DPO's loss for one pair and the weight its gradient gets, against the policy's implicit reward margin. Misordered pairs (negative margin) get nearly full weight; pairs the policy already orders by a wide margin barely count.">
+  <DpoWeights />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{L}_{\text{DPO}} = -\,\tf{\mathbb{E}}\Big[\log \tb{\sigma}\Big(\tc{\beta} \log \frac{\td{\pi_\theta}(y_w \mid x)}{\td{\pi_{\text{ref}}}(y_w \mid x)} - \tc{\beta} \log \frac{\td{\pi_\theta}(y_l \mid x)}{\td{\pi_{\text{ref}}}(y_l \mid x)}\Big)\Big]"
+  read="the reward model's Bradley–Terry loss, with each response's reward replaced by β times how much more likely the policy makes it than the reference does."
+  terms={[
+    { tex: 'L', symbol: 'L', meaning: 'the DPO loss over the preference dataset' },
+    { tex: '\\sigma', symbol: 'σ(·)', meaning: 'the sigmoid of the Bradley–Terry model' },
+    { tex: '\\beta', symbol: 'β', meaning: 'the KL strength of the RLHF objective DPO solves' },
+    { tex: '\\pi_\\theta, \\pi_{\\text{ref}}', symbol: 'π, π_ref', meaning: 'the policy being trained and the frozen reference (the SFT model)' },
+    { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over preference pairs (x, y_w, y_l)' },
+  ]}
+/>
+
+The derivation in three steps. The KL-regularized optimum is π*(y) = π_ref(y) e^(r(y)/β) / Z(x) (<C id="kl-regularized-rl" />; the normalizer comes from a <C id="lagrange-multipliers" /> argument). Solve for the reward: r(y) = β log(π*(y)/π_ref(y)) + β log Z(x). Put that into the Bradley–Terry loss: the β log Z(x) terms are the same for both responses and cancel. The quantity r̂_θ(y) = β log(π_θ(y)/π_ref(y)) is the policy's implicit reward.
+
+**Worked example.** Using the same simulated raters as the <C id="rlhf" /> page, DPO with β = 0.5 on 1,529 preference pairs, starting from the reference, ends at probabilities 0.37, 0.12, 0.00, 0.50, 0.01: the same policy that KL-regularized RL with a fitted reward model reaches at β = 0.5, without ever fitting a reward model.
+
+<Deeper title="The gradient, and what DPO does not see">
+
+The gradient of the loss is β σ(r̂_θ(y_l) − r̂_θ(y_w)) times (∇log π_θ(y_w) − ∇log π_θ(y_l)): push the preferred response up and the rejected one down, weighted by how wrong the current ordering is. Two consequences. DPO only learns about responses in the dataset; where the data is silent, nothing ties the policy to the reference, and Xu et al. (2024) show it can favour responses outside the data that PPO's KL-regularized sampling would not. And since only the gap is trained, probability can drain from both responses to others (Razin et al., 2024).
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="As DPO widens the gap between chosen and rejected, where does the probability go?"
+  tryThis="Watch the chosen response (blue): it rises, peaks, then falls while the margin keeps growing, as probability flows to a response never in the data. Raise the similarity: the peak gets lower. Raise β: the same curves, stretched over larger margins."
+  fidelity="illustration"
+>
+  <DpoDisplacement client:visible />
+</WidgetFrame>
+
+- **Simple and cheap.** One model to train, one frozen reference, a supervised-style loop. Open recipes such as Tulu 3 use it for their preference stage, between SFT and RL (Lambert et al., 2024).
+- **Offline by default.** It learns from fixed pairs, usually generated by other models; sampling fresh pairs from the current policy (online or iterative DPO) narrows the gap to RL (<C id="dpo-variants" />).
+- **Monitor the chosen log-probability.** It often falls during training; a large drop is a warning sign.
+- **Not always as good as tuned PPO.** In controlled comparisons PPO came out ahead, by up to 2.5% in math and 1.2% in general domains (Ivison et al., 2024).
+
+## Reality check
+
+<RealityCheckNote id="dpo-vs-rlhf">
+DPO and RLHF share an optimum only when the data covers every response the policy might produce. With finite, offline pairs they behave differently: DPO can lower the probability of preferred answers and favour responses no one labelled, and in head-to-head studies well-tuned PPO usually wins.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>Why does log Z(x) disappear from the DPO loss?</summary>
+
+It depends only on the prompt, not on the response. The Bradley–Terry model uses the difference of the two responses' rewards, so the same β log Z(x) in both cancels.
+</details>
+
+<details>
+<summary>A pair's margin is already +4. How much does it contribute to the gradient, relative to a misordered pair?</summary>
+
+Its weight is σ(−4) ≈ 0.018, against nearly 1 for a badly misordered pair. DPO stops pushing on pairs it already gets right.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(2)
+true_quality = np.array([1.0, 0.4, -1.0, 0.6, -0.5])
+bias = np.array([0.0, 0.0, 0.0, 0.8, 0.0])             # raters like flattery a bit
+ref = np.array([0.30, 0.25, 0.20, 0.15, 0.10])         # the SFT model, also the reference
+a, b = rng.choice(5, 2000, p=ref), rng.choice(5, 2000, p=ref)
+keep = a != b; a, b = a[keep], b[keep]
+u = true_quality + bias
+a_wins = rng.random(len(a)) < 1 / (1 + np.exp(-(u[a] - u[b])))
+w, l = np.where(a_wins, a, b), np.where(a_wins, b, a)  # (chosen, rejected) pairs
+
+beta = 0.5
+logits = np.log(ref).copy()                            # the policy starts at the reference
+for _ in range(3000):
+    logp = logits - np.log(np.exp(logits).sum())
+    ratio = logp - np.log(ref)                         # log pi/pi_ref for each response
+    margin = beta * (ratio[w] - ratio[l])              # implicit reward of chosen minus rejected
+    weight = 1 / (1 + np.exp(margin))                  # sigma(-margin): big when misordered
+    g = np.zeros(5)
+    np.add.at(g, w, weight); np.add.at(g, l, -weight)  # d/dlogits of log pi(w) - log pi(l)
+    logits += 2.0 * beta * g / len(w)                  # gradient descent on -log sigma(margin)
+pi = np.exp(logits) / np.exp(logits).sum()
+print(len(w), np.round(pi, 2))
+# 1529 pairs; [0.37 0.12 0. 0.5 0.01]: the policy RLHF reached at beta = 0.5, with no reward model
+```
+
+With TRL: `DPOTrainer(model=policy, args=DPOConfig(beta=0.1), train_dataset=pairs)` on `prompt`, `chosen` and `rejected` columns.

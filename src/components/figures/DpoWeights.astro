@@ -1,0 +1,15 @@
+---
+// DPO's loss for one pair and its gradient weight, against the implicit reward
+// margin: pairs the policy already orders correctly by a wide margin barely count.
+import LineChart from './LineChart.astro';
+import { dpoLoss, sigmoid } from '../../lib/preference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const ms = Array.from({ length: 161 }, (_, i) => -4 + i * 0.05);
+const series = [
+  { label: 'loss −log σ(margin)', color: RUN_COLORS[0], points: ms.map((m) => [m, dpoLoss(m)] as [number, number]) },
+  { label: 'gradient weight σ(−margin)', color: RUN_COLORS[2], dashed: true, points: ms.map((m) => [m, sigmoid(-m)] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="margin r̂(y_w) − r̂(y_l)" yLabel="value" xDomain={[-4, 4]} yDomain={[0, 4]} xTicks={[-4, -2, 0, 2, 4]} width={520} height={260} />
