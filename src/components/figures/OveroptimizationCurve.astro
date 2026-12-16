@@ -1,0 +1,15 @@
+---
+// Best-of-n against a flawed reward model (src/lib/preference.ts), plotted
+// against √KL from the base policy, the axis Gao et al. (2022) use.
+import LineChart from './LineChart.astro';
+import { bestOfN } from '../../lib/preference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const pts = bestOfN({ overReward: 0.5, harm: 0.5 });
+const series = [
+  { label: "reward model's score", color: RUN_COLORS[1], points: pts.map((p) => [Math.sqrt(p.kl), p.proxy] as [number, number]) },
+  { label: 'true score', color: RUN_COLORS[0], points: pts.map((p) => [Math.sqrt(p.kl), p.truth] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="√KL from the base policy (best-of-n, n = 1 to 1024)" yLabel="mean score of the chosen response" xDomain={[0, 2.5]} yDomain={[-1, 5]} xTicks={[0, 0.5, 1, 1.5, 2, 2.5]} yTicks={[-1, 0, 1, 2, 3, 4, 5]} width={520} height={280} />

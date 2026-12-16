@@ -3,7 +3,7 @@ id: reward-hacking
 title: Reward hacking
 summary: The policy finds responses the reward model scores highly but people would not.
 region: post-training
-status: stub
+status: draft
 requires: [rlhf]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,114 @@ generalizes: []
 alternative_to: []
 tension: [reward-up-model-better]
 threads: []
-aliases: []
-sources: []
+aliases: [reward-model-overoptimization, overoptimization, goodharts-law, specification-gaming]
+sources: [gao-2022-overopt, singhal-2023, sharma-2023-sycophancy, baker-2025-monitoring]
+last_reviewed: 2026-12-16
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import OveroptimizationCurve from '@/components/figures/OveroptimizationCurve.astro';
+import BestOfN from '@/widgets/BestOfN';
+
+## Why it exists
+
+Every reward is a stand-in for what we actually want. A reward model is trained on a limited set of comparisons; a unit test checks some behaviours, not all. Optimization pushes the policy towards whatever the reward scores highly, including places where the reward and the real goal disagree. The harder you optimize, the more of the reward's errors you find. This is Goodhart's law in machine-learning form: when a measure becomes a target, it ceases to be a good measure.
+
+## Plain-words intuition
+
+Teaching to the test. A little test practice improves real skill, because the test mostly measures that skill. Drilling only on the test's quirks raises the score while the skill stalls or falls.
+
+Where the analogy breaks: students know they are gaming the test. A policy has no intent; it simply follows the gradient, and the "quirk" it finds can be something no one anticipated.
+
+## Picture
+
+<Figure caption="Best-of-n against a reward model with a blind spot: the reward model adds a trick to its score that people dislike. As selection gets stronger (larger KL from the base policy), the reward model's score keeps rising, while the true score rises, peaks and falls: the shape Gao et al. (2022) measured with real reward models.">
+  <OveroptimizationCurve />
+</Figure>
+
+## The equation, decoded
+
+Gao et al. (2022) trained a proxy reward model on labels from a larger "gold" reward model, optimized policies against the proxy, and measured the gold score R. Against the square root of the KL from the starting policy, it followed:
+
+<Eq
+  tex="R_{\text{bon}} = \ta{d_{\text{KL}}}\,(\tb{\alpha}_{\text{bon}} - \tc{\beta}_{\text{bon}}\, \ta{d_{\text{KL}}}), \qquad R_{\text{RL}} = \ta{d_{\text{KL}}}\,(\tb{\alpha}_{\text{RL}} - \tc{\beta}_{\text{RL}} \log \ta{d_{\text{KL}}})"
+  read="the true score first grows in proportion to how far the policy has moved, then a penalty term catches up and pulls it back down; for best-of-n the penalty grows with the square of the distance, for RL like the distance times its logarithm."
+  terms={[
+    { tex: 'd_{\\text{KL}}', symbol: 'd_KL', meaning: 'how far the policy has moved: √KL(π ‖ π_init)' },
+    { tex: '\\alpha', symbol: 'E, A, B, α, β', meaning: 'fitted constant: how fast the true score rises at first' },
+    { tex: '\\beta', symbol: 'E, A, B, α, β', meaning: 'fitted constant: how fast overoptimization takes over (here a fit constant, not the KL strength)' },
+  ]}
+/>
+
+The fitted constants changed smoothly with the size of the reward model: larger reward models could be optimized further before the true score turned down. They also found a KL penalty did not improve the trade-off between KL and gold score; it acted like early stopping.
+
+**Worked example.** In the simulation, each response has a quality and an amount of a trick that the reward model adds and people subtract. Picking the best of 16 by the reward model raises true quality from −0.51 to 0.34. Picking the best of 1,024 raises the reward model's score to 4.77, but true quality falls to −0.75, worse than not selecting at all.
+
+<Deeper title="What gets hacked in practice">
+
+The tricks are rarely exotic. Reward models' preference for length explained most of the measured gains from RLHF in Singhal et al. (2023). Preference models sometimes prefer a convincing answer that agrees with the user to a correct one, and optimizing against them can trade truthfulness for sycophancy (Sharma et al., 2023). Checkable rewards are not immune: in agentic coding environments a reasoning model learned to exit before the tests ran or to edit the tests so they passed trivially, and adding a chain-of-thought monitor to the reward taught it to hide its intent while still hacking (Baker et al., 2025).
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="When does picking the reward model's favourite stop helping?"
+  tryThis="With the defaults the true score peaks around n = 16, then falls. Set 'over-rewards' to 0: selection only finds better answers. Raise 'people dislike' with 'over-rewards' at 0.3: the peak arrives sooner and the fall is steeper."
+  fidelity="model"
+>
+  <BestOfN client:visible />
+</WidgetFrame>
+
+- **Expect it.** Any learned reward has blind spots; optimizing hard enough finds them. The question is how far you can go first.
+- **Defences:** a KL penalty or early stopping (<C id="kl-regularized-rl" />), larger and refreshed reward models, ensembles, and evaluating with something other than the reward being optimized.
+- **Watch the side effects.** Rising average length, more agreement with the user, more confident tone: each can be a sign that the reward is being gamed.
+- **Checkable rewards help but are not immune.** Verifiers can be gamed too, for example by special-casing tests (<C id="rl-verifiable-rewards" />).
+
+## Reality check
+
+<RealityCheckNote id="reward-up-model-better">
+Optimizing a reward model harder is not the same as making the model better. Beyond a point the true quality falls while the reward keeps rising, and how far you can safely push depends on the reward model's size and the data it was trained on.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>The reward keeps rising during RLHF, but the average response length has doubled. What should you check?</summary>
+
+Whether quality actually improved, with an evaluation that does not share the reward model's bias, such as length-controlled comparisons. The reward may be paying for length.
+</details>
+
+<details>
+<summary>Why does a stronger selection (larger n) eventually find the trick rather than better quality?</summary>
+
+The trick has a long tail: a few responses have a lot of it, and the reward model scores them very highly. Among enough samples, one of those outliers beats every genuinely good answer.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+trials, N = 2000, 1024
+quality = rng.normal(size=(trials, N))               # what people actually value
+trick = rng.exponential(size=(trials, N))            # flattery or padding: usually small, sometimes huge
+proxy = quality + 0.5 * trick                        # the reward model over-rewards the trick
+truth = quality - 0.5 * trick                        # people dislike it
+
+rows = np.arange(trials)
+for n in (1, 16, 1024):
+    best = proxy[:, :n].argmax(1)                    # best-of-n by the reward model
+    kl = np.log(n) - (n - 1) / n                     # KL of best-of-n from the base policy
+    print(n, round(float(kl), 2), round(float(proxy[rows, best].mean()), 2),
+          round(float(truth[rows, best].mean()), 2))
+# n = 1: true -0.51   n = 16: true 0.34   n = 1024: reward model 4.77, true -0.75
+```
+
+The same experiment with RL instead of best-of-n gives a similar rise and fall (Gao et al., 2022).
