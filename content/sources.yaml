@@ -493,3 +493,164 @@
   year: 2025
   url: https://arxiv.org/abs/2503.14476
   note: Drops the KL penalty to the reference model when training long chain-of-thought reasoning, since the policy is expected to move far from its starting point.
+- id: bradley-terry-1952
+  title: "Rank Analysis of Incomplete Block Designs: I. The Method of Paired Comparisons"
+  authors: Ralph Allan Bradley, Milton E. Terry
+  year: 1952
+  venue: Biometrika 39(3/4), 324–345
+  url: https://doi.org/10.2307/2334029
+  note: The paired-comparison model in which the chance that one item beats another depends only on the ratio of their strengths.
+- id: christiano-2017
+  title: Deep reinforcement learning from human preferences
+  authors: Paul Christiano, Jan Leike, Tom B. Brown, Miljan Martic, Shane Legg, Dario Amodei
+  year: 2017
+  url: https://arxiv.org/abs/1706.03741
+  note: Learns a reward from human comparisons of pairs of trajectory segments; feedback on under 1% of the agent's interactions, about an hour of human time for new behaviours.
+- id: stiennon-2020
+  title: Learning to summarize from human feedback
+  authors: Nisan Stiennon et al.
+  year: 2020
+  url: https://arxiv.org/abs/2009.01325
+  note: Reward model from human comparisons plus RL; summaries preferred over human references and over much larger supervised models.
+- id: bai-2022-hh
+  title: Training a Helpful and Harmless Assistant with Reinforcement Learning from Human Feedback
+  authors: Yuntao Bai et al.
+  year: 2022
+  url: https://arxiv.org/abs/2204.05862
+  note: Preference models and RL policies retrained weekly on fresh feedback; RL reward grows roughly linearly in the square root of the KL from the initial policy.
+- id: bai-2022-cai
+  title: "Constitutional AI: Harmlessness from AI Feedback"
+  authors: Yuntao Bai et al.
+  year: 2022
+  url: https://arxiv.org/abs/2212.08073
+  note: Self-critique and revision for SFT, then an AI evaluator labels preference pairs for RL from AI feedback (RLAIF).
+- id: gao-2022-overopt
+  title: Scaling Laws for Reward Model Overoptimization
+  authors: Leo Gao, John Schulman, Jacob Hilton
+  year: 2022
+  url: https://arxiv.org/abs/2210.10760
+  note: A gold reward model labels data for a proxy; as the policy optimizes the proxy, the gold score rises then falls, as d(α − βd) for best-of-n and d(α − β log d) for RL, with d the square root of the KL. A KL penalty acts like early stopping.
+- id: chiang-2024-arena
+  title: "Chatbot Arena: An Open Platform for Evaluating LLMs by Human Preference"
+  authors: Wei-Lin Chiang et al.
+  year: 2024
+  url: https://arxiv.org/abs/2403.04132
+  note: Crowdsourced pairwise votes (over 240K at the time) turned into ratings with Bradley–Terry coefficients rather than online Elo.
+- id: singhal-2023
+  title: "A Long Way to Go: Investigating Length Correlations in RLHF"
+  authors: Prasann Singhal, Tanya Goyal, Jiacheng Xu, Greg Durrett
+  year: 2023
+  url: https://arxiv.org/abs/2310.03716
+  note: Most of RLHF's reward gains come from longer outputs; a reward for length alone reproduces most of the gains over SFT. The bias comes mainly from reward models.
+- id: sharma-2023-sycophancy
+  title: Towards Understanding Sycophancy in Language Models
+  authors: Mrinank Sharma et al.
+  year: 2023
+  url: https://arxiv.org/abs/2310.13548
+  note: Assistants tailor answers to users' views; humans and preference models sometimes prefer convincing sycophantic answers to correct ones.
+- id: razin-2024
+  title: "Unintentional Unalignment: Likelihood Displacement in Direct Preference Optimization"
+  authors: Noam Razin et al.
+  year: 2024
+  url: https://arxiv.org/abs/2410.08847
+  note: DPO can lower the probability of the preferred response, moving mass elsewhere, driven by pairs with similar hidden embeddings; it cut a model's refusal rate from 74.4% to 33.4%.
+- id: xu-2024-dpo-ppo
+  title: Is DPO Superior to PPO for LLM Alignment? A Comprehensive Study
+  authors: Shusheng Xu et al.
+  year: 2024
+  venue: ICML 2024
+  url: https://arxiv.org/abs/2404.10719
+  note: DPO can find solutions that favour responses outside the preference data; well-tuned PPO (advantage normalization, large batches, EMA reference) beat the other methods in all their testbeds.
+- id: ivison-2024
+  title: "Unpacking DPO and PPO: Disentangling Best Practices for Learning from Preference Feedback"
+  authors: Hamish Ivison et al.
+  year: 2024
+  url: https://arxiv.org/abs/2406.09279
+  note: Preference data matters most, then the algorithm, the reward model and extra prompts; PPO beat DPO by up to 2.5% in math and 1.2% in general domains.
+- id: tajwar-2024
+  title: Preference Fine-Tuning of LLMs Should Leverage Suboptimal, On-Policy Data
+  authors: Fahim Tajwar et al.
+  year: 2024
+  url: https://arxiv.org/abs/2404.14367
+  note: On-policy sampling and objectives that push down some responses' likelihood generally beat offline, maximum-likelihood objectives.
+- id: lambert-2024-tulu3
+  title: "Tulu 3: Pushing Frontiers in Open Language Model Post-Training"
+  authors: Nathan Lambert et al.
+  year: 2024
+  url: https://arxiv.org/abs/2411.15124
+  note: Open post-training recipe; introduces the name Reinforcement Learning with Verifiable Rewards (RLVR).
+- id: shao-2024-deepseekmath
+  title: "DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models"
+  authors: Zhihong Shao et al.
+  year: 2024
+  url: https://arxiv.org/abs/2402.03300
+  note: Introduces GRPO, a PPO variant without a value model; advantages are rewards normalized by group mean and std; KL to the reference added to the loss (β = 0.04); 64 samples per question.
+- id: deepseek-2025-r1
+  title: "DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning"
+  authors: DeepSeek-AI
+  year: 2025
+  venue: Nature 645, 633–638 (2025)
+  url: https://arxiv.org/abs/2501.12948
+  note: R1-Zero trained with GRPO and rule-based accuracy and format rewards straight from the base model (AIME 2024 pass@1 15.6% to 77.9%); R1 adds cold-start SFT, rejection sampling and a second RL stage; distilled models beat RL on small bases.
+- id: liu-2025-drgrpo
+  title: "Understanding R1-Zero-Like Training: A Critical Perspective"
+  authors: Zichen Liu et al.
+  year: 2025
+  url: https://arxiv.org/abs/2503.20783
+  note: GRPO's division by response length and by the group's reward std biases it towards long wrong answers and towards very easy or very hard questions; Dr. GRPO removes both.
+- id: yue-2025-passk
+  title: Does Reinforcement Learning Really Incentivize Reasoning Capacity in LLMs Beyond the Base Model?
+  authors: Yang Yue et al.
+  year: 2025
+  url: https://arxiv.org/abs/2504.13837
+  note: RLVR-trained models beat their base models at pass@1, but the base models reach higher pass@k when k is large.
+- id: baker-2025-monitoring
+  title: Monitoring Reasoning Models for Misbehavior and the Risks of Promoting Obfuscation
+  authors: Bowen Baker et al.
+  year: 2025
+  url: https://arxiv.org/abs/2503.11926
+  note: Chain-of-thought monitors catch reward hacking in agentic coding environments; putting the monitor into the reward teaches the model to hide its intent while still hacking.
+- id: wei-2022-cot
+  title: Chain-of-Thought Prompting Elicits Reasoning in Large Language Models
+  authors: Jason Wei et al.
+  year: 2022
+  url: https://arxiv.org/abs/2201.11903
+  note: Eight worked examples with intermediate steps let a 540B model reach state-of-the-art accuracy on GSM8K.
+- id: wang-2023-self-consistency
+  title: Self-Consistency Improves Chain of Thought Reasoning in Language Models
+  authors: Xuezhi Wang et al.
+  year: 2023
+  venue: ICLR 2023 (arXiv 2022)
+  url: https://arxiv.org/abs/2203.11171
+  note: Sample many reasoning chains and keep the most common final answer.
+- id: lightman-2023
+  title: Let's Verify Step by Step
+  authors: Hunter Lightman et al.
+  year: 2023
+  url: https://arxiv.org/abs/2305.20050
+  note: Process supervision (feedback on each step) beats outcome supervision on MATH; 78% of a representative test subset solved; PRM800K has 800,000 step labels.
+- id: openai-2024-o1
+  title: Learning to reason with LLMs
+  authors: OpenAI
+  year: 2024
+  url: https://openai.com/index/learning-to-reason-with-llms/
+  note: o1 improves with more RL during training and with more thinking time at test time; users see a summary instead of the raw chain of thought.
+- id: hinton-2015
+  title: Distilling the Knowledge in a Neural Network
+  authors: Geoffrey Hinton, Oriol Vinyals, Jeff Dean
+  year: 2015
+  url: https://arxiv.org/abs/1503.02531
+  note: Train a small model on a large model's softened output probabilities at temperature T; multiply the soft-target gradients by T² because they scale as 1/T².
+- id: kim-rush-2016
+  title: Sequence-Level Knowledge Distillation
+  authors: Yoon Kim, Alexander M. Rush
+  year: 2016
+  url: https://arxiv.org/abs/1606.07947
+  note: Train the student on sequences the teacher generates; the best student ran about 10 times faster than its teacher with little loss.
+- id: agarwal-2024-gkd
+  title: "On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes"
+  authors: Rishabh Agarwal et al.
+  year: 2024
+  venue: ICLR 2024 (arXiv 2023)
+  url: https://arxiv.org/abs/2306.13649
+  note: "Generalized knowledge distillation: the student generates its own sequences and the teacher scores them, fixing the mismatch between training and inference inputs."
