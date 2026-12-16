@@ -43,18 +43,18 @@ Where the analogy breaks: language-model RL is a strange game. Each episode is a
 The goal is a policy with the highest expected return:
 
 <Eq
-  tex="\max_{\theta}\ \tf{\mathbb{E}}_{\tau \sim \ta{\pi_\theta}}\big[\tb{G_0}\big], \qquad \tb{G_t} = \sum_{k \ge 0} \tc{\gamma}^{k}\, \td{r}_{t+k}"
+  tex="\max_{\theta}\ \tf{\mathbb{E}}_{\ta{\pi_\theta}}\big[\tb{G_0}\big], \qquad \tb{G_t} = \sum_{k \ge 0} \tc{\gamma}^{k}\, \td{r}_{t+k}"
   read="choose parameters so that, averaged over the episodes the policy produces, the total discounted reward is as large as possible."
   terms={[
     { tex: '\\pi_\\theta', symbol: 'π, π_ref', meaning: 'the policy: the probability of each action given the state; for an LLM, the model itself' },
     { tex: 'G_t', symbol: 'G_t', meaning: 'the return from step t: all rewards from then on, later ones discounted' },
     { tex: '\\gamma', symbol: 'γ', meaning: 'the discount factor between 0 and 1; LLM training usually uses 1' },
     { tex: 'r', symbol: 'r', meaning: 'the reward at each step; for an LLM, typically zero until a score for the whole response' },
-    { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over episodes τ sampled by running the policy' },
+    { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over episodes sampled by running the policy' },
   ]}
 />
 
-The states sₜ and actions aₜ form an episode τ = (s₀, a₀, r₀, s₁, a₁, r₁, …). The expectation is over everything random in it: the policy's choices and the environment's responses.
+The states sₜ, actions aₜ and rewards form an episode, (s₀, a₀, r₀, s₁, a₁, r₁, …). The expectation is over everything random in it: the policy's choices and the environment's responses.
 
 **Worked example.** An episode of four steps with a reward of 1 only at the end. With γ = 0.9, the returns from each step are 0.729, 0.81, 0.9 and 1.0: the further a step is from the reward, the less of it that step gets. With γ = 1, as in most LLM training, every token of the response gets the same return of 1.
 

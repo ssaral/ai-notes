@@ -357,3 +357,53 @@
   meaning: PPO's clip range, how far the probability ratio may move from 1 before the objective stops rewarding further change; bare ε is the optimizer's tiny constant
   shape: scalar, typically 0.1 to 0.3
   introduced_in: ppo
+- symbol: τ
+  latex: \tau
+  meaning: the softmax temperature; logits are divided by τ before the softmax, so τ > 1 flattens the distribution and τ < 1 sharpens it (T is the sequence length)
+  shape: scalar > 0
+  introduced_in: sampling-temperature
+- symbol: ξᵢ
+  latex: \xi_i
+  meaning: the Bradley–Terry score of item i; only differences between scores matter
+  shape: scalar per item
+  introduced_in: bradley-terry-model
+- symbol: y_w, y_l
+  latex: y_w, y_l
+  meaning: the preferred (winning) and rejected (losing) responses of a preference pair
+  shape: sequences of tokens
+  introduced_in: preference-data
+- symbol: r̂_θ
+  latex: \hat{r}_\theta
+  meaning: DPO's implicit reward, β log(π_θ / π_ref), the reward a policy would be optimal for
+  shape: scalar per response
+  introduced_in: dpo
+- symbol: Z(x)
+  latex: Z(x)
+  meaning: the normalizer that makes the KL-regularized optimal policy sum to 1 for prompt x
+  shape: scalar per prompt
+  introduced_in: kl-regularized-rl
+- symbol: G
+  latex: G
+  meaning: the group size, the number of responses GRPO samples for each prompt (a return is always G_t)
+  shape: integer
+  introduced_in: grpo
+- symbol: n
+  latex: n
+  meaning: the number of samples drawn in best-of-n, keeping the one the reward model scores highest
+  shape: integer
+  introduced_in: reward-hacking
+- symbol: k
+  latex: k
+  meaning: the number of attempts allowed per problem in pass@k or majority voting
+  shape: integer
+  introduced_in: pass-at-k
+- symbol: p_teacher, p_student
+  latex: p_{\text{teacher}}, p_{\text{student}}
+  meaning: the teacher's and the student's output distributions in distillation
+  shape: probability vector
+  introduced_in: knowledge-distillation
+- symbol: d_KL
+  latex: d_{\text{KL}}
+  meaning: how far an optimized policy has moved from where it started, √KL(π ‖ π_init); bare d is the model width
+  shape: scalar ≥ 0
+  introduced_in: reward-hacking
