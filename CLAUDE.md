@@ -70,7 +70,9 @@ Widgets so far: `OptimizerPlayground` (props `surface`, `optimizers`, `show`, `l
 sentence uses hand-built vectors, so its WidgetFrame fidelity is `illustration`),
 `ComputeOptimal` (prop `inference`; `src/lib/scaling.ts`), `NumberFormats`
 (`src/lib/numformats.ts`), `TrainingMemory`, and the post-training widgets on
-`src/lib/rl.ts`: `PolicyGradientBandit` (prop `baseline`), `PpoClip` and `KlPolicy`.
+`src/lib/rl.ts`: `PolicyGradientBandit` (prop `baseline`), `PpoClip` and `KlPolicy`; and on
+`src/lib/preference.ts`: `BestOfN` (props `overReward`, `harm`), `DpoDisplacement` (hand-built
+embeddings, so its fidelity is `illustration`) and `GrpoGroup`.
 Every number quoted in a page's text is computed by code (the page's own
 Minimal code, a figure, or a script), never by hand.
 
@@ -99,6 +101,9 @@ Minimal code, a figure, or a script), never by hand.
    In RL, V(s) and Q(s, a) always carry their arguments, the advantage is always Â_t, the
    TD error is δ_t (bare δ is backprop's error signal), GAE's mixing weight is λ_GAE and
    PPO's clip range is ε_clip (bare ε is the optimizer's tiny constant).
+   The softmax temperature is τ (T is the sequence length); GRPO's group size is bare G (a
+   return is always G_t); √KL as a distance is d_KL (bare d is the model width); preference
+   pairs are (x, y_w, y_l); Bradley–Terry scores are ξᵢ.
 6. **Stay host-agnostic.** Static output only. No serverless functions, edge
    middleware, host image services, host storage or host analytics SDKs. Host
    config stays in `vercel.json` and holds only build settings, headers and
@@ -127,10 +132,10 @@ the "Optimizers from scratch" and "From regression to the transformer" tracks
 are complete, plus the tokenization page. The site is live at
 https://ai-notes-sable.vercel.app. Phase 4 runs in three parts: part 1
 (pretraining at scale, 12 pages, widgets ComputeOptimal, NumberFormats,
-TrainingMemory) is written; part 2 is post-training, in two halves: 2a (SFT and
-the RL foundations up to PPO and KL-regularized RL, 10 pages) is written, 2b
-(preferences, reward models, RLHF, DPO, verifiable rewards, GRPO, reasoning,
-distillation) is next; part 3 is the
+TrainingMemory) is written; part 2, post-training, is written in two halves: 2a (SFT
+and the RL foundations up to PPO and KL-regularized RL, 10 pages) and 2b (Bradley–Terry,
+preference data, reward models, RLHF, reward hacking, DPO, verifiable rewards, GRPO,
+reasoning models, distillation, 10 pages, plus two reality checks); part 3 is next: the
 capstone page type, the "Life of a training run" capstone (the Phase 4 gate)
 and the rest of the training-at-scale track. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
