@@ -1,0 +1,12 @@
+---
+// The chance that every answer in a GRPO group gets the same reward, so the
+// prompt contributes no gradient, against how often the model solves it.
+import LineChart from './LineChart.astro';
+import { noSignalProb } from '../../lib/preference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const ps = Array.from({ length: 101 }, (_, i) => i / 100);
+const series = [4, 16, 64].map((G, i) => ({ label: `G = ${G}`, color: RUN_COLORS[i], points: ps.map((p) => [p, noSignalProb(p, G)] as [number, number]) }));
+---
+
+<LineChart series={series} xLabel="how often the model solves the prompt" yLabel="P(no learning signal)" xDomain={[0, 1]} yDomain={[0, 1]} xTicks={[0, 0.25, 0.5, 0.75, 1]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={520} height={260} />

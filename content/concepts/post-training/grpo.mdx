@@ -1,18 +1,123 @@
 ---
 id: grpo
-title: GRPO
+title: Group relative policy optimization (GRPO)
 summary: Score a group of sampled answers to the same prompt and use each one's standing within the group as its advantage, with no value network.
 region: post-training
-status: stub
+status: draft
 requires: [rl-verifiable-rewards, advantage-baselines, ppo]
 fixes:
-- node: ppo
-  problem: PPO's value network costs memory and is hard to train on long generated text.
+  - node: ppo
+    problem: PPO's value network costs memory and is hard to train on long generated text.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [group-relative-policy-optimization, dr-grpo, dapo]
+sources: [shao-2024-deepseekmath, deepseek-2025-r1, liu-2025-drgrpo, yu-2025-dapo]
+last_reviewed: 2026-12-16
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import NoSignalCurves from '@/components/figures/NoSignalCurves.astro';
+import GrpoGroup from '@/widgets/GrpoGroup';
+
+## Why it exists
+
+PPO needs a critic to estimate advantages, and for language models the critic is a second network as large as the policy, trained to predict a reward that only arrives at the last token (<C id="actor-critic" />). Shao et al. (2024) replaced it with something simpler: sample several answers to the same prompt and compare each answer with the group's average. The group is the baseline. GRPO keeps PPO's clipped objective, drops the critic, and saves its memory; it trained DeepSeekMath and then DeepSeek-R1 (DeepSeek-AI, 2025).
+
+## Plain-words intuition
+
+Grading on a curve within each question. Ask the model the same question eight times. Answers that scored better than the eight's average are pushed up, worse ones pushed down. No one needs to predict in advance how hard the question was: the group's own average says.
+
+Where the analogy breaks: if all eight answers get the same score, the curve is flat and the question teaches nothing, however important it is.
+
+## Picture
+
+<Figure caption="The chance that every answer in a group gets the same 0-or-1 reward, so the prompt gives no gradient, against how often the model solves it. Bigger groups waste fewer prompts, but prompts that are almost always or almost never solved stay mostly silent.">
+  <NoSignalCurves />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tb{\hat{A}_i} = \frac{\ta{r_i} - \operatorname{mean}(r_1, \dots, r_{\tc{G}})}{\operatorname{std}(r_1, \dots, r_{\tc{G}})}"
+  read="an answer's advantage is how far its reward is above the group's average, measured in units of the group's spread."
+  terms={[
+    { tex: 'r_i', symbol: 'r', meaning: 'the reward of the i-th answer in the group, often 0 or 1 from a verifier' },
+    { tex: '\\hat{A}_i', symbol: 'Â_t', meaning: 'the advantage given to every token of answer i' },
+    { tex: 'G', symbol: 'G', meaning: 'the group size: answers sampled per prompt' },
+  ]}
+/>
+
+These advantages go into PPO's clipped objective (<C id="ppo" />), averaged over the tokens of each answer. Instead of folding a KL penalty into the reward, GRPO adds β times an estimate of the KL to the reference model directly to the loss, using the per-token estimate π_ref/π_θ − log(π_ref/π_θ) − 1, which is never negative (Shao et al., 2024).
+
+**Worked example.** A group of 8 with one right answer: it gets advantage +2.65, each wrong one −0.38. One wrong answer among 8: the wrong one gets −2.65, each right one +0.38. Without the division by the standard deviation (Dr. GRPO), the lone right answer would get +0.88. A prompt the model solves half the time leaves a group of 16 silent essentially never; one solved 95% of the time leaves it silent 44% of the time.
+
+<Deeper title="Biases, and the fixes that followed">
+
+Liu et al. (2025) found two biases in GRPO's normalizations. Dividing each answer's loss by its length gives short right answers bigger updates and long wrong answers smaller penalties, so wrong answers grow longer. Dividing by the group's standard deviation gives the most weight to prompts that are almost always or almost never solved. Dr. GRPO removes both. DAPO keeps the group baseline but samples extra prompts and drops groups that are all right or all wrong, averages the loss over all tokens in the batch, raises the upper clip limit to 0.28 to keep exploration alive, and drops the KL term (Yu et al., 2025).
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="How does GRPO turn right-or-wrong answers into pushes up and down?"
+  tryThis="Make one answer right and the rest wrong: it gets a big push. Make them all right: every advantage drops to zero. Untick the standard-deviation box and compare the sizes."
+  fidelity="real"
+>
+  <GrpoGroup client:visible />
+</WidgetFrame>
+
+- **No critic:** less memory and one less network to tune; the price is sampling G answers per prompt (Shao et al. used 64).
+- **Pairs naturally with verifiable rewards:** a 0/1 checker and a group baseline are all it needs (<C id="rl-verifiable-rewards" />).
+- **Prompt difficulty matters.** Too-easy and too-hard prompts give no signal; curate or filter prompts to where the model succeeds sometimes.
+- **Response length is a symptom to watch.** Steadily growing length can be real reasoning or the length bias above.
+
+## Check yourself
+
+<details>
+<summary>All 8 answers to a prompt are wrong. What does GRPO learn from that prompt?</summary>
+
+Nothing: every reward equals the mean, so every advantage is 0. Only the KL term acts. Such prompts waste their sampling cost unless they are filtered out.
+</details>
+
+<details>
+<summary>What plays the role of PPO's critic in GRPO?</summary>
+
+The mean reward of the other answers to the same prompt. It is an estimate of the expected reward from that prompt, made fresh from samples rather than predicted by a network.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def grpo_advantages(rewards, scale_by_std=True, eps=1e-6):
+    r = np.asarray(rewards, float)
+    a = r - r.mean()                                  # baseline: the group's own mean
+    return a / (r.std() + eps) if scale_by_std else a
+
+print(np.round(grpo_advantages([1, 0, 0, 0, 0, 0, 0, 0]), 2))   # the rare right answer: +2.65
+print(np.round(grpo_advantages([1, 1, 1, 1, 1, 1, 1, 0]), 2))   # the rare wrong answer: -2.65
+print(np.round(grpo_advantages([1, 0, 0, 0, 0, 0, 0, 0], scale_by_std=False), 2))   # Dr. GRPO: +0.88
+print(grpo_advantages([1] * 8))                                   # all right: no signal
+
+def kl_k3(logp, logp_ref):                            # GRPO's per-token KL estimate, always >= 0
+    d = logp_ref - logp
+    return np.exp(d) - d - 1
+
+print(np.round(kl_k3(np.log([0.5, 0.2, 0.9]), np.log([0.4, 0.4, 0.9])), 3))   # [0.023 0.307 0.]
+
+p = np.array([0.05, 0.5, 0.95])                       # how often the model solves a prompt
+for G in (4, 16, 64):
+    print(G, np.round(p ** G + (1 - p) ** G, 3))      # chance the whole group scores the same
+# G = 16: 0.44 at p = 0.05 or 0.95, 0.0 at p = 0.5
+```
+
+With TRL: `GRPOTrainer(model="Qwen/Qwen2.5-0.5B-Instruct", reward_funcs=accuracy_reward, train_dataset=prompts)`. In `GRPOConfig`, `num_generations` is G (8 by default), `beta` is the KL weight (0 by default), and `scale_rewards=False` with `loss_type="dr_grpo"` gives Dr. GRPO; the default loss is DAPO's token-level average.
