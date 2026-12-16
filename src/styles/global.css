@@ -329,3 +329,12 @@ section.widget { border: 1px solid var(--border); border-radius: calc(var(--radi
 
 /* Two charts side by side, stacking on narrow screens */
 .fig-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.8rem; align-items: start; }
+
+/* GRPO group widget */
+.grpo-rows { display: grid; gap: 0.25rem; }
+.grpo-row { display: grid; grid-template-columns: 6.5rem 1fr 3.2rem; align-items: center; gap: 0.5rem; padding: 0.15rem 0.3rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font: inherit; font-size: 0.85rem; cursor: pointer; text-align: left; }
+.grpo-tag { border-radius: 4px; padding: 0.05rem 0.4rem; color: #2b2a27; }
+.grpo-bar-track { position: relative; height: 0.7rem; background: linear-gradient(to right, transparent calc(50% - 0.5px), var(--border) calc(50% - 0.5px), var(--border) calc(50% + 0.5px), transparent calc(50% + 0.5px)); }
+.grpo-bar { position: absolute; top: 0; height: 100%; border-radius: 2px; }
+.grpo-val { font-variant-numeric: tabular-nums; text-align: right; }
+
