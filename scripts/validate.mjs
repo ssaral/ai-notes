@@ -16,7 +16,7 @@ const { errors, warnings } = runChecks(content);
 for (const w of warnings) console.warn(`! ${w}`);
 for (const e of errors) console.error(`✗ ${e}`);
 
-const counts = `${content.concepts.length} concepts, ${content.threads.length} threads, ${content.tracks.length} tracks, ${content.realityChecks.length} reality checks`;
+const counts = `${content.concepts.length} concepts, ${content.threads.length} threads, ${content.tracks.length} tracks, ${content.realityChecks.length} reality checks, ${content.capstones.length} capstones`;
 if (errors.length) {
   console.error(`\nValidation failed: ${errors.length} error(s), ${warnings.length} warning(s) across ${counts}.`);
   process.exit(1);

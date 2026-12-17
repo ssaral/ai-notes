@@ -1,7 +1,7 @@
 // Tests for the content rules. Run with `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runChecks, findCycle, REQUIRED_SECTIONS } from './lib/checks.mjs';
+import { runChecks, findCycle, conceptLinksOf, CAPSTONE_MIN_CONCEPTS, REQUIRED_SECTIONS } from './lib/checks.mjs';
 
 const base = () => ({
   regions: [{ id: 'optimization' }, { id: 'losses' }],
@@ -77,4 +77,41 @@ test('a track may not show a concept before its prerequisite', () => {
   const c = base();
   c.tracks = [{ id: 't', title: 'T', goal: 'g', concepts: ['gd', 'loss'], _file: 'tracks/t.yaml', _stem: 't' }];
   assert.match(runChecks(c).errors.join('\n'), /comes before its prerequisite/);
+});
+
+// Capstones: a base graph with enough written concepts to link.
+const withWritten = (n) => {
+  const c = base();
+  for (let i = 0; i < n; i++) {
+    c.concepts.push({ id: `w${i}`, title: `W${i}`, summary: 's', region: 'losses', status: 'draft', sources: ['src-a'], last_reviewed: '2026-12-01', requires: ['loss'], _file: `losses/w${i}.mdx`, _stem: `w${i}`, _folder: 'losses', _body: fullBody });
+  }
+  return c;
+};
+const capstone = (ids, extra = {}) => ({
+  id: 'cap', title: 'Cap', summary: 's', status: 'draft', sources: ['src-a'], last_reviewed: '2026-12-01',
+  _file: 'capstones/cap.mdx', _stem: 'cap',
+  _body: `## One\n\n${ids.map((id) => `<C id="${id}" />`).join(' ')}\n\n## Two\n\nx\n\n## Three\n\nx\n`,
+  ...extra,
+});
+
+test('conceptLinksOf finds every <C> link', () => {
+  assert.deepEqual(conceptLinksOf('a <C id="gd" /> b <C id="loss">text</C>'), ['gd', 'loss']);
+});
+
+test('a draft capstone needs enough written concepts', () => {
+  const c = withWritten(CAPSTONE_MIN_CONCEPTS);
+  const ids = Array.from({ length: CAPSTONE_MIN_CONCEPTS }, (_, i) => `w${i}`);
+  c.capstones = [capstone(ids)];
+  assert.deepEqual(runChecks(c, { today: new Date('2026-12-08') }).errors, []);
+
+  c.capstones = [capstone([...ids.slice(1), 'gd'])]; // gd is a stub, so one short
+  assert.match(runChecks(c, { today: new Date('2026-12-08') }).errors.join('\n'), /needs at least 30/);
+});
+
+test('a capstone link to an unknown concept or track is an error', () => {
+  const c = withWritten(1);
+  c.capstones = [capstone(['nope'], { status: 'stub', track: 'missing' })];
+  const out = runChecks(c).errors.join('\n');
+  assert.match(out, /links unknown concept "nope"/);
+  assert.match(out, /unknown track "missing"/);
 });

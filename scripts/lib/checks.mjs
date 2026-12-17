@@ -63,6 +63,14 @@ export function findCycle(edges) {
   return null;
 }
 
+// Concept ids linked from a page body with <C id="..."> (ids or aliases).
+export function conceptLinksOf(body) {
+  return [...(body ?? '').matchAll(/<C\s+id="([^"]+)"/g)].map((m) => m[1]);
+}
+
+// A capstone must link at least this many distinct written concepts.
+export const CAPSTONE_MIN_CONCEPTS = 30;
+
 export function headingsOf(body) {
   return [...body.matchAll(/^##[ \t]+(.+?)[ \t]*#*[ \t]*$/gm)].map((m) => m[1].trim());
 }
@@ -214,6 +222,33 @@ export function runChecks(content, { today = new Date() } = {}) {
   const trackIds = new Set(content.tracks.map((t) => t.id));
   for (const track of content.tracks) {
     for (const e of asList(track.entry)) if (!trackIds.has(e)) err(track._file, `entry: unknown track "${e}"`);
+  }
+
+  // Capstones: long walkthroughs. Their concepts are the <C> links in the body.
+  const aliasTarget = new Map();
+  for (const c of content.concepts) for (const name of [c.id, ...asList(c.aliases)]) if (c.id) aliasTarget.set(name, c.id);
+  const statusOf = new Map(content.concepts.map((c) => [c.id, c.status]));
+  for (const cap of asList(content.capstones)) {
+    const where = cap._file;
+    if (!cap.id || cap.id !== cap._stem) err(where, `id "${cap.id}" must match the file name "${cap._stem}"`);
+    if (!cap.title || !cap.summary) err(where, 'needs a title and a summary');
+    if (!STATUSES.includes(cap.status)) err(where, `status must be one of ${STATUSES.join(', ')}`);
+    if (cap.track && !trackIds.has(cap.track)) err(where, `track: unknown track "${cap.track}"`);
+    for (const s of asList(cap.sources)) if (!sourceIds.has(s)) err(where, `unknown source "${s}"`);
+    const linked = new Set();
+    for (const name of conceptLinksOf(cap._body)) {
+      if (!aliasTarget.has(name)) err(where, `links unknown concept "${name}"`);
+      else linked.add(aliasTarget.get(name));
+    }
+    if (cap.status !== 'stub') {
+      const written = [...linked].filter((id) => statusOf.get(id) !== 'stub');
+      if (written.length < CAPSTONE_MIN_CONCEPTS) {
+        err(where, `links ${written.length} written concepts; a capstone needs at least ${CAPSTONE_MIN_CONCEPTS}`);
+      }
+      if (headingsOf(cap._body).length < 3) err(where, 'needs at least three ## sections');
+      if (asList(cap.sources).length === 0) err(where, 'non-stub capstones need at least one source');
+      if (!toDate(cap.last_reviewed)) err(where, 'last_reviewed must be a date (YYYY-MM-DD)');
+    }
   }
 
   for (const n of asList(content.notation)) {

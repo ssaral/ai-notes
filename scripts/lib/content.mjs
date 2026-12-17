@@ -72,6 +72,7 @@ export function loadContent(contentDir = CONTENT) {
     concepts: loadPages(path.join(contentDir, 'concepts')),
     threads: loadPages(path.join(contentDir, 'threads')),
     realityChecks: loadPages(path.join(contentDir, 'reality-checks')),
+    capstones: loadPages(path.join(contentDir, 'capstones')),
     tracks,
   };
 }
