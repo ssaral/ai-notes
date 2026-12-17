@@ -3,7 +3,7 @@ id: expert-parallelism
 title: Expert parallelism
 summary: Place different MoE experts on different GPUs and route tokens between them.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [mixture-of-experts, data-parallelism]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,99 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [ep, all-to-all, moe-parallelism, token-dispatch]
+sources: [lepikhin-2020-gshard, fedus-2021-switch, deepseek-2024-v3, nccl-tests-performance]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import CapacityDrop from '@/components/figures/CapacityDrop.astro';
+
+## Why it exists
+
+A mixture-of-experts layer has many feed-forward "experts", but each token uses only a few of them (<C id="mixture-of-experts" />). That is what makes MoE cheap per token, and it is also what makes a full copy of all experts on every GPU wasteful: most of that memory would sit idle for any given token. Expert parallelism places different experts on different GPUs. Each token is sent to the GPUs holding its chosen experts, processed there, and sent back. GShard trained a translation model beyond 600B parameters this way (Lepikhin et al., 2020).
+
+## Plain-words intuition
+
+A hospital with specialists on different floors. Patients arrive at reception on every floor; each is sent to the specialist they need, wherever that is, and then returns. The building holds far more expertise than any single floor could, and each patient only uses one or two specialists.
+
+Where the analogy breaks: the specialists see patients in rounds of fixed size. If too many patients need the same specialist in one round, the extras are turned away, or the round has to be bigger and partly empty for everyone else.
+
+## Picture
+
+<Figure caption="Tokens dropped because an expert's capacity is full, with 8 experts and 4,096 tokens. A router that spreads tokens evenly drops about 2% at capacity factor 1.0 and none at 1.25; a router that favours some experts drops 14% at 1.0 and still 5% at 1.25.">
+  <CapacityDrop />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{capacity per expert} = \tb{c_{\text{cap}}} \times \frac{\text{tokens in the batch}}{\ta{\text{experts}}}"
+  read="each expert processes at most its fair share of the tokens, times a capacity factor that leaves some slack for uneven routing; tokens beyond that are dropped and pass through the layer's residual connection unchanged."
+  terms={[
+    { tex: 'c_{\\text{cap}}', symbol: 'c_cap', meaning: 'the capacity factor, typically 1.0 to 1.25' },
+    { tex: '\\text{experts}', symbol: 'n_dp, n_tp, n_pp, n_cp, n_ep', meaning: 'the number of experts, spread over n_ep GPUs' },
+  ]}
+/>
+
+Every MoE layer needs two all-to-all exchanges: dispatch (send each token to its experts' GPUs) and combine (send the results back), in the forward pass and again in the backward pass (Fedus et al., 2021). Fixed capacities keep every GPU's work and buffers the same size; a load-balancing loss keeps the router from overloading a few experts (<C id="load-balancing-loss" />, <C id="expert-capacity" />).
+
+**Worked example.** Eight GPUs with one expert each, 4,096 tokens, top-1 routing. A balanced router drops 1.8% of tokens at capacity factor 1.0 and none at 1.25; a skewed router drops 14% and 5.9%. With a model width of 4,096 in BF16, each GPU sends about 59 MB of tokens per MoE layer in the forward pass, dispatch and combine together.
+
+<Deeper title="Expert parallelism at DeepSeek-V3's scale">
+
+DeepSeek-V3, a 671B-parameter MoE with 37B parameters active per token, trained with 64-way expert parallelism across 8 nodes, 16-way pipeline parallelism and ZeRO-1 data parallelism, and no tensor parallelism (DeepSeek-AI, 2024). Because all-to-all traffic across nodes is the bottleneck, each token was allowed to reach experts on at most 4 nodes, and the DualPipe schedule overlapped the all-to-all communication with computation. Switch Transformers found that capacity factors of 1.0 to 1.25 worked well and, with a load-balancing loss, typically dropped under 1% of tokens (Fedus et al., 2021).
+
+</Deeper>
+
+## What it does in training
+
+- **Lets total parameters grow without growing per-GPU memory:** each GPU stores only its experts, plus the shared (attention) layers.
+- **Communication is all-to-all,** heavier and less regular than data parallelism's all-reduce; it prefers fast intra-node links and topology-aware routing.
+- **Load balance is a systems problem as well as a learning one:** an overloaded expert's GPU slows the whole step, or drops tokens.
+- **Composes with data parallelism:** the non-expert layers are usually data-parallel across the same GPUs (<C id="data-parallelism" />).
+
+## Check yourself
+
+<details>
+<summary>Why does expert parallelism need an all-to-all rather than an all-reduce?</summary>
+
+Each GPU has different tokens that must go to different GPUs: a personalized exchange, every GPU to every other. An all-reduce sums the same-shaped data from everyone, which is what gradients need but not what routing needs.
+</details>
+
+<details>
+<summary>What happens to a token that its expert has no room for?</summary>
+
+It is dropped for that layer: it skips the expert and passes on unchanged through the residual connection. A higher capacity factor drops fewer tokens but wastes computation on padding.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+tokens, experts, gpus = 4096, 8, 8                   # one expert per GPU
+
+def dropped(capacity_factor, popularity):
+    choice = rng.choice(experts, tokens, p=popularity)   # top-1 routing
+    load = np.bincount(choice, minlength=experts)
+    capacity = int(capacity_factor * tokens / experts)
+    return np.maximum(load - capacity, 0).sum() / tokens
+
+balanced = np.full(experts, 1 / experts)
+skewed = np.exp(0.5 * np.linspace(-1, 1, experts)); skewed /= skewed.sum()
+for cf in (1.0, 1.25, 2.0):
+    print(cf, f"{dropped(cf, balanced):.1%}", f"{dropped(cf, skewed):.1%}")
+# balanced: 1.8% at 1.0, 0.0% at 1.25; skewed: 14.0% at 1.0, 5.9% at 1.25; none at 2.0
+
+# All-to-all: each GPU sends the tokens routed to other GPUs' experts, and gets results back.
+d_model, bytes_per = 4096, 2
+sent = tokens * (gpus - 1) / gpus * d_model * bytes_per * 2   # dispatch + combine
+print(round(sent / 1e6, 1))                          # 58.7 MB per GPU per MoE layer, forward only
+```
+
+Megatron-Core, DeepSpeed-MoE and DeepEP (for all-to-all kernels) implement expert parallelism.

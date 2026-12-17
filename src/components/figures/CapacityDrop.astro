@@ -1,0 +1,15 @@
+---
+// Tokens dropped by MoE capacity limits, against the capacity factor, for a
+// router that spreads tokens evenly and one that favours some experts.
+import LineChart from './LineChart.astro';
+import { droppedFraction } from '../../lib/systems';
+import { RUN_COLORS } from '../../lib/palette';
+
+const cfs = Array.from({ length: 21 }, (_, i) => 0.75 + i * 0.0625);
+const series = [
+  { label: 'balanced router', color: RUN_COLORS[0], points: cfs.map((c) => [c, droppedFraction(c, 0)] as [number, number]) },
+  { label: 'skewed router (busiest expert gets ~2.7× the quietest)', color: RUN_COLORS[2], points: cfs.map((c) => [c, droppedFraction(c, 0.5)] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="capacity factor" yLabel="share of tokens dropped" xDomain={[0.75, 2]} yDomain={[0, 0.3]} xTicks={[0.75, 1, 1.25, 1.5, 1.75, 2]} width={520} height={250} />
