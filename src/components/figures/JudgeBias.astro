@@ -1,0 +1,17 @@
+---
+// A judge that favours the first answer it reads (a bonus of 1 in logits):
+// shown in one order it inflates answer A's win rate; judging both orders and
+// averaging removes most of the bias (src/lib/evaluation.ts).
+import LineChart from './LineChart.astro';
+import { judgedWinRate } from '../../lib/evaluation';
+import { RUN_COLORS } from '../../lib/palette';
+
+const ps = Array.from({ length: 41 }, (_, i) => 0.05 + i * 0.0225);
+const series = [
+  { label: 'unbiased judge', color: '#8a867d', dashed: true, points: ps.map((p) => [100 * p, 100 * p] as [number, number]) },
+  { label: 'A always shown first', color: RUN_COLORS[2], points: ps.map((p) => [100 * p, 100 * judgedWinRate(p, 1, false)] as [number, number]) },
+  { label: 'both orders, averaged', color: RUN_COLORS[0], points: ps.map((p) => [100 * p, 100 * judgedWinRate(p, 1, true)] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="how often people prefer answer A (%)" yLabel="judge's win rate for A (%)" xDomain={[0, 100]} yDomain={[0, 100]} xTicks={[0, 25, 50, 75, 100]} yTicks={[0, 25, 50, 75, 100]} width={460} height={300} />

@@ -1,16 +1,109 @@
 ---
 id: llm-as-judge
-title: LLM-as-judge
+title: LLM-as-a-judge
 summary: Use a strong model to grade open-ended answers, and the biases to watch for.
 region: evaluation
-status: stub
+status: draft
 requires: [benchmarks, in-context-learning]
 fixes: []
-same_idea_as: []
+same_idea_as: [rlaif]
 generalizes: []
-alternative_to: []
+alternative_to: [human-preference-arenas]
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [llm-judge, model-graded-evaluation, auto-evaluation, mt-bench, alpacaeval, position-bias, verbosity-bias]
+sources: [zheng-2023-judge, dubois-2024-lc-alpacaeval]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import JudgeBias from '@/components/figures/JudgeBias.astro';
+
+## Why it exists
+
+Most of what people ask an assistant has no single right answer: an explanation, an email, a plan. Benchmarks with checkable answers cannot score these, and human raters are slow and expensive. A strong model can be asked instead: "Which of these two answers is better, and why?" or "Score this answer from 1 to 10 against these criteria." Zheng et al. (2023) found that GPT-4 as a judge agreed with human preferences over 80% of the time, the same level at which humans agree with each other. That made model-graded evaluation the standard way to measure open-ended quality cheaply.
+
+## Plain-words intuition
+
+Asking an experienced colleague to grade essays. Fast and usually sensible, but they have habits: they like longer essays, they lean toward the first one they read, and they are generous to writing that sounds like their own.
+
+Where the analogy breaks: the model's habits are systematic, so they do not average out over many essays; they shift every score in the same direction, and anything optimized against the judge learns to exploit them.
+
+## Picture
+
+<Figure caption="A judge that favours the first answer it reads (a bonus of 1 in logits). If answer A is always shown first, a true 50-50 looks like a 73% win for A. Judging both orders and averaging brings the tie back to 50% and removes most of the distortion elsewhere." kind="synthetic">
+  <JudgeBias />
+</Figure>
+
+## The equation, decoded
+
+Agreement between a judge and humans is reported beyond what chance would give:
+
+<Eq
+  tex="\ta{\kappa} = \frac{p_o - p_e}{1 - p_e}"
+  read="p_o is how often the judge and the human pick the same answer; p_e is how often they would agree by chance given how often each picks each side. Kappa is the share of the possible improvement over chance that is actually achieved."
+  terms={[
+    { tex: '\\kappa', symbol: 'κ', meaning: "Cohen's kappa: 0 is chance agreement, 1 is perfect" },
+  ]}
+/>
+
+On a two-way choice where both raters pick each side half the time, chance agreement is 50%.
+
+**Worked example.** 80% agreement on such a choice is κ = 0.6. In the code below, a judge with a position bonus of 1 logit turns a true 50% preference into a 73.1% win rate when A always comes first, and a true 70% into 86.4%; averaging both orders gives 50% and 66.3%.
+
+## What it does in training
+
+- **Known biases.** Zheng et al. (2023) documented position bias (favouring the first or second slot), verbosity bias (favouring longer answers), self-enhancement bias (favouring the judge's own style) and limited ability to grade maths and reasoning. Swapping positions, giving the judge a reference answer and asking it to reason before its verdict reduce some of them.
+- **Length control.** Dubois et al. (2024) fit a model of the judge's preferences that includes the length difference, then read off the preference at equal length; this raised AlpacaEval's Spearman correlation with Chatbot Arena from 0.94 to 0.98.
+- **The judge is a reward model in disguise.** Anything trained or selected against a judge's scores will find what the judge over-rewards, as with any learned reward (<C id="reward-hacking" />). AI feedback for training, rather than evaluation, is the same idea (<C id="rlaif" />).
+- **Validate against people.** Measure the judge's agreement with human ratings on a sample of the actual task before trusting it there, and re-check when the judge model changes.
+
+<Deeper title="Pairwise or single scores?">
+
+Pairwise comparisons ("A or B?") are easier for both humans and models than absolute scores and give rankings directly, but they need a baseline to compare against and grow with the number of pairs. Single-answer grading on a rubric scales to any number of models, but absolute scores can miss small differences between two answers and shift more than pairwise verdicts when the judge model changes. Many evaluations use pairwise judgments against a fixed reference model.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>You fine-tune a model to maximize a judge's scores, and its answers get 40% longer while human raters see no improvement. What happened?</summary>
+
+The model found the judge's verbosity bias. Length raised the judge's scores without raising quality. Length-controlled scoring, a rubric that penalizes padding, or checking against human ratings would expose it.
+</details>
+
+<details>
+<summary>Why report kappa instead of raw agreement?</summary>
+
+Raw agreement depends on how lopsided the choices are. If one answer is better 90% of the time, a judge that always picks it agrees 90% without any judgment; kappa subtracts that chance level.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def kappa(p_observed, p_chance):                       # agreement beyond what chance would give
+    return (p_observed - p_chance) / (1 - p_chance)
+
+print(round(kappa(0.80, 0.50), 2))                      # 0.6: 80% agreement on a two-way choice
+
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+logit = lambda p: np.log(p / (1 - p))
+
+def judge_win_rate(true_pref, bias=1.0, both_orders=False):
+    a_first = sigmoid(logit(true_pref) + bias)         # the judge favours whichever answer it reads first
+    if not both_orders:
+        return a_first
+    return (a_first + sigmoid(logit(true_pref) - bias)) / 2
+
+for p in (0.5, 0.7):
+    print(p, round(float(judge_win_rate(p)), 3), round(float(judge_win_rate(p, both_orders=True)), 3))
+# 0.5 0.731 0.5    a tie looks like a clear win when A is always first
+# 0.7 0.864 0.663  averaging both orders removes most of the bias
+```
+
+Frameworks such as MT-Bench and AlpacaEval provide judge prompts, reference answers and position swapping.
