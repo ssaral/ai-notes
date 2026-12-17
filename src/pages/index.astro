@@ -1,7 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import ConceptLink from '../components/ConceptLink.astro';
-import { graph, href } from '../lib/graph';
+import { graph, capstones, href } from '../lib/graph';
 
 type Region = { id: string; number: number; title: string; summary: string };
 const regions = graph.regions as Region[];
@@ -29,6 +29,20 @@ const written = graph.nodes.filter((n) => n.status !== 'stub').length;
       </li>
     ))}
   </ul>
+
+  {capstones.length > 0 && (
+    <>
+      <h2>Or read a capstone</h2>
+      <ul class="concept-list">
+        {capstones.map((c) => (
+          <li>
+            <a href={href(`/capstones/${c.id}/`)}>{c.title}</a> <span class="badge">{c.concepts.length} concepts</span>
+            <span class="summary">{c.summary}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )}
 
   <h2>The map, by region</h2>
   {regions.map((r) => {

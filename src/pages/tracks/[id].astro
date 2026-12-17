@@ -1,7 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import ConceptLink from '../../components/ConceptLink.astro';
-import { graph, nodeById, href } from '../../lib/graph';
+import { graph, capstones as allCapstones, nodeById, href } from '../../lib/graph';
 
 export function getStaticPaths() {
   return graph.tracks.map((track) => ({ params: { id: track.id }, props: { track } }));
@@ -9,6 +9,7 @@ export function getStaticPaths() {
 
 const { track } = Astro.props;
 const trackTitle = new Map(graph.tracks.map((t) => [t.id, t.title]));
+const capstones = allCapstones.filter((c) => c.track === track.id);
 ---
 
 <Base title={track.title} description={track.goal}>
@@ -21,6 +22,11 @@ const trackTitle = new Map(graph.tracks.map((t) => [t.id, t.title]));
       {track.entry.map((id, i) => (<>{i > 0 && ', '}<a href={href(`/tracks/${id}/`)}>{trackTitle.get(id)}</a></>))}
     </p>
   )}
+  {capstones.map((c) => (
+    <p class="notice">
+      Read it as one story: the <a href={href(`/capstones/${c.id}/`)}>{c.title}</a> capstone.
+    </p>
+  ))}
   <ol class="track-steps">
     {track.concepts.map((id) => (
       <li>

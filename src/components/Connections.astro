@@ -2,7 +2,7 @@
 // The generated "Connections" section of a concept page. Never hand-written:
 // it comes from the typed edges in every page's frontmatter.
 import ConceptLink from './ConceptLink.astro';
-import { connectionsOf, graph, href } from '../lib/graph';
+import { connectionsOf, graph, capstones, href } from '../lib/graph';
 
 interface Props {
   id: string;
@@ -10,6 +10,7 @@ interface Props {
 
 const links = connectionsOf(Astro.props.id);
 const trackTitle = new Map(graph.tracks.map((t) => [t.id, t.title]));
+const capstoneTitle = new Map(capstones.map((c) => [c.id, c.title]));
 const hasAny = Object.values(links).some((v) => v.length > 0);
 ---
 
@@ -90,6 +91,12 @@ const hasAny = Object.values(links).some((v) => v.length > 0);
           <>
             <dt>Tracks</dt>
             <dd>{links.tracks.map((id, i) => (<>{i > 0 && ', '}<a href={href(`/tracks/${id}/`)}>{trackTitle.get(id)}</a></>))}</dd>
+          </>
+        )}
+        {links.capstones.length > 0 && (
+          <>
+            <dt>Capstones</dt>
+            <dd>{links.capstones.map((id, i) => (<>{i > 0 && ', '}<a href={href(`/capstones/${id}/`)}>{capstoneTitle.get(id)}</a></>))}</dd>
           </>
         )}
       </dl>
