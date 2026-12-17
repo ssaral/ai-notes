@@ -1,0 +1,29 @@
+---
+// Steps to serve 64 requests of uneven length with 8 slots: static batches
+// wait for each batch's longest request; continuous batching refills a slot as
+// soon as its request ends (src/lib/inference.ts).
+import { batchingSteps, requestLengths } from '../../lib/inference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const lens = requestLengths();
+const rows = [
+  { name: 'static batches', v: batchingSteps(lens, 8, false), c: RUN_COLORS[2] },
+  { name: 'continuous batching', v: batchingSteps(lens, 8, true), c: RUN_COLORS[0] },
+  { name: 'perfect packing', v: Math.ceil(lens.reduce((a, b) => a + b, 0) / 8), c: '#8a867d' },
+];
+const W = 560;
+const left = 170;
+const max = Math.max(...rows.map((r) => r.v));
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${W} ${rows.length * 40 + 10}`} width="100%" role="img" aria-label="Decode steps needed under static batching, continuous batching and perfect packing">
+    {rows.map((r, i) => (
+      <g>
+        <text x={left - 8} y={i * 40 + 26} text-anchor="end" class="fig-node-text">{r.name}</text>
+        <rect x={left} y={i * 40 + 10} width={(r.v / max) * (W - left - 80)} height="22" rx="3" fill={r.c} />
+        <text x={left + (r.v / max) * (W - left - 80) + 6} y={i * 40 + 26} class="fig-tick">{r.v.toLocaleString('en')} steps</text>
+      </g>
+    ))}
+  </svg>
+</div>

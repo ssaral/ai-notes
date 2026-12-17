@@ -3,14 +3,111 @@ id: continuous-batching
 title: Continuous batching
 summary: Add and remove requests from the running batch at every step instead of waiting for the whole batch to finish.
 region: inference
-status: stub
+status: draft
 requires: [prefill-and-decode, latency-and-throughput]
-fixes: []
+fixes:
+- node: latency-and-throughput
+  problem: A fixed batch runs until its longest request ends, so finished requests leave slots idle and new ones wait.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [iteration-level-scheduling, in-flight-batching, dynamic-batching]
+sources: [yu-2022-orca, kwon-2023-vllm, agrawal-2024-sarathi]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import BatchingBars from '@/components/figures/BatchingBars.astro';
+
+## Why it exists
+
+Batching requests together is how a GPU serves many users at once (<C id="latency-and-throughput" />). But generated replies differ wildly in length: one user asks for a yes or no, another for an essay. With a fixed batch, every request in it occupies its slot until the longest one finishes, and new requests queue until the whole batch is done. Orca's fix was to schedule at the level of single iterations: after every decode step, finished requests leave and waiting ones join (Yu et al., 2022). Every serving engine now works this way.
+
+## Plain-words intuition
+
+A restaurant that seats a group of eight and refuses to seat anyone new until all eight have left, even if seven ate a quick salad. Continuous batching gives each freed seat to the next person in the queue immediately.
+
+Where the analogy breaks: a newcomer cannot just sit down. Their prompt must be prefilled first, which is a much heavier pass than a decode step, and their KV cache needs memory (<C id="prefill-and-decode" />, <C id="paged-attention" />).
+
+## Picture
+
+<Figure caption="Decode steps to serve the same 64 requests (20 to 500 output tokens, most short) with 8 slots. Static batches take 3,388 steps because each batch waits for its longest request; refilling slots as they free up takes 1,305, close to the 1,132 of perfect packing." kind="synthetic">
+  <BatchingBars />
+</Figure>
+
+## The equation, decoded
+
+With requests of output lengths T₁, T₂, … served B at a time:
+
+<Eq
+  tex="\text{steps}_{\text{static}} = \sum_{\text{batches}} \max_{i \in \text{batch}} \ta{T}_i \qquad\qquad \text{steps}_{\text{continuous}} \approx \frac{\sum_i \ta{T}_i}{\tb{B}}"
+  read="a static batch costs as many steps as its longest member; continuous batching keeps every slot busy, so the total is close to all the tokens divided by the slots."
+  terms={[
+    { tex: 'T_i', symbol: 'T', meaning: 'the number of tokens request i generates' },
+    { tex: 'B', symbol: 'B', meaning: 'requests that can run at once (slots)' },
+  ]}
+/>
+
+The gap is largest when lengths vary most. With equal lengths the two are the same.
+
+**Worked example.** In the code below, 64 requests with lengths from 20 to 500 tokens, 8 at a time: static batching takes 3,388 steps, continuous batching 1,305, and the ideal is 1,132. Each step costs roughly the same in both, so that is about 2.6 times the throughput.
+
+## What it does at inference
+
+- **Higher throughput and lower waiting time at once:** no slot idles, and a new request starts at the next step instead of after the current batch. Orca reported 36.9 times the throughput of FasterTransformer on GPT-3 175B at the same latency (Yu et al., 2022).
+- **Prefill and decode share steps.** A joining request's prompt is processed in the same iteration as the others' decode steps. Orca batches the matrix multiplications across requests and runs attention per request; long prompts can still stall everyone, which chunked prefill limits (<C id="prefill-and-decode" />; Agrawal et al., 2024).
+- **Memory becomes the limit.** Requests come and go with unpredictable lengths, so reserving cache space for each at its maximum length wastes most of it; that is the problem PagedAttention solves (<C id="paged-attention" />; Kwon et al., 2023).
+- **Scheduling policy matters:** which waiting request to admit, and which running one to pause when memory runs out, trades fairness, latency and throughput.
+
+<Deeper title="Why it was not obvious">
+
+Before Orca, serving systems treated a batch as one unit of work: the framework ran the whole generation for the batch and returned all results together, because the requests' tensors had to be the same shape. Changing the batch every iteration needed per-request handling of the parts whose shapes differ, chiefly attention over different cache lengths, while batching everything else.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>All requests in a workload generate exactly 256 tokens and arrive together. Does continuous batching help?</summary>
+
+Hardly: every batch finishes at the same step, so no slot idles. The benefit comes from varying lengths and from requests arriving at different times.
+</details>
+
+<details>
+<summary>A serving engine refills slots instantly but still gets low throughput, with long queues. What else might limit the batch?</summary>
+
+Memory for the KV cache. If each request reserves space for the maximum length, few fit at once, so the slots that exist are always full but there are too few of them.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+n, slots = 64, 8
+u = (np.arange(n) * 37 % 64) / 63                       # a fixed shuffle of 0..1
+lengths = np.floor(20 + 480 * u**3).astype(int)          # 20 to 500 tokens: most short, a few long
+
+static = sum(int(lengths[i:i + slots].max()) for i in range(0, n, slots))   # each batch waits for its longest
+
+queue = [int(t) for t in lengths]
+running = [queue.pop(0) for _ in range(slots)]           # tokens left for each slot's request
+steps = 0
+while any(running):
+    steps += 1
+    for s in range(slots):
+        if running[s]:
+            running[s] -= 1
+            if running[s] == 0 and queue:
+                running[s] = queue.pop(0)                # refill the slot at once
+
+print(static, steps, int(np.ceil(lengths.sum() / slots)))   # 3388 1305 1132
+print(round(static / steps, 1))                          # 2.6 times fewer steps
+```
+
+vLLM, SGLang and TensorRT-LLM (which calls it in-flight batching) all schedule this way.
