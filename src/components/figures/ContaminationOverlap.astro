@@ -1,0 +1,26 @@
+---
+// n-gram overlap: an invented test question shares a run of 13 words with a
+// training document, so the question is flagged as possibly seen.
+const test = 'A baker sold 48 muffins in the morning and then sold half as many in the afternoon. How many muffins did she sell altogether?';
+const doc = '… homework help thread: A baker sold 48 muffins in the morning and then sold half as many in the afternoon … answer: 72 …';
+const shared = 'sold 48 muffins in the morning and then sold half as many in';
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 170" width="100%" role="img" aria-label="A test question and a training document share a 13-word run, highlighted">
+    <text x="10" y="20" class="fig-tick">test question</text>
+    <foreignObject x="10" y="26" width="580" height="48">
+      <p xmlns="http://www.w3.org/1999/xhtml" class="fig-fo">{test.split(shared)[0]}<mark>{shared}</mark>{test.split(shared)[1]}</p>
+    </foreignObject>
+    <text x="10" y="96" class="fig-tick">training document</text>
+    <foreignObject x="10" y="102" width="580" height="48">
+      <p xmlns="http://www.w3.org/1999/xhtml" class="fig-fo">{doc.split(shared)[0]}<mark>{shared}</mark>{doc.split(shared)[1]}</p>
+    </foreignObject>
+    <text x="10" y="164" class="fig-tick">Shared run: 13 words. Overlap checks flag any test item that shares a long enough n-gram with the training data.</text>
+  </svg>
+</div>
+
+<style>
+  .fig-fo { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text); text-align: left; }
+  .fig-fo mark { background: #f9dca4; color: #222; padding: 0 2px; border-radius: 2px; }
+</style>
