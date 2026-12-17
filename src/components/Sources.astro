@@ -1,17 +1,22 @@
 ---
 // The generated "Sources" section: ids from frontmatter, details from content/sources.yaml.
 import { sourceById } from '../lib/graph';
+import { REVIEW_DAYS } from '../../scripts/lib/checks.mjs';
 
 interface Props {
   ids: string[];
   lastReviewed?: Date;
+  /** The page's status; reviewed statuses (stable, evolving, frontier) get a next-review date. */
+  status?: string;
 }
 
 type Source = { id: string; title: string; authors?: string; year?: number; venue?: string; url?: string; note?: string };
 
-const { ids, lastReviewed } = Astro.props;
+const { ids, lastReviewed, status } = Astro.props;
 const sources = ids.map((id) => sourceById.get(id) as Source | undefined).filter((s): s is Source => Boolean(s));
 const reviewed = lastReviewed?.toISOString().slice(0, 10);
+const cadence = status ? (REVIEW_DAYS as Record<string, number>)[status] : undefined;
+const due = lastReviewed && cadence ? new Date(lastReviewed.getTime() + cadence * 86_400_000).toISOString().slice(0, 10) : undefined;
 ---
 
 {
@@ -31,7 +36,24 @@ const reviewed = lastReviewed?.toISOString().slice(0, 10);
           ))}
         </ul>
       )}
-      {reviewed && <p class="meta">Last reviewed {reviewed}.</p>}
+      {reviewed && (
+        <p class="meta">
+          Last reviewed {reviewed}.{status === 'draft' && ' Awaiting its first technical review.'}
+          {due && (
+            <>
+              {' '}
+              Next review due <span data-review-due={due}>{due}</span>.
+            </>
+          )}
+        </p>
+      )}
     </section>
   )
 }
+
+<script>
+  // The site is static, so "overdue" is decided in the reader's browser, not at build time.
+  for (const el of document.querySelectorAll<HTMLElement>('[data-review-due]')) {
+    if (new Date(`${el.dataset.reviewDue}T00:00:00Z`).getTime() < Date.now()) el.insertAdjacentText('afterend', ' (overdue)');
+  }
+</script>

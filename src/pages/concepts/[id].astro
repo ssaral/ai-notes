@@ -57,7 +57,7 @@ const target = redirectTo ? href(`/concepts/${redirectTo}/`) : null;
         <Content />
       </article>
       <Connections id={c.id} />
-      <Sources ids={c.sources} lastReviewed={c.status === 'stub' ? undefined : c.last_reviewed} />
+      <Sources ids={c.sources} lastReviewed={c.status === 'stub' ? undefined : c.last_reviewed} status={c.status} />
     </Base>
   )
 }

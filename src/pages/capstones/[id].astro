@@ -36,7 +36,7 @@ const { Content } = await render(entry);
       <article class="concept capstone-body">
         <Content />
       </article>
-      <Sources ids={cap.sources} lastReviewed={cap.status === 'stub' ? undefined : cap.last_reviewed} />
+      <Sources ids={cap.sources} lastReviewed={cap.status === 'stub' ? undefined : cap.last_reviewed} status={cap.status} />
     </div>
     <aside class="capstone-aside" aria-label="Concepts covered so far">
       <CapstoneMap concepts={concepts} />
