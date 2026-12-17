@@ -872,3 +872,158 @@
   year: 2023
   url: https://arxiv.org/abs/2307.09702
   note: Compiles a regular expression or grammar into a finite-state machine and indexes which vocabulary tokens are allowed in each state, so constrained decoding adds little overhead (the Outlines library).
+- id: brown-2020-gpt3
+  title: Language Models are Few-Shot Learners
+  authors: Tom B. Brown, Benjamin Mann, Nick Ryder, Melanie Subbiah, et al.
+  year: 2020
+  url: https://arxiv.org/abs/2005.14165
+  note: GPT-3 (175B) does tasks from instructions and demonstrations given purely as text, with no gradient updates; scaling greatly improves few-shot performance. Section 4 and Appendix C measure benchmark contamination with n-gram overlap and find little effect in most cases.
+- id: min-2022-demonstrations
+  title: "Rethinking the Role of Demonstrations: What Makes In-Context Learning Work?"
+  authors: Sewon Min, Xinxi Lyu, Ari Holtzman, Mikel Artetxe, Mike Lewis, Hannaneh Hajishirzi, Luke Zettlemoyer
+  year: 2022
+  url: https://arxiv.org/abs/2202.12837
+  note: Randomly replacing the labels in demonstrations barely hurts performance across 12 models; the label space, input distribution and format matter.
+- id: kojima-2022
+  title: Large Language Models are Zero-Shot Reasoners
+  authors: Takeshi Kojima, Shixiang Shane Gu, Machel Reid, Yutaka Matsuo, Yusuke Iwasawa
+  year: 2022
+  url: https://arxiv.org/abs/2205.11916
+  note: Adding "Let's think step by step" raised text-davinci-002 from 17.7% to 78.7% on MultiArith and from 10.4% to 40.7% on GSM8K.
+- id: turpin-2023
+  title: "Language Models Don't Always Say What They Think: Unfaithful Explanations in Chain-of-Thought Prompting"
+  authors: Miles Turpin, Julian Michael, Ethan Perez, Samuel R. Bowman
+  year: 2023
+  url: https://arxiv.org/abs/2305.04388
+  note: Chain-of-thought explanations can misrepresent why a model answered; biasing features such as always placing the answer at (A) go unmentioned and cut accuracy by up to 36% on 13 BIG-Bench Hard tasks.
+- id: lewis-2020-rag
+  title: Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks
+  authors: Patrick Lewis, Ethan Perez, Aleksandra Piktus, Fabio Petroni, Vladimir Karpukhin, et al.
+  year: 2020
+  url: https://arxiv.org/abs/2005.11401
+  note: A pretrained seq2seq model (parametric memory) plus a dense vector index of Wikipedia read by a neural retriever (non-parametric memory); passages fixed per sequence or per token; state of the art on three open-domain QA tasks.
+- id: karpukhin-2020-dpr
+  title: Dense Passage Retrieval for Open-Domain Question Answering
+  authors: Vladimir Karpukhin, Barlas Oğuz, Sewon Min, Patrick Lewis, Ledell Wu, Sergey Edunov, Danqi Chen, Wen-tau Yih
+  year: 2020
+  url: https://arxiv.org/abs/2004.04906
+  note: A dual encoder trained on question-passage pairs beats BM25 by 9 to 19 points absolute in top-20 retrieval accuracy.
+- id: liu-2023-lost-middle
+  title: "Lost in the Middle: How Language Models Use Long Contexts"
+  authors: Nelson F. Liu, Kevin Lin, John Hewitt, Ashwin Paranjape, Michele Bevilacqua, Fabio Petroni, Percy Liang
+  year: 2023
+  url: https://arxiv.org/abs/2307.03172
+  note: Performance is highest when the relevant information is at the start or end of the context and drops when it is in the middle, even for long-context models.
+- id: jelinek-1977
+  title: Perplexity, a measure of the difficulty of speech recognition tasks
+  authors: Frederick Jelinek, Robert L. Mercer, Lalit R. Bahl, James K. Baker
+  year: 1977
+  venue: Journal of the Acoustical Society of America 62(S1)
+  url: https://doi.org/10.1121/1.2016299
+  note: Introduces perplexity as a measure of task difficulty, in place of vocabulary size and branching factors.
+- id: gao-2020-pile
+  title: "The Pile: An 800GB Dataset of Diverse Text for Language Modeling"
+  authors: Leo Gao, Stella Biderman, Sid Black, et al.
+  year: 2020
+  url: https://arxiv.org/abs/2101.00027
+  note: Reports bits per UTF-8 byte, preferred over perplexity because it does not depend on the tokenizer; BPB = (tokens / bytes) × loss / ln 2, with 0.29335 GPT-2 tokens per byte on the Pile.
+- id: sclar-2024-formatting
+  title: "Quantifying Language Models' Sensitivity to Spurious Features in Prompt Design"
+  authors: Melanie Sclar, Yejin Choi, Yulia Tsvetkov, Alane Suhr
+  year: 2024
+  venue: ICLR 2024 (arXiv 2023)
+  url: https://arxiv.org/abs/2310.11324
+  note: Formatting changes alone move few-shot accuracy by up to 76 points for LLaMA-2-13B; the sensitivity persists with larger models, more examples and instruction tuning.
+- id: hendrycks-2021-mmlu
+  title: Measuring Massive Multitask Language Understanding
+  authors: Dan Hendrycks, Collin Burns, Steven Basart, Andy Zou, Mantas Mazeika, Dawn Song, Jacob Steinhardt
+  year: 2021
+  venue: ICLR 2021 (arXiv 2020)
+  url: https://arxiv.org/abs/2009.03300
+  note: MMLU, 57 tasks from elementary mathematics to law; the largest GPT-3 beat chance by almost 20 points on average.
+- id: wang-2024-mmlu-pro
+  title: "MMLU-Pro: A More Robust and Challenging Multi-Task Language Understanding Benchmark"
+  authors: Yubo Wang, Xueguang Ma, Ge Zhang, et al.
+  year: 2024
+  url: https://arxiv.org/abs/2406.01574
+  note: Built because MMLU scores had levelled off; ten options instead of four and harder reasoning questions drop accuracy by 16 to 33 points and halve prompt sensitivity.
+- id: cobbe-2021-gsm8k
+  title: Training Verifiers to Solve Math Word Problems
+  authors: Karl Cobbe, Vineet Kosaraju, Mohammad Bavarian, et al.
+  year: 2021
+  url: https://arxiv.org/abs/2110.14168
+  note: GSM8K, 8.5K grade-school math word problems; ranking many sampled solutions with a verifier improves accuracy.
+- id: chen-2021-codex
+  title: Evaluating Large Language Models Trained on Code
+  authors: Mark Chen, Jerry Tworek, Heewoo Jun, Qiming Yuan, et al.
+  year: 2021
+  url: https://arxiv.org/abs/2107.03374
+  note: HumanEval (164 hand-written problems) and the unbiased pass@k estimator 1 − C(n−c, k)/C(n, k) with n = 200; Codex solves 28.8% (70.2% with 100 samples); best temperature 0.2 for pass@1 and 0.8 for pass@100 for a 679M model.
+- id: rein-2023-gpqa
+  title: "GPQA: A Graduate-Level Google-Proof Q&A Benchmark"
+  authors: David Rein, Betty Li Hou, et al.
+  year: 2023
+  url: https://arxiv.org/abs/2311.12022
+  note: 448 questions in biology, physics and chemistry; experts 65% (74% discounting clear mistakes), non-experts 34% with over 30 minutes of web search, GPT-4 baseline 39%.
+- id: jimenez-2024-swebench
+  title: "SWE-bench: Can Language Models Resolve Real-World GitHub Issues?"
+  authors: Carlos E. Jimenez, John Yang, et al.
+  year: 2024
+  venue: ICLR 2024 (arXiv 2023)
+  url: https://arxiv.org/abs/2310.06770
+  note: 2,294 real GitHub issues with their pull requests from 12 Python repositories; the best model at launch, Claude 2, resolved 1.96%.
+- id: zhang-2024-gsm1k
+  title: A Careful Examination of Large Language Model Performance on Grade School Arithmetic
+  authors: Hugh Zhang, Jeff Da, et al.
+  year: 2024
+  url: https://arxiv.org/abs/2405.00332
+  note: GSM1k mirrors GSM8K with fresh problems; accuracy drops of up to 8%, systematic overfitting in several model families, and a positive relation (Spearman r² = 0.36) between how likely a model finds GSM8K examples and its gap.
+- id: oren-2024-contamination
+  title: Proving Test Set Contamination in Black Box Language Models
+  authors: Yonatan Oren, Nicole Meister, Niladri Chatterji, Faisal Ladhak, Tatsunori B. Hashimoto
+  year: 2024
+  venue: ICLR 2024 (arXiv 2023)
+  url: https://arxiv.org/abs/2310.17623
+  note: Without contamination all orderings of an exchangeable test set are equally likely; a model that prefers the canonical order has seen it. No training data or weights needed; little evidence of pervasive contamination in five public models.
+- id: zheng-2023-judge
+  title: Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena
+  authors: Lianmin Zheng, Wei-Lin Chiang, Ying Sheng, et al.
+  year: 2023
+  url: https://arxiv.org/abs/2306.05685
+  note: Position, verbosity and self-enhancement biases and limited reasoning in LLM judges; GPT-4 agrees with human preferences over 80% of the time, the level humans agree with each other.
+- id: dubois-2024-lc-alpacaeval
+  title: "Length-Controlled AlpacaEval: A Simple Way to Debias Automatic Evaluators"
+  authors: Yann Dubois, Balázs Galambosi, Percy Liang, Tatsunori B. Hashimoto
+  year: 2024
+  url: https://arxiv.org/abs/2404.04475
+  note: Regress the judge's preference on length difference and predict at zero difference; Spearman correlation with Chatbot Arena rises from 0.94 to 0.98.
+- id: singh-2025-leaderboard-illusion
+  title: The Leaderboard Illusion
+  authors: Shivalika Singh, Yiyang Nan, Alex Wang, Daniel D'Souza, et al.
+  year: 2025
+  url: https://arxiv.org/abs/2504.20879
+  note: Undisclosed private testing (27 private variants from Meta before Llama 4), unequal data access (Google 19.2%, OpenAI 20.4% of arena data) and gains of up to 112% on the arena distribution from arena data.
+- id: guo-2017-calibration
+  title: On Calibration of Modern Neural Networks
+  authors: Chuan Guo, Geoff Pleiss, Yu Sun, Kilian Q. Weinberger
+  year: 2017
+  url: https://arxiv.org/abs/1706.04599
+  note: Modern networks, unlike those of a decade earlier, are poorly calibrated; temperature scaling, a one-parameter form of Platt scaling, fixes it surprisingly well.
+- id: kadavath-2022
+  title: Language Models (Mostly) Know What They Know
+  authors: Saurav Kadavath, Tom Conerly, Amanda Askell, et al.
+  year: 2022
+  url: https://arxiv.org/abs/2207.05221
+  note: Larger models are well calibrated on multiple-choice and true/false questions in the right format; P(True) for self-evaluation, P(IK) for "I know", which calibrates less well on new tasks.
+- id: openai-2023-gpt4
+  title: GPT-4 Technical Report
+  authors: OpenAI
+  year: 2023
+  url: https://arxiv.org/abs/2303.08774
+  note: Figure 8, on an MMLU subset; the pre-trained model is highly calibrated (ECE 0.007) and post-training with PPO hurts calibration (ECE 0.074).
+- id: lmsys-2024-style-control
+  title: "Does style matter? Disentangling style and substance in Chatbot Arena"
+  authors: LMSYS (Chatbot Arena team)
+  year: 2024
+  url: https://lmsys.org/blog/2024-08-28-style-control
+  note: Controlling for answer length and markdown (headers, bold, list items) in the Bradley–Terry fit changes the Chatbot Arena ranking; the start of style-controlled ratings.
