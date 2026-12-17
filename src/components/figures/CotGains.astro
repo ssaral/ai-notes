@@ -1,0 +1,37 @@
+---
+// Reported accuracy with and without chain-of-thought prompting (Wei et al.,
+// 2022; Kojima et al., 2022).
+import { RUN_COLORS } from '../../lib/palette';
+
+const rows = [
+  { name: 'GSM8K, PaLM 540B, 8 worked examples', before: 17.9, after: 56.9, src: 'Wei et al.' },
+  { name: 'GSM8K, text-davinci-002, "Let\'s think step by step"', before: 10.4, after: 40.7, src: 'Kojima et al.' },
+  { name: 'MultiArith, text-davinci-002, "Let\'s think step by step"', before: 17.7, after: 78.7, src: 'Kojima et al.' },
+];
+const W = 600;
+const scale = (W - 70) / 100;
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${W} ${rows.length * 62 + 26}`} width="100%" role="img" aria-label="Accuracy with standard prompting and with chain of thought on three benchmark settings">
+    {[0, 25, 50, 75, 100].map((v) => (
+      <g>
+        <line x1={10 + v * scale} x2={10 + v * scale} y1="4" y2={rows.length * 62 + 4} class="fig-grid" />
+        <text x={10 + v * scale} y={rows.length * 62 + 20} text-anchor="middle" class="fig-tick">{v}%</text>
+      </g>
+    ))}
+    {rows.map((r, i) => (
+      <g>
+        <text x="10" y={i * 62 + 16} class="fig-node-text">{r.name}</text>
+        <rect x="10" y={i * 62 + 22} width={r.before * scale} height="12" rx="2" fill="#8a867d" />
+        <text x={14 + r.before * scale} y={i * 62 + 32} class="fig-tick">{r.before}%</text>
+        <rect x="10" y={i * 62 + 37} width={r.after * scale} height="12" rx="2" fill={RUN_COLORS[0]} />
+        <text x={14 + r.after * scale} y={i * 62 + 47} class="fig-tick">{r.after}%</text>
+      </g>
+    ))}
+  </svg>
+  <ul class="fig-legend">
+    <li><span class="swatch box" style="background:#8a867d"></span>answer directly</li>
+    <li><span class="swatch box" style={`background:${RUN_COLORS[0]}`}></span>reason step by step first</li>
+  </ul>
+</div>

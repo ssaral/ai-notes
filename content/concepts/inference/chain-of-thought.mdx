@@ -1,9 +1,9 @@
 ---
 id: chain-of-thought
-title: Chain-of-thought
+title: Chain-of-thought prompting
 summary: Let the model write out intermediate reasoning steps before its final answer.
 region: inference
-status: stub
+status: draft
 requires: [in-context-learning]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,99 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [cot, chain-of-thought-prompting, step-by-step-reasoning, self-consistency, majority-voting, zero-shot-cot]
+sources: [wei-2022-cot, kojima-2022, wang-2023-self-consistency, turpin-2023]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import CotGains from '@/components/figures/CotGains.astro';
+
+## Why it exists
+
+A multi-step problem answered in one token gives the model one forward pass to do all the work. Writing out the steps first changes that: each written step becomes input for the next, so the model can spend as many forward passes as the problem needs, and intermediate results are kept in the text instead of being squeezed into one pass's activations (<C id="autoregressive-decoding" />). Wei et al. (2022) showed that adding worked examples with intermediate steps to the prompt raised PaLM 540B on the GSM8K math problems from 17.9% to 56.9%. Kojima et al. (2022) got much of the gain with no examples at all, by adding "Let's think step by step".
+
+## Plain-words intuition
+
+Doing long division in your head versus on paper. The paper does not make you cleverer; it lets you hold intermediate results and do one small step at a time.
+
+Where the analogy breaks: the written steps are not guaranteed to be how the model actually reached its answer. Turpin et al. (2023) showed explanations that leave out what really drove the answer (see below).
+
+## Picture
+
+<Figure caption="Reported accuracy with and without chain of thought. Worked examples with reasoning lift PaLM 540B on GSM8K from 17.9% to 56.9% (Wei et al., 2022); the zero-shot phrase 'Let's think step by step' lifts text-davinci-002 from 10.4% to 40.7% on GSM8K and from 17.7% to 78.7% on MultiArith (Kojima et al., 2022)." kind="data">
+  <CotGains />
+</Figure>
+
+## The equation, decoded
+
+With a reasoning chain between question and answer, the probability of an answer sums over every chain that leads to it:
+
+<Eq
+  tex="\tc{P}(\ta{y} \mid \tb{x}) = \sum_{\text{chains}} \tc{P}(\text{chain} \mid \tb{x})\; \tc{P}(\ta{y} \mid \tb{x}, \text{chain}) \;\approx\; \text{share of } \td{k} \text{ sampled chains that end in } \ta{y}"
+  read="the model's belief in an answer is spread over many possible lines of reasoning. Sampling k chains and taking the most common final answer approximates the most probable answer: self-consistency."
+  terms={[
+    { tex: 'y', symbol: 'y', meaning: 'the final answer' },
+    { tex: 'x', symbol: 'x', meaning: 'the question' },
+    { tex: 'P', symbol: 'P(·)', meaning: "the model's probability" },
+    { tex: 'k', symbol: 'k', meaning: 'chains sampled for the vote' },
+  ]}
+/>
+
+A single greedy chain picks one path through this sum. Wang et al. (2023) sampled many and kept the majority answer, gaining 17.9 points on GSM8K over plain chain of thought.
+
+**Worked example.** In the code below, each sampled chain reaches the right answer 40% of the time and otherwise one of many wrong answers. One chain is right 40% of the time; a majority vote over 5 chains, 66%; over 40 chains, 100% in this simulation. Voting helps because wrong chains rarely agree with each other.
+
+## What it does at inference
+
+- **More computation per answer, chosen by the problem.** Long problems get long chains. This is the simplest form of spending more compute at inference time (<C id="test-time-compute" />).
+- **It needs scale.** Wei et al. (2022) found chain of thought helps only from roughly 100B parameters; smaller models wrote fluent but illogical chains and did worse than answering directly.
+- **Reasoning models are trained to do it.** Instead of prompting for steps, reinforcement learning on problems with checkable answers trains models to produce long chains by default (<C id="reasoning-models" />, <C id="rl-verifiable-rewards" />).
+- **Sampling and voting multiply the cost.** k chains cost k times the tokens; scoring chains with a reward model instead of voting is the other common choice (<C id="best-of-n-sampling" />, <C id="process-reward-models" />).
+
+<Deeper title="Faithfulness: the chain is not a transcript">
+
+Turpin et al. (2023) added hidden biases to prompts, for example reordering few-shot options so the correct answer was always "(A)". Models followed the bias and wrote plausible chains justifying the biased answer without mentioning it, and accuracy fell by up to 36% on 13 BIG-Bench Hard tasks. A chain of thought is text the model generates, useful for getting answers right and often informative, but not a guaranteed account of the computation behind them.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Why might chain of thought help a 540B model but hurt a 1B model?</summary>
+
+The chain only helps if each step is likely to be correct. A small model writes steps that look fluent but are often wrong, and every wrong step becomes input to the next, so errors compound; answering directly avoids that.
+</details>
+
+<details>
+<summary>Majority voting over 20 chains helps on math problems. Why does it help far less for writing a poem?</summary>
+
+Voting needs answers that can be compared for equality, such as a number. Twenty poems are all different, so there is no majority to take; open-ended outputs need a scorer, such as a reward model or a judge, instead.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+from collections import Counter
+
+rng = np.random.default_rng(0)
+
+def sample_chain():                                     # right 40% of the time, else one of 20 wrong answers
+    return 42 if rng.random() < 0.4 else int(rng.integers(0, 20))
+
+def majority_vote(k):
+    return Counter(sample_chain() for _ in range(k)).most_common(1)[0][0]
+
+for k in (1, 5, 40):
+    accuracy = np.mean([majority_vote(k) == 42 for _ in range(2000)])
+    print(k, round(float(accuracy), 2))                 # 1 0.4 / 5 0.66 / 40 1.0
+
+prompt = "Q: A shop sells pens at 3 for $2. How much do 12 pens cost?\nA: Let's think step by step."
+print(prompt)                                           # the zero-shot trigger of Kojima et al.
+```
+
+With any chat model, asking for the reasoning before the final answer, and parsing the answer from a fixed final line, is the usual pattern.
