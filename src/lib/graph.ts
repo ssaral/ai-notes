@@ -12,6 +12,9 @@ export const regionById = new Map(graph.regions.map((r: { id: string }) => [r.id
 export const sourceById = new Map(graph.sources.map((s: { id: string }) => [s.id, s]));
 export const checkById = new Map(graph.realityChecks.map((c) => [c.id, c]));
 export const threadById = new Map(graph.threads.map((t) => [t.id, t]));
+export type Capstone = { id: string; title: string; summary: string; status: string; track: string | null; concepts: string[] };
+export const capstones = (graph as unknown as { capstones: Capstone[] }).capstones;
+export const capstoneById = new Map(capstones.map((c) => [c.id, c]));
 
 export function href(path: string): string {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -35,5 +38,6 @@ export function connectionsOf(id: string) {
     tension: out('tension').map((e) => e.to),
     threads: graph.threads.filter((t) => t.members.includes(id)).map((t) => t.id),
     tracks: graph.tracks.filter((t) => t.concepts.includes(id)).map((t) => t.id),
+    capstones: capstones.filter((c) => c.concepts.includes(id)).map((c) => c.id),
   };
 }

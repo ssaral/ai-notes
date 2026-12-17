@@ -139,6 +139,18 @@ export function buildGraph(content, { layout = true } = {}) {
     sources: asList(rc.sources),
   }));
 
+  // Capstones list the concepts they link, in order of first mention, resolved from aliases.
+  const aliasTarget = new Map();
+  for (const c of content.concepts) for (const name of [c.id, ...asList(c.aliases)]) aliasTarget.set(name, c.id);
+  const capstones = (content.capstones ?? []).map((cap) => {
+    const concepts = [];
+    for (const m of (cap._body ?? '').matchAll(/<C\s+id="([^"]+)"/g)) {
+      const id = aliasTarget.get(m[1]);
+      if (id && !concepts.includes(id)) concepts.push(id);
+    }
+    return { id: cap.id, title: cap.title, summary: cap.summary, status: cap.status, track: cap.track ?? null, concepts };
+  });
+
   return {
     version: 1,
     regions: content.regions,
@@ -150,6 +162,7 @@ export function buildGraph(content, { layout = true } = {}) {
     threads,
     tracks,
     realityChecks,
+    capstones,
   };
 }
 
