@@ -27,6 +27,7 @@ npm test             # tests for the content rules
 npm run build        # validate + compile the graph + static build into dist/
 npm run report       # skeleton review: regions, hubs, longest chains, leaves, possible duplicates
 npm run check:code   # run the Python in every written page (needs python3 + numpy)
+npm run review       # review queue: overdue, due within 30 days, drafts awaiting first review
 ```
 
 Run `npm test` and `npm run build` before every commit. Both must pass.
@@ -83,7 +84,8 @@ sentence uses hand-built vectors, so its WidgetFrame fidelity is `illustration`)
 embeddings, so its fidelity is `illustration`) and `GrpoGroup`; and on `src/lib/systems.ts`:
 `Roofline`, `LossScale` and `PipelineSchedule`; and on `src/lib/inference.ts`: `SamplingLab`,
 `KvCache` and `Speculative`; and on `src/lib/evaluation.ts`: `PassAtK`, `Arena` and
-`CalibrationLab`.
+`CalibrationLab`; and on `src/lib/interp.ts`: `SuperpositionToy` (trains in the browser) and
+`InductionCopy`.
 Widgets go in a section the Intuition depth shows (usually "What it does in training"), never in
 "The equation, decoded", which that depth hides; the build fails if one is placed there.
 Every number quoted in a page's text is computed by code (the page's own
@@ -101,7 +103,8 @@ Minimal code, a figure, or a script), never by hand.
    seq2seq, but does not require LSTMs).
 3. **Non-stub pages follow the template**: the seven required sections, in order,
    at least one source, and a `last_reviewed` date. The build checks this. Pages about
-   running a trained model may title the fifth section "What it does at inference".
+   running a trained model may title the fifth section "What it does at inference";
+   interpretability pages may title it "What it is used for".
 4. **Facts are sourced; numbers are computed.** Open a source before adding it to
    `content/sources.yaml`. Generate worked-example numbers with code, never by hand.
 5. **One notation.** Symbols come from `content/notation.yaml`. Adam's betas are
@@ -118,6 +121,8 @@ Minimal code, a figure, or a script), never by hand.
    The softmax temperature is τ (T is the sequence length); GRPO's group size is bare G (a
    return is always G_t); √KL as a distance is d_KL (bare d is the model width); preference
    pairs are (x, y_w, y_l); Bradley–Terry scores are ξᵢ.
+   Bare κ is the condition number; Cohen's kappa is κ_C. Each symbol is defined once:
+   the build rejects a second entry for the same symbol.
    In systems pages, parallel degrees are n_dp, n_tp, n_pp, n_cp, n_ep and micro-batches n_mb
    (bare n is best-of-n); arithmetic intensity is I, peak compute and bandwidth F_peak and BW;
    the loss scale is S_loss, an FP8 block scale s_q, the MoE capacity factor c_cap; the online
@@ -161,12 +166,16 @@ written; 3b, the capstone page type and the "Life of a training run" capstone (6
 49 of them written, following Llama 3 405B), is written, so the Phase 4 gate is met in draft.
 The Life of a training run, Training at scale and Post-training tracks are drafts; the
 Tokenization and data track is still a stub (only its tokenization page is written).
-Phase 5 (regions 11 to 13 and the review cadence) runs in three parts: 5a, decoding and
-serving (13 inference pages, widgets SamplingLab, KvCache, Speculative, and the reality
-check "The most likely text is not the best text"), is written; 5b, prompting and
-evaluation (in-context learning, chain of thought, RAG, perplexity, evaluation,
-benchmarks, pass@k, contamination, LLM judges, arenas, calibration: 11 pages, widgets
-PassAtK, Arena, CalibrationLab), is written; next is 5c, interpretability, the frontier
-pages and review-cadence tooling. The site redesign comes last and is mostly the landing page; the
+Phase 5 (regions 11 to 13 and the review cadence) is written in draft, in three parts:
+5a, decoding and serving (13 inference pages, widgets SamplingLab, KvCache, Speculative,
+and the reality check "The most likely text is not the best text"); 5b, prompting and
+evaluation (11 pages, widgets PassAtK, Arena, CalibrationLab); 5c, interpretability
+(7 pages), the frontier pages (test-time compute, agentic RL, tokenizer-free models) and
+the review cadence: `npm run review` and the weekly "Review queue" workflow
+(`.github/workflows/review.yml`) that keeps one GitHub issue, labelled `review`, up to
+date. Overdue pages are build warnings, never errors, so the calendar cannot block a deploy.
+All six phases are now drafted. Next: the technical review of written pages (drafts
+move to stable, evolving or frontier as they pass), the remaining stubs, and the site
+redesign. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.

@@ -75,7 +75,7 @@ Every concept page has the same ten sections in the same order. A page covers on
    - What goes in: what you would observe (loss-curve shape, speed, stability), typical values with sources, failure symptoms and their usual fixes.
    - How: write "if you see X, suspect Y" lines. Every typical value carries a source or a run it came from.
    - Done when: at least one symptom-to-cause line exists and feeds the symptom index.
-   - Pages about running a trained model (decoding, serving, quantization) title this section “What it does at inference”; the build accepts either title.
+   - Pages about running a trained model (decoding, serving, quantization) title this section “What it does at inference”, and interpretability pages “What it is used for”; the build accepts all three titles.
 6. **Reality check** (only when theory and practice diverge)
    - What goes in: a short summary that links the full reality-check page (format in the Reality checks section).
    - Done when: the conditions under which each side holds are stated.
@@ -220,7 +220,9 @@ The training-at-scale pages settled the systems symbols. Parallel degrees are n\
 
 The decoding and serving pages added k\_top and p\_top for the top-k and top-p cutoffs, n\_beam for the beam width, α\_acc and n\_draft for speculative decoding’s acceptance rate and draft length, and c\_draft for a draft pass’s relative cost. The KV cache uses h\_kv for key-value heads and n\_bytes or n\_bits for the size of a stored number; quantization adds z\_q for the zero-point. The subscripts keep them apart from k (attempts in pass@k), n (best-of-n samples) and h (attention heads).
 
-The prompting and evaluation pages added PPL for perplexity; acc and conf for accuracy and stated confidence (acc\_m and conf\_m within a confidence bin); N\_eval and N\_m for questions evaluated and those in bin m; n\_s and c\_s for pass@k's samples and correct samples, because n is best-of-n; k\_ret for retrieved passages; and κ for chance-corrected agreement.
+The prompting and evaluation pages added PPL for perplexity; acc and conf for accuracy and stated confidence (acc\_m and conf\_m within a confidence bin); N\_eval and N\_m for questions evaluated and those in bin m; n\_s and c\_s for pass@k's samples and correct samples, because n is best-of-n; k\_ret for retrieved passages; and κ\_C for chance-corrected agreement (Cohen’s kappa), because bare κ is the condition number.
+
+The interpretability and frontier pages added h\_ℓ for the residual stream after layer ℓ (h\_t stays an RNN state) and W\_U for the unembedding; n\_feat and p\_on for a toy model’s feature count and how often each feature is active; f and x̂ for a sparse autoencoder’s feature activations and reconstruction, with λ\_sp for its sparsity weight because bare λ is weight decay; F(·) and x′ for the output an attribution explains and its baseline; p\_i for one sample’s chance of solving problem i; and H\_next for the entropy of the next byte.
 
 ## Visuals
 
@@ -263,6 +265,8 @@ Make a visual interactive only when the intuition comes from changing something.
 | pass@k explorer | tuned model’s coverage and reliability, k | A model that solves fewer problems reliably wins at pass@1 and loses at large k |
 | Arena simulator | number of votes, true gap between the top two, new votes | Close models need tens of thousands of votes to separate; overlapping intervals are ties |
 | Calibration lab | temperature | Temperature scaling moves confidence onto the diagonal without changing a single answer |
+| Superposition toy | how often each feature is active | Sparse features get packed into fewer dimensions; dense ones get dropped |
+| Induction copier | any token sequence, random repeated sequences | Copying what followed the last occurrence is useless the first time through and near perfect on a repeat |
 | Scaling-law explorer | parameters, tokens, compute | Compute-optimal versus inference-optimal choices |
 | Loss-curve gallery | pick a symptom | Spikes, plateaus, divergence and overfitting, each linked to causes |
 
@@ -476,6 +480,8 @@ Every concept goes from stub to published through the same nine steps. Each step
 | evolving | 6 months | a major paper or model release on the topic |
 | frontier | 3 months | any significant new result; may be promoted to evolving or retired |
 
+How the cadence runs: drafts wait for their first technical review and have no due date; once a page is stable, evolving or frontier, its next review falls due on this cadence. `npm run review` lists overdue pages, pages due within 30 days and drafts awaiting review. A weekly GitHub workflow posts that list to a single issue labelled `review`, edited in place and closed when nothing waits. Overdue pages are build warnings, never errors, so the calendar cannot block a deploy; each page shows its next review date, marked overdue in the reader’s browser once it passes.
+
 ## Roadmap
 
 The work runs in six phases, each opened by a gate. No dates are set yet; the phases fix the order, not the timing.
@@ -491,16 +497,20 @@ The work runs in six phases, each opened by a gate. No dates are set yet; the ph
 
 Phase 2 is the decisive gate: it fixes the page template, visual language and widget spec on about 15 concepts before anything scales. Once it passes, phases 3 to 5 can run in parallel.
 
-**Progress, as of 2026-12-18:** Phases 0 to 4 are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 4 ran in three parts. Part 1, pretraining at scale: twelve pages, two reality checks and three widgets. Part 2, post-training: twenty pages from base models and SFT through PPO, RLHF, DPO and GRPO to reasoning models and distillation, two reality checks and six widgets. Part 3: the rest of the training-at-scale track (twelve pages from GPU memory through the five kinds of parallelism to FlashAttention, FP8 and μP, with three widgets), then the capstone page type and the Life of a training run capstone, which meets the Phase 4 gate. Phase 5, frontier and upkeep, runs in three parts: 5a, decoding and serving (thirteen pages from autoregressive generation and sampling to the KV cache, batching, speculative decoding and quantization, one reality check and three widgets), is written; 5b, prompting and evaluation (eleven pages from in-context learning, chain of thought and RAG to perplexity, benchmarks, pass@k, contamination, LLM judges, arenas and calibration, with three widgets), is written; 5c is interpretability, the frontier pages and the review-cadence tooling. The technical review of written pages is still to come, and the site redesign comes last.
+**Progress, as of 2026-12-18:** All six phases are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 4 ran in three parts. Part 1, pretraining at scale: twelve pages, two reality checks and three widgets. Part 2, post-training: twenty pages from base models and SFT through PPO, RLHF, DPO and GRPO to reasoning models and distillation, two reality checks and six widgets. Part 3: the rest of the training-at-scale track (twelve pages from GPU memory through the five kinds of parallelism to FlashAttention, FP8 and μP, with three widgets), then the capstone page type and the Life of a training run capstone, which meets the Phase 4 gate. Phase 5, frontier and upkeep, ran in three parts: 5a, decoding and serving (thirteen pages from autoregressive generation and sampling to the KV cache, batching, speculative decoding and quantization, one reality check and three widgets), is written; 5b, prompting and evaluation (eleven pages from in-context learning, chain of thought and RAG to perplexity, benchmarks, pass@k, contamination, LLM judges, arenas and calibration, with three widgets), is written; 5c, interpretability (seven pages from mechanistic interpretability and superposition to sparse autoencoders, probes, the logit lens, induction heads and attribution), the frontier pages (test-time compute, agentic RL, tokenizer-free models) and the review-cadence tooling, with two widgets, is written. The technical review of written pages is still to come, and the site redesign comes last.
 
 ## Decisions, open questions and parking lot
 
-Forty-one decisions are made; six questions are still open.
+Forty-five decisions are made; six questions are still open.
 
 **Decision log** (newest first)
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-18 | Phase 5 drafted: all six phases now have written drafts | Next: technical review of the drafts, the remaining stubs, and the site redesign |
+| 2026-12-18 | Review cadence runs as a weekly review issue; overdue pages warn but never fail the build | Failing the build on a date would block unrelated deploys; the issue keeps overdue pages in front of a person instead |
+| 2026-12-18 | Interpretability pages may title the fifth section “What it is used for” | They describe methods for studying a model, not something that happens in training or inference |
+| 2026-12-18 | Each notation symbol is defined once; the build rejects a duplicate | Phase 5b reused κ, already the condition number, for Cohen’s kappa; it is now κ\_C |
 | 2026-12-18 | The build rejects a widget placed in “The equation, decoded” | The placement rule was broken twice by hand, so it is now a check with a test |
 | 2026-12-17 | Phase 5 runs in three parts: 5a decoding and serving, 5b prompting and evaluation, 5c interpretability, frontier pages and review cadence | 5a: thirteen inference pages; 5b: ten pages; 5c: seven interpretability and three frontier pages, plus the tooling that reports pages due for review |
 | 2026-12-17 | Pages about running a trained model may title the fifth section “What it does at inference” | The build reads it as “What it does in training”; the rest of the template is unchanged |
