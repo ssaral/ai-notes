@@ -30,11 +30,11 @@ const MAX_REQUIRES = 5;
 
 const asList = (value) => (value == null ? [] : Array.isArray(value) ? value : [value]);
 
-function daysBetween(a, b) {
+export function daysBetween(a, b) {
   return Math.floor((b.getTime() - a.getTime()) / 86_400_000);
 }
 
-function toDate(value) {
+export function toDate(value) {
   if (value instanceof Date) return value;
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return new Date(`${value}T00:00:00Z`);
   return null;
@@ -197,11 +197,9 @@ export function runChecks(content, { today = new Date() } = {}) {
     if (c.status !== 'stub' && !reviewed) err(where, 'last_reviewed must be a date (YYYY-MM-DD)');
     if (reviewed && REVIEW_DAYS[c.status] != null) {
       const age = daysBetween(reviewed, today);
-      if (age > REVIEW_DAYS[c.status]) {
-        const msg = `${c.status} page last reviewed ${age} days ago (limit ${REVIEW_DAYS[c.status]})`;
-        if (c.status === 'stable') warn(where, msg);
-        else err(where, msg);
-      }
+      // A warning, never an error: the calendar must not block a deploy. The weekly
+      // review workflow (npm run review) keeps overdue pages in front of a person.
+      if (age > REVIEW_DAYS[c.status]) warn(where, `${c.status} page last reviewed ${age} days ago (limit ${REVIEW_DAYS[c.status]}); see npm run review`);
     }
   }
 

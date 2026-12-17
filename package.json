@@ -15,6 +15,7 @@
     "preview": "astro preview",
     "test": "node --test \"scripts/**/*.test.mjs\"",
     "report": "node scripts/report.mjs",
+    "review": "node scripts/review.mjs",
     "check:code": "node scripts/check-code.mjs"
   },
   "dependencies": {

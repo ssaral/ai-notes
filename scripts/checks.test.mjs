@@ -75,10 +75,12 @@ test('a widget in "The equation, decoded" is an error', () => {
   assert.match(runChecks(c, { today: new Date('2026-12-08') }).errors.join('\n'), /widget sits in "The equation, decoded"/);
 });
 
-test('an overdue frontier page is an error', () => {
+test('an overdue frontier page is a warning, not an error', () => {
   const c = base();
   Object.assign(c.concepts[1], { status: 'frontier', sources: ['src-a'], last_reviewed: '2026-01-01', _body: fullBody });
-  assert.match(runChecks(c, { today: new Date('2026-12-08') }).errors.join('\n'), /frontier page last reviewed/);
+  const { errors, warnings } = runChecks(c, { today: new Date('2026-12-08') });
+  assert.deepEqual(errors, []);
+  assert.match(warnings.join('\n'), /frontier page last reviewed/);
 });
 
 test('a notation symbol defined twice is an error', () => {

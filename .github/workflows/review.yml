@@ -1,0 +1,44 @@
+# Keeps one GitHub issue, labelled "review", listing pages that are overdue for
+# review, due within 30 days, or still waiting for their first technical review.
+# Runs every Monday and on demand; edits the issue in place, and closes it when
+# nothing is waiting. Set the repository variable SITE_URL to link pages to the site.
+name: Review queue
+
+on:
+  schedule:
+    - cron: '30 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build the review queue
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          node scripts/review.mjs --markdown --out review.md
+          node scripts/review.mjs | tail -n 1 | tee summary.txt
+      - name: Update the review issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label create review --color FBCA04 --description "Pages due for review" 2>/dev/null || true
+          number=$(gh issue list --label review --state open --json number --jq '.[0].number')
+          if grep -q '^0 overdue, 0 due within 30 days, 0 awaiting' summary.txt; then
+            if [ -n "$number" ]; then gh issue close "$number" --comment "Nothing is waiting for review."; fi
+          elif [ -n "$number" ]; then
+            gh issue edit "$number" --body-file review.md
+          else
+            gh issue create --title "Review queue" --label review --body-file review.md
+          fi
