@@ -1,0 +1,15 @@
+---
+// FP8 E4M3 quantization error of ordinary values (standard deviation 0.01)
+// as one outlier grows, with one scale for all 1,024 values or one per 128.
+import LineChart from './LineChart.astro';
+import { fp8BlockError } from '../../lib/systems';
+import { RUN_COLORS } from '../../lib/palette';
+
+const outs = Array.from({ length: 26 }, (_, i) => 10 ** (-1 + i * 0.2));
+const series = [
+  { label: 'one scale per tensor', color: RUN_COLORS[2], points: outs.map((o) => [o, fp8BlockError(o, 1024).relRmsError] as [number, number]) },
+  { label: 'one scale per block of 128', color: RUN_COLORS[0], points: outs.map((o) => [o, fp8BlockError(o, 128).relRmsError] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="size of the outlier" yLabel="relative error of the other values" xLog xDomain={[0.1, 10000]} yDomain={[0, 1]} xTicks={[0.1, 1, 10, 100, 1000, 10000]} xTickLabels={['0.1', '1', '10', '100', '1K', '10K']} width={520} height={250} />

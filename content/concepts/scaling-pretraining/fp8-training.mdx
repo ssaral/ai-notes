@@ -3,7 +3,7 @@ id: fp8-training
 title: FP8 training
 summary: Train with 8-bit floating point for matrix multiplies, using fine-grained scaling to keep accuracy.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [mixed-precision, loss-scaling]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,102 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [numerical-precision]
-aliases: []
-sources: []
+aliases: [fp8, e4m3, e5m2, block-scaling, fine-grained-quantization]
+sources: [micikevicius-2022-fp8, deepseek-2024-v3, nvidia-h100, shah-2024-flashattention3]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import Fp8BlockScaling from '@/components/figures/Fp8BlockScaling.astro';
+
+## Why it exists
+
+Halving the bits per number again, from BF16 to FP8, halves memory traffic and, on H100-class GPUs, doubles the tensor cores' peak: 1,979 dense FP8 TFLOP/s against 989 for BF16 (NVIDIA). The difficulty is range. FP8 E4M3, the more precise of the two FP8 formats, covers numbers only from about 0.002 to 448 with full or partial precision (Micikevicius et al., 2022). Real tensors contain values over a much wider span, and a few outliers can be thousands of times larger than the rest. FP8 training works by scaling each small block of a tensor separately into FP8's range, and keeping the sensitive parts of the network in higher precision.
+
+## Plain-words intuition
+
+Photographing a scene that has both deep shadows and a bright lamp. One exposure for the whole picture either blows out the lamp or turns the shadows black. Exposing each small patch separately keeps detail everywhere; you just have to remember each patch's exposure setting.
+
+Where the analogy breaks: the "exposure" is a scale factor stored next to every block, and the matrix multiply must apply those factors correctly as it adds up products from different blocks.
+
+## Picture
+
+<Figure caption="Quantizing 1,024 values (spread 0.01) plus one outlier to FP8 E4M3. With one scale for the whole tensor, the outlier sets the scale and the ordinary values lose precision: 12% error, with a fifth of them rounded to zero when the outlier is 1,000. With one scale per block of 128 values, only the outlier's block suffers: 5% error.">
+  <Fp8BlockScaling />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tb{s_q} = \frac{\max_{i \in \text{block}} |x_i|}{448}, \qquad \hat{x}_i = \tb{s_q} \cdot \operatorname{round}_{\text{E4M3}}\!\Big(\frac{x_i}{\tb{s_q}}\Big)"
+  read="divide each block by a scale that maps its largest value to E4M3's largest number, round to FP8, and multiply back by the scale when the block is used."
+  terms={[
+    { tex: 's_q', symbol: 's_q', meaning: 'the block\'s scale, stored in higher precision next to the FP8 values' },
+  ]}
+/>
+
+E4M3 has 4 exponent and 3 mantissa bits and no infinities, so its largest value is 448; E5M2 trades a mantissa bit for range, up to 57,344 (Micikevicius et al., 2022). Products of FP8 numbers are accumulated in higher precision, since adding thousands of terms in FP8 would lose most of them.
+
+**Worked example.** 1,024 ordinary values with standard deviation 0.01 and one outlier of 1,000: one scale for the whole tensor leaves a 12.9% error on the ordinary values and rounds 16% of them to zero. One scale per 128 values: 5.1% error, 2.2% rounded to zero, all in the outlier's block.
+
+<Deeper title="How DeepSeek-V3 trained in FP8">
+
+DeepSeek-V3 ran most matrix multiplies in FP8 E4M3: activations scaled in tiles of 1 × 128 values and weights in blocks of 128 × 128, with partial sums promoted to FP32 every 128 elements. The embedding, output head, MoE gating, normalization and attention stayed in BF16 or FP32. Over about a trillion tokens, its FP8 loss stayed within 0.25% of a BF16 baseline (DeepSeek-AI, 2024). Micikevicius et al. (2022) had matched 16-bit quality with FP8 up to 175B parameters. FP8 also speeds up attention: FlashAttention-3 reaches close to 1.2 PFLOP/s in FP8 on an H100 (Shah et al., 2024).
+
+</Deeper>
+
+## What it does in training
+
+- **Up to twice the matmul throughput** and half the memory traffic of BF16, on GPUs with FP8 tensor cores.
+- **Scaling granularity matters:** per-tensor scales are simplest but fragile with outliers; per-block scales hold accuracy at a small bookkeeping cost.
+- **Not everything goes to FP8.** Master weights, optimizer state, normalization, softmax and the output layer stay in higher precision (<C id="mixed-precision" />).
+- **Validate against BF16:** compare loss curves over a long run; FP8 problems can show up late as divergence or loss spikes (<C id="loss-spikes" />).
+
+## Check yourself
+
+<details>
+<summary>Why does one large outlier ruin per-tensor FP8 scaling?</summary>
+
+The scale is set so the largest value maps to 448. If the outlier is 100,000 times bigger than typical values, the typical values land near or below FP8's smallest numbers and lose their precision or become zero.
+</details>
+
+<details>
+<summary>Why are FP8 products accumulated in higher precision?</summary>
+
+A matrix multiply adds up thousands of products. With only 3 mantissa bits, adding a small product to a large running sum would round it away; a higher-precision accumulator keeps them.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def to_e4m3(x):
+    """Round to FP8 E4M3: 3 mantissa bits, smallest exponent -6, largest value 448."""
+    a = np.minimum(np.abs(x), 448.0)
+    e = np.floor(np.log2(np.maximum(a, 2.0 ** -20)))
+    step = 2.0 ** (np.maximum(e, -6) - 3)            # spacing of representable numbers near a
+    return np.sign(x) * np.round(a / step) * step
+
+def quantize(x, block):                              # one scale s_q per block of `block` values
+    out = np.empty_like(x)
+    for i in range(0, len(x), block):
+        b = x[i:i + block]
+        s = np.abs(b).max() / 448.0                  # map the block's largest value to E4M3's max
+        out[i:i + block] = to_e4m3(b / s) * s
+    return out
+
+rng = np.random.default_rng(5)
+x = rng.normal(0, 0.01, 1024); x[17] = 1000.0        # ordinary activations plus one huge outlier
+ordinary = np.arange(1024) != 17
+for block in (1024, 128):                            # per-tensor scale vs one scale per 128 values
+    q = quantize(x, block)
+    err = np.linalg.norm((q - x)[ordinary]) / np.linalg.norm(x[ordinary])
+    print(block, f"error {err:.1%}", f"flushed to zero {np.mean(q[ordinary] == 0):.1%}")
+# per-tensor: 12.9% error, 16.1% rounded to 0; per block of 128: 5.1% error, 2.2% rounded to 0
+```
+
+NVIDIA's Transformer Engine (`te.fp8_autocast`) and PyTorch's `torchao.float8` provide FP8 training with scaling.
