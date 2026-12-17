@@ -776,3 +776,99 @@
   year: 2024
   url: https://github.com/pytorch/pytorch/blob/main/torch/amp/grad_scaler.py
   note: Dynamic loss scaling with defaults init_scale 2^16, growth_factor 2, backoff_factor 0.5, growth_interval 2000; a step with inf or NaN gradients is skipped and the scale halved.
+- id: holtzman-2020
+  title: The Curious Case of Neural Text Degeneration
+  authors: Ari Holtzman, Jan Buys, Li Du, Maxwell Forbes, Yejin Choi
+  year: 2020
+  venue: ICLR 2020 (arXiv 2019)
+  url: https://arxiv.org/abs/1904.09751
+  note: Maximizing likelihood when decoding gives bland, repetitive text; beam search gets stuck in repetition loops, and human text is much less probable token by token. Nucleus (top-p) sampling keeps the smallest set of tokens with cumulative probability at least p (0.95 in the main comparison).
+- id: fan-2018
+  title: Hierarchical Neural Story Generation
+  authors: Angela Fan, Mike Lewis, Yann Dauphin
+  year: 2018
+  url: https://arxiv.org/abs/1805.04833
+  note: Samples stories from the k = 10 most likely tokens (top-k sampling); beam search tended to give short, generic, repetitive text.
+- id: shazeer-2019-mqa
+  title: "Fast Transformer Decoding: One Write-Head is All You Need"
+  authors: Noam Shazeer
+  year: 2019
+  url: https://arxiv.org/abs/1911.02150
+  note: Multi-query attention shares one set of keys and values across heads; decoding is limited by loading keys and values, so it becomes much faster with minor quality loss.
+- id: ainslie-2023-gqa
+  title: "GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints"
+  authors: Joshua Ainslie et al.
+  year: 2023
+  url: https://arxiv.org/abs/2305.13245
+  note: Grouped-query attention uses more than one but fewer key-value heads than query heads; quality close to multi-head attention at speed close to multi-query.
+- id: pope-2022
+  title: Efficiently Scaling Transformer Inference
+  authors: Reiner Pope et al.
+  year: 2022
+  url: https://arxiv.org/abs/2211.05102
+  note: Analytical model of inference partitioning; latency vs utilization trade-off; multi-query attention allows 32x longer contexts; 29 ms per token (int8 weights) and 76% MFU for large-batch prompt processing on PaLM 540B.
+- id: yu-2022-orca
+  title: "Orca: A Distributed Serving System for Transformer-Based Generative Models"
+  authors: Gyeong-In Yu, Joo Seong Jeong, Geon-Woo Kim, Soojeong Kim, Byung-Gon Chun
+  year: 2022
+  venue: OSDI 2022
+  url: https://www.usenix.org/conference/osdi22/presentation/yu
+  note: Iteration-level scheduling (continuous batching) lets finished requests leave and new ones join every step; 36.9x the throughput of FasterTransformer at the same latency on GPT-3 175B.
+- id: kwon-2023-vllm
+  title: Efficient Memory Management for Large Language Model Serving with PagedAttention
+  authors: Woosuk Kwon et al.
+  year: 2023
+  url: https://arxiv.org/abs/2309.06180
+  note: Existing systems used only 20.4–38.2% of KV-cache memory for token states; PagedAttention stores the cache in fixed blocks (16 tokens by default) like virtual-memory pages; vLLM serves 2–4x more throughput at the same latency.
+- id: agrawal-2024-sarathi
+  title: Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve
+  authors: Amey Agrawal et al.
+  year: 2024
+  url: https://arxiv.org/abs/2403.02310
+  note: Prefill saturates compute but is slow; decode is fast per step but underuses compute. Chunked prefills with stall-free scheduling raised serving capacity 2.6x for Mistral-7B over vLLM.
+- id: zhong-2024-distserve
+  title: "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving"
+  authors: Yinmin Zhong et al.
+  year: 2024
+  url: https://arxiv.org/abs/2401.09670
+  note: Runs prefill and decode on different GPUs, tuned separately for time to first token and time per output token; up to 7.4x more requests within latency targets.
+- id: leviathan-2023
+  title: Fast Inference from Transformers via Speculative Decoding
+  authors: Yaniv Leviathan, Matan Kalman, Yossi Matias
+  year: 2023
+  venue: ICML 2023 (arXiv 2022)
+  url: https://arxiv.org/abs/2211.17192
+  note: A small draft model proposes γ tokens and the target model checks them in one pass; accept with probability min(1, p/q), resample from max(0, p − q) on rejection, so outputs follow the target exactly; (1 − α^(γ+1))/(1 − α) tokens per pass; 2–3x on T5-XXL.
+- id: chen-2023-speculative
+  title: Accelerating Large Language Model Decoding with Speculative Sampling
+  authors: Charlie Chen et al.
+  year: 2023
+  url: https://arxiv.org/abs/2302.01318
+  note: The same idea, independently; 2–2.5x faster decoding of Chinchilla 70B with the output distribution preserved.
+- id: dettmers-2022-int8
+  title: "LLM.int8(): 8-bit Matrix Multiplication for Transformers at Scale"
+  authors: Tim Dettmers, Mike Lewis, Younes Belkada, Luke Zettlemoyer
+  year: 2022
+  venue: NeurIPS 2022
+  url: https://arxiv.org/abs/2208.07339
+  note: Vector-wise int8 quantization plus a 16-bit path for the few outlier feature dimensions (over 99.9% of values stay 8-bit); halves memory with no degradation up to 175B.
+- id: frantar-2023-gptq
+  title: "GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers"
+  authors: Elias Frantar, Saleh Ashkboos, Torsten Hoefler, Dan Alistarh
+  year: 2023
+  venue: ICLR 2023 (arXiv 2022)
+  url: https://arxiv.org/abs/2210.17323
+  note: One-shot weight quantization to 3–4 bits using approximate second-order information; 175B models in about four GPU hours; about 3.25x faster on an A100.
+- id: lin-2024-awq
+  title: "AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration"
+  authors: Ji Lin et al.
+  year: 2024
+  venue: MLSys 2024 (arXiv 2023)
+  url: https://arxiv.org/abs/2306.00978
+  note: Protecting only 1% of salient weights, found from activations, greatly reduces quantization error; scales salient channels instead of mixing precisions; over 3x faster than FP16.
+- id: willard-2023
+  title: Efficient Guided Generation for Large Language Models
+  authors: Brandon T. Willard, Rémi Louf
+  year: 2023
+  url: https://arxiv.org/abs/2307.09702
+  note: Compiles a regular expression or grammar into a finite-state machine and indexes which vocabulary tokens are allowed in each state, so constrained decoding adds little overhead (the Outlines library).
