@@ -3,7 +3,7 @@ id: induction-heads
 title: Induction heads
 summary: Attention-head circuits that copy what followed an earlier occurrence of the current token; a mechanism behind in-context learning.
 region: evaluation
-status: stub
+status: draft
 requires: [mechanistic-interpretability, in-context-learning]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,103 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [induction-head, previous-token-head, copying-heads]
+sources: [elhage-2021-framework, olsson-2022-induction]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import InductionCircuit from '@/components/figures/InductionCircuit.astro';
+import InductionCopy from '@/widgets/InductionCopy';
+
+## Why it exists
+
+Language models get better at predicting a token the further into a document they are, because earlier text tells them what to expect (<C id="in-context-learning" />). Induction heads are the best-understood mechanism behind part of that. Studying small attention-only transformers, Elhage et al. (2021) found heads that search the context for earlier occurrences of the current token and, when they find one, look at the token that came next and copy it. Olsson et al. (2022) then argued that induction heads might be the mechanism for most in-context learning in large transformers, as preliminary and partly indirect evidence.
+
+## Plain-words intuition
+
+Reading a novel and meeting "Dr Z" for the second time. You do not need to understand anything about the character to guess the next part of the name: last time "Dr Z" was followed by "orbix", so it probably will be again.
+
+Where the analogy breaks: the copying is done by two separate attention heads in different layers cooperating, one of which never looks at the current token at all.
+
+## Picture
+
+<Figure caption="The two-head circuit. A previous-token head in an earlier layer writes, at each position, which token came just before it. At the second 'Z', an induction head looks for a position marked 'the token before me was Z', finds 'orb', and copies it as the prediction. The name is invented." kind="sketch">
+  <InductionCircuit />
+</Figure>
+
+## The equation, decoded
+
+The rule the circuit implements, for the token at position t:
+
+<Eq
+  tex="\text{predict } \ta{x}_{j+1}, \qquad j = \max\{\, j < t : \ta{x}_j = \ta{x}_t \,\}"
+  read="find the most recent earlier position holding the same token as now, and predict the token that followed it there. If there is none, the rule has nothing to say."
+  terms={[
+    { tex: 'x_t', symbol: 'x', meaning: 'the token at position t' },
+  ]}
+/>
+
+In attention terms, the induction head's query asks for "a position whose previous token was x_t", which only works because the previous-token head wrote that information into each position first (<C id="query-key-value" />). That is why the circuit needs at least two layers; Elhage et al. (2021) found one-layer attention-only models cannot form it.
+
+**Worked example.** In the code below, ten distinct random tokens are followed by the same ten again. The rule predicts none of the next tokens correctly on the first pass and all 9 on the repeat.
+
+## What it is used for
+
+<WidgetFrame
+  question="What does copying from earlier context buy, and when does it fail?"
+  tryThis="With the default repeated sequence the first half gets nothing right and the second half everything. Type a sentence with a repeated word followed by different words each time: the rule copies the most recent continuation, right or wrong."
+  fidelity="illustration"
+>
+  <InductionCopy client:visible />
+</WidgetFrame>
+
+- **A phase change you can see in the loss.** Olsson et al. (2022) found induction heads form at precisely the point where in-context learning sharply improves, visible as a bump in the training loss; they give six lines of evidence, causal for small attention-only models and correlational for larger ones with MLPs.
+- **Beyond literal copying.** Variants of the same circuit complete fuzzier patterns, such as translations or similar-looking tokens, which is how a simple copy rule may support more general in-context learning.
+- **A test case for interpretability.** Because the mechanism is simple and checkable, it is used to test interpretability tools and to study how circuits form during training (<C id="mechanistic-interpretability" />).
+
+<Deeper title="Why the loss bump is evidence">
+
+If one circuit forms at one moment and is responsible for a capability, the capability should jump at that moment too. Olsson et al. measured in-context learning as how much lower the loss is late in the context than early, and found it rose sharply exactly when induction heads appeared, across models of many sizes; changing the architecture to make induction heads easier to form moved the bump earlier. That timing is one of their six lines of evidence.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Why can't a single attention head implement the induction rule?</summary>
+
+The head at position t would need to attend to the position after an earlier copy of x_t, but a key at position j+1 does not, by itself, know which token was at j. A previous-token head must first copy that information into position j+1, so that the induction head's query can match it.
+</details>
+
+<details>
+<summary>On a page that repeats "the" many times, what does the copy rule predict after "the", and why is that a weakness?</summary>
+
+Whatever followed the most recent "the", even if a different word is much more likely here. Pure copying ignores meaning; models combine induction heads with everything else they know.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+half = [str(t) for t in rng.choice(list("ABCDEFGHJKLMNPQRSTUVWXYZ"), 10, replace=False)]
+tokens = half + half                                    # a random sequence, then the same again
+
+def induction_guess(tokens, t):                         # find the last earlier copy of tokens[t]...
+    for j in range(t - 1, -1, -1):
+        if tokens[j] == tokens[t]:
+            return tokens[j + 1]                        # ...and predict what came after it
+    return None
+
+right = [induction_guess(tokens, t) == tokens[t + 1] for t in range(len(tokens) - 1)]
+print(" ".join(tokens))                                 # N V L J E A X F Y B N V L J E A X F Y B
+print(sum(right[:10]), "of 10 on the first pass,", sum(right[10:]), "of 9 on the repeat")   # 0 and 9
+```
+
+In TransformerLens, the standard check for induction heads runs the model on a repeated random sequence and measures each head's attention from each token to the one after its earlier copy.

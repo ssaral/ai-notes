@@ -1,0 +1,23 @@
+---
+// The two-head induction circuit (Elhage et al., 2021; Olsson et al., 2022):
+// a previous-token head marks each position with the token before it; the
+// induction head finds the position marked with the current token and copies
+// it. The name is invented.
+const toks = ['Dr', 'Z', 'orb', 'ix', 'said', '…', 'Dr', 'Z'];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 190" width="100%" role="img" aria-label="Sequence Dr Z orb ix said … Dr Z; the induction head at the last Z attends to orb, which followed the earlier Z, and predicts orb">
+    {toks.map((t, i) => (
+      <g>
+        <rect x={20 + i * 70} y="100" width="56" height="30" rx="6" class="fig-node" />
+        <text x={48 + i * 70} y="120" text-anchor="middle" class="fig-node-text">{t}</text>
+      </g>
+    ))}
+    <path d="M 538 98 C 538 30, 188 30, 188 98" fill="none" stroke="#4e79a7" stroke-width="2.5" />
+    <text x="360" y="40" text-anchor="middle" class="fig-tick" style="fill:#4e79a7">induction head: attend to the token after the earlier "Z"</text>
+    <path d="M 188 132 C 188 160, 118 160, 118 132" fill="none" stroke="#f28e2b" stroke-width="2" />
+    <text x="150" y="176" text-anchor="middle" class="fig-tick" style="fill:#f28e2b">previous-token head</text>
+    <text x="590" y="152" text-anchor="end" class="fig-node-text">predicts "orb"</text>
+  </svg>
+</div>
