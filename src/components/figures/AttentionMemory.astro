@@ -1,0 +1,16 @@
+---
+// Memory to store one layer's attention scores (32 heads, BF16) against
+// sequence length, versus the per-row statistics FlashAttention keeps instead.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const Ns = Array.from({ length: 41 }, (_, i) => 2 ** (9 + i * 0.2));
+const heads = 32;
+const series = [
+  { label: 'standard: N × N scores per head (BF16)', color: RUN_COLORS[2], points: Ns.map((n) => [n, (n * n * heads * 2) / 1e9] as [number, number]) },
+  { label: 'FlashAttention: max and sum per row (FP32)', color: RUN_COLORS[0], points: Ns.map((n) => [n, (n * heads * 2 * 4) / 1e9] as [number, number]) },
+  { label: 'H100 memory: 80 GB', color: '#8a867d', dashed: true, points: Ns.map((n) => [n, 80] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="sequence length N (tokens)" yLabel="GB per layer" xLog yLog xDomain={[512, 131072]} yDomain={[1e-5, 2000]} xTicks={[512, 2048, 8192, 32768, 131072]} xTickLabels={['512', '2K', '8K', '32K', '128K']} width={520} height={270} />

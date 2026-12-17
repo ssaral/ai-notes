@@ -3,14 +3,115 @@ id: flash-attention
 title: FlashAttention
 summary: Compute exact attention in tiles that stay in fast on-chip memory, never storing the full attention matrix.
 region: architectures
-status: stub
+status: draft
 requires: [scaled-dot-product-attention, attention-cost, gpu-memory-and-bandwidth]
-fixes: []
+fixes:
+  - node: attention-cost
+    problem: Standard attention writes an N × N matrix to slow memory, so it is memory-bound and runs out of memory at long contexts.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: [compute-for-memory]
-aliases: []
-sources: []
+aliases: [flashattention, flashattention-2, flashattention-3, online-softmax, io-aware-attention, tiled-attention]
+sources: [dao-2022-flashattention, dao-2023-flashattention2, shah-2024-flashattention3, milakov-2018]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import AttentionMemory from '@/components/figures/AttentionMemory.astro';
+
+## Why it exists
+
+Standard attention computes an N × N matrix of scores, writes it to the GPU's main memory, reads it back for the softmax, writes the probabilities, and reads them again to multiply by the values. For long sequences that matrix is huge, and all the reading and writing makes attention memory-bound rather than compute-bound (<C id="gpu-memory-and-bandwidth" />). Dao et al. (2022) reorganized the computation so the full matrix is never stored: blocks of queries, keys and values are loaded into fast on-chip memory, and the softmax is computed incrementally. The result is exact attention with far fewer memory accesses; it made GPT-2 training 3 times faster at length 1K.
+
+## Plain-words intuition
+
+Ranking every applicant for a job without a big enough table to lay all the files out. You read them in small batches, keeping a running note of the best score so far and a running total. When a better applicant appears, you adjust your earlier totals by how much the bar has moved. At the end the result is exactly what you would have got with the giant table.
+
+Where the analogy breaks: the "running note" is a precise mathematical correction, not a judgment call, and the final result is identical to standard attention, up to floating-point rounding.
+
+## Picture
+
+<Figure caption="Memory to store one layer's attention scores for 32 heads, against sequence length. Standard attention needs 4.3 GB per layer at 8K tokens and exceeds an H100's 80 GB at 64K; FlashAttention keeps only two numbers per row: a few MB.">
+  <AttentionMemory />
+</Figure>
+
+## The equation, decoded
+
+The trick is the online softmax (Milakov and Gimelshein, 2018): process the keys in blocks, keeping for each query row a running maximum, a running sum of exponentials and a running output. For each new block of scores s:
+
+<Eq
+  tex="\ta{\tilde{m}}' = \max\big(\ta{\tilde{m}}, \max_j s_j\big), \quad \tb{\tilde{\ell}}' = e^{\ta{\tilde{m}} - \ta{\tilde{m}}'}\,\tb{\tilde{\ell}} + \sum_j e^{s_j - \ta{\tilde{m}}'}, \quad \tc{\tilde{o}}' = e^{\ta{\tilde{m}} - \ta{\tilde{m}}'}\,\tc{\tilde{o}} + \sum_j e^{s_j - \ta{\tilde{m}}'}\, v_j"
+  read="update the maximum, rescale what was accumulated under the old maximum, and add the new block's contributions; at the end, the output divided by the sum is exactly softmax(scores) times values."
+  terms={[
+    { tex: '\\tilde{m}', symbol: 'm̃, ℓ̃, õ', meaning: 'the running maximum score of the query row' },
+    { tex: '\\tilde{\\ell}', symbol: 'm̃, ℓ̃, õ', meaning: 'the running sum of exponentiated scores: the softmax denominator so far' },
+    { tex: '\\tilde{o}', symbol: 'm̃, ℓ̃, õ', meaning: 'the running weighted sum of value vectors v_j' },
+  ]}
+/>
+
+The backward pass does not store the probabilities either: it recomputes them block by block from the saved maximum and sum of each row, trading extra FLOPs for far fewer memory accesses (Dao et al., 2022; <C id="activation-checkpointing" />).
+
+**Worked example.** In the code below, attention over 256 tokens computed in blocks of 32 keys, with the running-maximum correction, matches standard attention exactly. Storing the scores for one layer at 8,192 tokens and 32 heads would take 4.3 GB in BF16.
+
+<Deeper title="FlashAttention-2 and -3">
+
+FlashAttention-2 cut the non-matmul work and split the computation better across the GPU, running about twice as fast and reaching 50–73% of an A100's peak (Dao, 2023). FlashAttention-3 uses the H100's asynchronous hardware to overlap data movement with computation and adds FP8, reaching up to 740 TFLOP/s in FP16, about 75% of peak, and close to 1.2 PFLOP/s in FP8 (Shah et al., 2024). The algorithm is the same; each version fits it more tightly to the hardware.
+
+</Deeper>
+
+## What it does in training
+
+- **Same result, less memory, more speed.** Attention memory grows linearly with sequence length instead of quadratically, which is what makes long-context training practical (<C id="long-context" />).
+- **It is exact.** Unlike sparse or linear attention, nothing is approximated (<C id="linear-attention" />).
+- **The compute is still quadratic.** FlashAttention removes the memory wall, not the N² arithmetic; very long sequences also need splitting across GPUs (<C id="context-parallelism" />).
+- **It is the default.** PyTorch's scaled-dot-product attention picks a FlashAttention kernel automatically when it can.
+
+## Check yourself
+
+<details>
+<summary>Why can't softmax simply be computed one block at a time without the correction?</summary>
+
+Each probability is divided by a sum over all keys, and for numerical safety the maximum over all keys is subtracted first. A block does not know either until every block has been seen; the running maximum and rescaling fix the earlier blocks' contributions once a larger score appears.
+</details>
+
+<details>
+<summary>FlashAttention does more arithmetic than standard attention in the backward pass. Why is it faster?</summary>
+
+Standard attention is limited by memory traffic, not arithmetic. Recomputing scores in fast on-chip memory is cheaper than writing and reading an N × N matrix to and from HBM.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+N, d, block = 256, 64, 32
+Q, K, V = (rng.normal(size=(N, d)) for _ in range(3))
+
+S = Q @ K.T / np.sqrt(d)                             # standard attention: the full N x N matrix
+P = np.exp(S - S.max(1, keepdims=True)); P /= P.sum(1, keepdims=True)
+standard = P @ V
+
+out = np.zeros((N, d)); m = np.full(N, -np.inf); l = np.zeros(N)   # running max and sum per row
+for j in range(0, N, block):                         # stream key/value blocks; never store N x N
+    s = Q @ K[j:j + block].T / np.sqrt(d)            # scores for one block: N x 32
+    m_new = np.maximum(m, s.max(1))
+    rescale = np.exp(m - m_new)                      # correct what was summed under the old max
+    p = np.exp(s - m_new[:, None])
+    l = l * rescale + p.sum(1)
+    out = out * rescale[:, None] + p @ V[j:j + block]
+    m = m_new
+out /= l[:, None]
+print(np.allclose(standard, out))                    # True: exact, not an approximation
+
+n, heads = 8192, 32
+print(n * n * heads * 2 / 1e9)                       # 4.294967296 GB per layer to store S in BF16
+```
+
+In PyTorch: `torch.nn.functional.scaled_dot_product_attention(q, k, v, is_causal=True)` uses a FlashAttention kernel on supported GPUs.
