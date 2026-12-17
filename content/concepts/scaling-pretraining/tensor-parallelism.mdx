@@ -3,14 +3,105 @@ id: tensor-parallelism
 title: Tensor parallelism
 summary: Split individual weight matrices across GPUs so each layer runs on several devices at once.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [data-parallelism, matrix-multiplication, transformer-block]
-fixes: []
+fixes:
+  - node: data-parallelism
+    problem: Data parallelism needs every layer to fit on one GPU.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [megatron-lm, intra-layer-parallelism, sequence-parallelism, column-parallel, row-parallel]
+sources: [shoeybi-2019, narayanan-2021, korthikanti-2022, dubey-2024-llama3, deepseek-2024-v3]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import TensorParallelMlp from '@/components/figures/TensorParallelMlp.astro';
+
+## Why it exists
+
+Some models are too large for one GPU's memory even for a single layer's weights and activations, and even when they fit, one GPU may be too slow per step. Tensor parallelism splits each layer's weight matrices across several GPUs, so every GPU holds a slice of every layer and computes its part of each matrix multiply. Shoeybi et al. (2019) showed a split of the transformer block that needs only two all-reduces per layer in the forward pass, and trained an 8.3B-parameter model across 512 GPUs this way (Megatron-LM).
+
+## Plain-words intuition
+
+Painting one huge mural with four painters standing side by side, each responsible for a vertical strip. They work at the same time on the same picture, and only need to coordinate where their strips meet.
+
+Where the analogy breaks: the painters must stop and coordinate after every layer, not just once. That frequent, all-to-all coordination is why tensor parallelism is kept to GPUs connected by the fastest links.
+
+## Picture
+
+<Figure kind="sketch" caption="The transformer MLP on two GPUs. The first matrix is split by columns, so each GPU applies GELU to its own half of the hidden units without talking to the other; the second is split by rows, so each GPU produces a partial output; one all-reduce adds them.">
+  <TensorParallelMlp />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\operatorname{GELU}(x\tb{A})\,\tc{B} = \sum_{i=1}^{\ta{n_{\text{tp}}}} \operatorname{GELU}(x\tb{A_i})\,\tc{B_i}, \qquad \tb{A} = [\tb{A_1}, \dots, \tb{A_{n_{\text{tp}}}}],\ \ \tc{B} = \begin{bmatrix} \tc{B_1} \\ \vdots \\ \tc{B_{n_{\text{tp}}}} \end{bmatrix}"
+  read="split the first matrix by columns and the second by rows; each GPU computes its own term with no communication, and summing the terms (one all-reduce) gives the exact result."
+  terms={[
+    { tex: 'n_{\\text{tp}}', symbol: 'n_dp, n_tp, n_pp, n_cp, n_ep', meaning: 'the number of GPUs sharing each layer' },
+    { tex: 'A', symbol: 'W', meaning: 'the MLP\'s first weight matrix, split by columns' },
+    { tex: 'B', symbol: 'W', meaning: 'the MLP\'s second weight matrix, split by rows' },
+  ]}
+/>
+
+GELU works element by element, so splitting by columns before it is safe. Attention is split by heads in the same pattern: each GPU computes a subset of heads, and the output projection is split by rows (Shoeybi et al., 2019). Per layer, two all-reduces in the forward pass and two in the backward.
+
+**Worked example.** An MLP with width 512 and hidden size 2,048, split four ways: each GPU holds a 512 × 512 slice of each matrix, a quarter of the weights, and the sum of the four partial outputs matches the single-GPU result exactly.
+
+<Deeper title="Where tensor parallelism fits">
+
+Its communication happens inside every layer, in the critical path, so it needs the fastest links: Narayanan et al. (2021) recommend tensor parallelism only within a server, up to the 8 GPUs connected by NVLink, and pipeline parallelism across servers. Activations that are not split, such as those around layer norm and dropout, can additionally be split along the sequence (sequence parallelism; Korthikanti et al., 2022). Llama 3 405B used tensor parallelism of 8 (Dubey et al., 2024). Not everyone uses it: DeepSeek-V3 was trained without tensor parallelism, relying on pipeline and expert parallelism and memory savings instead (DeepSeek-AI, 2024).
+
+</Deeper>
+
+## What it does in training
+
+- **Cuts per-GPU memory for weights, gradients, optimizer state and activations** by the tensor-parallel degree.
+- **Communication is frequent and synchronous,** so it lives within a node; across nodes it usually costs more than it saves.
+- **Smaller matrices per GPU** mean lower arithmetic intensity, so very high degrees run less efficiently (<C id="gpu-memory-and-bandwidth" />).
+- **Composes with the others:** tensor inside a node, pipeline across nodes, data parallel outermost (<C id="pipeline-parallelism" />, <C id="data-parallelism" />).
+
+## Check yourself
+
+<details>
+<summary>Why split the first MLP matrix by columns rather than rows?</summary>
+
+With a column split, each GPU gets complete hidden units, so it can apply GELU to them on its own. A row split would give each GPU partial sums of every hidden unit, which must be added up before GELU, costing an extra all-reduce.
+</details>
+
+<details>
+<summary>Why is tensor parallelism usually limited to 8 GPUs?</summary>
+
+It communicates inside every layer, so it needs very fast links. The GPUs inside one server are connected by NVLink; between servers the network is much slower.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+gelu = lambda z: 0.5 * z * (1 + np.tanh(0.7978845608 * (z + 0.044715 * z ** 3)))
+x = rng.normal(size=(16, 512))                       # 16 tokens, model width 512
+A = rng.normal(size=(512, 2048)) / 512 ** 0.5        # MLP up-projection
+B = rng.normal(size=(2048, 512)) / 2048 ** 0.5       # MLP down-projection
+full = gelu(x @ A) @ B                               # one GPU
+
+n_tp = 4
+A_parts = np.split(A, n_tp, axis=1)                  # columns of A: each GPU gets 512 hidden units
+B_parts = np.split(B, n_tp, axis=0)                  # matching rows of B
+partials = [gelu(x @ Ai) @ Bi for Ai, Bi in zip(A_parts, B_parts)]   # no communication needed
+out = sum(partials)                                  # the one all-reduce
+print(np.allclose(full, out), A_parts[0].shape, B_parts[0].shape)
+# True (512, 512) (512, 512): each GPU holds a quarter of the MLP's weights
+```
+
+Megatron-LM and PyTorch's `torch.distributed.tensor.parallel` (with `ColwiseParallel` and `RowwiseParallel`) implement this split.
