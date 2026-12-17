@@ -407,3 +407,53 @@
   meaning: how far an optimized policy has moved from where it started, √KL(π ‖ π_init); bare d is the model width
   shape: scalar ≥ 0
   introduced_in: reward-hacking
+- symbol: I
+  latex: I
+  meaning: arithmetic intensity, the floating-point operations a computation does per byte it moves to or from memory
+  shape: scalar, FLOPs per byte
+  introduced_in: gpu-memory-and-bandwidth
+- symbol: F_peak, BW
+  latex: F_{\text{peak}}, BW
+  meaning: a chip's peak compute in FLOP/s and its memory bandwidth in bytes/s
+  shape: scalars
+  introduced_in: gpu-memory-and-bandwidth
+- symbol: n_dp, n_tp, n_pp, n_cp, n_ep
+  latex: n_{\text{dp}}, n_{\text{tp}}, n_{\text{pp}}, n_{\text{cp}}, n_{\text{ep}}
+  meaning: parallel degrees, the number of GPUs that split the work along each dimension (data, tensor, pipeline, context, expert)
+  shape: integers
+  introduced_in: data-parallelism
+- symbol: n_mb
+  latex: n_{\text{mb}}
+  meaning: the number of micro-batches a batch is split into, for pipelining or gradient accumulation
+  shape: integer
+  introduced_in: gradient-accumulation
+- symbol: n_layers
+  latex: n_{\text{layers}}
+  meaning: the number of layers in the network
+  shape: integer
+  introduced_in: activation-checkpointing
+- symbol: S_loss
+  latex: S_{\text{loss}}
+  meaning: the loss scale, a factor the loss is multiplied by before the backward pass and the gradients divided by after it
+  shape: scalar, usually a power of 2
+  introduced_in: loss-scaling
+- symbol: s_q
+  latex: s_q
+  meaning: a quantization scale, the factor a block of numbers is divided by so it fits a low-precision format's range
+  shape: scalar per tensor, tile or block
+  introduced_in: fp8-training
+- symbol: d_base
+  latex: d_{\text{base}}
+  meaning: the width of the small proxy model whose tuned hyperparameters are transferred
+  shape: integer
+  introduced_in: mup
+- symbol: m̃, ℓ̃, õ
+  latex: \tilde{m}, \tilde{\ell}, \tilde{o}
+  meaning: the online softmax's running maximum, running denominator and running output for one query row
+  shape: scalar, scalar, vector of size d
+  introduced_in: flash-attention
+- symbol: c_cap
+  latex: c_{\text{cap}}
+  meaning: the capacity factor, how many times its fair share of tokens each expert may take
+  shape: scalar, typically 1.0 to 1.25
+  introduced_in: expert-parallelism
