@@ -1,0 +1,36 @@
+---
+// Memory for the weights of the three Llama 3 models at 16, 8 and 4 bits per
+// weight, against one H100's 80 GB.
+import { MODELS } from '../../lib/inference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const bitsList = [16, 8, 4];
+const W = 600;
+const left = 110;
+const max = 820;
+const sx = (gb: number) => left + (gb / max) * (W - left - 70);
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${W} ${MODELS.length * 70 + 30}`} width="100%" role="img" aria-label="Weight memory at 16, 8 and 4 bits for 8B, 70B and 405B models">
+    <rect x={left} y="4" width={sx(80) - left} height={MODELS.length * 70 + 4} style="fill:var(--border);fill-opacity:0.6" />
+    <text x={left + 4} y={MODELS.length * 70 + 22} class="fig-tick">shaded: fits in one H100's 80 GB</text>
+    {MODELS.map((m, i) => (
+      <g>
+        <text x={left - 8} y={i * 70 + 36} text-anchor="end" class="fig-node-text">{m.name.replace('Llama 3 ', '')}</text>
+        {bitsList.map((b, k) => {
+          const gb = (m.params * b) / 8 / 1e9;
+          return (
+            <g>
+              <rect x={left} y={i * 70 + 12 + k * 17} width={sx(gb) - left} height="14" rx="2" fill={RUN_COLORS[k]} />
+              <text x={sx(gb) + 5} y={i * 70 + 23 + k * 17} class="fig-tick">{gb.toFixed(0)} GB</text>
+            </g>
+          );
+        })}
+      </g>
+    ))}
+  </svg>
+  <ul class="fig-legend">
+    {bitsList.map((b, k) => <li><span class="swatch box" style={`background:${RUN_COLORS[k]}`}></span>{b}-bit weights</li>)}
+  </ul>
+</div>

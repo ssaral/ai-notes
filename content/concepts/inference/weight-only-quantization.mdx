@@ -3,7 +3,7 @@ id: weight-only-quantization
 title: GPTQ and AWQ
 summary: Quantize weights to 4 bits with error correction or activation-aware scaling instead of plain rounding.
 region: inference
-status: stub
+status: draft
 requires: [quantization]
 fixes:
 - node: quantization
@@ -13,6 +13,116 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [gptq, awq, int4-weights, w4a16, 4-bit-quantization]
+sources: [frantar-2023-gptq, lin-2024-awq, dubey-2024-llama3]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WeightMemoryBits from '@/components/figures/WeightMemoryBits.astro';
+
+## Why it exists
+
+At 4 bits per weight a 70B model drops from 140 GB to 35 GB and fits on one GPU, and decoding speeds up because a quarter of the bytes are read each step (<C id="prefill-and-decode" />). But rounding every weight to the nearest of 15 levels loses too much (<C id="quantization" />). Two post-training methods made 4-bit weights practical for large language models. **GPTQ** quantizes a layer's weights one column at a time and adjusts the remaining columns to cancel the error already made (Frantar et al., 2023). **AWQ** notices that a small fraction of weights matter most, the ones that meet large activations, and scales them up before rounding so they lose less (Lin et al., 2024). Both need only a small set of calibration inputs and no retraining.
+
+## Plain-words intuition
+
+A team splitting a restaurant bill and rounding each share to whole euros. Rounding each share on its own can leave the total several euros off. GPTQ rounds one person's share, then nudges the shares not yet rounded so the total stays right. AWQ makes sure the people who ordered the most get the most careful rounding.
+
+Where the analogy breaks: the "total" a layer must preserve is its output for realistic inputs, and how much each weight's error hurts depends on how those inputs are correlated, which GPTQ measures with a calibration set.
+
+## Picture
+
+<Figure caption="Memory for the weights of the three Llama 3 models at 16, 8 and 4 bits per weight. At 4 bits the 70B model needs 35 GB, under one H100's 80 GB with room left for the KV cache; 405B still needs about 203 GB." kind="computed">
+  <WeightMemoryBits />
+</Figure>
+
+## The equation, decoded
+
+Both methods aim at the layer's output on calibration inputs X, not at the weights themselves:
+
+<Eq
+  tex="\text{GPTQ: } \min_{\hat{W}} \big\lVert \ta{W} \tb{X} - \hat{W} \tb{X} \big\rVert^2 \qquad\qquad \text{AWQ: } \ta{W} \tb{X} \approx Q\big(\ta{W} \operatorname{diag}(s)\big)\, \operatorname{diag}(s)^{-1} \tb{X}"
+  read="GPTQ chooses quantized weights so the layer's outputs on real inputs change as little as possible. AWQ multiplies the weights of important input channels by s before quantizing them and divides the inputs by s, which leaves the layer unchanged before rounding but shrinks the relative error on those channels."
+  terms={[
+    { tex: 'W', symbol: 'W', meaning: "a layer's weight matrix in full precision; Ŵ is its quantized version" },
+    { tex: 'X', symbol: 'x', meaning: 'a batch of calibration inputs to the layer, one per column' },
+  ]}
+/>
+
+GPTQ solves its problem greedily: quantize one column, then update all later columns using the inverse of XXᵀ, the second-order information about how inputs co-vary. AWQ's s holds one factor per input channel, set to (the channel's mean activation size)^α, with α chosen by a grid search; Q is ordinary rounding with a scale per group.
+
+**Worked example.** In the code below, a 128 × 128 layer with correlated inputs, quantized to 4 bits with one scale per row: plain rounding changes the outputs by 12.1%, AWQ-style scaling by 10.9%, and GPTQ's error correction by 6.4%. In this toy the inputs are strongly correlated, which is what GPTQ exploits; on real models the comparison depends on the model.
+
+## What it does at inference
+
+- **4-bit weights, little loss.** GPTQ quantized 175B-parameter models to 3 or 4 bits in about 4 GPU hours, with little loss in accuracy, enough to run such a model on a single GPU (Frantar et al., 2023).
+- **Faster decoding.** GPTQ's kernels ran about 3.25 times faster than FP16 on an A100 and 4.5 times on an A6000; AWQ's implementation ran more than 3 times faster than the Hugging Face FP16 implementation (Frantar et al., 2023; Lin et al., 2024). The speedup comes from reading fewer bytes, so it is largest at small batch sizes.
+- **Protect the salient weights.** Lin et al. (2024) found that protecting only 1% of salient weights, chosen by the size of the activations they meet, greatly reduces the error. AWQ needs no backpropagation or reconstruction, so it is less likely to overfit its calibration set.
+- **Weights only.** Activations stay in 16 bits, and the 4-bit weights are expanded on chip before the multiplication. That helps memory-bound decoding most; compute-bound prefill gains little (<C id="latency-and-throughput" />).
+
+<Deeper title="Where GPTQ comes from">
+
+GPTQ builds on Optimal Brain Quantization, which adapts the Optimal Brain Surgeon pruning method: removing or changing one weight raises the loss by an amount set by the Hessian, here 2XXᵀ for a layer's squared output error, and the best compensation for the other weights follows from its inverse. Quantizing weights one at a time with this compensation was too slow for billions of weights. GPTQ quantizes all rows in the same column order, so one inverse Hessian serves every row, and updates in blocks for speed (Frantar et al., 2023).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Why does GPTQ need calibration data, while plain rounding does not?</summary>
+
+It minimizes the error in the layer's outputs, which depends on which input directions occur and how they co-vary. That information, XXᵀ, can only come from running real inputs through the model.
+</details>
+
+<details>
+<summary>AWQ multiplies a channel's weights by s and divides its input by s. Why does that reduce error if the product is unchanged?</summary>
+
+Only the weights are rounded. Scaling a channel's weights up makes the rounding step smaller relative to them, so the error on that channel, which matters most because its inputs are large, shrinks. The cost is a slightly coarser grid for the other weights in the group, which matter less.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+d_in, d_out, n = 128, 128, 1024
+W = rng.normal(size=(d_out, d_in)) * 0.02
+mix = rng.normal(size=(d_in, 16))                           # inputs share a few common directions
+X = (mix @ rng.normal(size=(16, n)) + 0.3 * rng.normal(size=(d_in, n))) * np.geomspace(0.3, 3, d_in)[:, None]
+
+def quant(M, scale):                                        # 4-bit symmetric round-to-nearest
+    return np.clip(np.round(M / scale), -7, 7) * scale
+
+def out_err(W_hat):                                         # relative change in the layer's outputs
+    return float(np.linalg.norm((W - W_hat) @ X) / np.linalg.norm(W @ X))
+
+scale = np.abs(W).max(axis=1, keepdims=True) / 7            # one scale per output row
+print("round to nearest", round(out_err(quant(W, scale)), 4))          # 0.1213
+
+H = X @ X.T / n                                             # GPTQ: one column at a time,
+U = np.linalg.cholesky(np.linalg.inv(H + 1e-4 * np.eye(d_in))).T      # error pushed onto later columns
+Q = W.copy()
+for j in range(d_in):
+    q = quant(Q[:, j], scale[:, 0])
+    e = (Q[:, j] - q) / U[j, j]
+    Q[:, j + 1:] -= np.outer(e, U[j, j + 1:])
+    Q[:, j] = q
+print("GPTQ", round(out_err(Q), 4))                         # 0.0641
+
+act = np.abs(X).mean(axis=1)                                # AWQ: scale channels by activation size
+errs = []
+for a in np.linspace(0, 1, 11):
+    Ws = W * act ** a
+    errs.append(out_err(quant(Ws, np.abs(Ws).max(axis=1, keepdims=True) / 7) / act ** a))
+print("AWQ", round(min(errs), 4))                           # 0.1092
+
+for params in [8e9, 70e9, 405e9]:                           # weight memory in GB at 16, 8 and 4 bits
+    print([round(params * bits / 8 / 1e9, 1) for bits in (16, 8, 4)])
+```
+
+Hugging Face Transformers loads GPTQ and AWQ checkpoints directly; vLLM serves both.
