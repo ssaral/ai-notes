@@ -3,7 +3,7 @@ id: gradient-accumulation
 title: Gradient accumulation
 summary: Add up gradients over several small batches before one update, to reach a large batch on limited memory.
 region: training-dynamics
-status: stub
+status: draft
 requires: [batch-size, training-loop]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,97 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [compute-for-memory]
-aliases: []
-sources: []
+aliases: [micro-batching, accumulation-steps]
+sources: [huang-2019-gpipe, narayanan-2021]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import AccumulationTimeline from '@/components/figures/AccumulationTimeline.astro';
+
+## Why it exists
+
+The batch size is a training choice: it affects how noisy each update is and how well the run uses its data (<C id="batch-size" />). How many examples fit through a GPU at once is a hardware limit, set by activation memory. Gradient accumulation separates the two. Run several small micro-batches one after another, add their gradients into the same buffer, and take a single optimizer step at the end. The update is the same as for one big batch; only the memory needed is that of one micro-batch.
+
+## Plain-words intuition
+
+Carrying shopping home in several trips because you only have two hands. The fridge ends up just as full as if you had carried it all at once; it just takes longer.
+
+Where the analogy breaks: the trips are not free. Each micro-batch runs at a smaller size, which can use the GPU less efficiently, and the total time per update grows with the number of micro-batches.
+
+## Picture
+
+<Figure kind="sketch" caption="Four micro-batches run forward and backward in turn, each adding a quarter of its gradient into one buffer; then one optimizer step. Only one micro-batch's activations are in memory at a time.">
+  <AccumulationTimeline />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tc{g} = \frac{1}{\ta{n_{\text{mb}}}} \sum_{j=1}^{\ta{n_{\text{mb}}}} \tb{g_j}"
+  read="the gradient for the update is the average of the micro-batches' gradients, which equals the gradient of the whole batch when the micro-batches are the same size."
+  terms={[
+    { tex: 'n_{\\text{mb}}', symbol: 'n_mb', meaning: 'the number of micro-batches accumulated per update' },
+    { tex: 'g_j', symbol: 'g', meaning: 'the mean gradient of micro-batch j' },
+    { tex: 'g', symbol: 'g', meaning: 'the gradient the optimizer step uses' },
+  ]}
+/>
+
+The effective batch size is the micro-batch size times the number of accumulated micro-batches times the number of data-parallel GPUs (<C id="data-parallelism" />).
+
+**Worked example.** Eight micro-batches of 64 examples, each gradient divided by 8 and added up, give exactly the gradient of one batch of 512. The pitfall comes with variable-length text: if two micro-batches have 100 and 10 tokens and losses summing to 50 and 9, the average of their per-micro-batch means is 0.7, but the true mean over all tokens is 0.536. Normalize by the total number of tokens in the whole accumulated batch, not per micro-batch.
+
+<Deeper title="The same idea inside pipelines">
+
+Pipeline parallelism also splits a batch into micro-batches, to keep its stages busy, and accumulates their gradients before one update (Huang et al., 2019; Narayanan et al., 2021). There, more micro-batches shrink the idle "bubble" at the start and end of each step (<C id="pipeline-parallelism" />). The rule for normalizing the loss is the same in both cases.
+
+</Deeper>
+
+## What it does in training
+
+- **Reaches a target batch size on fewer or smaller GPUs,** at the cost of more time per update.
+- **Batch-dependent layers see only the micro-batch.** Batch normalization statistics come from each micro-batch, not the full batch; transformers use layer norm, which is unaffected (<C id="layer-normalization" />).
+- **Skip communication until the last micro-batch.** With data parallelism, gradients need to be all-reduced only once per update; DDP's `no_sync()` skips it for the earlier micro-batches.
+- **Normalize by the right count:** the total number of examples or tokens in the accumulated batch.
+
+## Check yourself
+
+<details>
+<summary>You accumulate 4 micro-batches but forget to divide by 4. What changes?</summary>
+
+The gradient is 4 times too large, which acts like a 4× larger learning rate for SGD. Adam mostly divides the scale out, but its epsilon and any gradient clipping threshold now behave differently.
+</details>
+
+<details>
+<summary>Does gradient accumulation reduce the memory for weights and optimizer state?</summary>
+
+No. It only reduces activation memory, by processing fewer examples at once. Weights, gradients and optimizer state are the same size; reducing those needs sharding (<C id="zero-fsdp" />).
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(1)
+X, y = rng.normal(size=(512, 4)), rng.normal(size=512)
+w = rng.normal(size=4)
+grad = lambda Xb, yb: 2 * Xb.T @ (Xb @ w - yb) / len(yb)
+
+big = grad(X, y)                                     # one batch of 512 (if it fit in memory)
+acc = np.zeros(4)
+for chunk in np.split(np.arange(512), 8):            # 8 micro-batches of 64
+    acc += grad(X[chunk], y[chunk]) / 8              # divide by the number of micro-batches
+print(np.allclose(big, acc))                         # True: identical update
+
+# Pitfall: micro-batches with different numbers of tokens.
+tokens = [100, 10]                                   # loss summed over tokens in each micro-batch
+sums = [50.0, 9.0]
+print(round(float(np.mean([s / t for s, t in zip(sums, tokens)])), 3), round(sum(sums) / sum(tokens), 3))
+# 0.7 vs 0.536: averaging per-micro-batch means over-weights the short one
+```
+
+In PyTorch: call `loss.backward()` on each micro-batch (scaled by 1/n_mb) and `optimizer.step(); optimizer.zero_grad()` only after the last.
