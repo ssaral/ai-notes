@@ -19,13 +19,15 @@ interface Props {
   xDomain?: [number, number];
   yDomain?: [number, number];
   xTicks?: number[];
+  /** Optional text for each x tick, in the same order as xTicks (e.g. '4K' for 4096). */
+  xTickLabels?: string[];
   yTicks?: number[];
   width?: number;
   height?: number;
   title?: string;
 }
 
-const { series, xLabel, yLabel, xLog = false, yLog = false, width = 560, height = 300, title } = Astro.props;
+const { series, xLabel, yLabel, xLog = false, yLog = false, width = 560, height = 300, title, xTickLabels } = Astro.props;
 const left = 56;
 const right = 16;
 const top = 14;
@@ -60,8 +62,8 @@ const paths = series.map((s) => ({
         <text x={left - 8} y={sy(t) + 4} text-anchor="end" class="fig-tick">{fmt(t)}</text>
       </g>
     ))}
-    {xTicks.map((t) => (
-      <text x={sx(t)} y={height - bottom + 18} text-anchor="middle" class="fig-tick">{fmt(t)}</text>
+    {xTicks.map((t, i) => (
+      <text x={sx(t)} y={height - bottom + 18} text-anchor="middle" class="fig-tick">{xTickLabels?.[i] ?? fmt(t)}</text>
     ))}
     <line x1={left} x2={width - right} y1={height - bottom} y2={height - bottom} class="fig-axis" />
     <line x1={left} x2={left} y1={top} y2={height - bottom} class="fig-axis" />
