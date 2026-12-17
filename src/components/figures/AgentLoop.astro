@@ -1,0 +1,26 @@
+---
+// An agent episode: the policy writes reasoning and tool calls, the
+// environment returns observations, and a reward arrives only at the end.
+const steps = [
+  { who: 'model', text: 'think, then call run_tests()' },
+  { who: 'env', text: '3 tests fail: TypeError in parse()' },
+  { who: 'model', text: 'open parse.py, edit line 42' },
+  { who: 'env', text: 'file saved' },
+  { who: 'model', text: 'call run_tests()' },
+  { who: 'env', text: 'all tests pass' },
+];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 270" width="100%" role="img" aria-label="Alternating model actions and environment observations over six steps, with a reward at the end">
+    {steps.map((s, i) => (
+      <g>
+        <rect x={s.who === 'model' ? 20 : 220} y={10 + i * 34} width="300" height="26" rx="6" class="fig-node" style={s.who === 'model' ? 'stroke:#4e79a7' : 'stroke:#f28e2b'} />
+        <text x={s.who === 'model' ? 30 : 230} y={28 + i * 34} class="fig-tick">{s.who === 'model' ? 'action' : 'observation'}: {s.text}</text>
+      </g>
+    ))}
+    <rect x="420" y="214" width="160" height="30" rx="8" fill="#59a14f" fill-opacity="0.85" />
+    <text x="500" y="234" text-anchor="middle" class="fig-node-text" style="fill:#fff">reward 1 at the end</text>
+    <text x="20" y="264" class="fig-tick">Only the model's own tokens are trained on; observations are masked from the loss.</text>
+  </svg>
+</div>
