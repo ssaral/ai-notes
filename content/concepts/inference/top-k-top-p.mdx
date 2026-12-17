@@ -3,7 +3,7 @@ id: top-k-top-p
 title: Top-k and top-p sampling
 summary: Sample only from the most likely tokens, cutting off the long tail of unlikely ones.
 region: inference
-status: stub
+status: draft
 requires: [sampling-temperature]
 fixes:
 - node: sampling-temperature
@@ -13,6 +13,109 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [top-k-sampling, top-p-sampling, nucleus-sampling, truncation-sampling]
+sources: [holtzman-2020, fan-2018]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import TruncationCompare from '@/components/figures/TruncationCompare.astro';
+
+## Why it exists
+
+Sampling from a language model's full distribution gives every one of its tens of thousands of tokens some chance. Each unlikely token is rare, but together they are not, and a single bad draw can derail everything after it (<C id="sampling-temperature" />). Truncation removes the tail before sampling. **Top-k** keeps a fixed number of the most likely tokens; Fan et al. (2018) used k = 10 for story generation. **Top-p**, or nucleus sampling, keeps the smallest set of most likely tokens whose probabilities add up to at least p, so the number kept adapts to how sure the model is (Holtzman et al., 2020).
+
+## Plain-words intuition
+
+A panel judging a talent show by audience vote, where a handful of people always vote for something absurd. Top-k says: only the k acts with the most votes are eligible. Top-p says: keep adding acts from the top until they hold 90% of the votes, then stop. When one act is a runaway favourite, top-p keeps only it; when the vote is split, top-p keeps many.
+
+Where the analogy breaks: after truncation the remaining probabilities are scaled back up to sum to one, so the kept tokens all become a little more likely than the model said.
+
+## Picture
+
+<Figure caption="Which tokens each method keeps, for a confident and an uncertain distribution. When one token has 87% of the probability, top-p (p = 0.9) keeps 2 tokens while top-k (k = 5) keeps 5. When the top token has only 12%, top-p keeps 11 of 12, while top-k's 5 cover barely half the probability." kind="synthetic">
+  <TruncationCompare />
+</Figure>
+
+## The equation, decoded
+
+Top-p keeps the nucleus, the smallest set of tokens whose total probability reaches the cutoff, and renormalizes:
+
+<Eq
+  tex="\tc{V}^{(p)} = \text{smallest top-ranked set with} \sum_{x \in \tc{V}^{(p)}} \ta{P}(x) \ge \tb{p_{\text{top}}}, \qquad \ta{P}'(x) = \begin{cases} \dfrac{\ta{P}(x)}{\sum_{x' \in \tc{V}^{(p)}} \ta{P}(x')} & x \in \tc{V}^{(p)} \\[4pt] 0 & \text{otherwise} \end{cases}"
+  read="rank tokens by probability, add them from the top until the total reaches p_top, drop the rest, and divide the kept probabilities by their total. Top-k is the same with the set fixed at the k_top most likely tokens."
+  terms={[
+    { tex: 'P', symbol: 'P(·)', meaning: "the model's next-token probability (after temperature)" },
+    { tex: 'p_{\\text{top}}', symbol: 'k_top, p_top', meaning: 'the probability mass to keep, usually 0.9 to just under 1' },
+    { tex: 'V^{(p)}', symbol: 'V', meaning: 'the kept part of the vocabulary' },
+  ]}
+/>
+
+Holtzman et al. (2020) note that p is usually set between 0.9 and 1, and used 0.95 in their main comparison.
+
+**Worked example.** For the twelve candidates after "The cat sat on the", top-k with k = 3 keeps "mat", "floor" and "sofa", which become 53.1%, 29.2% and 17.7% after renormalizing. Top-p with p = 0.9 keeps 5 tokens; with 0.95, 7.
+
+## What it does at inference
+
+- **Removes the absurd tail** while keeping variety among plausible tokens. Holtzman et al. (2020) found nucleus sampling closest to human text among the methods they compared.
+- **Top-p adapts; top-k does not.** A fixed k is too many when the model is sure (admitting junk) and too few when many continuations are fine.
+- **Combined with temperature.** Implementations usually apply temperature first, then the cutoffs, so a high temperature spreads probability and top-p trims what that spreading drags into the tail.
+- **Defaults are product choices,** tuned for what each use wants: factual answers tolerate less tail than brainstorming.
+
+<Deeper title="Order of operations matters">
+
+Temperature changes the probabilities, so the same p keeps more tokens at high temperature than at low. Applying top-k and top-p one after the other is also not the same as either alone: in Hugging Face Transformers, for example, top-k runs first and top-p then works on the k survivors, renormalized.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>The model puts 97% on one token. What do top-p = 0.9 and top-k = 40 each do?</summary>
+
+Top-p keeps only that token, since it alone reaches 0.9: the step becomes greedy. Top-k keeps 40 tokens, so 3% of the time it still samples from 39 alternatives, some of them likely to be junk.
+</details>
+
+<details>
+<summary>Why renormalize after truncation instead of sampling from the kept probabilities as they are?</summary>
+
+Kept probabilities no longer sum to one, so they are not a distribution to sample from. Dividing by their total keeps their relative sizes and makes them sum to one again.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def softmax(z):
+    e = np.exp(z - z.max())
+    return e / e.sum()
+
+def top_k(p, k):
+    keep = np.argsort(p)[::-1][:k]
+    q = np.zeros_like(p); q[keep] = p[keep]
+    return q / q.sum()
+
+def top_p(p, cutoff):
+    order = np.argsort(p)[::-1]
+    n = int(np.searchsorted(np.cumsum(p[order]), cutoff - 1e-12)) + 1   # smallest prefix reaching the cutoff
+    q = np.zeros_like(p); q[order[:n]] = p[order[:n]]
+    return q / q.sum()
+
+p = softmax(np.array([4.2, 3.6, 3.1, 2.6, 2.4, 1.9, 1.5, 1.1, 0.2, -0.6, -1.2, -2.0]))
+print(np.round(top_k(p, 3)[:3], 3))                                  # [0.531 0.292 0.177]
+print(int((top_p(p, 0.9) > 0).sum()), int((top_p(p, 0.95) > 0).sum()))   # 5 7
+
+confident = softmax(np.array([6, 3.2, 2.6, 2.1, 1.8, 1.2, 0.9, 0.5, 0.2, 0, -0.3, -0.6]))
+uncertain = softmax(np.array([2.0, 1.9, 1.85, 1.8, 1.7, 1.65, 1.6, 1.5, 1.45, 1.4, 1.3, 1.2]))
+for d in (confident, uncertain):
+    kept_by_k = np.sort(d)[::-1][:5].sum()                           # mass top-k (k = 5) keeps
+    print(round(float(d.max()), 3), int((top_p(d, 0.9) > 0).sum()), round(float(kept_by_k), 3))
+# 0.865 2 0.977   confident: top-p keeps 2 tokens
+# 0.119 11 0.516  uncertain: top-p keeps 11; top-k's 5 hold half the probability
+```
+
+In Hugging Face Transformers: `generate(..., do_sample=True, top_k=50, top_p=0.95)`.
