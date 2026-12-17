@@ -1,0 +1,17 @@
+---
+// Estimating pass@k for a problem solved 5% of the time, from 20 samples:
+// the average of the plug-in estimate 1 − (1 − c/n)^k falls short; Chen et
+// al.'s estimator is exactly right on average (src/lib/evaluation.ts).
+import LineChart from './LineChart.astro';
+import { estimatorMeans, passAtKTrue } from '../../lib/evaluation';
+import { RUN_COLORS } from '../../lib/palette';
+
+const ks = Array.from({ length: 20 }, (_, i) => i + 1);
+const series = [
+  { label: 'true pass@k', color: '#8a867d', dashed: true, points: ks.map((k) => [k, 100 * passAtKTrue(0.05, k)] as [number, number]) },
+  { label: 'unbiased estimator, on average', color: RUN_COLORS[0], points: ks.map((k) => [k, 100 * estimatorMeans(0.05, 20, k).unbiased] as [number, number]) },
+  { label: 'plug-in 1 − (1 − c/n)^k, on average', color: RUN_COLORS[2], points: ks.map((k) => [k, 100 * estimatorMeans(0.05, 20, k).naive] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="k" yLabel="pass@k (%)" xDomain={[1, 20]} yDomain={[0, 70]} xTicks={[1, 5, 10, 15, 20]} yTicks={[0, 20, 40, 60]} width={520} height={250} />

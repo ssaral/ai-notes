@@ -3,7 +3,7 @@ id: pass-at-k
 title: pass@k
 summary: The chance that at least one of k sampled answers is correct, and how to estimate it without bias.
 region: evaluation
-status: stub
+status: draft
 requires: [benchmarks, sampling-temperature]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,114 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [pass-at-1, passk, pass-k, maj-at-k, unbiased-pass-at-k]
+sources: [chen-2021-codex, yue-2025-passk, cobbe-2021-gsm8k]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import PassAtKBias from '@/components/figures/PassAtKBias.astro';
+import PassAtK from '@/widgets/PassAtK';
+
+## Why it exists
+
+For code, an answer can be checked by running it: unit tests pass or fail. That makes a different question worth asking. Not only "is the model's answer right?" but "if it may try k times, does at least one attempt pass?", which is what a programmer who can run the tests and keep the working version cares about. Chen et al. (2021) made this the headline metric of HumanEval: Codex solved 28.8% of its 164 problems with one sample and 70.2% with 100 samples per problem. They also showed how to estimate it without bias, which the obvious method does not do.
+
+## Plain-words intuition
+
+A basketball player's chance of scoring at least once in k free throws. A player who scores 30% of the time almost surely scores once in ten attempts; one who never scores on a particular hoop never will, however many attempts.
+
+Where the analogy breaks: each problem has its own success rate, so pass@k across a benchmark rises steeply at first and then flattens at the share of problems the model can ever solve.
+
+## Picture
+
+<Figure caption="Estimating pass@k for a problem the model solves 5% of the time, from 20 samples. Plugging the observed success rate into 1 − (1 − c/n)^k underestimates, by 6.5 points at k = 10 and more as k grows; Chen et al.'s estimator is right on average at every k, so its line lies on the true one." kind="computed">
+  <PassAtKBias />
+</Figure>
+
+## The equation, decoded
+
+Draw n_s ≥ k samples per problem and count the c_s that pass:
+
+<Eq
+  tex="\text{pass@}\ta{k} = \mathbb{E}_{\text{problems}}\left[1 - \frac{\binom{\tb{n_s} - \tc{c_s}}{\ta{k}}}{\binom{\tb{n_s}}{\ta{k}}}\right]"
+  read="for each problem, one minus the chance that k samples picked from the n_s drawn are all failures; averaged over the problems."
+  terms={[
+    { tex: 'k', symbol: 'k', meaning: 'attempts allowed' },
+    { tex: 'n_s', symbol: 'n_s, c_s', meaning: 'samples drawn per problem; Chen et al. used 200' },
+    { tex: 'c_s', symbol: 'n_s, c_s', meaning: 'of them, how many pass the tests' },
+  ]}
+/>
+
+Drawing many samples once and computing every k from them is cheaper and less noisy than drawing exactly k samples many times. Chen et al. note that the plug-in formula 1 − (1 − c_s/n_s)^k underestimates.
+
+**Worked example.** With 10 of 200 samples correct, pass@1 is 5%, pass@10 is 40.85% and pass@100 is 99.92%. For a problem solved 5% of the time and 20 samples, the plug-in estimate of pass@10 averages 33.65% against a true 40.13%; the unbiased one averages exactly 40.13%.
+
+## What it does in training
+
+<WidgetFrame
+  question="When is a model that solves fewer problems reliably better than one that solves more problems rarely?"
+  tryThis="With the defaults the tuned model wins at k = 1 (54% to 13%) and loses from k = 13. Raise the tuned model’s coverage to 85%: it now wins at every k. Lower it to 40%: the base model overtakes it from k = 5."
+  fidelity="model"
+>
+  <PassAtK client:visible />
+</WidgetFrame>
+
+- **pass@1 measures reliability, large k measures coverage.** pass@1 is the expected accuracy of one answer; pass@k at large k asks whether the right answer is anywhere in what the model can produce.
+- **Reinforcement learning can trade one for the other.** Yue et al. (2025) found models trained with RL on verifiable rewards beat their base models at pass@1, while the base models reached higher pass@k at large k: the training made right answers more likely rather than reachable for the first time (<C id="rl-verifiable-rewards" />).
+- **Temperature depends on k.** For a 679M-parameter model, Chen et al. found the best temperature was 0.2 for pass@1 and 0.8 for pass@100: more attempts reward more varied samples (<C id="sampling-temperature" />).
+- **It assumes an oracle picks the right attempt.** Fine when tests exist; without them the realistic numbers are majority voting (maj@k) or best-of-n with a verifier, as in GSM8K's verifier experiments (<C id="best-of-n-sampling" />; Cobbe et al., 2021).
+
+<Deeper title="Where the unbiased estimator comes from">
+
+Pick k of the n_s samples at random without replacement. All k fail only if they all come from the n_s − c_s failures: there are C(n_s − c_s, k) such choices out of C(n_s, k). So 1 − C(n_s − c_s, k)/C(n_s, k) is the chance that at least one of k random samples passes, and averaging it over the random draw of the n_s samples gives exactly the true pass@k. The plug-in formula instead raises an estimate to the k-th power, and the power of an estimate is not the estimate of the power.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>A model has pass@1 = 30% and pass@100 = 90% on a benchmark. What does that say about the remaining 10% of problems?</summary>
+
+That even 100 attempts almost never solve them: they are beyond what the model can produce, not just unlikely. Improving them needs new capability, not more sampling.
+</details>
+
+<details>
+<summary>Why not estimate pass@10 by drawing 10 samples per problem?</summary>
+
+You can, but each problem's result is then a single yes or no, which is noisy. Drawing more samples once and using the unbiased formula uses all of them, and the same samples give pass@1, pass@10 and pass@100 together.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+from math import comb
+
+def pass_at_k(n, c, k):                                 # Chen et al. (2021): 1 - C(n-c, k) / C(n, k)
+    if n - c < k:
+        return 1.0
+    return 1.0 - float(np.prod(1.0 - k / np.arange(n - c + 1, n + 1)))
+
+print([round(pass_at_k(200, 10, k), 4) for k in (1, 10, 100)])     # [0.05, 0.4085, 0.9992]
+
+p, n, k = 0.05, 20, 10                                  # a problem solved 5% of the time, 20 samples
+weights = [comb(n, c) * p**c * (1 - p) ** (n - c) for c in range(n + 1)]
+naive = sum(w * (1 - (1 - c / n) ** k) for c, w in enumerate(weights))
+unbiased = sum(w * pass_at_k(n, c, k) for c, w in enumerate(weights))
+print(round(1 - (1 - p) ** k, 4), round(naive, 4), round(unbiased, 4))   # 0.4013 0.3365 0.4013
+
+phi = 0.6180339887498949
+base = np.array([0.02 + 0.4 * (((i + 1) * phi) % 1) ** 2 if i < 85 else 0.0 for i in range(100)])
+tuned = np.array([0.9] * 60 + [0.0] * 40)               # solves 60 problems reliably, nothing else
+curve = lambda rates, k: float(np.mean(1 - (1 - rates) ** k))
+print(round(curve(base, 1), 3), round(curve(tuned, 1), 3))          # 0.132 0.54: pass@1
+crossing = next(k for k in range(1, 1000) if curve(base, k) > curve(tuned, k))
+print(crossing, round(curve(base, 256), 3), round(curve(tuned, 256), 3))   # 13 0.85 0.6
+```
+
+The `human-eval` package from OpenAI and most code-evaluation harnesses implement this estimator.
