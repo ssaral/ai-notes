@@ -1,0 +1,12 @@
+---
+// Pipeline bubble: the idle share of the timeline, (p − 1)/(m + p − 1),
+// against the number of micro-batches, for 4, 8 and 16 stages.
+import LineChart from './LineChart.astro';
+import { bubbleFraction } from '../../lib/systems';
+import { RUN_COLORS } from '../../lib/palette';
+
+const ms = Array.from({ length: 128 }, (_, i) => i + 1);
+const series = [4, 8, 16].map((p, i) => ({ label: `${p} stages`, color: RUN_COLORS[i], points: ms.map((m) => [m, bubbleFraction(p, m)] as [number, number]) }));
+---
+
+<LineChart series={series} xLabel="micro-batches per batch" yLabel="idle share of the timeline" xLog xDomain={[1, 128]} yDomain={[0, 1]} xTicks={[1, 4, 16, 64, 128]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={520} height={250} />

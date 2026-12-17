@@ -3,14 +3,109 @@ id: pipeline-parallelism
 title: Pipeline parallelism
 summary: Put different layers on different GPUs and stream micro-batches through them like an assembly line.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [data-parallelism]
-fixes: []
+fixes:
+  - node: data-parallelism
+    problem: Data parallelism needs the whole model on every GPU.
 same_idea_as: []
 generalizes: []
 alternative_to: [tensor-parallelism]
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [gpipe, 1f1b, pipeline-bubble, interleaved-pipeline]
+sources: [huang-2019-gpipe, narayanan-2021, dubey-2024-llama3, deepseek-2024-v3]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import BubbleCurves from '@/components/figures/BubbleCurves.astro';
+import PipelineSchedule from '@/widgets/PipelineSchedule';
+
+## Why it exists
+
+A model too big for one GPU can be cut between its layers: the first GPU holds layers 1 to 20, the next 21 to 40, and so on. Each GPU only stores its own stage, and between stages only the activations at the cut need to travel, which is little enough to cross the slower links between servers. The catch is that layer 40 cannot start until layer 20 has finished. Pipeline parallelism splits each batch into micro-batches and streams them through the stages, so that, apart from the start and the end of each step, all stages work at once (Huang et al., 2019).
+
+## Plain-words intuition
+
+An assembly line. One car takes a long time to go through every station, but once the line is full, a finished car rolls off every few minutes and every station is busy. The waste is at the start of the shift, when later stations wait for the first car, and at the end, when earlier stations have nothing left to do.
+
+Where the analogy breaks: training needs a backward pass, which runs the line in reverse. Each station must keep its notes (activations) about every car until that car comes back, so the order of forward and backward work decides how much memory each station needs.
+
+## Picture
+
+<Figure caption="The bubble, the share of time GPUs sit idle, against the number of micro-batches. With 8 stages and 8 micro-batches almost half the time is wasted; with 64 micro-batches, 10%.">
+  <BubbleCurves />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{idle share} = \frac{\ta{n_{\text{pp}}} - 1}{\tb{n_{\text{mb}}} + \ta{n_{\text{pp}}} - 1}"
+  read="each step, the pipeline spends the time of (stages − 1) micro-batches filling up and draining; the more micro-batches per step, the smaller that waste."
+  terms={[
+    { tex: 'n_{\\text{pp}}', symbol: 'n_dp, n_tp, n_pp, n_cp, n_ep', meaning: 'the number of pipeline stages' },
+    { tex: 'n_{\\text{mb}}', symbol: 'n_mb', meaning: 'the number of micro-batches per training step' },
+  ]}
+/>
+
+Narayanan et al. (2021) write the same bubble as (p − 1)/m relative to the useful work. GPipe runs all forward passes before any backward pass; the 1F1B schedule alternates one forward with one backward once the pipeline is full. Both have the same bubble, but 1F1B holds activations for at most p micro-batches instead of m. An interleaved schedule, with each GPU holding several smaller chunks of layers, divides the bubble by the number of chunks.
+
+**Worked example.** With 4 stages, the idle share is 75% for 1 micro-batch, 43% for 4, 16% for 16 and 4% for 64. With 8 stages and 64 micro-batches, GPipe keeps 64 micro-batches of activations on the first GPU; 1F1B keeps 8.
+
+<Deeper title="Pipelines in large runs">
+
+GPipe found the bubble negligible once there were at least four times as many micro-batches as stages, and recomputed activations to save memory (Huang et al., 2019). Llama 3 405B used 16 pipeline stages, alongside tensor parallelism of 8 and data parallelism of 64 or 128 (Dubey et al., 2024). DeepSeek-V3 used 16 pipeline stages with its own schedule, DualPipe, which overlaps the forward and backward passes of different micro-batches so communication hides behind computation (DeepSeek-AI, 2024).
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="Where does a pipeline waste time, and how much memory does each schedule need?"
+  tryThis="Start with 4 stages and 1 micro-batch: most of the chart is grey. Raise the micro-batches to 16: the grey shrinks to the corners. Switch between GPipe and 1F1B: the same idle time, but GPU 1's activation count changes from 16 to 4."
+  fidelity="model"
+>
+  <PipelineSchedule client:visible />
+</WidgetFrame>
+
+- **Low communication, across slow links:** only the activations at stage boundaries move, so pipelines span servers (<C id="tensor-parallelism" /> stays within them).
+- **Needs many micro-batches,** which ties it to the global batch size: more stages want more micro-batches per step.
+- **Balance the stages.** The slowest stage sets the pace; embedding and output layers make the first and last stages uneven.
+- **Combine with recomputation** to bound activation memory per stage (<C id="activation-checkpointing" />).
+
+## Check yourself
+
+<details>
+<summary>Why does 1F1B need less activation memory than GPipe, if the bubble is the same?</summary>
+
+1F1B starts each micro-batch's backward pass as soon as possible, freeing its activations, so each stage holds at most p micro-batches at once. GPipe runs all m forward passes first and holds all of them until the backward passes begin.
+</details>
+
+<details>
+<summary>You have 16 stages and can only fit 16 micro-batches per step. What is the idle share, and what could reduce it?</summary>
+
+15/31, about 48%. An interleaved schedule (several smaller chunks per GPU), more micro-batches, or fewer pipeline stages with more tensor or data parallelism.
+</details>
+
+## Minimal code
+
+```python
+def idle_fraction(stages, micro_batches):
+    """Share of the timeline a pipeline's GPUs spend idle (GPipe and 1F1B alike)."""
+    return (stages - 1) / (micro_batches + stages - 1)
+
+for m in (1, 4, 16, 64):
+    print(m, [f"{idle_fraction(p, m):.0%}" for p in (4, 8, 16)])
+# 1 micro-batch: 75%, 88%, 94% idle; 64 micro-batches: 4%, 10%, 19%
+
+# Activations held by the first stage at once: GPipe keeps all m, 1F1B at most p.
+p, m = 8, 64
+print(m, min(p, m))                                  # 64 vs 8 micro-batches of activations
+```
+
+Megatron-LM, DeepSpeed and PyTorch's `torch.distributed.pipelining` provide GPipe, 1F1B and interleaved schedules.
