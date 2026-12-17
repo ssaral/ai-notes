@@ -522,3 +522,43 @@
   meaning: chance-corrected agreement between two raters (Cohen's kappa); 0 is chance, 1 perfect; bare κ is the condition number
   shape: scalar ≤ 1
   introduced_in: llm-as-judge
+- symbol: h_ℓ
+  latex: h_\ell
+  meaning: the residual stream (hidden state) at one position after layer ℓ; h_t is an RNN state and bare h the number of heads
+  shape: vector, d
+  introduced_in: logit-lens
+- symbol: W_U
+  latex: W_U
+  meaning: the unembedding matrix, mapping a final hidden state to logits over the vocabulary
+  shape: V × d
+  introduced_in: logit-lens
+- symbol: n_feat, p_on
+  latex: n_{\text{feat}}, p_{\text{on}}
+  meaning: the number of features a toy model must represent, and the probability that any one of them is active
+  shape: integer; scalar in [0, 1]
+  introduced_in: superposition
+- symbol: f, x̂
+  latex: f, \hat{x}
+  meaning: a sparse autoencoder's feature activations, and its reconstruction of the activation it was given
+  shape: vector of dictionary size; vector, d
+  introduced_in: sparse-autoencoders
+- symbol: λ_sp
+  latex: \lambda_{\text{sp}}
+  meaning: the weight of the sparsity penalty in a sparse autoencoder's loss; bare λ is weight decay
+  shape: scalar
+  introduced_in: sparse-autoencoders
+- symbol: F(·), x′
+  latex: F(\cdot), x'
+  meaning: the scalar model output being explained (such as one logit), and the baseline input an attribution is measured from
+  shape: scalar; same shape as x
+  introduced_in: attribution-methods
+- symbol: p_i
+  latex: p_i
+  meaning: the chance that one sampled attempt solves problem i
+  shape: scalar in [0, 1]
+  introduced_in: test-time-compute
+- symbol: H_next
+  latex: H_{\text{next}}
+  meaning: the entropy, in bits, of a small byte model's prediction of the next byte
+  shape: scalar ≥ 0
+  introduced_in: tokenizer-free-models
