@@ -4,7 +4,7 @@ id: training-at-scale
 title: Training at scale
 goal: By the end you can explain how one model is trained across thousands of GPUs without running out of memory or precision.
 entry: [regression-to-transformer]
-status: stub
+status: draft
 concepts:
 - gpu-memory-and-bandwidth
 - parameter-count-flops
