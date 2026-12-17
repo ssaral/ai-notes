@@ -3,14 +3,117 @@ id: sampling-temperature
 title: Temperature sampling
 summary: Sample the next token from the softmax, sharpened or flattened by a temperature.
 region: inference
-status: stub
+status: draft
 requires: [autoregressive-decoding, softmax]
 fixes: []
 same_idea_as: []
 generalizes: []
-alternative_to: []
+alternative_to: [greedy-and-beam-search]
 tension: []
 threads: [softmax-temperature]
-aliases: []
-sources: []
+aliases: [temperature, sampling, ancestral-sampling, pure-sampling]
+sources: [holtzman-2020]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import TemperatureBars from '@/components/figures/TemperatureBars.astro';
+import SamplingLab from '@/widgets/SamplingLab';
+
+## Why it exists
+
+Always taking the most likely next token makes a model predictable to a fault: the same prompt always gives the same reply, and long texts drift into repetition (<C id="greedy-and-beam-search" />). The alternative is to treat the model's output as what it is, a probability distribution, and draw the next token at random from it. One knob controls how adventurous that draw is: the temperature, which divides the logits before the softmax (<C id="softmax" />). Low temperatures concentrate probability on the top tokens; high ones spread it out.
+
+## Plain-words intuition
+
+Choosing where to eat with a list of the places you like, each with a score. At low temperature you nearly always go to your favourite. At high temperature you treat the list almost as a lottery, and the place you rated sixth gets real chances.
+
+Where the analogy breaks: temperature never reorders the list. The favourite stays the favourite at every temperature; only the gaps between the chances change.
+
+## Picture
+
+<Figure caption="The same eight candidate next tokens at three temperatures. At τ = 0.5 the top token takes 67% of the probability; at τ = 2 only 23%, with the tail much fatter. The order never changes." kind="synthetic">
+  <TemperatureBars />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tc{P}(\text{token } i) = \frac{\exp(\ta{z}_i / \tb{\tau})}{\sum_{j=1}^{\td{V}} \exp(\ta{z}_j / \tb{\tau})}"
+  read="divide every logit by the temperature, then apply the softmax as usual, and draw the next token from the result."
+  terms={[
+    { tex: 'z_i', symbol: 'z', meaning: "the model's logit for token i" },
+    { tex: '\\tau', symbol: 'τ', meaning: 'the temperature: below 1 sharpens, above 1 flattens' },
+    { tex: 'P', symbol: 'P(·)', meaning: 'the probability the token is drawn' },
+    { tex: 'V', symbol: 'V', meaning: 'vocabulary size' },
+  ]}
+/>
+
+Two limits: as τ goes to 0 all probability goes to the largest logit, which is greedy decoding; as τ grows the distribution approaches uniform. At τ = 1 you sample exactly from what the model learned.
+
+**Worked example.** For twelve candidate tokens after "The cat sat on the", the top token "mat" has 40.1% at τ = 1, 66.8% at τ = 0.5 and 23.3% at τ = 2. The entropy rises from 1.47 bits at τ = 0.5 to 2.49 and then 3.15: the draw becomes less predictable.
+
+## What it does at inference
+
+<WidgetFrame
+  question="What does each knob do to the distribution that is actually sampled from?"
+  tryThis="Slide τ from 0 to 2.5 with the cutoffs off: the top bar shrinks and the tail grows, but the order never changes. Then set τ = 1.5 and top-p = 0.9: the high temperature spreads probability, the cutoff removes the absurd tail."
+  fidelity="illustration"
+>
+  <SamplingLab client:visible />
+</WidgetFrame>
+
+- **A dial between reliable and varied.** Low temperature for answers with one right form (facts, code, extraction); higher for brainstorming and creative writing.
+- **The tail is the risk.** Each unlikely token is improbable, but together they can carry much probability, so pure sampling regularly picks one, and one bad token derails the text after it. Holtzman et al. (2020) found sampling from the full distribution produced incoherent text; cutting the tail is the usual fix (<C id="top-k-top-p" />).
+- **Diversity is the point when sampling many answers.** Methods that draw several candidates and keep the best or the most common need them to differ (<C id="pass-at-k" />, <C id="test-time-compute" />).
+- **The same knob appears elsewhere:** softening a teacher's outputs in <C id="knowledge-distillation" />, and scaling similarities in <C id="contrastive-learning" />.
+
+<Deeper title="Temperature and calibration">
+
+Sampling at τ = 1 reproduces the model's own probabilities, so it is only as good as those probabilities. A model trained with cross-entropy assigns probability to everything it has seen, including typos and odd continuations, and in a long text those small chances add up. Whether the model's probabilities match how often it is right is a separate question (<C id="calibration" />), and fine-tuning changes them, so the same temperature can behave differently on a base model and on the chat model made from it.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Can raising the temperature make a token that was second most likely become the most likely?</summary>
+
+No. Dividing every logit by the same positive number keeps their order, and the softmax preserves order. Temperature changes how much more likely the top token is, never which token is on top.
+</details>
+
+<details>
+<summary>An API documents "temperature 0" as deterministic. Mathematically, what is it doing?</summary>
+
+The limit τ → 0 puts all probability on the largest logit, so "temperature 0" is implemented as greedy decoding: take the argmax rather than dividing by zero.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+logits = np.array([4.2, 3.6, 3.1, 2.6, 2.4, 1.9, 1.5, 1.1, 0.2, -0.6, -1.2, -2.0])
+words = ["mat", "floor", "sofa", "bed", "chair", "roof", "table", "keyboard", "moon", "idea", "banana", "seventeen"]
+
+def probs(z, tau):
+    e = np.exp((z - z.max()) / tau)                      # subtract the max for numerical safety
+    return e / e.sum()
+
+for tau in [0.5, 1.0, 2.0]:
+    p = probs(logits, tau)
+    entropy = -(p * np.log2(p)).sum()
+    print(tau, round(float(p[0]), 3), round(float(entropy), 2))
+# 0.5 0.668 1.47
+# 1.0 0.401 2.49
+# 2.0 0.233 3.15
+
+rng = np.random.default_rng(0)
+print([words[rng.choice(len(words), p=probs(logits, 1.0))] for _ in range(8)])
+```
+
+Most APIs and libraries expose it as `temperature`; in Hugging Face Transformers, `generate(..., do_sample=True, temperature=0.7)`.

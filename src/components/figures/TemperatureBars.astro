@@ -1,0 +1,34 @@
+---
+// One next-token distribution (src/lib/inference.ts) at three temperatures.
+import { NEXT_TOKENS, softmaxT, entropyBits } from '../../lib/inference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const shown = NEXT_TOKENS.slice(0, 8);
+const taus = [0.5, 1, 2];
+const probs = taus.map((t) => softmaxT(NEXT_TOKENS.map((x) => x.logit), t));
+const W = 600;
+const group = 72;
+const base = 170;
+const scale = 210;
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${W} 200`} width="100%" role="img" aria-label="Probabilities of eight candidate tokens at temperatures 0.5, 1 and 2">
+    <line x1="10" x2={W - 10} y1={base} y2={base} class="fig-grid" />
+    {shown.map((t, i) => (
+      <g>
+        {taus.map((_, k) => {
+          const p = probs[k][i];
+          const x = 16 + i * group + k * 20;
+          return <rect x={x} y={base - p * scale} width="18" height={p * scale} rx="2" fill={RUN_COLORS[k]} />;
+        })}
+        <text x={16 + i * group + 29} y={base + 18} text-anchor="middle" class="fig-tick">{t.t}</text>
+      </g>
+    ))}
+  </svg>
+  <ul class="fig-legend">
+    {taus.map((t, k) => (
+      <li><span class="swatch box" style={`background:${RUN_COLORS[k]}`}></span>τ = {t}: top token {(100 * probs[k][0]).toFixed(0)}%, entropy {entropyBits(probs[k]).toFixed(2)} bits</li>
+    ))}
+  </ul>
+</div>
