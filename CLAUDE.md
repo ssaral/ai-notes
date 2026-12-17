@@ -59,7 +59,7 @@ is a complete example. The components, imported with the `@/` alias:
 - `<Figure caption="takeaway" kind="computed|synthetic|data|sketch">`: wraps build-time figures
   from `src/components/figures/` (`ContourRuns`, `LineChart`, ...). Use `data` for published
   specifications or measurements, with the sources named in the caption. `LineChart` takes
-  `xTickLabels` for readable powers of two ('4K' for 4096).
+  `xTickLabels` and `yTickLabels` for readable ticks ('4K' for 4096, '10K' for 10000).
 - `<Deeper title="...">`: depth-3 material, shown only at the deepest setting of the depth dial.
 - `<WidgetFrame question tryThis fidelity="real|model|illustration">` around a React widget from
   `src/widgets/` with `client:visible`.
@@ -81,7 +81,10 @@ sentence uses hand-built vectors, so its WidgetFrame fidelity is `illustration`)
 `src/lib/rl.ts`: `PolicyGradientBandit` (prop `baseline`), `PpoClip` and `KlPolicy`; and on
 `src/lib/preference.ts`: `BestOfN` (props `overReward`, `harm`), `DpoDisplacement` (hand-built
 embeddings, so its fidelity is `illustration`) and `GrpoGroup`; and on `src/lib/systems.ts`:
-`Roofline`, `LossScale` and `PipelineSchedule`.
+`Roofline`, `LossScale` and `PipelineSchedule`; and on `src/lib/inference.ts`: `SamplingLab`,
+`KvCache` and `Speculative`.
+Widgets go in a section the Intuition depth shows (usually "What it does in training"), never in
+"The equation, decoded", which that depth hides.
 Every number quoted in a page's text is computed by code (the page's own
 Minimal code, a figure, or a script), never by hand.
 
@@ -96,7 +99,8 @@ Minimal code, a figure, or a script), never by hand.
    goes in `fixes`, whose target need not be a prerequisite (attention fixes
    seq2seq, but does not require LSTMs).
 3. **Non-stub pages follow the template**: the seven required sections, in order,
-   at least one source, and a `last_reviewed` date. The build checks this.
+   at least one source, and a `last_reviewed` date. The build checks this. Pages about
+   running a trained model may title the fifth section "What it does at inference".
 4. **Facts are sourced; numbers are computed.** Open a source before adding it to
    `content/sources.yaml`. Generate worked-example numbers with code, never by hand.
 5. **One notation.** Symbols come from `content/notation.yaml`. Adam's betas are
@@ -155,7 +159,10 @@ FlashAttention, FP8, μP: 12 pages, widgets Roofline, LossScale, PipelineSchedul
 written; 3b, the capstone page type and the "Life of a training run" capstone (64 concepts,
 49 of them written, following Llama 3 405B), is written, so the Phase 4 gate is met in draft.
 The Life of a training run, Training at scale and Post-training tracks are drafts; the
-Tokenization and data track is still a stub (only its tokenization page is written). Next is Phase 5 (frontier and upkeep: regions 11 to
-13 and the review cadence), unless the user reorders. The site redesign comes last and is mostly the landing page; the
+Tokenization and data track is still a stub (only its tokenization page is written).
+Phase 5 (regions 11 to 13 and the review cadence) runs in three parts: 5a, decoding and
+serving (13 inference pages, widgets SamplingLab, KvCache, Speculative, and the reality
+check "The most likely text is not the best text"), is written; next are 5b, prompting
+and evaluation, and 5c, interpretability, the frontier pages and review-cadence tooling. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.

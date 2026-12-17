@@ -75,6 +75,7 @@ Every concept page has the same ten sections in the same order. A page covers on
    - What goes in: what you would observe (loss-curve shape, speed, stability), typical values with sources, failure symptoms and their usual fixes.
    - How: write "if you see X, suspect Y" lines. Every typical value carries a source or a run it came from.
    - Done when: at least one symptom-to-cause line exists and feeds the symptom index.
+   - Pages about running a trained model (decoding, serving, quantization) title this section “What it does at inference”; the build accepts either title.
 6. **Reality check** (only when theory and practice diverge)
    - What goes in: a short summary that links the full reality-check page (format in the Reality checks section).
    - Done when: the conditions under which each side holds are stated.
@@ -217,6 +218,8 @@ The preference-learning pages added the rest. The softmax temperature is τ, bec
 
 The training-at-scale pages settled the systems symbols. Parallel degrees are n\_dp, n\_tp, n\_pp, n\_cp and n\_ep, and micro-batches n\_mb, because bare n is the number of best-of-n samples. The loss scale is S\_loss, an FP8 block scale s\_q and the MoE capacity factor c\_cap, because S counts steps, s is AdaGrad’s sum and C is compute. The online softmax’s running maximum, denominator and output are m̃, ℓ̃ and õ, because m is Adam’s moment and ℓᵢ a per-example loss.
 
+The decoding and serving pages added k\_top and p\_top for the top-k and top-p cutoffs, n\_beam for the beam width, α\_acc and n\_draft for speculative decoding’s acceptance rate and draft length, and c\_draft for a draft pass’s relative cost. The KV cache uses h\_kv for key-value heads and n\_bytes or n\_bits for the size of a stored number; quantization adds z\_q for the zero-point. The subscripts keep them apart from k (attempts in pass@k), n (best-of-n samples) and h (attention heads).
+
 ## Visuals
 
 Make a visual interactive only when the intuition comes from changing something. Everything else is a clean static SVG, and most visuals should be static.
@@ -253,6 +256,8 @@ Make a visual interactive only when the intuition comes from changing something.
 | Transformer block | click any box | Tensor shapes on every arrow; the residual stream as a shared highway |
 | MoE router | top-k, balancing-loss weight, capacity factor | Turning off the balancing loss collapses tokens onto a few experts |
 | Sampling lab | temperature, top-k, top-p | How each setting reshapes the next-token distribution |
+| KV-cache calculator | model, grouped-query attention on or off, context length, concurrent requests, cache precision | At long contexts or large batches the cache, not the weights, decides how many GPUs a model needs |
+| Speculative decoding explorer | acceptance rate, draft cost | There is a best number of tokens to draft, and a draft that is often wrong or costly is barely worth it |
 | Scaling-law explorer | parameters, tokens, compute | Compute-optimal versus inference-optimal choices |
 | Loss-curve gallery | pick a symptom | Spikes, plateaus, divergence and overfitting, each linked to causes |
 
@@ -481,16 +486,19 @@ The work runs in six phases, each opened by a gate. No dates are set yet; the ph
 
 Phase 2 is the decisive gate: it fixes the page template, visual language and widget spec on about 15 concepts before anything scales. Once it passes, phases 3 to 5 can run in parallel.
 
-**Progress, as of 2026-12-17:** Phases 0 to 4 are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 4 ran in three parts. Part 1, pretraining at scale: twelve pages, two reality checks and three widgets. Part 2, post-training: twenty pages from base models and SFT through PPO, RLHF, DPO and GRPO to reasoning models and distillation, two reality checks and six widgets. Part 3: the rest of the training-at-scale track (twelve pages from GPU memory through the five kinds of parallelism to FlashAttention, FP8 and μP, with three widgets), then the capstone page type and the Life of a training run capstone, which meets the Phase 4 gate. Next is Phase 5, frontier and upkeep. The technical review of written pages is still to come, and the site redesign comes last.
+**Progress, as of 2026-12-17:** Phases 0 to 4 are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 4 ran in three parts. Part 1, pretraining at scale: twelve pages, two reality checks and three widgets. Part 2, post-training: twenty pages from base models and SFT through PPO, RLHF, DPO and GRPO to reasoning models and distillation, two reality checks and six widgets. Part 3: the rest of the training-at-scale track (twelve pages from GPU memory through the five kinds of parallelism to FlashAttention, FP8 and μP, with three widgets), then the capstone page type and the Life of a training run capstone, which meets the Phase 4 gate. Phase 5, frontier and upkeep, runs in three parts: 5a, decoding and serving (thirteen pages from autoregressive generation and sampling to the KV cache, batching, speculative decoding and quantization, one reality check and three widgets), is written; 5b is prompting and evaluation; 5c is interpretability, the frontier pages and the review-cadence tooling. The technical review of written pages is still to come, and the site redesign comes last.
 
 ## Decisions, open questions and parking lot
 
-Thirty-seven decisions are made; six questions are still open.
+Forty decisions are made; six questions are still open.
 
 **Decision log** (newest first)
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-17 | Phase 5 runs in three parts: 5a decoding and serving, 5b prompting and evaluation, 5c interpretability, frontier pages and review cadence | 5a: thirteen inference pages; 5b: ten pages; 5c: seven interpretability and three frontier pages, plus the tooling that reports pages due for review |
+| 2026-12-17 | Pages about running a trained model may title the fifth section “What it does at inference” | The build reads it as “What it does in training”; the rest of the template is unchanged |
+| 2026-12-17 | Widgets go in a section the Intuition depth shows, never in “The equation, decoded” | The default depth hides that section, so a widget there would go unseen |
 | 2026-12-17 | Phase 4 gate met in draft: the Life of a training run capstone reads end to end | Follows Llama 3 405B from budget to assistant, with reasoning RL and distillation; 64 concepts linked, 49 written |
 | 2026-12-17 | Capstone page type: concepts are the links in the text; at least 30 written; a mini-map lights them as the reader scrolls | Capstones appear under Connections on every concept they link, on their track’s page, on the home page and in the navigation |
 | 2026-12-17 | Phase 4 part 3 in two halves | 3a: the rest of the training-at-scale track (12 pages); 3b: the capstone page type and the life-of-a-training-run capstone, the Phase 4 gate |
