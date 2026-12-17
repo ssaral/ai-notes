@@ -3,14 +3,137 @@ id: human-preference-arenas
 title: Human preference arenas
 summary: Rank models from many pairwise human votes using Bradley-Terry or Elo-style ratings.
 region: evaluation
-status: stub
+status: draft
 requires: [benchmarks, bradley-terry-model]
 fixes: []
 same_idea_as: []
 generalizes: []
-alternative_to: []
+alternative_to: [benchmarks]
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [chatbot-arena, lmarena, lmsys-arena, elo-rating, arena-elo]
+sources: [chiang-2024-arena, singh-2025-leaderboard-illusion, bradley-terry-1952, lmsys-2024-style-control]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import EloCurve from '@/components/figures/EloCurve.astro';
+import Arena from '@/widgets/Arena';
+
+## Why it exists
+
+The question users actually care about, "which model gives better answers to the things I ask?", is not a benchmark. An arena asks it directly: a user types any prompt, two anonymous models answer side by side, and the user votes for the better one. Chatbot Arena turned this into a public leaderboard, using pairwise comparisons crowdsourced from a diverse user base and amassing over 240K votes in its first months; its authors found the crowdsourced questions diverse and discriminating and the votes in good agreement with expert raters (Chiang et al., 2024). Ratings come from fitting a Bradley–Terry model to the votes (<C id="bradley-terry-model" />).
+
+## Plain-words intuition
+
+A chess rating for chatbots. Each vote is a game; beating a strong opponent moves your rating more than beating a weak one; after enough games, ratings predict who will win.
+
+Where the analogy breaks: chess results do not depend on who is watching. Arena votes depend on who shows up, what they ask and what they find impressive, so a rating measures preference on that population of prompts and voters.
+
+## Picture
+
+<Figure caption="Win probability against rating difference on the Elo-style scale arenas report. 100 points means the higher-rated model wins 64% of the time, 200 points 76%, 400 points 91%. Neighbours on a leaderboard, a few points apart, are close to coin flips." kind="computed">
+  <EloCurve />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="P(i \text{ beats } j) = \tb{\sigma}(\ta{\xi}_i - \ta{\xi}_j), \qquad \text{rating}_i = 1000 + \frac{400}{\ln 10}\, \ta{\xi}_i"
+  read="each model has one strength score; the chance that one beats another depends only on the difference, through the sigmoid. Arenas rescale the scores so that 400 rating points mean ten-to-one odds."
+  terms={[
+    { tex: '\\xi_i', symbol: 'ξᵢ', meaning: 'the Bradley–Terry score of model i, fitted from all votes at once' },
+    { tex: '\\sigma', symbol: 'σ(·)', meaning: 'the sigmoid' },
+  ]}
+/>
+
+Fitting all scores together from every vote, by maximum likelihood, does not depend on the order of the votes, unlike classic Elo's one-game-at-a-time updates; Chatbot Arena reports Bradley–Terry coefficients rather than online Elo (Chiang et al., 2024).
+
+**Worked example.** In the code below, six models with true ratings from 840 to 1120 get 3,000 random votes. The fitted ratings are within 17 points of the truth, but the top two, 20 points apart, come out in the wrong order, and each rating's 95% interval is about ±19 points wide.
+
+## What it does in training
+
+<WidgetFrame
+  question="How many votes does it take to tell two close models apart?"
+  tryThis="At 1,000 votes and a 20-point true gap, the intervals of A and B overlap. Slide the votes to the maximum, about 31,600: they separate. Set the gap to 0 and press New votes a few times: the order of A and B is a coin flip, whatever the votes."
+  fidelity="model"
+>
+  <Arena client:visible />
+</WidgetFrame>
+
+- **Closest to real use, hardest to control.** Prompts are whatever users bring, so the ranking reflects real requests and whatever mix of tasks the arena's users happen to send.
+- **Style counts.** Controlling for answer length and markdown formatting in the fit changed Chatbot Arena's ranking, and the leaderboard now offers style-controlled ratings beside the raw ones (LMSYS, 2024). LLM judges show the same pull toward longer answers (<C id="llm-as-judge" />).
+- **Leaderboards can be gamed.** Singh et al. (2025) found undisclosed private testing that favoured a few providers (27 private variants tested by Meta before Llama 4), very unequal access to arena data (an estimated 19.2% for Google and 20.4% for OpenAI), and that training on arena data gave relative gains of up to 112% on the arena distribution.
+- **Overlapping intervals mean a tie.** A leaderboard is an ordering of point estimates; models whose intervals overlap cannot be ranked against each other with confidence.
+
+<Deeper title="Why Bradley–Terry instead of Elo">
+
+Classic Elo updates both players' ratings after every game by a fixed step size. That suits players whose strength changes over time, but a model's weights are fixed, and Elo's result then depends on the order the votes came in and on the step size. Bradley–Terry assumes fixed strengths and fits them to all the votes at once by maximum likelihood, which gives order-independent ratings and standard confidence intervals (Bradley and Terry, 1952).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Model X is rated 1250 and model Y 1245, with intervals of ±8. Which is better?</summary>
+
+The data cannot say. A 5-point gap means X wins about 51% of head-to-head votes, and the intervals overlap heavily; they are effectively tied on this population of prompts and voters.
+</details>
+
+<details>
+<summary>Why might a model rise in an arena while falling on a coding benchmark?</summary>
+
+They measure different things. The arena reflects which answers its users prefer on the prompts they send, including style; the benchmark checks correctness on fixed problems. Post-training that improves tone and formatting can help the first without the second.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def win_prob(diff):                                    # the Elo-style scale: 400 points = 10-to-1 odds
+    return 1 / (1 + 10 ** (-diff / 400))
+
+print([round(win_prob(d), 3) for d in (50, 100, 200, 400)])      # [0.571, 0.64, 0.76, 0.909]
+
+rng = np.random.default_rng(0)
+true = np.array([1120, 1100, 1050, 970, 920, 840])  # six models, mean 1000
+m = len(true)
+
+def simulate(n_votes):
+    wins = np.zeros((m, m))
+    for _ in range(n_votes):
+        i, j = rng.choice(m, size=2, replace=False)
+        if rng.random() < win_prob(true[i] - true[j]):
+            wins[i, j] += 1
+        else:
+            wins[j, i] += 1
+    return wins
+
+def fit(wins, iters=300):                              # Bradley-Terry by minorization-maximization
+    g = np.ones(m)
+    games = wins + wins.T
+    for _ in range(iters):
+        g = wins.sum(1) / (games / (g[:, None] + g[None, :])).sum(1)
+        g /= np.exp(np.log(g).mean())
+    return 1000 + 400 / np.log(10) * np.log(g)
+
+wins = simulate(3000)
+print(np.round(fit(wins)))                             # [1111 1117 1052 965 906 849]: A and B swap
+
+pairs = [(i, j) for i in range(m) for j in range(m) for _ in range(int(wins[i, j]))]
+boot = []
+for _ in range(200):                                   # resample the votes to get an interval
+    w = np.zeros((m, m))
+    for k in rng.integers(0, len(pairs), len(pairs)):
+        w[pairs[k]] += 1
+    boot.append(fit(w, 100))
+lo, hi = np.percentile(boot, [2.5, 97.5], axis=0)
+print(np.round(hi - lo))                               # [37 39 39 32 41 40]: each about ±19 points
+```
+
+The arena (lmarena.ai; formerly Chatbot Arena, then LMArena) publishes its ratings with confidence intervals and style-controlled variants.

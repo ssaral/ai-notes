@@ -1,0 +1,12 @@
+---
+// Win probability against rating difference on the Elo-style scale arenas
+// report: P = 1 / (1 + 10^(−Δ/400)).
+import LineChart from './LineChart.astro';
+import { eloWinProb } from '../../lib/evaluation';
+import { RUN_COLORS } from '../../lib/palette';
+
+const ds = Array.from({ length: 81 }, (_, i) => -400 + i * 10);
+const series = [{ label: 'chance the higher-rated model wins', color: RUN_COLORS[0], points: ds.map((d) => [d, 100 * eloWinProb(d)] as [number, number]) }];
+---
+
+<LineChart series={series} xLabel="rating difference (points)" yLabel="win probability (%)" xDomain={[-400, 400]} yDomain={[0, 100]} xTicks={[-400, -200, -100, 0, 100, 200, 400]} yTicks={[0, 25, 50, 64, 76, 91]} width={520} height={260} />
