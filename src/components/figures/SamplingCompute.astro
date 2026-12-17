@@ -1,0 +1,17 @@
+---
+// Coverage (share of 100 problems solved by at least one sample) against
+// compute, for a small model and a model 10 times larger
+// (src/lib/interp.ts). Sampling the small model wins at low budgets; the
+// large model wins once the small one runs out of problems it can solve.
+import LineChart from './LineChart.astro';
+import { coverage, largeRates, smallRates } from '../../lib/interp';
+import { RUN_COLORS } from '../../lib/palette';
+
+const budgets = Array.from({ length: 41 }, (_, i) => 10 ** (1 + i * 0.065));
+const series = [
+  { label: 'small model, many samples (cost 1 each)', color: RUN_COLORS[1], points: budgets.map((c) => [c, 100 * coverage(smallRates, Math.round(c))] as [number, number]) },
+  { label: 'model 10× larger, fewer samples (cost 10 each)', color: RUN_COLORS[0], points: budgets.map((c) => [c, 100 * coverage(largeRates, Math.max(1, Math.round(c / 10)))] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="compute (small-model samples)" yLabel="problems solved by some sample (%)" xLog xDomain={[10, 4000]} yDomain={[20, 90]} yTicks={[20, 40, 60, 80]} xTicks={[10, 30, 100, 300, 1000, 3000]} width={520} height={260} />

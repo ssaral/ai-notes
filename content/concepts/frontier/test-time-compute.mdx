@@ -3,14 +3,101 @@ id: test-time-compute
 title: Test-time compute scaling
 summary: Spend more computation at inference, with longer reasoning or more samples, to get better answers.
 region: frontier
-status: stub
+status: draft
 requires: [reasoning-models, best-of-n-sampling, scaling-laws]
 fixes: []
 same_idea_as: []
-generalizes: []
+generalizes: [best-of-n-sampling, chain-of-thought]
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [inference-time-compute, inference-scaling, repeated-sampling, thinking-time, test-time-scaling]
+sources: [snell-2024-test-time, brown-2024-monkeys, openai-2024-o1, wang-2023-self-consistency]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import SamplingCompute from '@/components/figures/SamplingCompute.astro';
+
+## Why it exists
+
+Scaling laws describe how loss falls with training compute (<C id="scaling-laws" />). A second axis has opened: compute spent per question at inference. A model can write a longer chain of reasoning before answering, sample many answers and pick one, or revise its answer, and each costs more tokens but can raise accuracy. OpenAI reported that o1's performance improves both with more reinforcement learning during training and with more time spent thinking at test time (OpenAI, 2024). The practical question is how to split a budget between a bigger model and more inference per question.
+
+## Plain-words intuition
+
+An exam where you may hand in several attempts per question, or take longer over each. More attempts help most on questions you can usually almost solve; no amount of re-trying helps on a question you have no idea how to approach.
+
+Where the analogy breaks: someone has to pick the right attempt. With unit tests or a checkable answer that is easy; without them, picking is its own hard problem.
+
+## Picture
+
+<Figure caption="Coverage, the share of 100 synthetic problems solved by at least one sample, against compute for a small model (cost 1 per sample) and a model 10 times larger (cost 10). At small budgets, many samples from the small model win; beyond about 40 units the large model wins, because the small one never solves the hardest 40% of problems however often it tries." kind="synthetic">
+  <SamplingCompute />
+</Figure>
+
+## The equation, decoded
+
+With a perfect checker, the value of k independent samples on a set of problems is the expected coverage:
+
+<Eq
+  tex="\text{coverage}(\tb{k}) = \frac{1}{n} \sum_{i=1}^{n} \Big(1 - (1 - \ta{p_i})^{\tb{k}}\Big), \qquad \text{compute} = \tb{k} \times \text{cost per sample}"
+  read="each problem is solved by at least one of k tries unless every try fails; averaged over problems. Problems the model can never solve (p_i = 0) cap coverage however large k gets."
+  terms={[
+    { tex: 'p_i', symbol: 'p_i', meaning: 'chance one sample solves problem i' },
+    { tex: 'k', symbol: 'k', meaning: 'samples per problem' },
+  ]}
+/>
+
+It is pass@k averaged over a benchmark (<C id="pass-at-k" />). Brown et al. (2024) found coverage often grows log-linearly with the number of samples over several orders of magnitude.
+
+**Worked example.** At a budget of 10 small-model samples, the small model covers 42.6% of the problems and the large model, with one sample, 28.4%. At 100, the large model leads, 64.9% to 53.9%; at 1,000, 82% to 58%. Their ceilings are 60% and 90%.
+
+## What it does at inference
+
+- **Parallel: sample and select.** Draw many answers and keep the majority (<C id="chain-of-thought" />, self-consistency) or the one a verifier scores best (<C id="best-of-n-sampling" />). With DeepSeek-Coder-V2-Instruct on SWE-bench Lite, solved issues rose from 15.9% with one sample to 56% with 250, where tests can check each attempt (Brown et al., 2024).
+- **Selection is the bottleneck.** Without an automatic checker, majority voting and reward models plateau after several hundred samples while coverage keeps rising (Brown et al., 2024).
+- **Sequential: think longer or revise.** Reasoning models are trained with RL to write long chains of thought before answering, so a single sample already spends far more compute (<C id="reasoning-models" />).
+- **Compute-optimal allocation.** Snell et al. (2024) found that choosing the strategy per prompt, by difficulty, was over 4 times more efficient than best-of-N, and that on problems where a small model has non-trivial success, extra test-time compute could beat a 14 times larger model at equal FLOPs. On the hardest problems, scaling the model was better.
+
+<Deeper title="Why it changes the economics">
+
+Training compute is paid once; test-time compute is paid on every query. A model that needs 50 samples or a 10,000-token chain per answer can cost more to serve than a larger model that answers directly, so the best split depends on query volume, latency needs and how checkable the answers are (<C id="latency-and-throughput" />).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Coverage on a benchmark keeps rising with samples but your majority-vote accuracy has plateaued. What does that say?</summary>
+
+The right answer is often among the samples but not the most common one. The bottleneck is selection, not generation: a better verifier, a reward model or tests would turn the coverage into accuracy.
+</details>
+
+<details>
+<summary>When does a larger model beat a smaller one given many more samples at the same compute?</summary>
+
+On problems the small model essentially never solves: if its chance per sample is zero, more samples cannot help, while the larger model has some chance. That is the regime in which Snell et al. found scaling the model better.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+difficulty = (np.arange(1, 101) * 0.6180339887498949) % 1      # 100 problems, easy to hard
+p_small = 0.9 * np.maximum(0, 1 - difficulty / 0.6) ** 2       # never solves the hardest 40%
+p_large = 0.95 * np.maximum(0, 1 - difficulty / 0.9) ** 2      # 10x the cost per sample
+
+def coverage(p, k):                                             # share solved by at least one of k samples
+    return float(np.mean(1 - (1 - p) ** k))
+
+for budget in (10, 100, 1000):                                  # compute in small-model samples
+    print(budget, round(coverage(p_small, budget), 3), round(coverage(p_large, budget // 10), 3))
+# 10 0.426 0.284 / 100 0.539 0.649 / 1000 0.58 0.82
+print(round(coverage(p_small, 10**6), 3), round(coverage(p_large, 10**6), 3))   # 0.6 0.9: the ceilings
+```
+
+Repeated sampling needs only n > 1 in any generation API; the hard part, the checker, is task-specific.
