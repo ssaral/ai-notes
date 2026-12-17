@@ -3,7 +3,7 @@ id: probing
 title: Probing
 summary: Train small classifiers on a model's internal activations to test what information they carry.
 region: evaluation
-status: stub
+status: draft
 requires: [logistic-regression, residual-stream]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,112 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [probes, linear-probes, probing-classifiers, control-tasks, selectivity]
+sources: [alain-bengio-2016, hewitt-liang-2019, li-2023-othello]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import ProbeSetup from '@/components/figures/ProbeSetup.astro';
+
+## Why it exists
+
+Does a language model know which words are verbs, which entity a pronoun refers to, or the state of a board game it was never shown? One way to ask is to look inside: collect the model's activations at some layer for inputs where the answer is known, and train a small classifier, a probe, to read the property from them. If a simple probe succeeds on held-out inputs, the information is present and easy to extract at that layer. Alain and Bengio (2016) introduced linear probes trained independently of the model and found that linear separability increased monotonically with depth in the networks they studied.
+
+## Plain-words intuition
+
+Checking whether a student understood a lecture by asking them simple questions afterwards. If they can answer, the knowledge is in there somewhere; it does not show they used it during the lecture.
+
+Where the analogy breaks: a flexible enough probe can "answer" by learning the task itself from the activations, like a quiz-taker who reverse-engineers the marking scheme. That is why the probe's own capacity has to be controlled.
+
+## Picture
+
+<Figure caption="Probing: the model stays frozen; activations at one layer, collected for labelled inputs, train a small classifier. A control task with random labels per word type shows how much the probe could have learned by itself." kind="sketch">
+  <ProbeSetup />
+</Figure>
+
+## The equation, decoded
+
+A linear probe is logistic regression on activations (<C id="logistic-regression" />):
+
+<Eq
+  tex="P(\text{property} \mid \text{input}) = \ta{\sigma}\big(\tb{w}^{\top} \tc{h_\ell} + \td{b}\big)"
+  read="a weighted sum of the layer's activation, squashed to a probability; only w and b are trained, the model is frozen."
+  terms={[
+    { tex: '\\sigma', symbol: 'σ(·)', meaning: 'the sigmoid' },
+    { tex: 'w', symbol: 'w', meaning: "the probe's weights: one direction in activation space" },
+    { tex: 'h_\\ell', symbol: 'h_ℓ', meaning: 'the activation at layer ℓ for one token' },
+    { tex: 'b', symbol: 'b', meaning: "the probe's bias" },
+  ]}
+/>
+
+Hewitt and Liang (2019) added control tasks: give each word type a random label, which only memorization can learn, and report selectivity, the probe's accuracy on the real task minus its accuracy on the control.
+
+**Worked example.** In the code below, synthetic activations for 200 word types encode a property linearly. A linear probe scores 0.865 on the property and 0.71 on the control task: selectivity 0.155. A wide nonlinear probe scores higher on both, 0.962 and 0.909, so its selectivity drops to 0.053: most of its extra accuracy is memorization.
+
+## What it is used for
+
+- **Mapping where information lives.** Probing each layer shows where a property becomes easy to read, which guides where to look for mechanisms (<C id="mechanistic-interpretability" />).
+- **World models.** Li et al. (2023) trained a GPT only to predict legal Othello moves and found an emergent nonlinear representation of the board state; editing it changed the model's predictions, which is stronger evidence than probe accuracy alone.
+- **Keeping probes honest.** Prefer simple probes and report selectivity; Hewitt and Liang found dropout, often used to limit probe complexity, does not make MLP probes more selective.
+- **Probes as detectors.** A probe on activations can flag properties of an input or of the model's state at run time, cheaply, without reading the output.
+
+<Deeper title="Present is not the same as used">
+
+A probe shows that information can be decoded, not that the model relies on it. The model may represent a property and ignore it, or use it in a form the probe cannot read. Interventions close the gap: change the representation along the probe's direction and see whether the model's behaviour changes as predicted, as Li et al. (2023) did for the board state.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>A 3-layer MLP probe reads part-of-speech from layer 1 at 97% accuracy. Why is that not yet strong evidence?</summary>
+
+A probe that powerful may learn part-of-speech from word identity by itself, using the layer only as a lookup of which word it is. Without a control task or a simpler probe for comparison, the accuracy could reflect the probe's capacity rather than what the layer makes easy to read.
+</details>
+
+<details>
+<summary>Why freeze the model while training the probe?</summary>
+
+The question is what the model's existing activations contain. If the model were trained along with the probe, it would learn to encode the property for the probe's benefit, and the answer would be about the training, not the model.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+n_types, d, n = 200, 64, 4000
+type_vec = rng.normal(size=(n_types, d))                     # each word type's typical activation
+direction = rng.normal(size=d) / np.sqrt(d)
+is_verb = (type_vec @ direction > 0).astype(float)           # the property is a linear function of the type
+control = rng.integers(0, 2, n_types).astype(float)          # control task: a random label per type
+types = rng.integers(0, n_types, n)
+acts = type_vec[types] + 0.5 * rng.normal(size=(n, d))      # activations at one layer, with noise
+train, test = slice(0, 3000), slice(3000, n)
+
+def fit(X, y, hidden=0, steps=600, lr=0.2):
+    r = np.random.default_rng(1)
+    if hidden:                                               # an MLP probe: more capacity
+        W1 = r.normal(scale=1 / np.sqrt(X.shape[1]), size=(X.shape[1], hidden)); X = np.maximum(X @ W1, 0)
+    w, b = np.zeros(X.shape[1]), 0.0
+    for _ in range(steps):
+        p = 1 / (1 + np.exp(-(X @ w + b)))
+        w -= lr * X.T @ (p - y) / len(y); b -= lr * np.mean(p - y)
+    return lambda Z: (1 / (1 + np.exp(-((np.maximum(Z @ W1, 0) if hidden else Z) @ w + b)))) > 0.5
+
+for hidden in (0, 512):
+    task = fit(acts[train], is_verb[types[train]], hidden)
+    ctrl = fit(acts[train], control[types[train]], hidden)
+    a_task = np.mean(task(acts[test]) == is_verb[types[test]])
+    a_ctrl = np.mean(ctrl(acts[test]) == control[types[test]])
+    print("linear" if not hidden else "wide", round(float(a_task), 3), round(float(a_ctrl), 3), round(float(a_task - a_ctrl), 3))
+# linear 0.865 0.71 0.155   task, control, selectivity
+# wide   0.962 0.909 0.053  more accurate on both, far less selective
+```
+
+Collecting activations needs only a forward hook on the layer of interest; any classifier library can then train the probe.
