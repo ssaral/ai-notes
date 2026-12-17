@@ -18,8 +18,9 @@ export const REQUIRED_SECTIONS = [
 ];
 
 // Accepted alternative titles, read as the canonical section they stand for.
-// Pages about running a trained model describe what the idea does at inference.
-export const SECTION_ALIASES = { 'What it does at inference': 'What it does in training' };
+// Pages about running a trained model describe what the idea does at inference;
+// pages about methods for studying a model (interpretability) say what it is used for.
+export const SECTION_ALIASES = { 'What it does at inference': 'What it does in training', 'What it is used for': 'What it does in training' };
 
 // Maximum days since last_reviewed, by status. Over the limit is an error for
 // fast-moving material and a warning for stable pages.
