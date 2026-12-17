@@ -17,6 +17,10 @@ export const REQUIRED_SECTIONS = [
   'Minimal code',
 ];
 
+// Accepted alternative titles, read as the canonical section they stand for.
+// Pages about running a trained model describe what the idea does at inference.
+export const SECTION_ALIASES = { 'What it does at inference': 'What it does in training' };
+
 // Maximum days since last_reviewed, by status. Over the limit is an error for
 // fast-moving material and a warning for stable pages.
 export const REVIEW_DAYS = { evolving: 183, frontier: 92, stable: 366 };
@@ -169,7 +173,7 @@ export function runChecks(content, { today = new Date() } = {}) {
     for (const s of asList(c.sources)) if (!sourceIds.has(s)) err(where, `unknown source "${s}"`);
 
     if (c.status && c.status !== 'stub') {
-      const headings = headingsOf(c._body ?? '');
+      const headings = headingsOf(c._body ?? '').map((h) => SECTION_ALIASES[h] ?? h);
       const missing = REQUIRED_SECTIONS.filter((h) => !headings.includes(h));
       if (missing.length) err(where, `missing sections: ${missing.join(', ')}`);
       const order = REQUIRED_SECTIONS.filter((h) => headings.includes(h));

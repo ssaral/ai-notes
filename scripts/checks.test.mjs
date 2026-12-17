@@ -61,6 +61,13 @@ test('a draft page needs every section, in order, and a source', () => {
   assert.deepEqual(runChecks(c, { today: new Date('2026-12-08') }).errors, []);
 });
 
+test('an inference page may title its fifth section "What it does at inference"', () => {
+  const c = base();
+  const body = fullBody.replace('## What it does in training', '## What it does at inference');
+  Object.assign(c.concepts[1], { status: 'draft', sources: ['src-a'], last_reviewed: '2026-12-01', _body: body });
+  assert.deepEqual(runChecks(c, { today: new Date('2026-12-08') }).errors, []);
+});
+
 test('an overdue frontier page is an error', () => {
   const c = base();
   Object.assign(c.concepts[1], { status: 'frontier', sources: ['src-a'], last_reviewed: '2026-01-01', _body: fullBody });
