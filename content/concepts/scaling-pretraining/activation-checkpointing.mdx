@@ -3,7 +3,7 @@ id: activation-checkpointing
 title: Activation checkpointing
 summary: Throw away most activations in the forward pass and recompute them during the backward pass to save memory.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [backpropagation, gpu-memory-and-bandwidth]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,91 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [compute-for-memory]
-aliases: []
-sources: []
+aliases: [gradient-checkpointing, rematerialization, activation-recomputation, selective-recomputation]
+sources: [chen-2016-checkpointing, korthikanti-2022, huang-2019-gpipe]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import CheckpointMemory from '@/components/figures/CheckpointMemory.astro';
+
+## Why it exists
+
+Backpropagation needs every layer's activations from the forward pass to compute the gradients (<C id="backpropagation" />). For a large transformer with long sequences, those saved activations can take more memory than the weights, gradients and optimizer state together. Activation checkpointing keeps only some of them, the checkpoints, and recomputes the rest from the nearest checkpoint when the backward pass needs them. Chen et al. (2016) showed that for n layers this needs memory proportional to √n, for the cost of about one extra forward pass.
+
+## Plain-words intuition
+
+Taking notes on a long calculation. You could write down every intermediate result, which needs a lot of paper. Or you could write down every tenth result, and when you need one in between, redo the few steps from the last note. Less paper, a bit more arithmetic.
+
+Where the analogy breaks: recomputing is not free on a GPU. It adds roughly a third to the cost of each training step, and the time it takes depends on which operations are recomputed, which is why modern systems choose carefully what to keep.
+
+## Picture
+
+<Figure caption="A 64-layer network. Without checkpointing it holds all 64 layers' activations. With k checkpointed segments it holds the k checkpoints plus one segment being recomputed; the best is k = 8 = √64, holding 16 layers' worth.">
+  <CheckpointMemory />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{memory} \approx \tb{k} + \frac{\ta{n_{\text{layers}}}}{\tb{k}} \ \ \text{(minimized at } \tb{k} = \sqrt{\ta{n_{\text{layers}}}}\text{)}, \qquad \text{extra compute} \approx \text{one forward pass}"
+  read="keep k checkpoints and recompute one segment of n/k layers at a time; the sum is smallest when the number of segments equals the square root of the number of layers."
+  terms={[
+    { tex: 'n_{\\text{layers}}', symbol: 'n_layers', meaning: 'the number of layers' },
+    { tex: 'k', symbol: 'k', meaning: 'the number of checkpointed segments (here k counts segments, not attempts)' },
+  ]}
+/>
+
+In practice transformers checkpoint at layer boundaries: keep each layer's input, and recompute everything inside a layer during its backward pass. Since a backward pass costs about two forward passes, recomputing the forward adds about a third to the step's compute.
+
+**Worked example.** 64 layers, no checkpointing: 64 layers of activations held, 64 layer-forwards per step. With 8 segments: 16 held, 120 layer-forwards, so 4× less memory for about one extra forward pass.
+
+<Deeper title="Selective recomputation">
+
+Not all activations are equally expensive to store or to recompute. In attention, the softmax output and dropout masks take a lot of memory but little compute to recreate, while the large matrix multiplies are the opposite. Korthikanti et al. (2022) recompute only the cheap, memory-hungry parts and, combined with sequence parallelism, cut activation memory about 5× and the recomputation overhead by over 90%: a 530B model trained at 54.2% of peak instead of 42.1%. FlashAttention applies the same trade inside attention: it recomputes the attention matrix in the backward pass instead of storing it (<C id="flash-attention" />).
+
+</Deeper>
+
+## What it does in training
+
+- **It buys larger batches, longer sequences or bigger models** on the same GPUs, at the cost of about a third more compute per step for full recomputation.
+- **It combines with everything else:** pipeline parallelism recomputes within stages (Huang et al., 2019), and sharding reduces the other memory consumers (<C id="zero-fsdp" />).
+- **Choose what to recompute.** Full checkpointing is simplest; selective recomputation keeps most of the memory saving for a fraction of the compute.
+- **Results are identical** apart from floating-point noise: it changes when values are computed, not what is computed.
+
+## Check yourself
+
+<details>
+<summary>Why does checkpointing add roughly a third to the step's compute, not double it?</summary>
+
+A training step is one forward pass plus a backward pass that costs about two forwards. Recomputing the forward adds one more forward: about 4 units instead of 3.
+</details>
+
+<details>
+<summary>Which activations are best to keep rather than recompute?</summary>
+
+Those that are expensive to recompute but small to store, such as the outputs of large matrix multiplies. Cheap-to-recompute, large ones (softmax outputs, dropout masks, elementwise results) are the ones to drop.
+</details>
+
+## Minimal code
+
+```python
+import math
+
+def memory_and_compute(layers, segments):
+    """Activations held at once, and layer-forwards run, with checkpoints at segment boundaries."""
+    if segments == 0:                                # no checkpointing: keep every layer's activations
+        return layers, layers
+    held = segments + math.ceil(layers / segments)   # boundaries kept + one segment recomputed
+    forward = layers + (layers - segments)           # the extra pass recomputes all but the boundaries
+    return held, forward
+
+for k in (0, 2, 8, 32):
+    print(k, memory_and_compute(64, k))
+# none: (64, 64); 2: (34, 126); 8 = sqrt(64): (16, 120); 32: (34, 96)
+```
+
+In PyTorch: `torch.utils.checkpoint.checkpoint(layer, x, use_reentrant=False)` recomputes `layer` in the backward pass.

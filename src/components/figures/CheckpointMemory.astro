@@ -1,0 +1,15 @@
+---
+// Activation checkpointing on a 64-layer network: activations held at once
+// against the number of checkpointed segments.
+import LineChart from './LineChart.astro';
+import { checkpointMemory } from '../../lib/systems';
+import { RUN_COLORS } from '../../lib/palette';
+
+const ks = Array.from({ length: 64 }, (_, i) => i + 1);
+const series = [
+  { label: 'with checkpoints: segments + one segment recomputed', color: RUN_COLORS[0], points: ks.map((k) => [k, checkpointMemory(64, k)] as [number, number]) },
+  { label: 'no checkpointing: every layer', color: '#8a867d', dashed: true, points: ks.map((k) => [k, 64] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="number of segments (checkpoints)" yLabel="layer activations held at once" xLog xDomain={[1, 64]} yDomain={[0, 70]} xTicks={[1, 2, 4, 8, 16, 32, 64]} width={520} height={250} />
