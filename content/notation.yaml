@@ -457,3 +457,38 @@
   meaning: the capacity factor, how many times its fair share of tokens each expert may take
   shape: scalar, typically 1.0 to 1.25
   introduced_in: expert-parallelism
+- symbol: k_top, p_top
+  latex: k_{\text{top}}, p_{\text{top}}
+  meaning: the cutoffs of top-k sampling (keep the k most likely tokens) and nucleus sampling (keep the smallest set with total probability at least p)
+  shape: integer; probability
+  introduced_in: top-k-top-p
+- symbol: n_beam
+  latex: n_{\text{beam}}
+  meaning: the beam width, how many partial sequences beam search keeps at each step
+  shape: integer
+  introduced_in: greedy-and-beam-search
+- symbol: α_acc, n_draft
+  latex: \alpha_{\text{acc}}, n_{\text{draft}}
+  meaning: speculative decoding's acceptance rate (the chance the target model accepts a drafted token) and the number of tokens drafted per step
+  shape: probability; integer
+  introduced_in: speculative-decoding
+- symbol: z_q
+  latex: z_q
+  meaning: a quantization zero-point, the integer that represents the real value 0
+  shape: integer per tensor, channel or group
+  introduced_in: quantization
+- symbol: h_kv
+  latex: h_{\text{kv}}
+  meaning: the number of key-value heads; equal to h in multi-head attention, 1 in multi-query attention, and in between with grouped-query attention
+  shape: integer
+  introduced_in: kv-cache
+- symbol: n_bytes, n_bits
+  latex: n_{\text{bytes}}, n_{\text{bits}}
+  meaning: the storage size of one number, in bytes (2 for BF16, 1 for 8-bit) or in bits
+  shape: integer
+  introduced_in: kv-cache
+- symbol: c_draft
+  latex: c_{\text{draft}}
+  meaning: the time of one draft-model pass as a fraction of one target-model pass, in speculative decoding
+  shape: scalar, usually well below 1
+  introduced_in: speculative-decoding
