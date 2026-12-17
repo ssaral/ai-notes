@@ -1,0 +1,29 @@
+---
+// The logit lens: apply the model's final normalization and unembedding to
+// the residual stream after every layer, not only the last.
+const layers = [0, 1, 2, 3, 4, 5];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 212" width="100%" role="img" aria-label="The residual stream after each layer is decoded with the same unembedding into a distribution over the vocabulary">
+    <defs>
+      <marker id="ll-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker>
+    </defs>
+    <line x1="30" y1="150" x2="570" y2="150" stroke="#4e79a7" stroke-width="6" stroke-linecap="round" />
+    <text x="30" y="204" class="fig-tick">residual stream at one position, layer by layer</text>
+    {layers.map((l) => {
+      const x = 60 + l * 96;
+      return (
+        <g>
+          <circle cx={x} cy="150" r="7" fill="#4e79a7" />
+          <text x={x} y="170" text-anchor="middle" class="fig-tick">h_{l + 1}</text>
+          <line x1={x} y1="142" x2={x} y2="84" class="fig-edge" marker-end="url(#ll-arrow)" />
+          <rect x={x - 38} y="44" width="76" height="38" rx="6" class="fig-node" />
+          <text x={x} y="60" text-anchor="middle" class="fig-tick">W_U · LN(h)</text>
+          <text x={x} y="75" text-anchor="middle" class="fig-tick">top tokens</text>
+        </g>
+      );
+    })}
+    <text x="300" y="24" text-anchor="middle" class="fig-node-text">the same final normalization and unembedding, applied early</text>
+  </svg>
+</div>

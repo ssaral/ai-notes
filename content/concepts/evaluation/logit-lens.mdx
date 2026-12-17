@@ -3,7 +3,7 @@ id: logit-lens
 title: The logit lens
 summary: Decode the residual stream at intermediate layers with the output layer to watch predictions form.
 region: evaluation
-status: stub
+status: draft
 requires: [residual-stream, output-logits]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,96 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [residual-stream]
-aliases: []
-sources: []
+aliases: [tuned-lens, early-decoding, intermediate-decoding]
+sources: [nostalgebraist-2020, belrose-2023-tuned-lens, elhage-2021-framework]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import LogitLensSketch from '@/components/figures/LogitLensSketch.astro';
+
+## Why it exists
+
+In a transformer every layer adds its output to the residual stream, and only the last one is turned into next-token probabilities (<C id="residual-stream" />, <C id="output-logits" />). But nothing stops you from applying that final readout early. The logit lens does exactly that: take the residual stream after layer ℓ, apply the model's final normalization and unembedding, and see which tokens it would predict if it had to stop there. The blog post that introduced it found that for GPT-2 the resulting distributions make intuitive sense: early guesses are shallow, a good guess forms around the middle layers, and later layers refine it (nostalgebraist, 2020).
+
+## Plain-words intuition
+
+Pausing a writer mid-thought and asking "if you had to say the next word right now, what would it be?" Early on you get a vague guess of the right kind of word; later, the actual word.
+
+Where the analogy breaks: intermediate layers were never trained to be read this way. The final unembedding expects the representation of the last layer, so an early layer's "answer" can look wrong simply because it is written in a slightly different code.
+
+## Picture
+
+<Figure caption="The logit lens applies the same final normalization and unembedding to the residual stream after every layer, giving one next-token distribution per layer. Watching the top token across layers shows where a prediction forms." kind="sketch">
+  <LogitLensSketch />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{logits}_\ell = \ta{W_U}\, \tb{\mathrm{LN}}(\tc{h_\ell})"
+  read="treat the residual stream after layer ℓ as if it were the last layer's: normalize it, multiply by the unembedding matrix, and read the top tokens."
+  terms={[
+    { tex: 'W_U', symbol: 'W_U', meaning: 'the unembedding: one row per vocabulary token' },
+    { tex: '\\mathrm{LN}', symbol: 'LN(·), FFN(·)', meaning: "the model's final normalization" },
+    { tex: 'h_\\ell', symbol: 'h_ℓ', meaning: 'the residual stream after layer ℓ' },
+  ]}
+/>
+
+Because layers add to the stream rather than replace it, the decoded distributions usually change gradually from layer to layer, which is what makes them readable.
+
+**Worked example.** In the toy below, four layers write into a 16-dimensional stream with a 6-token vocabulary. Decoded after each layer, the top token goes from "the" (probability 0.84) to "city" (0.51) to "Paris" (0.54), and the last layer raises "Paris" to 0.85. The numbers are from a hand-built toy, to show the mechanics, not from a real model.
+
+## What it is used for
+
+- **A cheap first look.** One matrix multiply per layer, no training: it shows at which depth a prediction becomes available, and which plausible alternatives are considered on the way.
+- **Its known weakness.** The logit lens is often brittle: on some models the intermediate layers do not decode well with the final unembedding. Belrose et al. (2023) train an affine translator per layer, the tuned lens, which they found more predictive, reliable and unbiased on models up to 20B parameters.
+- **Beyond inspection.** The trajectory of tuned-lens predictions across layers detected malicious inputs with high accuracy in Belrose et al.'s experiments.
+- **A bridge to circuits.** Decoding what each head or MLP writes, with the same unembedding, is a way to see which component promotes which token (<C id="mechanistic-interpretability" />, Elhage et al., 2021).
+
+<Deeper title="Why it works at all">
+
+The residual stream is a sum: embedding plus every layer's output. The final layers usually make small, targeted changes to it, so the stream after a middle layer is often already close to the final one in the directions the unembedding reads. When a model's layers change the stream's basis more drastically, the plain logit lens fails, and a learned per-layer translation such as the tuned lens is needed.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>The logit lens on layer 2 of some model gives nonsense tokens. Does that mean layer 2 knows nothing about the next token?</summary>
+
+No. The information may be there in a form the final unembedding cannot read. A probe or tuned lens trained for that layer could still recover a good prediction.
+</details>
+
+<details>
+<summary>Why apply the final layer norm before the unembedding?</summary>
+
+The unembedding was trained on normalized vectors. Skipping the normalization changes the scale and offsets of the logits, which distorts which tokens look most likely.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+vocab = ["the", "city", "France", "Paris", "London", "of"]
+d = 16
+W_U = rng.normal(size=(len(vocab), d))                  # unembedding: one row per token
+
+def layer_norm(h):
+    return (h - h.mean()) / h.std()
+
+h = 0.1 * rng.normal(size=d)                            # residual stream after the embedding
+writes = [0.6 * W_U[0], 1.5 * W_U[1], 1.2 * W_U[3], 1.5 * W_U[3]]   # what each toy layer adds
+for layer, w in enumerate(writes, 1):
+    h = h + w                                           # each layer adds to the stream
+    logits = W_U @ layer_norm(h) / np.sqrt(d)           # the logit lens: unembed early
+    p = np.exp(logits - logits.max()); p /= p.sum()
+    print(layer, vocab[int(p.argmax())], round(float(p.max()), 2))   # the / city / Paris / Paris
+```
+
+With a real model, the same loop runs over the hidden states that most libraries return with `output_hidden_states=True`.
