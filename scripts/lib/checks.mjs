@@ -79,6 +79,16 @@ export function headingsOf(body) {
   return [...body.matchAll(/^##[ \t]+(.+?)[ \t]*#*[ \t]*$/gm)].map((m) => m[1].trim());
 }
 
+// The text of one `##` section, up to the next `##` heading.
+export function sectionText(body, heading) {
+  const parts = body.split(/^(?=##[ \t])/m);
+  const part = parts.find((x) => headingsOf(x)[0] === heading);
+  return part ?? '';
+}
+
+// The depth dial hides this section at its default (Intuition), so widgets placed there go unseen.
+export const NO_WIDGET_SECTION = 'The equation, decoded';
+
 export function runChecks(content, { today = new Date() } = {}) {
   const errors = [];
   const warnings = [];
@@ -180,6 +190,7 @@ export function runChecks(content, { today = new Date() } = {}) {
       const seen = headings.filter((h) => REQUIRED_SECTIONS.includes(h));
       if (order.join('|') !== seen.join('|')) err(where, `sections out of order; expected ${REQUIRED_SECTIONS.join(' > ')}`);
       if (asList(c.sources).length === 0) err(where, 'non-stub pages need at least one source');
+      if (/<WidgetFrame\b/.test(sectionText(c._body ?? '', NO_WIDGET_SECTION))) err(where, `a widget sits in "${NO_WIDGET_SECTION}", which the default depth hides; move it to a section that depth shows`);
     }
 
     const reviewed = toDate(c.last_reviewed);

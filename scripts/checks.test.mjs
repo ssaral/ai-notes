@@ -68,6 +68,13 @@ test('an inference page may title its fifth section "What it does at inference"'
   assert.deepEqual(runChecks(c, { today: new Date('2026-12-08') }).errors, []);
 });
 
+test('a widget in "The equation, decoded" is an error', () => {
+  const c = base();
+  const body = fullBody.replace('## The equation, decoded', '## The equation, decoded\n\n<WidgetFrame question="q">x</WidgetFrame>');
+  Object.assign(c.concepts[1], { status: 'draft', sources: ['src-a'], last_reviewed: '2026-12-01', _body: body });
+  assert.match(runChecks(c, { today: new Date('2026-12-08') }).errors.join('\n'), /widget sits in "The equation, decoded"/);
+});
+
 test('an overdue frontier page is an error', () => {
   const c = base();
   Object.assign(c.concepts[1], { status: 'frontier', sources: ['src-a'], last_reviewed: '2026-01-01', _body: fullBody });
