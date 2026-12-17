@@ -1,0 +1,17 @@
+---
+// Relative error of integer weight quantization against bits per weight, with
+// one absmax scale per tensor or per group of 128, for 4,096 Gaussian weights
+// with one outlier (src/lib/inference.ts).
+import LineChart from './LineChart.astro';
+import { quantError } from '../../lib/inference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const bits = [2, 3, 4, 5, 6, 7, 8];
+const series = [
+  { label: 'one scale per tensor, with an outlier', color: RUN_COLORS[2], points: bits.map((b) => [b, quantError(b, 4096, 4096, 1)] as [number, number]) },
+  { label: 'one scale per group of 128, with an outlier', color: RUN_COLORS[0], points: bits.map((b) => [b, quantError(b, 128, 4096, 1)] as [number, number]) },
+  { label: 'per group of 128, no outlier', color: '#8a867d', dashed: true, points: bits.map((b) => [b, quantError(b, 128)] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="bits per weight" yLabel="relative error of the weights" yLog xDomain={[2, 8]} yDomain={[0.003, 1.2]} xTicks={[2, 3, 4, 5, 6, 7, 8]} width={520} height={260} />

@@ -3,7 +3,7 @@ id: quantization
 title: Quantization
 summary: Store weights (and sometimes activations) in fewer bits to cut memory and speed up inference.
 region: inference
-status: stub
+status: draft
 requires: [floating-point]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,103 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [numerical-precision]
-aliases: []
-sources: []
+aliases: [int8, int4, post-training-quantization, ptq, quantization-aware-training, qat, w8a8, llm-int8]
+sources: [dettmers-2022-int8, frantar-2023-gptq, lin-2024-awq, pope-2022]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import QuantErrorBits from '@/components/figures/QuantErrorBits.astro';
+
+## Why it exists
+
+A model trained in 16-bit numbers needs 2 bytes per parameter just to be stored: 140 GB for a 70B model, more than one GPU holds. And every decode step reads all those bytes, so the bytes, not the arithmetic, set the speed (<C id="prefill-and-decode" />). Quantization stores each number in fewer bits, usually as a small integer times a shared scale. Weights in 8 bits halve memory and memory traffic; in 4 bits, quarter them. The question is how to round without losing what the model learned.
+
+## Plain-words intuition
+
+Describing everyone's height using only a few marks on a ruler. If the marks span 1 to 2 metres you can say a lot; if one giant forces the ruler to reach 5 metres, almost everyone ends up at the same mark. Quantization is choosing where to put the marks, and how many groups of people get their own ruler.
+
+Where the analogy breaks: what matters is not the error in each weight but the error in the layer's outputs, which depends on which weights meet large inputs. That is what methods like GPTQ and AWQ exploit (<C id="weight-only-quantization" />).
+
+## Picture
+
+<Figure caption="Relative error of rounding 4,096 bell-shaped weights, against bits per weight. One outlier 50 times the typical weight stretches a per-tensor scale so far that at 4 bits nearly every other weight rounds to zero. Giving each group of 128 weights its own scale confines the damage to the outlier's group." kind="synthetic">
+  <QuantErrorBits />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="q = \operatorname{clamp}\!\Big(\operatorname{round}\big(\ta{w} / \tb{s_q}\big) + \tc{z_q},\; -2^{\td{n_{\text{bits}}}-1},\; 2^{\td{n_{\text{bits}}}-1} - 1\Big), \qquad \hat{w} = \tb{s_q}\,(q - \tc{z_q})"
+  read="divide by the scale, round to the nearest integer, shift by the zero-point and clip to the integers the bits can hold; to use the weight, undo the shift and multiply by the scale."
+  terms={[
+    { tex: 'w', symbol: 'w', meaning: 'a weight in full precision' },
+    { tex: 's_q', symbol: 's_q', meaning: 'the scale, shared by a tensor, a channel or a group of weights' },
+    { tex: 'z_q', symbol: 'z_q', meaning: 'the zero-point; 0 for symmetric quantization' },
+    { tex: 'n_{\\text{bits}}', symbol: 'n_bytes, n_bits', meaning: 'bits per stored integer' },
+  ]}
+/>
+
+The common symmetric "absmax" choice is z_q = 0 and s_q = max|w| / (2^(n_bits−1) − 1): the largest weight in the group lands exactly on the top integer.
+
+**Worked example.** In the code below, 4,096 weights with standard deviation 0.02 rounded to 8 bits with one scale lose 0.9%; to 4 bits, 16.7%, and 12.2% with a scale per group of 128. Add one weight of 1.0: with one scale, 4-bit error jumps to 99.9% because almost everything rounds to zero, while groups of 128 keep it at 21.6%.
+
+## What it does at inference
+
+- **Less memory, faster decoding.** Fewer bytes per weight means bigger models per GPU, more room for the KV cache, and fewer bytes read per step. Pope et al. (2022) used int8 weights to reach 29 ms per token on PaLM 540B.
+- **Outliers are the enemy.** Dettmers et al. (2022) found that large models develop a few activation dimensions with very large values. LLM.int8() keeps those dimensions in 16 bits and multiplies more than 99.9% of the values in 8 bits, with no loss in quality up to 175B parameters.
+- **Finer scales, lower error.** One scale per tensor is cheapest; per output channel or per group of 64 to 128 weights is the usual compromise for 4-bit weights.
+- **What to quantize depends on the bottleneck.** Weights only (for example 4-bit weights with 16-bit arithmetic) speeds up memory-bound decoding (<C id="weight-only-quantization" />). Weights and activations together, in INT8 or FP8, also let compute-bound prefill use the faster low-precision matrix units (<C id="fp8-training" />). The KV cache can be quantized too (<C id="kv-cache" />).
+- **Post-training or during training.** Most methods quantize a finished model using a little calibration data; quantization-aware training simulates the rounding during training so the model learns to tolerate it.
+
+<Deeper title="Why plain rounding struggles at 4 bits">
+
+With 4 bits there are only 15 levels for symmetric quantization. Each weight's rounding error is small, but the errors in a row of weights add up in every output, and errors on weights that meet large activations count most. GPTQ corrects each column's error by adjusting the columns not yet quantized; AWQ rescales the channels that see the largest activations before rounding (<C id="weight-only-quantization" />; Frantar et al., 2023; Lin et al., 2024).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Why is a zero-point useful for activations after a ReLU, but rarely used for weights?</summary>
+
+ReLU outputs are never negative, so a symmetric range around zero wastes half the integers. A zero-point shifts the range to cover only what occurs. Weights are roughly symmetric around zero already, so symmetric quantization with z_q = 0 loses little and is simpler.
+</details>
+
+<details>
+<summary>A 70B model in 4-bit weights still runs its matrix multiplications in BF16. Where does the speedup come from?</summary>
+
+From reading a quarter of the bytes. Decoding is limited by memory traffic, so the weights are read in 4 bits and expanded to 16 bits on chip, where the extra work is cheap.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+n = 4096
+k = np.arange(1, n + 1)
+u1, u2 = (k * 0.6180339887498949) % 1, (k * 0.41421356237309515) % 1
+w = 0.02 * np.sqrt(-2 * np.log(u1)) * np.cos(2 * np.pi * u2)   # bell-shaped weights, fixed for reproducibility
+
+def error(w, bits, group, skip=None):
+    qmax = 2 ** (bits - 1) - 1
+    w_hat = np.empty_like(w)
+    for s in range(0, len(w), group):
+        block = w[s:s + group]
+        scale = np.abs(block).max() / qmax                  # absmax: z_q = 0
+        w_hat[s:s + group] = np.clip(np.round(block / scale), -qmax, qmax) * scale
+    keep = np.ones(len(w), bool)
+    if skip is not None:
+        keep[skip] = False                                  # judge the other weights
+    return float(np.sqrt(((w_hat - w)[keep] ** 2).sum() / (w[keep] ** 2).sum()))
+
+print(round(error(w, 8, n), 4), round(error(w, 4, n), 4), round(error(w, 4, 128), 4))   # 0.0094 0.1671 0.1223
+w_out = w.copy(); w_out[100] = 1.0                          # one outlier, 50 times the typical size
+print(round(error(w_out, 4, n, 100), 4), round(error(w_out, 4, 128, 100), 4))         # 0.9987 0.2164
+```
+
+PyTorch offers quantization in `torchao`; Hugging Face Transformers loads 8- and 4-bit models with `bitsandbytes` (LLM.int8() is its 8-bit method).
