@@ -22,12 +22,14 @@ interface Props {
   /** Optional text for each x tick, in the same order as xTicks (e.g. '4K' for 4096). */
   xTickLabels?: string[];
   yTicks?: number[];
+  /** Optional text for each y tick, in the same order as yTicks (e.g. '10K' for 10000). */
+  yTickLabels?: string[];
   width?: number;
   height?: number;
   title?: string;
 }
 
-const { series, xLabel, yLabel, xLog = false, yLog = false, width = 560, height = 300, title, xTickLabels } = Astro.props;
+const { series, xLabel, yLabel, xLog = false, yLog = false, width = 560, height = 300, title, xTickLabels, yTickLabels } = Astro.props;
 const left = 56;
 const right = 16;
 const top = 14;
@@ -56,10 +58,10 @@ const paths = series.map((s) => ({
 <div class="chart-fig">
   {title && <p class="fig-panel-title">{title}</p>}
   <svg viewBox={`0 0 ${width} ${height}`} width="100%" role="img" aria-label={title ?? `${yLabel} against ${xLabel}`}>
-    {yTicks.map((t) => (
+    {yTicks.map((t, i) => (
       <g>
         <line x1={left} x2={width - right} y1={sy(t)} y2={sy(t)} class="fig-grid" />
-        <text x={left - 8} y={sy(t) + 4} text-anchor="end" class="fig-tick">{fmt(t)}</text>
+        <text x={left - 8} y={sy(t) + 4} text-anchor="end" class="fig-tick">{yTickLabels?.[i] ?? fmt(t)}</text>
       </g>
     ))}
     {xTicks.map((t, i) => (
