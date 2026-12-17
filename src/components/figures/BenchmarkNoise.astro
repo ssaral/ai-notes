@@ -1,0 +1,15 @@
+---
+// Half-width of a 95% interval on a measured accuracy against the number of
+// test questions, for accuracies of 50% and 90%.
+import LineChart from './LineChart.astro';
+import { accuracySE } from '../../lib/evaluation';
+import { RUN_COLORS } from '../../lib/palette';
+
+const ns = Array.from({ length: 41 }, (_, i) => 10 ** (2 + i * 0.075));
+const series = [
+  { label: 'model at 50% accuracy', color: RUN_COLORS[0], points: ns.map((n) => [n, 196 * accuracySE(0.5, n)] as [number, number]) },
+  { label: 'model at 90% accuracy', color: RUN_COLORS[1], points: ns.map((n) => [n, 196 * accuracySE(0.9, n)] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="questions in the benchmark" yLabel="± points (95% interval)" xLog yLog xDomain={[100, 100000]} yDomain={[0.1, 12]} xTicks={[100, 1000, 10000, 100000]} xTickLabels={['100', '1K', '10K', '100K']} yTicks={[0.1, 0.3, 1, 3, 10]} width={520} height={250} />

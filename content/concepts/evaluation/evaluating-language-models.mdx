@@ -3,7 +3,7 @@ id: evaluating-language-models
 title: Evaluating language models
 summary: What we measure, on what data, and why no single number captures quality.
 region: evaluation
-status: stub
+status: draft
 requires: [perplexity, train-validation-test-split]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,96 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [llm-evaluation, evals, model-evaluation, benchmark-noise]
+sources: [sclar-2024-formatting, wang-2024-mmlu-pro, zhang-2024-gsm1k, zheng-2023-judge, chiang-2024-arena]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import BenchmarkNoise from '@/components/figures/BenchmarkNoise.astro';
+
+## Why it exists
+
+Training optimizes one number, the loss, but nobody uses a model to predict web text. They use it to answer questions, write code, follow instructions and hold a conversation, and each of those needs its own measurement. Language-model evaluation is the set of answers to three questions: what is measured (a likelihood, a right answer, a preference), on what data (held out from training, ideally never seen), and how the score is turned into a decision (with what uncertainty, against which baseline). Every method trades cost against how close it is to real use.
+
+## Plain-words intuition
+
+Hiring someone. A written test is cheap, repeatable and easy to game; a work trial is realistic but slow and subjective; references tell you what others think. No single one is enough, and each can mislead in its own way.
+
+Where the analogy breaks: a model can be tested millions of times at almost no cost, so the problem is less the expense of one test than the temptation to tune to a test until it stops meaning anything.
+
+## Picture
+
+<Figure caption="How precisely a benchmark can measure accuracy: the half-width of a 95% interval against the number of questions. With 1,000 questions a model at 50% is measured to ±3.1 points, so a 2-point difference between two models is often noise. Precision improves only with the square root of the number of questions." kind="computed">
+  <BenchmarkNoise />
+</Figure>
+
+## The equation, decoded
+
+A benchmark score is an average of right-or-wrong outcomes, so it has a standard error:
+
+<Eq
+  tex="\mathrm{SE} = \sqrt{\frac{\ta{\mathrm{acc}}\,(1 - \ta{\mathrm{acc}})}{\tb{N_{\text{eval}}}}}, \qquad \text{95\% interval} \approx \ta{\mathrm{acc}} \pm 1.96\,\mathrm{SE}"
+  read="the uncertainty of a measured accuracy shrinks with the square root of the number of questions, and is largest for accuracies near 50%."
+  terms={[
+    { tex: '\\mathrm{acc}', symbol: 'acc, conf', meaning: 'measured accuracy: the share of questions answered correctly' },
+    { tex: 'N_{\\text{eval}}', symbol: 'N_eval, N_m', meaning: 'the number of questions' },
+  ]}
+/>
+
+This treats questions as a random sample from a larger pool and ignores other sources of variation, such as the prompt format and sampling randomness, so real uncertainty is larger.
+
+**Worked example.** With 100 questions a 50% score is ±9.8 points; with 1,000, ±3.1; with 10,000, ±1.0. In the code below, two models with true accuracies of 70% and 72% on 1,000 questions swap places (the weaker one scores at least as high) 16.9% of the time.
+
+## What it does in training
+
+Evaluation steers training as much as it judges the result.
+
+- **Four families of measurement.** Likelihood on held-out text (<C id="perplexity" />); benchmarks with fixed answers checked automatically (<C id="benchmarks" />, <C id="pass-at-k" />); open-ended answers graded by a strong model (<C id="llm-as-judge" />); and human preference votes (<C id="human-preference-arenas" />). Moving down the list, measurements get closer to real use and harder to reproduce.
+- **The prompt is part of the measurement.** Sclar et al. (2024) measured accuracy differences of up to 76 points for LLaMA-2-13B from few-shot formatting alone. MMLU-Pro's authors found 4 to 5 points of sensitivity to prompt style on MMLU (Wang et al., 2024). Scores are only comparable with the same prompts, shots and answer extraction.
+- **Held out must mean unseen.** Test questions that leak into training data inflate scores; on fresh problems mirroring GSM8K, accuracy fell by up to 8% for some models (Zhang et al., 2024; <C id="data-contamination" />).
+- **Targets stop being measures.** A benchmark used to choose between training runs is gradually fitted, directly or not; keep a held-out set that is consulted rarely.
+- **Report uncertainty.** An interval, or the same questions scored for both models (a paired comparison, which cancels the questions' difficulty), says whether a gain is real.
+
+<Deeper title="Paired comparisons are much more precise">
+
+Two models answer the same questions, and many questions are easy or hard for both. The difference in accuracy then varies much less than either accuracy alone: its standard error depends only on the questions where the two models disagree. Comparing per-question results, rather than two independent totals, can detect much smaller real differences with the same benchmark.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>A new model scores 71.5% on a 500-question benchmark against the old model's 70.0%. Is it better?</summary>
+
+Not on this evidence. At 500 questions and about 70%, the 95% interval on each score is about ±4 points, much wider than the 1.5-point gap. A paired comparison on the questions where they disagree, more questions, or several benchmarks would be needed.
+</details>
+
+<details>
+<summary>Why does evaluating with a different prompt template count as a different benchmark?</summary>
+
+Models are sensitive to formatting, separators and the number of examples, sometimes by tens of points. Changing the template changes what is measured, so scores from different templates cannot be compared as if they were the same test.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def interval(acc, n):                                  # half-width of a 95% interval, in points
+    return 100 * 1.96 * np.sqrt(acc * (1 - acc) / n)
+
+for n in (100, 1000, 10000):
+    print(n, round(float(interval(0.5, n)), 1))        # 100 9.8 / 1000 3.1 / 10000 1.0
+print(round(float(interval(0.7, 500)), 1))             # 4.0: 500 questions at 70%
+
+rng = np.random.default_rng(0)                         # two models, 70% and 72% true accuracy, 1,000 questions
+a = rng.binomial(1000, 0.70, size=100_000)
+b = rng.binomial(1000, 0.72, size=100_000)
+print(round(float(np.mean(a >= b)), 3))                # 0.169: the weaker one ties or wins
+```
+
+EleutherAI's lm-evaluation-harness and similar open harnesses fix prompts, shots and answer extraction so that scores are reproducible.
