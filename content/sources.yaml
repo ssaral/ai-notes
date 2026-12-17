@@ -654,3 +654,125 @@
   venue: ICLR 2024 (arXiv 2023)
   url: https://arxiv.org/abs/2306.13649
   note: "Generalized knowledge distillation: the student generates its own sequences and the teacher scores them, fixing the mismatch between training and inference inputs."
+- id: nvidia-h100
+  title: NVIDIA H100 Tensor Core GPU (product specifications)
+  authors: NVIDIA
+  year: 2022
+  url: https://www.nvidia.com/en-us/data-center/h100/
+  note: "H100 SXM: 989 TFLOP/s dense BF16 (1,979 with sparsity), 80 GB HBM3 at 3.35 TB/s, NVLink 900 GB/s."
+- id: nvidia-a100
+  title: NVIDIA A100 Tensor Core GPU (product specifications)
+  authors: NVIDIA
+  year: 2020
+  url: https://www.nvidia.com/en-us/data-center/a100/
+  note: "A100: 312 TFLOP/s dense BF16 (624 with sparsity); the 80 GB SXM version has 2,039 GB/s of memory bandwidth and 600 GB/s NVLink."
+- id: williams-2009-roofline
+  title: "Roofline: An Insightful Visual Performance Model for Multicore Architectures"
+  authors: Samuel Williams, Andrew Waterman, David Patterson
+  year: 2009
+  venue: Communications of the ACM 52(4)
+  url: https://doi.org/10.1145/1498765.1498785
+  note: Attainable performance is the minimum of peak compute and memory bandwidth times operational intensity.
+- id: chen-2016-checkpointing
+  title: Training Deep Nets with Sublinear Memory Cost
+  authors: Tianqi Chen, Bing Xu, Chiyuan Zhang, Carlos Guestrin
+  year: 2016
+  url: https://arxiv.org/abs/1604.06174
+  note: Store activations only at segment boundaries and recompute the rest; O(√n) memory for n layers at the cost of about one extra forward pass.
+- id: korthikanti-2022
+  title: Reducing Activation Recomputation in Large Transformer Models
+  authors: Vijay Korthikanti et al.
+  year: 2022
+  url: https://arxiv.org/abs/2205.05198
+  note: Sequence parallelism plus selective recomputation cut activation memory about 5x and recomputation overhead by over 90%; a 530B model reached 54.2% MFU instead of 42.1%.
+- id: li-2020-ddp
+  title: "PyTorch Distributed: Experiences on Accelerating Data Parallel Training"
+  authors: Shen Li et al.
+  year: 2020
+  url: https://arxiv.org/abs/2006.15704
+  note: DDP buckets gradients, overlaps their all-reduce with the backward pass and can skip synchronization; near-linear scaling on 256 GPUs.
+- id: nccl-tests-performance
+  title: NCCL tests performance notes (PERFORMANCE.md)
+  authors: NVIDIA
+  year: 2024
+  url: https://github.com/NVIDIA/nccl-tests/blob/master/doc/PERFORMANCE.md
+  note: An all-reduce of S bytes over n ranks needs at least S·2(n−1)/n of traffic per link; all-gather and reduce-scatter need S·(n−1)/n.
+- id: shoeybi-2019
+  title: "Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism"
+  authors: Mohammad Shoeybi et al.
+  year: 2019
+  url: https://arxiv.org/abs/1909.08053
+  note: Intra-layer (tensor) parallelism by splitting the MLP's first matrix by columns and the second by rows, and attention by heads; two all-reduces per layer forward and two backward; 8.3B parameters on 512 GPUs.
+- id: narayanan-2021
+  title: Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM
+  authors: Deepak Narayanan et al.
+  year: 2021
+  url: https://arxiv.org/abs/2104.04473
+  note: Combines tensor, pipeline and data parallelism; bubble (p−1)/m for GPipe and 1F1B, (p−1)/(v·m) interleaved; tensor parallelism within a node; 1T parameters on 3,072 GPUs at 52% of peak.
+- id: huang-2019-gpipe
+  title: "GPipe: Efficient Training of Giant Neural Networks using Pipeline Parallelism"
+  authors: Yanping Huang et al.
+  year: 2019
+  url: https://arxiv.org/abs/1811.06965
+  note: Split each batch into micro-batches and pipeline them through model partitions, recomputing activations in the backward pass; bubble overhead negligible when micro-batches ≥ 4 × partitions.
+- id: dao-2022-flashattention
+  title: "FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness"
+  authors: Tri Dao, Daniel Y. Fu, Stefano Ermon, Atri Rudra, Christopher Ré
+  year: 2022
+  url: https://arxiv.org/abs/2205.14135
+  note: Exact attention computed in tiles held in on-chip SRAM, recomputed in the backward pass; fewer HBM accesses; 3x faster GPT-2 training at length 1K. A100 SRAM ~19 TB/s vs HBM 1.5–2.0 TB/s.
+- id: dao-2023-flashattention2
+  title: "FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning"
+  authors: Tri Dao
+  year: 2023
+  url: https://arxiv.org/abs/2307.08691
+  note: Fewer non-matmul FLOPs and better work partitioning; about 2x faster than FlashAttention, 50–73% of A100 peak.
+- id: shah-2024-flashattention3
+  title: "FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision"
+  authors: Jay Shah et al.
+  year: 2024
+  url: https://arxiv.org/abs/2407.08608
+  note: Uses H100 asynchrony and FP8; up to 740 TFLOP/s in FP16 (75% utilization) and close to 1.2 PFLOP/s in FP8.
+- id: milakov-2018
+  title: Online normalizer calculation for softmax
+  authors: Maxim Milakov, Natalia Gimelshein
+  year: 2018
+  url: https://arxiv.org/abs/1805.02867
+  note: Computes the softmax normalizer in a single pass with fewer memory accesses; the trick FlashAttention's tiling builds on.
+- id: liu-2023-ring-attention
+  title: Ring Attention with Blockwise Transformers for Near-Infinite Context
+  authors: Hao Liu, Matei Zaharia, Pieter Abbeel
+  year: 2023
+  url: https://arxiv.org/abs/2310.01889
+  note: Splits a long sequence across devices and passes key-value blocks around a ring, overlapping the transfers with blockwise attention.
+- id: lepikhin-2020-gshard
+  title: "GShard: Scaling Giant Models with Conditional Computation and Automatic Sharding"
+  authors: Dmitry Lepikhin et al.
+  year: 2020
+  url: https://arxiv.org/abs/2006.16668
+  note: A mixture-of-experts translation model beyond 600B parameters, sharded automatically and trained on 2,048 TPU v3 cores in 4 days.
+- id: fedus-2021-switch
+  title: "Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity"
+  authors: William Fedus, Barret Zoph, Noam Shazeer
+  year: 2021
+  venue: JMLR 23 (2022)
+  url: https://arxiv.org/abs/2101.03961
+  note: Top-1 routing; expert capacity = tokens per batch / experts × capacity factor (1.0–1.25 work well); overflow tokens skip the expert through the residual; tokens reach experts on other devices by all-to-all.
+- id: deepseek-2024-v3
+  title: DeepSeek-V3 Technical Report
+  authors: DeepSeek-AI
+  year: 2024
+  url: https://arxiv.org/abs/2412.19437
+  note: 671B-parameter MoE (37B active) trained on 14.8T tokens in 2.788M H800 GPU hours; FP8 GEMMs with 1×128 activation tiles and 128×128 weight blocks, loss within 0.25% of BF16; 64-way expert parallelism, 16-way pipeline, ZeRO-1, no tensor parallelism.
+- id: yang-2022-mup
+  title: "Tensor Programs V: Tuning Large Neural Networks via Zero-Shot Hyperparameter Transfer"
+  authors: Greg Yang et al.
+  year: 2022
+  url: https://arxiv.org/abs/2203.03466
+  note: Maximal update parametrization (μP) keeps the best hyperparameters stable across width; for Adam, hidden-layer learning rates scale as 1/fan_in. Transfer from 40M to GPT-3 6.7B at about 7% of the pretraining cost.
+- id: pytorch-gradscaler
+  title: torch.amp.GradScaler (source and docstring)
+  authors: PyTorch contributors
+  year: 2024
+  url: https://github.com/pytorch/pytorch/blob/main/torch/amp/grad_scaler.py
+  note: Dynamic loss scaling with defaults init_scale 2^16, growth_factor 2, backoff_factor 0.5, growth_interval 2000; a step with inf or NaN gradients is skipped and the scale halved.
