@@ -1,0 +1,32 @@
+---
+// The same text, the same total probability, two tokenizers: per-token
+// perplexity differs fourfold; bits per byte is identical.
+import { RUN_COLORS } from '../../lib/palette';
+
+const bytes = 1000;
+const totalBits = 1000; // the model's total surprise on the text, in bits
+const tokenizers = [
+  { name: 'coarse tokenizer, 4 bytes per token', tokens: 250 },
+  { name: 'fine tokenizer, 2 bytes per token', tokens: 500 },
+];
+const rows = tokenizers.map((t) => {
+  const nats = (totalBits * Math.LN2) / t.tokens;
+  return { ...t, ppl: Math.exp(nats), bpb: totalBits / bytes };
+});
+const W = 600;
+const left = 260;
+const scale = (W - left - 60) / 16;
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${W} 120`} width="100%" role="img" aria-label="Per-token perplexity 16 for the coarse tokenizer and 4 for the fine one, with the same 1 bit per byte">
+    {rows.map((r, i) => (
+      <g>
+        <text x={left - 10} y={i * 50 + 28} text-anchor="end" class="fig-node-text">{r.name}</text>
+        <rect x={left} y={i * 50 + 14} width={r.ppl * scale} height="20" rx="3" fill={RUN_COLORS[i]} />
+        <text x={left + r.ppl * scale + 6} y={i * 50 + 29} class="fig-tick">PPL {r.ppl.toFixed(0)}</text>
+        <text x={left} y={i * 50 + 47} class="fig-tick">{r.tokens} tokens · {r.bpb.toFixed(2)} bits per byte</text>
+      </g>
+    ))}
+  </svg>
+</div>

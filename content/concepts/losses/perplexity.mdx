@@ -3,7 +3,7 @@ id: perplexity
 title: Perplexity
 summary: 'The exponential of the average per-token cross-entropy: how many choices the model is effectively torn between.'
 region: losses
-status: stub
+status: draft
 requires: [cross-entropy-loss]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,93 @@ generalizes: []
 alternative_to: []
 tension: [lower-loss-better-model]
 threads: []
-aliases: []
-sources: []
+aliases: [ppl, bits-per-byte, bpb, bits-per-character]
+sources: [jelinek-1977, gao-2020-pile, shannon-1951]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import TokenizerPerplexity from '@/components/figures/TokenizerPerplexity.astro';
+
+## Why it exists
+
+A language model's loss is its average cross-entropy per token, in nats (<C id="cross-entropy-loss" />). That number is exact but hard to feel: is 2.3 good? Perplexity turns it into a count. A model with perplexity 10 is, on average, as uncertain about the next token as if it were choosing uniformly among 10 options. Jelinek and colleagues introduced it in 1977 to measure how hard a speech-recognition task is, as a better guide than vocabulary size, and it has been the standard intrinsic score for language models since.
+
+## Plain-words intuition
+
+A guessing game where you name the next word of a text. If you always have it down to one of 10 equally likely words, your perplexity is 10. Sometimes you are sure and sometimes lost; perplexity is the size of the evenly split choice that would leave you exactly as surprised on average.
+
+Where the analogy breaks: the average is geometric, taken over probabilities, so a few tokens the model found very surprising raise perplexity much more than many easy tokens lower it.
+
+## Picture
+
+<Figure caption="The same text and the same total probability, measured with two tokenizers. Per-token perplexity is 16 with 4 bytes per token and 4 with 2 bytes per token, yet the model is equally good: both are 1.00 bit per byte. Perplexity is only comparable when the tokenizer is the same." kind="synthetic">
+  <TokenizerPerplexity />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\mathrm{PPL}} = \exp\!\Big(-\frac{1}{\tb{T}} \sum_{t=1}^{\tb{T}} \log \tc{P}(\td{x}_t \mid \td{x}_{<t})\Big) = e^{\te{L}}"
+  read="average the negative log-probability the model gave each actual next token, then exponentiate: perplexity is e to the power of the loss."
+  terms={[
+    { tex: '\\mathrm{PPL}', symbol: 'PPL', meaning: 'perplexity; 1 is perfect prediction' },
+    { tex: 'T', symbol: 'T', meaning: 'number of tokens in the evaluation text' },
+    { tex: 'P', symbol: 'P(·)', meaning: "the model's probability for the token that actually came next" },
+    { tex: 'x_t', symbol: 'x', meaning: 'the t-th token of the text' },
+    { tex: 'L', symbol: 'L', meaning: 'the average cross-entropy loss in nats' },
+  ]}
+/>
+
+A model that spreads probability evenly over a vocabulary of V tokens has perplexity exactly V; a perfect model has 1. To compare models with different tokenizers, divide the total loss by the number of bytes instead of tokens: bits per byte = (tokens ÷ bytes) × L ÷ ln 2. The Pile paper reports this as its preferred metric because it does not depend on the tokenizer (Gao et al., 2020).
+
+**Worked example.** A loss of 2.0 nats per token is a perplexity of 7.39. With the Pile's 0.29335 GPT-2 tokens per byte, it is 0.846 bits per byte. For comparison, Shannon (1951) estimated that people predicting English letter by letter reach about one bit per letter once long-range context is used.
+
+## What it does in training
+
+- **The headline validation number.** Held-out loss, or its perplexity, is tracked through training; it falls smoothly and predictably with scale, which is what scaling laws fit (<C id="loss-curves" />, <C id="scaling-laws" />).
+- **Only comparable like for like.** Same tokenizer, same evaluation text, same context length. A tokenizer with more bytes per token raises per-token perplexity without the model being any worse; bits per byte fixes that (<C id="tokenization" />).
+- **Not the same as usefulness.** Perplexity scores how well the model predicts typical text, every token weighted equally. Two models with equal perplexity can differ on the tasks people care about, and an assistant is judged on its answers, not on how well it predicts web text (<C id="base-vs-assistant-models" />).
+- **Measured on what you care about.** Perplexity on code, on a language or on a domain is a cheap first check of a data mix (<C id="data-mixtures" />).
+
+<RealityCheckNote id="lower-loss-better-model">
+Within one recipe, lower loss reliably means a better model. Across tokenizers, data mixes or training recipes it is a weak signal, and equal-loss models can transfer differently to downstream tasks.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>Model A has perplexity 12 on a test set and model B 15. Can you conclude A is better?</summary>
+
+Only if they use the same tokenizer and the same text. If B's tokenizer packs more bytes into each token, B could be the better predictor of the text. Compare bits per byte, then check the tasks you care about.
+</details>
+
+<details>
+<summary>Why is a uniform model's perplexity equal to its vocabulary size?</summary>
+
+It gives every token probability 1/V, so every term in the average is log V. The exponential of log V is V.
+</details>
+
+## Minimal code
+
+```python
+import math
+
+log_probs = [math.log(p) for p in [0.5, 0.25, 0.8, 0.05, 0.4]]   # probabilities of the true next tokens
+loss = -sum(log_probs) / len(log_probs)                          # average cross-entropy in nats
+print(round(loss, 3), round(math.exp(loss), 2))                  # 1.243 3.47
+
+print(round(math.exp(2.0), 2))                                   # 7.39: perplexity at a loss of 2.0
+print(round(0.29335 * 2.0 / math.log(2), 3))                     # 0.846 bits per byte with the Pile's 0.29335 tokens per byte
+
+total_bits, n_bytes = 1000, 1000                                 # one text, one model, two tokenizers
+for tokens in (250, 500):
+    per_token_nats = total_bits * math.log(2) / tokens
+    print(tokens, round(math.exp(per_token_nats), 1), total_bits / n_bytes)   # 250 16.0 1.0 / 500 4.0 1.0
+```
+
+In PyTorch, `torch.exp(loss)` of the mean cross-entropy gives perplexity directly.
