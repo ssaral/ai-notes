@@ -492,3 +492,33 @@
   meaning: the time of one draft-model pass as a fraction of one target-model pass, in speculative decoding
   shape: scalar, usually well below 1
   introduced_in: speculative-decoding
+- symbol: PPL
+  latex: \mathrm{PPL}
+  meaning: perplexity, the exponential of the average per-token cross-entropy in nats
+  shape: scalar ≥ 1
+  introduced_in: perplexity
+- symbol: acc, conf
+  latex: \mathrm{acc}, \mathrm{conf}
+  meaning: the share of answers that are right, and the average confidence the model stated for them; with a subscript m, within confidence bin m
+  shape: scalars in [0, 1]
+  introduced_in: calibration
+- symbol: N_eval, N_m
+  latex: N_{\text{eval}}, N_m
+  meaning: the number of test questions or predictions evaluated, and how many of them fall in bin m
+  shape: integers
+  introduced_in: evaluating-language-models
+- symbol: n_s, c_s
+  latex: n_s, c_s
+  meaning: samples drawn per problem to estimate pass@k, and how many of them are correct; not best-of-n's n
+  shape: integers, c_s ≤ n_s
+  introduced_in: pass-at-k
+- symbol: k_ret
+  latex: k_{\text{ret}}
+  meaning: the number of passages a retriever returns for a query
+  shape: integer
+  introduced_in: retrieval-augmented-generation
+- symbol: κ
+  latex: \kappa
+  meaning: chance-corrected agreement between two raters (Cohen's kappa); 0 is chance, 1 perfect
+  shape: scalar ≤ 1
+  introduced_in: llm-as-judge
