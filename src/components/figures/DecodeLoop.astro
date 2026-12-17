@@ -1,0 +1,25 @@
+---
+// The autoregressive loop: run the model on everything so far, get a
+// distribution over the next token, pick one, append it, repeat.
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 190" width="100%" role="img" aria-label="Tokens so far go into the model, which outputs a next-token distribution; one token is chosen and appended, and the loop repeats until an end token">
+    <defs>
+      <marker id="dl-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker>
+    </defs>
+    <rect x="10" y="30" width="170" height="56" rx="10" class="fig-node" />
+    <text x="95" y="54" text-anchor="middle" class="fig-node-text">tokens so far</text>
+    <text x="95" y="72" text-anchor="middle" class="fig-tick">The cat sat on the</text>
+    <line x1="180" y1="58" x2="228" y2="58" class="fig-edge" marker-end="url(#dl-arrow)" />
+    <rect x="230" y="30" width="120" height="56" rx="10" class="fig-node" />
+    <text x="290" y="54" text-anchor="middle" class="fig-node-text">model</text>
+    <text x="290" y="72" text-anchor="middle" class="fig-tick">one forward pass</text>
+    <line x1="350" y1="58" x2="398" y2="58" class="fig-edge" marker-end="url(#dl-arrow)" />
+    <rect x="400" y="30" width="190" height="56" rx="10" class="fig-node" />
+    <text x="495" y="54" text-anchor="middle" class="fig-node-text">P(next token)</text>
+    <text x="495" y="72" text-anchor="middle" class="fig-tick">mat 40% · floor 22% · …</text>
+    <path d="M495 86 C 495 150, 95 150, 95 88" fill="none" class="fig-edge" marker-end="url(#dl-arrow)" />
+    <text x="295" y="150" text-anchor="middle" class="fig-grad">pick one (greedy, sample, beam…), append it, repeat until an end token</text>
+  </svg>
+</div>

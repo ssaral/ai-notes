@@ -3,7 +3,7 @@ id: autoregressive-decoding
 title: Autoregressive generation
 summary: Generate text one token at a time, feeding each new token back in as input.
 region: inference
-status: stub
+status: draft
 requires: [decoder-only-transformer, causal-masking]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,102 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [autoregressive-generation, decoding, text-generation, next-token-generation]
+sources: [radford-2019, vaswani-2017, holtzman-2020]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import DecodeLoop from '@/components/figures/DecodeLoop.astro';
+
+## Why it exists
+
+A language model is trained to do one thing: given some text, give a probability for every possible next token (<C id="language-modeling" />). That is not yet a way to write a paragraph. Generation turns the one-step predictor into a writer by running it in a loop: predict a distribution, choose a token from it, append the token to the input, and predict again, until the model produces an end token or a length limit is hit. GPT-2 and every decoder-only model since generate this way (Radford et al., 2019; <C id="decoder-only-transformer" />).
+
+## Plain-words intuition
+
+Writing a story with a friend where each of you adds one word at a time and nobody may change what is already written. Each word depends on everything before it, and once chosen it shapes everything after it.
+
+Where the analogy breaks: the model does not plan ahead. It never sees the end of the sentence it is in, only a probability for the next token, so all of the "planning" has to be implicit in those probabilities.
+
+## Picture
+
+<Figure caption="The generation loop. Each pass of the model gives one distribution over the next token; one token is chosen from it, appended, and the loop runs again. How the token is chosen is a separate decision, covered by its own pages." kind="sketch">
+  <DecodeLoop />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tc{P}(\ta{x}_1, \dots, \ta{x}_{\tb{T}}) = \prod_{t=1}^{\tb{T}} \tc{P}(\ta{x}_t \mid \ta{x}_1, \dots, \ta{x}_{t-1})"
+  read="the probability of a whole sequence is the product of the probabilities of each token given all the ones before it; generation draws the tokens in that same order, left to right."
+  terms={[
+    { tex: 'x_t', symbol: 'x', meaning: 'the token at position t; the prompt fills the first positions' },
+    { tex: 'T', symbol: 'T', meaning: 'the length of the sequence so far' },
+    { tex: 'P', symbol: 'P(·)', meaning: "the model's predicted distribution over the vocabulary, given the tokens so far" },
+  ]}
+/>
+
+This factorization is exact: any distribution over sequences can be written this way, which is why training on next-token prediction is enough to learn one. Causal masking makes a transformer compute every factor at once during training (<C id="causal-masking" />). At generation time there is no shortcut: token t+1 cannot be predicted before token t has been chosen.
+
+**Worked example.** In the code below, generating 500 tokens after a 1,000-token prompt by re-running the model on the whole text each step processes 624,750 token positions. Keeping each token's keys and values instead means each position is processed once: 1,500 in total (<C id="kv-cache" />).
+
+## What it does at inference
+
+- **Generation is sequential.** One forward pass per new token, however many GPUs are available; the time per token sets how fast text streams out (<C id="latency-and-throughput" />).
+- **Choosing the token is a design choice.** Taking the most likely token, sampling, sampling from a trimmed distribution and constraining to a grammar all use the same loop (<C id="greedy-and-beam-search" />, <C id="sampling-temperature" />, <C id="top-k-top-p" />, <C id="constrained-decoding" />).
+- **Mistakes compound.** A poorly chosen token becomes part of the input for every later step; the model never sees its own errors during teacher-forced training (<C id="teacher-forcing" />).
+- **Most of the serving stack exists to make this loop cheaper:** caching (<C id="kv-cache" />), batching (<C id="continuous-batching" />), drafting several tokens at once (<C id="speculative-decoding" />) and smaller numbers (<C id="quantization" />).
+
+<Deeper title="Why the most likely sequence is not what people want">
+
+The product of probabilities above suggests looking for the single most probable continuation. For open-ended text that turns out to be bland and repetitive: Holtzman et al. (2020) found that human-written text has a much lower per-token probability, on average, than text found by beam search. Most chat models therefore sample (<C id="sampling-temperature" />).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>A transformer processes all positions in parallel during training. Why can't it do the same when generating?</summary>
+
+During training the whole target text is known, so every position's input is available at once. During generation the input at position t+1 is the token chosen at position t, which does not exist until that step has run.
+</details>
+
+<details>
+<summary>Why does generation need an end token?</summary>
+
+The loop has no other way to decide to stop. The model learns to predict an end-of-sequence token where documents or replies end; generation stops when it is chosen, or at a length limit.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+vocab = ["<end>", "the", "cat", "sat", "on", "mat", "a", "dog"]
+table = rng.normal(size=(len(vocab), len(vocab))) * 2      # a toy "model": logits from the last token only
+
+def next_token_probs(tokens):
+    z = table[tokens[-1]]                                   # a real model reads the whole prefix here
+    p = np.exp(z - z.max())
+    return p / p.sum()
+
+tokens = [1]                                                # the prompt: "the"
+while len(tokens) < 12:
+    p = next_token_probs(tokens)
+    nxt = int(rng.choice(len(vocab), p=p))                  # sample; greedy would take p.argmax()
+    tokens.append(nxt)
+    if nxt == 0:
+        break
+print(" ".join(vocab[t] for t in tokens))
+
+prompt, new = 1000, 500                                     # re-running on the whole text each step
+print(sum(prompt + i for i in range(new)))                  # 624750 token positions processed
+print(prompt + new)                                         # 1500 with a KV cache
+```
+
+In Hugging Face Transformers: `model.generate(input_ids, max_new_tokens=500, do_sample=True)` runs this loop with a KV cache.
