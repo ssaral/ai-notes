@@ -43,16 +43,16 @@ Where the analogy breaks: the model's habits are systematic, so they do not aver
 Agreement between a judge and humans is reported beyond what chance would give:
 
 <Eq
-  tex="\ta{\kappa} = \frac{p_o - p_e}{1 - p_e}"
+  tex="\ta{\kappa_C} = \frac{p_o - p_e}{1 - p_e}"
   read="p_o is how often the judge and the human pick the same answer; p_e is how often they would agree by chance given how often each picks each side. Kappa is the share of the possible improvement over chance that is actually achieved."
   terms={[
-    { tex: '\\kappa', symbol: 'κ', meaning: "Cohen's kappa: 0 is chance agreement, 1 is perfect" },
+    { tex: '\\kappa_C', symbol: 'κ_C', meaning: "Cohen's kappa: 0 is chance agreement, 1 is perfect" },
   ]}
 />
 
 On a two-way choice where both raters pick each side half the time, chance agreement is 50%.
 
-**Worked example.** 80% agreement on such a choice is κ = 0.6. In the code below, a judge with a position bonus of 1 logit turns a true 50% preference into a 73.1% win rate when A always comes first, and a true 70% into 86.4%; averaging both orders gives 50% and 66.3%.
+**Worked example.** 80% agreement on such a choice is κ_C = 0.6. In the code below, a judge with a position bonus of 1 logit turns a true 50% preference into a 73.1% win rate when A always comes first, and a true 70% into 86.4%; averaging both orders gives 50% and 66.3%.
 
 ## What it does in training
 

@@ -517,8 +517,8 @@
   meaning: the number of passages a retriever returns for a query
   shape: integer
   introduced_in: retrieval-augmented-generation
-- symbol: κ
-  latex: \kappa
-  meaning: chance-corrected agreement between two raters (Cohen's kappa); 0 is chance, 1 perfect
+- symbol: κ_C
+  latex: \kappa_C
+  meaning: chance-corrected agreement between two raters (Cohen's kappa); 0 is chance, 1 perfect; bare κ is the condition number
   shape: scalar ≤ 1
   introduced_in: llm-as-judge

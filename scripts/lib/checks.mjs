@@ -266,8 +266,11 @@ export function runChecks(content, { today = new Date() } = {}) {
     }
   }
 
+  const seenSymbols = new Set();
   for (const n of asList(content.notation)) {
     if (!n?.symbol || !n.latex || !n.meaning) err('content/notation.yaml', `entry "${n?.symbol}" needs symbol, latex and meaning`);
+    if (n?.symbol && seenSymbols.has(n.symbol)) err('content/notation.yaml', `"${n.symbol}" is defined twice; give the new meaning its own symbol`);
+    if (n?.symbol) seenSymbols.add(n.symbol);
     if (n?.introduced_in && !conceptIds.has(n.introduced_in)) {
       err('content/notation.yaml', `"${n.symbol}" introduced_in unknown concept "${n.introduced_in}"`);
     }

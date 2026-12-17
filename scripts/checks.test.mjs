@@ -81,6 +81,15 @@ test('an overdue frontier page is an error', () => {
   assert.match(runChecks(c, { today: new Date('2026-12-08') }).errors.join('\n'), /frontier page last reviewed/);
 });
 
+test('a notation symbol defined twice is an error', () => {
+  const c = base();
+  c.notation = [
+    { symbol: 'κ', latex: '\\kappa', meaning: 'condition number' },
+    { symbol: 'κ', latex: '\\kappa', meaning: "Cohen's kappa" },
+  ];
+  assert.match(runChecks(c).errors.join('\n'), /"κ" is defined twice/);
+});
+
 test('aliases share the id namespace', () => {
   const c = base();
   c.concepts[1].aliases = ['loss'];
