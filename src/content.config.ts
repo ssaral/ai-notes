@@ -52,4 +52,19 @@ const realityChecks = defineCollection({
   }),
 });
 
-export const collections = { concepts, threads, realityChecks };
+// Capstones: long walkthroughs that link 30 or more concepts. The concepts are
+// not listed in frontmatter; they are the <C id="..."> links in the body.
+const capstones = defineCollection({
+  loader: glob({ pattern: '**/[^_]*.{md,mdx}', base: './content/capstones', generateId: ({ data }) => String(data.id) }),
+  schema: z.object({
+    id: z.string(),
+    title: z.string(),
+    summary: z.string(),
+    status,
+    track: z.string().optional(),
+    sources: idList,
+    last_reviewed: z.coerce.date().optional(),
+  }),
+});
+
+export const collections = { concepts, threads, realityChecks, capstones };

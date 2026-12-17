@@ -1,0 +1,21 @@
+---
+import Base from '../../layouts/Base.astro';
+import { capstones, href } from '../../lib/graph';
+---
+
+<Base title="Capstones" description="Long walkthroughs that connect dozens of concepts into one story.">
+  <h1>Capstones</h1>
+  <p class="lead">
+    A capstone tells one story from start to finish, such as how a model is trained, and links every concept it uses.
+    A small map beside the text lights up each concept as you reach it.
+  </p>
+  <ul class="concept-list">
+    {capstones.map((c) => (
+      <li>
+        <a href={href(`/capstones/${c.id}/`)}>{c.title}</a> <span class="badge">{c.concepts.length} concepts</span>
+        {c.status === 'stub' && <span class="badge stub-badge">stub</span>}
+        <span class="summary">{c.summary}</span>
+      </li>
+    ))}
+  </ul>
+</Base>

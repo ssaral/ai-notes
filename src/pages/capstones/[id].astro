@@ -1,0 +1,45 @@
+---
+import { getCollection, render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import CapstoneMap from '../../components/CapstoneMap.astro';
+import Sources from '../../components/Sources.astro';
+import { capstoneById, graph, href } from '../../lib/graph';
+
+export async function getStaticPaths() {
+  const capstones = await getCollection('capstones');
+  return capstones.map((entry) => ({ params: { id: entry.id }, props: { entry } }));
+}
+
+const { entry } = Astro.props;
+const cap = entry.data;
+const concepts = capstoneById.get(cap.id)?.concepts ?? [];
+const track = cap.track ? graph.tracks.find((t) => t.id === cap.track) : undefined;
+const { Content } = await render(entry);
+---
+
+<Base title={cap.title} description={cap.summary} wide>
+  <div class="capstone">
+    <div class="capstone-main">
+      <div class="meta">
+        <span>Capstone</span>
+        <span class="badge">{concepts.length} concepts</span>
+        <span class={`badge status-${cap.status}`}>{cap.status}</span>
+      </div>
+      <h1>{cap.title}</h1>
+      <p class="lead">{cap.summary}</p>
+      {track && (
+        <p class="meta">
+          The same ground, one concept at a time: the <a href={href(`/tracks/${track.id}/`)}>{track.title}</a> track.
+        </p>
+      )}
+      {cap.status === 'stub' && <p class="notice">This capstone is planned but not written yet.</p>}
+      <article class="concept capstone-body">
+        <Content />
+      </article>
+      <Sources ids={cap.sources} lastReviewed={cap.status === 'stub' ? undefined : cap.last_reviewed} />
+    </div>
+    <aside class="capstone-aside" aria-label="Concepts covered so far">
+      <CapstoneMap concepts={concepts} />
+    </aside>
+  </div>
+</Base>
