@@ -3,14 +3,129 @@ id: calibration
 title: Calibration
 summary: Whether a model's stated confidence matches how often it is right.
 region: evaluation
-status: stub
+status: draft
 requires: [cross-entropy-loss, classification-metrics]
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
-threads: []
-aliases: []
-sources: []
+threads: [softmax-temperature]
+aliases: [expected-calibration-error, ece, temperature-scaling, reliability-diagram, overconfidence, uncertainty]
+sources: [guo-2017-calibration, kadavath-2022, openai-2023-gpt4]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import ReliabilityDiagram from '@/components/figures/ReliabilityDiagram.astro';
+import CalibrationLab from '@/widgets/CalibrationLab';
+
+## Why it exists
+
+A model that says "90% sure" should be right about 90% of the time when it says so. If it is right only 70% of the time, its confidence cannot be used to decide when to trust it, when to ask a human, or when to search for more information. Accuracy says how often a model is right; calibration says whether it knows when. Guo et al. (2017) found that modern deep networks, unlike those of a decade earlier, are poorly calibrated, usually overconfident, and that a one-parameter fix, temperature scaling, repairs most of it.
+
+## Plain-words intuition
+
+A weather forecaster. If it rains on 30% of the days they forecast "30% rain", they are calibrated, even though they never say for sure. A forecaster who always says 90% and is right half the time is useless for planning, however often they are right.
+
+Where the analogy breaks: a language model has no single "forecast" for an open-ended answer. Its confidence has to be read from token probabilities, or asked for in words, and the two can disagree.
+
+## Picture
+
+<Figure caption="Reliability diagram for 2,000 synthetic answers. Each point is a bin of answers with similar stated confidence. The model's points sit well below the diagonal: when it says 93%, it is right 78% of the time. Dividing its logits by a temperature of 2 puts them on the diagonal; ECE falls from 0.097 to 0.005." kind="synthetic">
+  <ReliabilityDiagram />
+</Figure>
+
+## The equation, decoded
+
+The expected calibration error averages the gap between confidence and accuracy over bins of confidence:
+
+<Eq
+  tex="\mathrm{ECE} = \sum_{m} \frac{\tc{N_m}}{\tc{N_{\text{eval}}}}\, \big|\, \ta{\mathrm{acc}}_m - \tb{\mathrm{conf}}_m \big|"
+  read="sort predictions into bins by stated confidence; in each bin compare the share that were right with the average confidence; weight each gap by the bin's share of predictions."
+  terms={[
+    { tex: '\\mathrm{acc}_m', symbol: 'acc, conf', meaning: 'share of predictions in bin m that were right' },
+    { tex: '\\mathrm{conf}_m', symbol: 'acc, conf', meaning: 'their average stated confidence' },
+    { tex: 'N_m', symbol: 'N_eval, N_m', meaning: 'predictions in bin m, out of N_eval in total' },
+  ]}
+/>
+
+Temperature scaling fixes overconfidence without changing any answer: divide the logits by τ > 1, chosen to minimize log loss on held-out data (<C id="softmax" />). The ranking of options, and so the accuracy, is unchanged; only the confidence moves.
+
+**Worked example.** The synthetic model is right 74.7% of the time but states 84.3% on average, an ECE of 0.097. Fitting the temperature by log loss gives τ = 1.99; after scaling, average confidence is 74.6% and ECE 0.0067.
+
+## What it does in training
+
+<WidgetFrame
+  question="What does temperature scaling change, and what does it leave alone?"
+  tryThis="Slide τ from 1 to 2: the dots move onto the diagonal and ECE falls, while accuracy stays at 74.7%. Go past 2: the model becomes underconfident and ECE rises again."
+  fidelity="illustration"
+>
+  <CalibrationLab client:visible />
+</WidgetFrame>
+
+- **Pretraining tends to calibrate.** Cross-entropy is a proper scoring rule: it is minimized by predicting true probabilities, so a well-trained base model's token probabilities are often well calibrated (<C id="cross-entropy-loss" />). Kadavath et al. (2022) found larger models well calibrated on multiple-choice and true/false questions presented in the right format.
+- **Post-training can break it.** For GPT-4 on a subset of MMLU, the pretrained model was highly calibrated (ECE 0.007) and the model after PPO post-training much less so (ECE 0.074) (OpenAI, 2023; <C id="rlhf" />).
+- **Asking the model works too.** Kadavath et al. (2022) had models judge the probability that their own answer is true (P(True)) with encouraging calibration, and predict whether they know an answer at all (P(IK)), which calibrated less well on new tasks.
+- **Why it matters downstream.** Calibrated confidence lets a system abstain, ask for help or retrieve more context when unsure, and makes sampling temperatures mean what they say (<C id="sampling-temperature" />, <C id="retrieval-augmented-generation" />).
+
+<Deeper title="Why ECE alone can mislead">
+
+ECE depends on the number of bins, ignores how confident the right and wrong answers each were, and can be zero for a useless model that always states its average accuracy. Log loss and the Brier score reward calibration and sharpness together; reliability diagrams show where the miscalibration is. Report ECE beside one of them.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>A model is right 60% of the time and always states 60% confidence. Is it calibrated? Is it useful?</summary>
+
+Calibrated, yes: its confidence matches its accuracy. Useful, barely: it cannot tell its right answers from its wrong ones. Good confidence is both calibrated and sharp, high when right and low when wrong.
+</details>
+
+<details>
+<summary>Why does temperature scaling never change accuracy?</summary>
+
+Dividing all logits by the same positive number keeps their order, so the top option stays the top option. Only how confident the model is in it changes.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+n = 2000
+k = np.arange(1, n + 1)
+p_true = 0.5 + 0.49 * ((k * 0.6180339887498949) % 1)          # each answer's real chance of being right
+correct = ((k * 0.41421356237309515) % 1) < p_true              # outcomes drawn from those chances
+logit = lambda p: np.log(p / (1 - p))
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+conf = sigmoid(2 * logit(p_true))                               # stated confidence: twice as extreme in logits
+
+def ece(conf, correct, bins=10):                                # ten bins of confidence from 0.5 to 1
+    idx = np.minimum(((conf - 0.5) / 0.5 * bins).astype(int), bins - 1)
+    total = 0.0
+    for b in range(bins):
+        m = idx == b
+        if m.any():
+            total += m.mean() * abs(correct[m].mean() - conf[m].mean())
+    return total
+
+print(round(float(correct.mean()), 3), round(float(conf.mean()), 3), round(ece(conf, correct), 4))   # 0.747 0.843 0.0969
+
+def scaled(tau):                                                # temperature scaling: divide the logit by tau
+    return sigmoid(logit(conf) / tau)
+
+def nll(c):
+    return float(-np.mean(np.where(correct, np.log(c), np.log(1 - c))))
+
+taus = np.arange(0.5, 4.0, 0.01)
+best = taus[np.argmin([nll(scaled(t)) for t in taus])]          # fit tau on held-out answers by log loss
+print(round(float(best), 2), round(ece(scaled(best), correct), 4), round(float(scaled(best).mean()), 3))   # 1.99 0.0067 0.746
+```
+
+For classifiers, PyTorch code for temperature scaling is a few lines: one learnable scalar, optimized by log loss on a validation set with the model frozen.

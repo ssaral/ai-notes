@@ -1,0 +1,44 @@
+---
+// Reliability diagram for 2,000 synthetic answers whose confidence is too
+// extreme, before and after temperature scaling with τ = 2
+// (src/lib/evaluation.ts).
+import { overconfidentPredictions, reliability, withTemperature } from '../../lib/evaluation';
+import { RUN_COLORS } from '../../lib/palette';
+
+const base = overconfidentPredictions();
+const runs = [
+  { label: 'as the model states it', ...reliability(base), color: RUN_COLORS[2] },
+  { label: 'after temperature scaling, τ = 2', ...reliability(withTemperature(base, 2)), color: RUN_COLORS[0] },
+];
+const W = 440;
+const H = 320;
+const m = { l: 50, r: 16, t: 12, b: 44 };
+const sx = (v: number) => m.l + ((v - 0.5) / 0.5) * (W - m.l - m.r);
+const sy = (v: number) => m.t + (1 - (v - 0.4) / 0.6) * (H - m.t - m.b);
+const ticks = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${W} ${H}`} width="100%" style="max-width:480px" role="img" aria-label="Accuracy against confidence per bin, below the diagonal before temperature scaling and on it after">
+    {ticks.map((v) => (
+      <g>
+        <line x1={m.l} x2={W - m.r} y1={sy(v)} y2={sy(v)} class="fig-grid" />
+        <text x={m.l - 6} y={sy(v) + 4} text-anchor="end" class="fig-tick">{Math.round(v * 100)}%</text>
+        <text x={sx(v)} y={H - m.b + 16} text-anchor="middle" class="fig-tick">{Math.round(v * 100)}%</text>
+      </g>
+    ))}
+    <text x={(m.l + W - m.r) / 2} y={H - 6} text-anchor="middle" class="fig-label">stated confidence</text>
+    <text x="14" y={(m.t + H - m.b) / 2} text-anchor="middle" class="fig-label" transform={`rotate(-90 14 ${(m.t + H - m.b) / 2})`}>share actually right</text>
+    <line x1={sx(0.5)} y1={sy(0.5)} x2={sx(1)} y2={sy(1)} stroke="#8a867d" stroke-dasharray="5 4" />
+    {runs.map((r) => (
+      <g>
+        <path d={r.table.filter((b) => b.n).map((b, i) => `${i ? 'L' : 'M'}${sx(b.conf).toFixed(1)} ${sy(b.acc).toFixed(1)}`).join('')} fill="none" stroke={r.color} stroke-width="2" />
+        {r.table.filter((b) => b.n).map((b) => <circle cx={sx(b.conf)} cy={sy(b.acc)} r="3.5" fill={r.color} />)}
+      </g>
+    ))}
+  </svg>
+  <ul class="fig-legend">
+    {runs.map((r) => <li><span class="swatch" style={`background:${r.color}`}></span>{r.label}: ECE {r.ece.toFixed(3)}</li>)}
+    <li><span class="swatch" style="background:#8a867d"></span>perfect calibration</li>
+  </ul>
+</div>
