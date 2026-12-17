@@ -1,0 +1,144 @@
+---
+id: life-of-a-training-run
+title: Life of a training run
+summary: One model from an empty cluster to a released assistant, every decision on the way, and the concept behind each one.
+status: draft
+track: life-of-a-training-run
+sources: [dubey-2024-llama3, meta-2024-llama3-blog, hoffmann-2022, touvron-2023-llama, nvidia-h100, hagele-2024, olmo-2024, lambert-2024-tulu3, deepseek-2025-r1, deepseek-2024-v3]
+last_reviewed: 2026-12-17
+---
+
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import TokensPerParameter from '@/components/figures/TokensPerParameter.astro';
+import RunTimeline from '@/components/figures/RunTimeline.astro';
+
+This walk-through follows one model from the decision to build it to the moment it answers its first question. The example is Llama 3 405B, the most fully documented large training run published so far (Dubey et al., 2024). Where newer runs do things differently, the text says so. Every concept the story uses is linked; the map beside the text lights each one up as you reach it.
+
+## Deciding how big, and on how much data
+
+Everything starts with a compute budget. A dense transformer costs about 6 floating-point operations per parameter per training token, so the budget fixes the product of model size and data (<C id="parameter-count-flops" />). Llama 3 405B used about 3.8 × 10²⁵ FLOPs on 15.6 trillion tokens.
+
+How to split that budget between parameters and tokens is what <C id="scaling-laws" /> answer. Chinchilla's rule of thumb, about 20 tokens per parameter, gives the lowest loss for a fixed budget (<C id="compute-optimal-training" />; Hoffmann et al., 2022): the same compute would have bought a 563B model on 11.3T tokens. Meta fitted its own scaling laws and chose 405B, about 38 tokens per parameter. The smaller Llama 3 models went much further: the 8B saw about 15T tokens, nearly 1,900 per parameter, and was still improving (Meta, 2024). A model that will answer billions of queries is worth overtraining, because a smaller model is cheaper to run for its whole life (<C id="overtraining-for-inference" />).
+
+<Figure kind="data" caption="Tokens per parameter for the three Llama 3 models. Only the largest is near Chinchilla's compute-optimal ratio; the 8B was trained about 90 times past it, because inference, not training, dominates the lifetime cost of a small model. Sizes and token counts from Meta (2024) and Dubey et al. (2024).">
+  <TokensPerParameter />
+</Figure>
+
+<RealityCheckNote id="compute-optimal-vs-inference">
+Twenty tokens per parameter minimizes training compute for a given loss, not the total cost of a model that will be used heavily. Most released models are trained far past it.
+</RealityCheckNote>
+
+## Turning the internet into tokens
+
+The training objective is simple: predict the next token of real text (<C id="next-token-pretraining" />, <C id="language-modeling" />), scored with the <C id="cross-entropy-loss" />. All of the difficulty is in the text. Llama 3's pipeline removed duplicates at three levels (the same URL, near-identical documents, and lines repeated across many documents), then filtered out low-quality documents with heuristics and with classifiers trained to recognize good text (<C id="deduplication" />, <C id="data-filtering" />). The final mix was roughly half general knowledge, a quarter math and reasoning, 17% code and 8% other languages (<C id="data-mixtures" />).
+
+Text becomes tokens with a byte-level BPE tokenizer (<C id="tokenization" />, <C id="bpe" />). Llama 3 grew the vocabulary to 128,000 tokens, which packs English into 3.94 characters per token instead of Llama 2's 3.17: the same text costs fewer tokens, so the same compute covers more of it (<C id="vocabulary-size" />). Documents are concatenated into fixed-length sequences, with a mask so a token cannot attend to an unrelated document packed beside it (<C id="sequence-packing" />).
+
+## Choosing the architecture
+
+The model is a <C id="decoder-only-transformer" />: 126 copies of the same <C id="transformer-block" />, each 16,384 numbers wide. Each block has <C id="multi-head-attention" /> with 128 query heads sharing 8 key-value heads (<C id="grouped-query-attention" />), which shrinks the cache of keys and values that generation needs. The feed-forward layers use SwiGLU (<C id="swiglu" />) and positions are encoded with RoPE (<C id="rope" />). Like the earlier Llama models, it normalizes the input of each sub-layer with RMSNorm (<C id="rmsnorm" />; Touvron et al., 2023). None of this is exotic; these are the defaults most recent dense models share.
+
+Counting from that shape gives 406 billion parameters, and a training run needs 16 bytes of state per parameter with mixed-precision Adam: about 6.5 TB, before a single activation is stored. No GPU holds that, which is what the next section is about.
+
+Not every recent model is dense. DeepSeek-V3 is a mixture of experts with 671B parameters, of which only 37B are used for each token (<C id="mixture-of-experts" />; DeepSeek-AI, 2024). The rest of the story mostly applies to both kinds.
+
+## Fitting it onto sixteen thousand GPUs
+
+An H100 does 989 TFLOP/s of BF16 matrix arithmetic but holds only 80 GB, and its memory moves data far slower than its arithmetic consumes it (<C id="gpu-memory-and-bandwidth" />). Training runs in 16-bit floats with 32-bit master weights (<C id="mixed-precision" />), with the attention computation done in fast on-chip memory (<C id="flash-attention" />). Many runs also recompute activations instead of storing them (<C id="activation-checkpointing" />); Meta's other optimizations let it pretrain on 8K-token sequences without that.
+
+The model is then cut four ways. Each layer's matrices are split across the 8 GPUs of a server, which are connected by NVLink (<C id="tensor-parallelism" />). The 126 layers are divided into 16 pipeline stages across servers, with micro-batches streaming through them (<C id="pipeline-parallelism" />). That makes one copy of the model span 128 GPUs; 128 such copies process different data and average their gradients (<C id="data-parallelism" />), with optimizer state and gradients sharded across the copies (<C id="zero-fsdp" />). On 16,384 GPUs this reached 41% of the GPUs' peak arithmetic (Dubey et al., 2024). At 40%, the whole run comes to about 27 million H100-hours, 68 days on 16,384 GPUs.
+
+DeepSeek-V3 made different choices for its mixture of experts: no tensor parallelism, 64-way expert parallelism across nodes (<C id="expert-parallelism" />), and most matrix multiplies in 8-bit floats (<C id="fp8-training" />), for 2.788M H800 GPU-hours in all (DeepSeek-AI, 2024).
+
+## Setting the dials
+
+The optimizer is <C id="adamw" />, with <C id="weight-decay" />. The learning rate climbs over 8,000 steps (<C id="learning-rate-warmup" />) to a peak of 8 × 10⁻⁵, then decays along a cosine to 8 × 10⁻⁷ (<C id="learning-rate-schedules" />). Many newer runs use warmup-stable-decay instead, which holds the rate constant and cools down only at the end, so the run's length need not be fixed in advance (<C id="wsd-schedule" />; Hägele et al., 2024).
+
+The batch also grows: 4M tokens per step at the start, 8M, then 16M. Early in training the gradient is consistent enough that small batches waste nothing; later, more noise needs averaging out, and the useful batch size grows (<C id="batch-size" />, <C id="critical-batch-size" />, <C id="batch-size-ramp" />). Where a step's batch is too large for memory, gradients are accumulated over micro-batches (<C id="gradient-accumulation" />). The dials are usually chosen on smaller models first; parametrizations such as μP make those choices transfer to the full width (<C id="mup" />).
+
+<RealityCheckNote id="batch-size-steps-vs-tokens">
+A larger batch reduces the number of steps but not the number of tokens needed, and beyond the critical batch size it wastes tokens. Ramping the batch keeps it near the useful size as that size grows.
+</RealityCheckNote>
+
+## Keeping it alive for two months
+
+A run this long is a stream of small accidents. During a 54-day stretch of Llama 3 405B's training there were 466 interruptions, 419 of them unexpected, about 78% traced to hardware (Dubey et al., 2024). Frequent checkpoints and automated restarts turn each failure into lost minutes instead of lost weeks.
+
+The loss curve is watched for the other kind of failure: sudden spikes that may or may not recover, often traced to particular batches, to growing activations, or to the optimizer's state (<C id="loss-spikes" />). The usual responses are to restart from an earlier checkpoint and skip the offending data, or to lower the learning rate. <C id="pretraining-run-anatomy" /> collects these practices.
+
+<RealityCheckNote id="lower-loss-better-model">
+The training loss is the signal everyone watches, but the decisions are made on evaluations: two models with the same loss can differ on what people care about.
+</RealityCheckNote>
+
+## The last stretch of pretraining
+
+The end of pretraining does more than finish the schedule. Llama 3 extended its context window from 8K to 128K tokens in six stages over about 800B tokens (<C id="long-context" />), which needs the sequence itself split across GPUs (<C id="context-parallelism" />). In the final 40M tokens the learning rate fell to zero while the data was shifted towards the highest-quality sources, and checkpoints from that phase were averaged into the final base model (Dubey et al., 2024).
+
+That final annealing on curated data is now a phase of its own (<C id="mid-training" />): OLMo 2, for example, switches to a specialized data mix for it (OLMo et al., 2024). The same machinery, applied later to new data, is <C id="continued-pretraining" />.
+
+<Figure kind="sketch" caption="Llama 3 405B's pretraining at a glance: a short warmup, a long main phase with a growing batch, the long-context extension, and the final annealing.">
+  <RunTimeline />
+</Figure>
+
+<RealityCheckNote id="lr-schedule-cooldown">
+Much of the final drop in loss comes from cooling the learning rate down, not from the extra tokens. The cooldown is the part of the schedule that matters most.
+</RealityCheckNote>
+
+## From base model to assistant
+
+The base model continues text; it does not yet answer questions (<C id="base-vs-assistant-models" />). Post-training turns it into an assistant, with conversations written in a chat template (<C id="special-tokens-chat-templates" />).
+
+Llama 3 did this in six rounds. Each round trained a reward model on people's comparisons of responses (<C id="preference-data" />, <C id="reward-model" />), sampled 10 to 30 responses per prompt from the latest model and kept the one the reward model scored best (<C id="best-of-n-sampling" />), fine-tuned on those and other curated examples (<C id="supervised-fine-tuning" />, <C id="loss-masking" />), and then trained on preference pairs with <C id="dpo" />. The classic alternative is <C id="rlhf" /> with <C id="ppo" />; Meta tried it but found DPO needed less compute at this scale and did better on instruction following (Dubey et al., 2024). Both optimize the same trade-off between reward and staying close to the starting model (<C id="kl-regularized-rl" />).
+
+<RealityCheckNote id="dpo-vs-rlhf">
+DPO and RLHF share an optimum in theory; in practice they behave differently, and which wins depends on the data and the tuning. Llama 3 chose DPO and added a small likelihood term to keep the chosen responses from losing probability.
+</RealityCheckNote>
+
+## Teaching it to reason
+
+Recipes since Llama 3 add a stage of reinforcement learning on problems whose answers can be checked: math with known results, code with tests (<C id="rl-verifiable-rewards" />). Tulu 3 named this RLVR and placed it after SFT and DPO (Lambert et al., 2024). With an algorithm such as <C id="grpo" />, which compares several attempts at the same problem instead of training a value network, and with enough of it, models learn to think at length before answering (<C id="reasoning-models" />). DeepSeek-R1-Zero reached that behaviour with RL alone, straight from a base model (DeepSeek-AI, 2025).
+
+Every reward can be gamed. A learned reward model rewards length or flattery if pushed too hard; even checkers can be satisfied without solving the task (<C id="reward-hacking" />). The defences are the same as before: stay close to the reference model, stop early, and evaluate with something other than the reward.
+
+<RealityCheckNote id="reward-up-model-better">
+The reward rising is not the model getting better. Past a point, optimizing a learned reward harder makes the model worse by the measure that matters.
+</RealityCheckNote>
+
+## Passing it on to smaller models
+
+The last step is often to make the knowledge cheaper. A large model's outputs become training data for smaller ones (<C id="knowledge-distillation" />). DeepSeek fine-tuned smaller open models on about 800,000 samples from R1, and the distilled 32B model beat the same base model trained with large-scale RL by a wide margin on competition math (DeepSeek-AI, 2025). The run that took months on thousands of GPUs ends up shaping models that run on a single one.
+
+## The run in numbers
+
+The budget arithmetic above, in one place. The model's shape comes from the Llama 3 paper; everything else follows from it.
+
+```python
+# Llama 3 405B, from its published shape (Table 3 of the Llama 3 paper)
+layers, d, ffn, heads, kv_heads, vocab = 126, 16_384, 53_248, 128, 8, 128_000
+head_dim = d // heads
+attn = 2 * d * d + 2 * d * kv_heads * head_dim      # Q and output projections, plus K and V (GQA)
+mlp = 3 * d * ffn                                    # SwiGLU: gate, up and down matrices
+params = layers * (attn + mlp) + 2 * vocab * d       # plus input embedding and output layer
+print(f"{params / 1e9:.0f}B parameters")             # 406B
+
+tokens = 15.6e12
+flops = 6 * params * tokens                          # training compute, C = 6ND
+print(f"{flops:.1e} FLOPs, {tokens / params:.0f} tokens per parameter")   # 3.8e+25, 38
+
+n_opt = (flops / 120) ** 0.5                         # compute-optimal at 20 tokens per parameter
+print(f"same compute, 20 tokens/param: {n_opt / 1e9:.0f}B params on {20 * n_opt / 1e12:.1f}T tokens")
+# 563B params on 11.3T tokens
+
+gpu_hours = flops / (989e12 * 0.40) / 3600           # H100 BF16 peak at 40% utilization
+print(f"{gpu_hours / 1e6:.0f}M H100-hours; {gpu_hours / 16_384 / 24:.0f} days on 16,384 GPUs")
+# 27M H100-hours; 68 days
+
+state = 16 * params                                  # mixed-precision Adam: 16 bytes per parameter
+print(f"{state / 1e12:.1f} TB of weights, gradients and optimizer state")   # 6.5 TB
+per_gpu = state / (8 * 16)                           # split over tensor (8) x pipeline (16) parallel
+print(f"{per_gpu / 1e9:.0f} GB per GPU before data-parallel sharding")       # 51 GB
+```
+
+To follow the same ground one concept at a time, take the Life of a training run track; its pages explain each step above in full.

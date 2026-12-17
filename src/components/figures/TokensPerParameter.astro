@@ -1,0 +1,38 @@
+---
+// Training tokens per parameter for the three Llama 3 models, against the
+// roughly 20 tokens per parameter that Chinchilla found compute-optimal.
+// Sizes and token counts from Meta (2024) and Dubey et al. (2024).
+import { RUN_COLORS } from '../../lib/palette';
+
+const models = [
+  { name: 'Llama 3 8B', params: 8e9, tokens: 15e12 },
+  { name: 'Llama 3 70B', params: 70e9, tokens: 15e12 },
+  { name: 'Llama 3 405B', params: 405e9, tokens: 15.6e12 },
+];
+const W = 560;
+const left = 120;
+const lo = 0;
+const hi = Math.log10(5000);
+const sx = (v: number) => left + ((Math.log10(v) - lo) / (hi - lo)) * (W - left - 60);
+const H = models.length * 44 + 46;
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Tokens per parameter: about 1,875 for Llama 3 8B, 214 for 70B and 39 for 405B, against Chinchilla's 20">
+    {models.map((m, i) => {
+      const r = m.tokens / m.params;
+      return (
+        <g>
+          <text x={left - 8} y={i * 44 + 30} text-anchor="end" class="fig-node-text">{m.name}</text>
+          <rect x={left} y={i * 44 + 15} width={sx(r) - left} height="22" rx="3" fill={RUN_COLORS[0]} />
+          <text x={sx(r) + 6} y={i * 44 + 31} class="fig-tick">{Math.round(r).toLocaleString('en')}</text>
+        </g>
+      );
+    })}
+    <line x1={sx(20)} x2={sx(20)} y1="6" y2={models.length * 44 + 14} stroke={RUN_COLORS[2]} stroke-dasharray="5 3" stroke-width="2" />
+    <text x={sx(20) + 4} y={models.length * 44 + 14} class="fig-tick">Chinchilla: ~20</text>
+    {[1, 10, 100, 1000].map((v) => (
+      <text x={sx(v)} y={H - 6} text-anchor="middle" class="fig-tick">{v.toLocaleString('en')}</text>
+    ))}
+  </svg>
+</div>
