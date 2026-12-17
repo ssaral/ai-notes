@@ -1,0 +1,15 @@
+---
+// How much one Adam step changes a hidden layer's output, relative to the
+// output itself, as the layer gets wider: fixed learning rate vs μP's 1/width.
+import LineChart from './LineChart.astro';
+import { oneStepChange } from '../../lib/systems';
+import { RUN_COLORS } from '../../lib/palette';
+
+const ws = Array.from({ length: 17 }, (_, i) => 2 ** (8 + i * 0.5)).map(Math.round);
+const series = [
+  { label: 'standard: same learning rate at every width', color: RUN_COLORS[2], points: ws.map((w) => [w, oneStepChange(w, false)] as [number, number]) },
+  { label: 'μP: learning rate × 256 / width', color: RUN_COLORS[0], points: ws.map((w) => [w, oneStepChange(w, true)] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="width" yLabel="relative change after one step" xLog yLog xDomain={[256, 65536]} yDomain={[0.05, 100]} xTicks={[256, 1024, 4096, 16384, 65536]} xTickLabels={['256', '1K', '4K', '16K', '64K']} width={520} height={250} />

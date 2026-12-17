@@ -1,18 +1,109 @@
 ---
 id: mup
-title: Maximal update parametrization (muP)
+title: μP (maximal update parametrization)
 summary: Scale initialization and learning rates with width so hyperparameters tuned on a small model transfer to a large one.
 region: training-dynamics
-status: stub
+status: draft
 requires: [hyperparameter-search, weight-initialization, learning-rate]
 fixes:
-- node: hyperparameter-search
-  problem: Tuning at full scale is too expensive, and the best values shift as models grow.
+  - node: hyperparameter-search
+    problem: Tuning at full scale is too expensive, and the best values shift as models grow.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [mu-p, maximal-update-parametrization, mutransfer, hyperparameter-transfer]
+sources: [yang-2022-mup]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import MupUpdateSize from '@/components/figures/MupUpdateSize.astro';
+
+## Why it exists
+
+Hyperparameters such as the learning rate are found by trying many values, which is affordable for a small model and not for a large one (<C id="hyperparameter-search" />). It would be convenient to tune a small model and reuse its settings, but in the standard parametrization the best learning rate shifts as the model gets wider: what was optimal at width 256 can make a width-8,192 model diverge. Yang et al. (2022) derived how initialization and per-layer learning rates should scale with width so that every layer's updates stay the same size relative to its activations. In this maximal update parametrization (μP), the best hyperparameters stay put as width grows, and can be tuned once on a small proxy.
+
+## Plain-words intuition
+
+Adjusting a recipe from 4 servings to 400. If you multiply every ingredient by 100 the cooking still goes wrong: the oven time, the heat and the salt do not scale the same way. μP is the conversion table that says how each setting must change with size so the dish comes out the same.
+
+Where the analogy breaks: μP only covers width. Depth, batch size, training length and data still change the best settings and need their own rules or tuning.
+
+## Picture
+
+<Figure caption="How much one Adam step changes a hidden layer's output, relative to the output, as the layer gets wider. With the same learning rate at every width (standard parametrization) the change grows in proportion to width: about 65 times larger at width 16,384 than at 256. With μP's learning rate, scaled as 1/width, it stays the same.">
+  <MupUpdateSize />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\eta_{\text{hidden}}(\ta{d}) = \tb{\eta_{\text{base}}} \cdot \frac{\tc{d_{\text{base}}}}{\ta{d}}, \qquad \operatorname{Var}(W_{\text{hidden}}) \propto \frac{1}{\ta{d}}"
+  read="for Adam, scale the learning rate of each hidden weight matrix down in proportion to its width, relative to the small model it was tuned on; initialize with variance one over the fan-in."
+  terms={[
+    { tex: 'd', symbol: 'd', meaning: 'the width (fan-in) of the layer in the large model' },
+    { tex: '\\eta_{\\text{base}}', symbol: 'η', meaning: 'the learning rate tuned on the small proxy model' },
+    { tex: 'd_{\\text{base}}', symbol: 'd_base', meaning: 'the width of that proxy model' },
+  ]}
+/>
+
+The full μP rules for Adam also treat the input and output layers differently: input weights and biases keep a constant learning rate, and the output layer is multiplied by 1/width (or initialized with variance 1/fan-in²); attention uses 1/d instead of 1/√d (Yang et al., 2022).
+
+**Worked example.** Adam's first step moves each weight by about ±η, so a layer's output moves by about η times the sum of its input's magnitudes: in proportion to the width. In the code, with the same learning rate the relative change is 0.21, 0.84 and 3.23 at widths 256, 1,024 and 4,096; with μP's learning rate it is 0.20 at every width.
+
+<Deeper title="μTransfer in practice">
+
+Yang et al. (2022) tuned a 40M-parameter proxy and transferred its hyperparameters to a 6.7B GPT-3-style model, outperforming the published GPT-3 6.7B numbers for about 7% of the pretraining cost; from 13M to BERT-large, the transferred settings beat the published BERT-large results for the cost of one pretraining run. μP covers width; depth needs further rules, and batch size and training duration still shift the best learning rate (<C id="lr-batch-scaling" />).
+
+</Deeper>
+
+## What it does in training
+
+- **Tune small, train big:** sweep learning rate and initialization on a narrow proxy, then reuse the values at full width.
+- **Per-layer learning rates:** hidden matrices, embeddings and the output layer each follow their own scaling rule, so optimizers need parameter groups.
+- **Stabler wide models:** updates no longer grow with width, which removes one source of instability at scale (<C id="loss-spikes" />).
+- **Not a free pass:** check transfer on two or three proxy sizes before trusting it, and retune what μP does not cover.
+
+## Check yourself
+
+<details>
+<summary>Under the standard parametrization, why does the best learning rate fall as width grows?</summary>
+
+Each step's change to a layer's output adds up contributions from every input, so it grows with width at a fixed learning rate. A wider model therefore needs a smaller learning rate to make the same-sized change, and the optimum moves.
+</details>
+
+<details>
+<summary>You tuned η = 0.01 for a hidden layer at width 512 under μP. What learning rate does that layer get at width 8,192?</summary>
+
+0.01 × 512 / 8,192 = 0.000625.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+
+def one_step_change(width, lr):
+    """Relative change in a hidden layer's output after one Adam step (each weight moves by +-lr)."""
+    x = rng.normal(size=width)                       # the layer's input
+    W = rng.normal(size=(width, width)) / np.sqrt(width)   # standard init, variance 1/width
+    delta = rng.normal(size=width)                   # gradient arriving at the output
+    dW = -lr * np.sign(np.outer(delta, x))           # Adam's first step is lr times the sign
+    return np.linalg.norm(dW @ x) / np.linalg.norm(W @ x)
+
+base = 256
+for width in (256, 1024, 4096):
+    sp = one_step_change(width, 1e-3)                # same learning rate at every width
+    mup = one_step_change(width, 1e-3 * base / width)   # muP: hidden-layer LR scales as 1/width
+    print(width, round(float(sp), 3), round(float(mup), 3))
+# standard: 0.209, 0.843, 3.231 (the update outgrows the layer); muP: 0.199, 0.206, 0.206
+```
+
+Microsoft's `mup` package (`MuReadout`, `set_base_shapes`, `MuAdam`) applies these rules to a PyTorch model.
