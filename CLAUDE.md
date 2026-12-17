@@ -36,6 +36,12 @@ Run `npm test` and `npm run build` before every commit. Both must pass.
 - `content/concepts/<region>/<id>.mdx`: one concept per file. The file name is the id.
 - `content/tracks/<id>.yaml`: a track's concepts, in order. The only place track membership is recorded.
 - `content/threads/`, `content/reality-checks/`: thread and reality-check pages.
+- `content/capstones/<id>.mdx`: capstones, long walkthroughs. Frontmatter: id, title, summary,
+  status, optional track, sources, last_reviewed. Its concepts are the `<C id>` links in the
+  body (no list to keep in sync); a non-stub capstone must link at least 30 written concepts
+  and have three or more `##` sections. The page (`src/pages/capstones/[id].astro`) shows a
+  mini-map (`CapstoneMap.astro`) that lights each concept as the reader scrolls past the
+  section linking it. `check:code` runs every Python block in a capstone.
 - `content/regions.yaml`, `content/notation.yaml`, `content/sources.yaml`: the 14 regions, the symbol registry, the bibliography.
 - `docs/templates/concept.mdx`: copy this to start a concept page.
 - `scripts/lib/checks.mjs`: every rule the build enforces. Change a rule here and in the checklist together.
@@ -146,7 +152,10 @@ reasoning models, distillation, 10 pages, plus two reality checks); part 3 runs 
 halves: 3a, the rest of the training-at-scale track (GPU memory, loss scaling,
 checkpointing, data/tensor/pipeline/context/expert parallelism, gradient accumulation,
 FlashAttention, FP8, μP: 12 pages, widgets Roofline, LossScale, PipelineSchedule), is
-written; 3b is next: the capstone page type and the "Life of a training run" capstone,
-which is the Phase 4 gate. The site redesign comes last and is mostly the landing page; the
+written; 3b, the capstone page type and the "Life of a training run" capstone (64 concepts,
+49 of them written, following Llama 3 405B), is written, so the Phase 4 gate is met in draft.
+The Life of a training run, Training at scale and Post-training tracks are drafts; the
+Tokenization and data track is still a stub (only its tokenization page is written). Next is Phase 5 (frontier and upkeep: regions 11 to
+13 and the review cadence), unless the user reorders. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.

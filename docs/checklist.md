@@ -131,7 +131,7 @@ Seed threads:
 
 Seed tracks: Optimizers from scratch; From regression to the transformer; Tokenization and data; Life of a training run; Post-training from SFT to GRPO; Scaling and pretraining at scale.
 
-**Capstones** are long walkthroughs that touch 30 or more concepts and light them up on the map as the reader goes. Planned: "Life of a token" (tokenizer to sampled output), "Life of a training run" (data mix to post-training), and "Anatomy of a modern LLM" (every architectural choice, with its reason).
+**Capstones** are long walkthroughs that touch 30 or more concepts and light them up on the map as the reader goes. Each lives in content/capstones/ as one page of ## sections. Its concepts are simply the concept links in its text, so there is no separate list to keep in sync; the build fails if a non-stub capstone links fewer than 30 written concepts. Beside the text, a small copy of the map lights each concept as the reader scrolls past the section that links it. "Life of a training run" (data mix to post-training) is written. Still planned: "Life of a token" (tokenizer to sampled output) and "Anatomy of a modern LLM" (every architectural choice, with its reason).
 
 **Hover previews.** Every in-text link shows the target's one-line summary and picture thumbnail on hover. This lets a page lean on prerequisites without re-explaining them.
 
@@ -481,16 +481,18 @@ The work runs in six phases, each opened by a gate. No dates are set yet; the ph
 
 Phase 2 is the decisive gate: it fixes the page template, visual language and widget spec on about 15 concepts before anything scales. Once it passes, phases 3 to 5 can run in parallel.
 
-**Progress, as of 2026-12-17:** Phases 0 to 3 are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 4 runs in three parts. Part 1, pretraining at scale, is written: twelve pages from next-token pretraining to continued pretraining, two reality checks, and three widgets (compute-optimal calculator, number-format explorer, training-memory calculator). Part 2, post-training, is written in two halves: 2a, ten pages from base models and SFT through policy gradients and actor-critic to PPO and KL-regularized RL; 2b, ten pages from the Bradley–Terry model and reward models through RLHF, DPO and GRPO to reasoning models and distillation, with two reality checks; six widgets in all. Part 3 runs in two halves. 3a is written: the rest of the training-at-scale track, twelve pages from GPU memory and bandwidth, loss scaling and activation checkpointing through data, tensor, pipeline, context and expert parallelism to FlashAttention, FP8 training and μP, with three widgets (roofline explorer, loss-scale histogram, pipeline schedule). 3b is next: the capstone page type and the life-of-a-training-run capstone, which is the Phase 4 gate. The technical review of written pages is still to come, and the site redesign comes last.
+**Progress, as of 2026-12-17:** Phases 0 to 4 are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 4 ran in three parts. Part 1, pretraining at scale: twelve pages, two reality checks and three widgets. Part 2, post-training: twenty pages from base models and SFT through PPO, RLHF, DPO and GRPO to reasoning models and distillation, two reality checks and six widgets. Part 3: the rest of the training-at-scale track (twelve pages from GPU memory through the five kinds of parallelism to FlashAttention, FP8 and μP, with three widgets), then the capstone page type and the Life of a training run capstone, which meets the Phase 4 gate. Next is Phase 5, frontier and upkeep. The technical review of written pages is still to come, and the site redesign comes last.
 
 ## Decisions, open questions and parking lot
 
-Thirty-five decisions are made; six questions are still open.
+Thirty-seven decisions are made; six questions are still open.
 
 **Decision log** (newest first)
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-17 | Phase 4 gate met in draft: the Life of a training run capstone reads end to end | Follows Llama 3 405B from budget to assistant, with reasoning RL and distillation; 64 concepts linked, 49 written |
+| 2026-12-17 | Capstone page type: concepts are the links in the text; at least 30 written; a mini-map lights them as the reader scrolls | Capstones appear under Connections on every concept they link, on their track’s page, on the home page and in the navigation |
 | 2026-12-17 | Phase 4 part 3 in two halves | 3a: the rest of the training-at-scale track (12 pages); 3b: the capstone page type and the life-of-a-training-run capstone, the Phase 4 gate |
 | 2026-12-17 | A fourth figure kind, data, for published specifications and measurements | Hardware numbers are not computed or synthetic; the caption names their sources |
 | 2026-12-17 | Systems notation: parallel degrees n\_dp, n\_tp, n\_pp, n\_cp, n\_ep; micro-batches n\_mb; S\_loss, s\_q, c\_cap; m̃, ℓ̃, õ for the online softmax | Bare n stays best-of-n, m Adam’s moment, ℓᵢ a per-example loss, C compute |
