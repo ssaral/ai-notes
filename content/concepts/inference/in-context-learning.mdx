@@ -1,16 +1,107 @@
 ---
 id: in-context-learning
-title: In-context learning and prompting
+title: In-context learning
 summary: Models pick up a task from instructions and examples in the prompt, with no weight updates.
 region: inference
-status: stub
+status: draft
 requires: [autoregressive-decoding]
 fixes: []
 same_idea_as: []
 generalizes: []
-alternative_to: []
+alternative_to: [supervised-fine-tuning]
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [few-shot-prompting, zero-shot-prompting, few-shot-learning, prompting, demonstrations]
+sources: [brown-2020-gpt3, min-2022-demonstrations, sclar-2024-formatting]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import PromptAnatomy from '@/components/figures/PromptAnatomy.astro';
+
+## Why it exists
+
+Before large language models, a new task meant a new labelled dataset and a round of training. GPT-3 showed that a large enough model can do many tasks from the prompt alone: describe the task, perhaps show a few solved examples, and let the model continue the text. The 175B-parameter model was applied with no gradient updates or fine-tuning, with tasks and demonstrations given purely as text, and few-shot performance improved greatly with scale (Brown et al., 2020). This is in-context learning: the "learning" happens in the forward pass over the prompt, and the weights never change.
+
+## Plain-words intuition
+
+Handing a capable new colleague a form with two filled-in examples and saying "do the rest like these". They do not retrain; they infer from the examples what you want and in what format.
+
+Where the analogy breaks: the model may be reading the examples differently from how you think. Min et al. (2022) found that replacing the correct answers in the examples with random ones barely hurt; what mattered was showing the kinds of answers allowed, the kind of inputs and the format. The examples often say "this is the task and the format" more than "this is the rule".
+
+## Picture
+
+<Figure caption="A few-shot prompt: an instruction, demonstrations in a fixed format, then the query. The model continues the pattern; nothing about it is stored after the reply." kind="sketch">
+  <PromptAnatomy />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\hat{y}} = \arg\max_{y}\ \tb{P}_{\tc{\theta}}\big(y \mid \text{instruction},\ (\td{x}_1, \ta{y}_1), \dots, (\td{x}_k, \ta{y}_k),\ \td{x}\big)"
+  read="the answer is whatever the fixed model finds most likely after the instruction, the k worked examples and the new input. Changing the examples changes the answer; nothing changes the parameters."
+  terms={[
+    { tex: '\\hat{y}', symbol: 'ŷ', meaning: "the model's answer for the new input" },
+    { tex: 'P', symbol: 'P(·)', meaning: "the model's next-token distribution" },
+    { tex: '\\theta', symbol: 'θ', meaning: 'the parameters, identical for every prompt' },
+    { tex: 'x', symbol: 'x', meaning: 'inputs: the demonstrations and the new one' },
+  ]}
+/>
+
+With k = 0 this is zero-shot prompting: the instruction alone. In practice the answer is generated token by token, with any decoding method (<C id="autoregressive-decoding" />).
+
+**Worked example.** The code below builds the prompt in the picture and shows the simplest mechanism that continues it: find the last place the current token appeared and copy what followed. That rule, which copies the format and the label set but knows nothing about sentiment, already produces one of the two allowed labels. Transformers learn copying circuits of this kind (<C id="induction-heads" />), and on top of them much richer behaviour.
+
+## What it does at inference
+
+- **Turns one model into many tools.** Classification, extraction, translation and formatting can all be specified in the prompt, and changed in seconds instead of a training run.
+- **Instructions now do most of the work.** Instruction-tuned assistants are trained to follow a description without examples (<C id="supervised-fine-tuning" />); demonstrations still help pin down an exact format.
+- **Fragile in ways that matter for evaluation.** Sclar et al. (2024) measured accuracy differences of up to 76 points for LLaMA-2-13B from formatting changes alone, such as separators and spacing in few-shot prompts (<C id="evaluating-language-models" />).
+- **Bounded by the context.** Everything the model "learns" must fit in the context window and is gone after the reply. For knowledge that does not fit, retrieval puts the relevant part in (<C id="retrieval-augmented-generation" />); for skills needed every time, fine-tuning is cheaper per request.
+
+<Deeper title="Why it emerges at all">
+
+Pretraining text is full of sequences that set up a pattern and continue it: lists, tables, question-and-answer pages, code with repeated structure. Predicting the next token well on such text rewards inferring the pattern from earlier in the context. Brown et al. (2020) found that larger models made much better use of the same demonstrations, which is why in-context learning was a headline result of the scale-up rather than of a new method.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>After a few-shot prompt teaches a model a new format, is the next conversation, with no examples, also in that format?</summary>
+
+No. Nothing was written into the weights; the "learning" lives only in the prompt. A new conversation starts from the same parameters with none of the examples.
+</details>
+
+<details>
+<summary>Your few-shot classifier still works when you accidentally swap the labels in the examples. What does that suggest?</summary>
+
+That the examples mostly tell the model the format and the set of possible answers, while it relies on what it already knows to map inputs to labels, as Min et al. (2022) found for many tasks.
+</details>
+
+## Minimal code
+
+```python
+demos = [("The food was cold.", "negative"), ("Lovely staff, quick service.", "positive")]
+query = "Worth every penny."
+
+prompt = "Classify the sentiment of each review.\n"
+for text, label in demos:
+    prompt += f"Review: {text} -> Sentiment: {label}\n"
+prompt += f"Review: {query} -> Sentiment:"
+print(prompt)
+
+def copy_continuation(tokens):                 # find the last earlier occurrence of the current token,
+    last = tokens[-1]                          # predict whatever followed it
+    for i in range(len(tokens) - 2, -1, -1):
+        if tokens[i] == last:
+            return tokens[i + 1]
+
+tokens = prompt.split()
+print(copy_continuation(tokens))               # positive: an allowed label, copied from the format
+```
+
+With any chat API, the demonstrations are simply part of the messages; nothing about them persists between requests.

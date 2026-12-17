@@ -1,0 +1,25 @@
+---
+// Anatomy of a few-shot prompt: an instruction, demonstrations in a fixed
+// format, then the query; the model continues the pattern. No weights change.
+const rows = [
+  { label: 'instruction', text: 'Classify the sentiment of each review.', kind: 'a' },
+  { label: 'demonstration', text: 'Review: The food was cold. → Sentiment: negative', kind: 'b' },
+  { label: 'demonstration', text: 'Review: Lovely staff, quick service. → Sentiment: positive', kind: 'b' },
+  { label: 'query', text: 'Review: Worth every penny. → Sentiment:', kind: 'c' },
+];
+const fills: Record<string, string> = { a: '#8a867d', b: '#4e79a7', c: '#f28e2b' };
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 226" width="100%" role="img" aria-label="A prompt made of an instruction, two demonstrations and a query; the model's next token completes the pattern">
+    {rows.map((r, i) => (
+      <g>
+        <rect x="10" y={10 + i * 42} width="6" height="32" rx="2" fill={fills[r.kind]} />
+        <text x="26" y={24 + i * 42} class="fig-tick">{r.label}</text>
+        <text x="26" y={39 + i * 42} class="fig-node-text">{r.text}</text>
+      </g>
+    ))}
+    <text x="10" y="196" class="fig-tick">The model's most likely next token is " positive": it continues the format it was shown.</text>
+    <text x="10" y="214" class="fig-tick">Its weights are the same before and after.</text>
+  </svg>
+</div>
