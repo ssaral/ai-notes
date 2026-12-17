@@ -3,7 +3,7 @@ id: constrained-decoding
 title: Constrained decoding
 summary: Restrict sampling to tokens that keep the output valid, for example valid JSON.
 region: inference
-status: stub
+status: draft
 requires: [autoregressive-decoding]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,100 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [structured-generation, guided-generation, grammar-constrained-decoding, json-mode, structured-outputs]
+sources: [willard-2023]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import ConstrainedMask from '@/components/figures/ConstrainedMask.astro';
+
+## Why it exists
+
+Programs that consume a model's output need it in a fixed shape: JSON that parses, a value from a list, a date in one format, a function call with the right arguments (<C id="tool-use" />). Asking politely in the prompt works most of the time, and "most of the time" breaks pipelines. Constrained decoding makes invalid output impossible: at every step, every token that could not continue a valid output gets probability zero before the next token is chosen. Willard and Louf (2023) showed how to do this cheaply for regular expressions and grammars, by compiling the constraint into a state machine ahead of time.
+
+## Plain-words intuition
+
+Filling in a paper form with boxes. In the date field only digits fit, and after "February" the day box does not accept 31. You still choose what to write; the form only stops you from writing something it cannot hold.
+
+Where the analogy breaks: the model's tokens are not characters. A single token can be `true`, `tr` or `{"`, so checking whether a token fits means checking whether every character in it can follow the text so far.
+
+## Picture
+
+<Figure caption={'A tiny constraint that accepts only {"ok": true} or {"ok": false}. In each state of the machine some tokens are allowed; everything else is masked to probability zero before sampling.'} kind="sketch">
+  <ConstrainedMask />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{P}'(x \mid \text{state}) = \frac{\ta{P}(x)\;\tb{\mathbb{1}}[x \text{ allowed in state}]}{\sum_{x'} \ta{P}(x')\;\tb{\mathbb{1}}[x' \text{ allowed in state}]}"
+  read="zero out every disallowed token and renormalize what is left; then sample or take the maximum as usual, and move the state machine forward by the chosen token."
+  terms={[
+    { tex: 'P', symbol: 'P(·)', meaning: "the model's next-token probability" },
+    { tex: '\\mathbb{1}', symbol: '𝟙[·]', meaning: '1 if the token keeps the output valid, 0 if not' },
+  ]}
+/>
+
+In practice the mask is applied to the logits, by setting disallowed ones to minus infinity, which gives the same result after the softmax.
+
+**Worked example.** In the code below, the two valid outputs give 17 states. From the start, only the tokens `{"` and `{` are allowed; after `{"ok": ` only `true`, `tr`, `false` and `fal`. Whatever the random logits, every generated string is one of the two valid outputs.
+
+## What it does at inference
+
+- **Guarantees the format, not the content.** The JSON will parse; whether its values are right is still up to the model.
+- **Cheap when precompiled.** Willard and Louf (2023) build, once per constraint, an index of which vocabulary tokens are allowed in each state of the machine, so each step is a lookup rather than a scan of the vocabulary.
+- **Can cost quality if it forces the model's hand.** A constraint that makes the model commit to an answer field before it has worked anything out removes room it might have used. Letting the model write freely first and constraining only the final part avoids that.
+- **Underlies tool calls and structured outputs** in serving engines and APIs, usually specified as a JSON schema (<C id="tool-use" />).
+
+<Deeper title="Tokenization makes it harder than it looks">
+
+The same valid string can be spelled with different token sequences: `{"ok"` as `{"` + `ok` + `"` or as `{` + `"` + `ok` + `"`. Training text uses the tokenizer's usual spelling, so forcing an unusual one puts the model on inputs it rarely saw (<C id="bpe" />). Constraints on context-free grammars, such as arbitrary nested JSON, need a stack as well as states; Willard and Louf (2023) extend the same indexing to grammars.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Constrained to output one of "yes" or "no", a model whose top token was "Maybe" outputs "no". Is that the model's answer?</summary>
+
+It is the model's preference between the two allowed options, renormalized, which can be quite different from what it "meant". If most of the probability was on disallowed tokens, the constrained answer rests on the little that was left.
+</details>
+
+<details>
+<summary>Why not just generate freely and retry until the output parses?</summary>
+
+Retries cost a full generation each, and the failure rate is unknown in advance; some prompts fail repeatedly. Masking guarantees a valid result in one pass at almost no extra cost.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+targets = ['{"ok": true}', '{"ok": false}']                   # the only valid outputs
+vocab = ['{"', '{', 'ok', '":', '"', ':', ' ', 'true', 'tr', 'ue', 'false', 'fal', 'se', '}', 'Sure', 'yes', '\n']
+
+def allowed(prefix):                                          # tokens that keep the text a prefix of a valid output
+    return [i for i, t in enumerate(vocab) if any(s.startswith(prefix + t) for s in targets)]
+
+states = {s[:k] for s in targets for k in range(len(s))}      # every unfinished valid prefix is a state
+index = {st: allowed(st) for st in states}                    # built once, before generating
+print(len(states), [vocab[i] for i in index[""]], [vocab[i] for i in index['{"ok": ']])
+
+rng = np.random.default_rng(0)
+for _ in range(3):
+    text = ""
+    while text not in targets:
+        logits = rng.normal(size=len(vocab)) * 3              # stand-in for the model's logits
+        masked = np.full(len(vocab), -np.inf)
+        masked[index[text]] = logits[index[text]]             # disallowed tokens get -inf
+        p = np.exp(masked - masked.max())
+        text += vocab[rng.choice(len(vocab), p=p / p.sum())]
+    print(text)                                               # always valid
+```
+
+The Outlines library implements this approach; vLLM, SGLang and llama.cpp offer grammar- or schema-constrained generation.
