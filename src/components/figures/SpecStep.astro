@@ -1,0 +1,27 @@
+---
+// One speculative-decoding step: the draft model proposes four tokens; the
+// target model scores all of them in one pass, accepts the first three,
+// rejects the fourth and replaces it with its own sample.
+import { RUN_COLORS } from '../../lib/palette';
+
+const drafted = ['on', 'the', 'warm', 'roof'];
+const verdict = ['accept', 'accept', 'accept', 'reject'];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 170" width="100%" role="img" aria-label="Draft model proposes on the warm roof; target accepts on the warm and replaces roof with mat">
+    <text x="10" y="22" class="fig-tick">context: The cat sat</text>
+    <text x="10" y="50" class="fig-node-text">1. draft model (cheap) proposes 4 tokens, one at a time</text>
+    {drafted.map((t, i) => (
+      <g>
+        <rect x={14 + i * 90} y="60" width="80" height="28" rx="5" class="fig-node" />
+        <text x={54 + i * 90} y="79" text-anchor="middle" class="fig-node-text">{t}</text>
+        <text x={54 + i * 90} y="108" text-anchor="middle" class="fig-tick" style={`fill:${verdict[i] === 'accept' ? RUN_COLORS[0] : RUN_COLORS[2]}`}>{verdict[i]}</text>
+      </g>
+    ))}
+    <rect x="374" y="60" width="80" height="28" rx="5" fill={RUN_COLORS[0]} fill-opacity="0.85" />
+    <text x="414" y="79" text-anchor="middle" class="fig-node-text" style="fill:#fff">mat</text>
+    <text x="414" y="108" text-anchor="middle" class="fig-tick">target's own token</text>
+    <text x="10" y="140" class="fig-node-text">2. target model checks all four in one forward pass: 4 new tokens for the price of one pass</text>
+  </svg>
+</div>

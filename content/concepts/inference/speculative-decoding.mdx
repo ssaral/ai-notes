@@ -3,7 +3,7 @@ id: speculative-decoding
 title: Speculative decoding
 summary: A small draft model proposes several tokens and the large model checks them all in one pass.
 region: inference
-status: stub
+status: draft
 requires: [autoregressive-decoding, prefill-and-decode]
 fixes:
 - node: autoregressive-decoding
@@ -13,6 +13,114 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [speculative-sampling, draft-model, assisted-generation]
+sources: [leviathan-2023, chen-2023-speculative, deepseek-2024-v3]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import SpecStep from '@/components/figures/SpecStep.astro';
+import Speculative from '@/widgets/Speculative';
+
+## Why it exists
+
+A decode step of a large model is limited by reading its weights, not by arithmetic, so a pass that checks five tokens costs about the same as a pass that produces one (<C id="prefill-and-decode" />). The obstacle is that the next five tokens are unknown. Speculative decoding guesses them with a much cheaper draft model, then runs the large target model once over all the guesses. Every guess the target agrees with is kept; at the first disagreement the target supplies its own token. With the right acceptance rule the output has exactly the target model's distribution, so nothing is lost but the draft model's time (Leviathan et al., 2023; Chen et al., 2023).
+
+## Plain-words intuition
+
+A junior colleague drafts the next few words of a letter; the senior reads the whole draft at once, keeps it up to the first word she would not have written, writes that word herself, and hands the pen back. When the junior is usually right, the letter gets written several words per reading.
+
+Where the analogy breaks: the senior does not judge quality. The rule is statistical: each drafted token is kept with a probability that makes the final text distributed exactly as if the senior had written every word herself.
+
+## Picture
+
+<Figure caption="One step. The draft model proposes four tokens; the target model scores all of them in a single pass, accepts the first three, rejects the fourth and replaces it with a token of its own. Four new tokens for one pass of the large model." kind="sketch">
+  <SpecStep />
+</Figure>
+
+## The equation, decoded
+
+If each drafted token is accepted independently with probability α_acc, a step that drafts n_draft tokens produces on average:
+
+<Eq
+  tex="\mathbb{E}[\text{tokens per target pass}] = \frac{1 - \ta{\alpha_{\text{acc}}}^{\,\tb{n_{\text{draft}}}+1}}{1 - \ta{\alpha_{\text{acc}}}}, \qquad \text{speedup} = \frac{1 - \ta{\alpha_{\text{acc}}}^{\,\tb{n_{\text{draft}}}+1}}{(1 - \ta{\alpha_{\text{acc}}})(\tb{n_{\text{draft}}}\,\tc{c_{\text{draft}}} + 1)}"
+  read="the accepted run is cut short at the first rejection, and one token always comes from the target; the speedup divides by the time spent on n_draft draft passes plus one target pass."
+  terms={[
+    { tex: '\\alpha_{\\text{acc}}', symbol: 'α_acc, n_draft', meaning: 'chance the target accepts a drafted token' },
+    { tex: 'n_{\\text{draft}}', symbol: 'α_acc, n_draft', meaning: 'tokens drafted per step' },
+    { tex: 'c_{\\text{draft}}', symbol: 'c_draft', meaning: "a draft pass's time as a fraction of a target pass" },
+  ]}
+/>
+
+The acceptance rule: with q the draft's probability for its token and p the target's, keep the token if q ≤ p; otherwise keep it with probability p/q, and if rejected sample a replacement from the normalized max(0, p − q). That rule makes the output distribution exactly p (Leviathan et al., 2023).
+
+**Worked example.** With α_acc = 0.8, drafting 4 tokens gives 3.36 tokens per target pass; at c_draft = 0.05 that is a 2.80 times speedup. Drafting 8 gives 4.33 tokens per pass but only 3.09 times, because the draft's own cost grows.
+
+## What it does at inference
+
+<WidgetFrame
+  question="How many tokens should the draft model guess, and when is it worth it at all?"
+  tryThis="At α_acc = 0.8 and cost 0.05 the best is 8 tokens, for 3.09 times. Drop α_acc to 0.5: the best falls to 3 tokens and 1.63 times. Back at 0.8, raise the draft cost to 0.3: the gain shrinks to about 1.5 times and drafting more than 3 tokens no longer helps."
+  fidelity="model"
+>
+  <Speculative client:visible />
+</WidgetFrame>
+
+- **Same outputs, fewer slow passes.** Leviathan et al. (2023) reported 2 to 3 times faster T5-XXL inference with identical outputs; Chen et al. (2023) 2 to 2.5 times for Chinchilla 70B.
+- **The draft must be cheap and agree often.** Text that is easy to predict, such as code, boilerplate or quoted context, is accepted more; creative sampling at high temperature less.
+- **The draft can be part of the model.** DeepSeek-V3's multi-token prediction module drafts the next token: the second token is accepted 85% to 90% of the time, for 1.8 times the tokens per second (<C id="multi-token-prediction" />; DeepSeek-AI, 2024).
+- **It helps least when the GPU is already busy.** At large batch sizes decode moves toward the compute-bound regime, so checking extra tokens is no longer free (<C id="latency-and-throughput" />). It is a latency tool first.
+
+<Deeper title="Why the acceptance rule gives exactly the target's distribution">
+
+Take a token x. It is output in one of two ways: drafted and accepted, with probability q(x) · min(1, p(x)/q(x)) = min(q(x), p(x)); or drafted something else, rejected, and x resampled. The total rejection probability is 1 − Σ min(q, p) = Σ max(0, p − q), and the replacement is drawn in proportion to max(0, p(x) − q(x)), so this path contributes exactly max(0, p(x) − q(x)). Adding the two: min(q, p) + max(0, p − q) = p(x).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>The draft model is perfect: it always proposes exactly what the target would. Why is the speedup still limited?</summary>
+
+Every step still costs n_draft draft passes plus one target pass, and the draft passes run one after another. With α_acc = 1 each step yields n_draft + 1 tokens, so the speedup is (n_draft + 1)/(n_draft · c_draft + 1), bounded by 1/c_draft.
+</details>
+
+<details>
+<summary>Why does greedy speculative decoding (both models pick their top token) still give the target's greedy output?</summary>
+
+The target checks each drafted token against its own top choice given the same prefix and stops at the first mismatch, substituting its choice. Every kept token is therefore one the target itself would have picked.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def tokens_per_pass(a, n):
+    return (1 - a ** (n + 1)) / (1 - a)
+
+def speedup(a, n, c):
+    return tokens_per_pass(a, n) / (n * c + 1)
+
+print(round(tokens_per_pass(0.8, 4), 2), round(speedup(0.8, 4, 0.05), 2))   # 3.36 2.8
+print(round(tokens_per_pass(0.8, 8), 2), round(speedup(0.8, 8, 0.05), 2))   # 4.33 3.09
+
+rng = np.random.default_rng(0)                          # the acceptance rule reproduces the target exactly
+p = np.array([0.5, 0.3, 0.15, 0.05])                    # target model's next-token distribution
+q = np.array([0.25, 0.25, 0.25, 0.25])                  # draft model's
+counts = np.zeros(4)
+for _ in range(200_000):
+    x = rng.choice(4, p=q)                              # draft proposes
+    if rng.random() < min(1, p[x] / q[x]):              # target accepts
+        counts[x] += 1
+    else:                                               # or resamples from the leftover
+        r = np.maximum(p - q, 0)
+        counts[rng.choice(4, p=r / r.sum())] += 1
+print(np.round(counts / counts.sum(), 3))               # close to [0.5, 0.3, 0.15, 0.05]
+```
+
+In Hugging Face Transformers: `model.generate(..., assistant_model=draft)` runs assisted generation with a draft model.
