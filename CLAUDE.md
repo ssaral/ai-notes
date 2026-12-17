@@ -50,8 +50,10 @@ is a complete example. The components, imported with the `@/` alias:
   list them in `terms` in the same order. Every term's `symbol` must exist in
   `content/notation.yaml` or the build fails.
 - `<C id="..." />`: a link to another concept (or alias) with a hover preview. Unknown ids fail the build.
-- `<Figure caption="takeaway" kind="computed|synthetic|sketch">`: wraps build-time figures
-  from `src/components/figures/` (`ContourRuns`, `LineChart`, ...).
+- `<Figure caption="takeaway" kind="computed|synthetic|data|sketch">`: wraps build-time figures
+  from `src/components/figures/` (`ContourRuns`, `LineChart`, ...). Use `data` for published
+  specifications or measurements, with the sources named in the caption. `LineChart` takes
+  `xTickLabels` for readable powers of two ('4K' for 4096).
 - `<Deeper title="...">`: depth-3 material, shown only at the deepest setting of the depth dial.
 - `<WidgetFrame question tryThis fidelity="real|model|illustration">` around a React widget from
   `src/widgets/` with `client:visible`.
@@ -72,7 +74,8 @@ sentence uses hand-built vectors, so its WidgetFrame fidelity is `illustration`)
 (`src/lib/numformats.ts`), `TrainingMemory`, and the post-training widgets on
 `src/lib/rl.ts`: `PolicyGradientBandit` (prop `baseline`), `PpoClip` and `KlPolicy`; and on
 `src/lib/preference.ts`: `BestOfN` (props `overReward`, `harm`), `DpoDisplacement` (hand-built
-embeddings, so its fidelity is `illustration`) and `GrpoGroup`.
+embeddings, so its fidelity is `illustration`) and `GrpoGroup`; and on `src/lib/systems.ts`:
+`Roofline`, `LossScale` and `PipelineSchedule`.
 Every number quoted in a page's text is computed by code (the page's own
 Minimal code, a figure, or a script), never by hand.
 
@@ -104,6 +107,10 @@ Minimal code, a figure, or a script), never by hand.
    The softmax temperature is τ (T is the sequence length); GRPO's group size is bare G (a
    return is always G_t); √KL as a distance is d_KL (bare d is the model width); preference
    pairs are (x, y_w, y_l); Bradley–Terry scores are ξᵢ.
+   In systems pages, parallel degrees are n_dp, n_tp, n_pp, n_cp, n_ep and micro-batches n_mb
+   (bare n is best-of-n); arithmetic intensity is I, peak compute and bandwidth F_peak and BW;
+   the loss scale is S_loss, an FP8 block scale s_q, the MoE capacity factor c_cap; the online
+   softmax's running values are m̃, ℓ̃, õ (m is Adam's moment, ℓᵢ a per-example loss).
 6. **Stay host-agnostic.** Static output only. No serverless functions, edge
    middleware, host image services, host storage or host analytics SDKs. Host
    config stays in `vercel.json` and holds only build settings, headers and
@@ -135,8 +142,11 @@ https://ai-notes-sable.vercel.app. Phase 4 runs in three parts: part 1
 TrainingMemory) is written; part 2, post-training, is written in two halves: 2a (SFT
 and the RL foundations up to PPO and KL-regularized RL, 10 pages) and 2b (Bradley–Terry,
 preference data, reward models, RLHF, reward hacking, DPO, verifiable rewards, GRPO,
-reasoning models, distillation, 10 pages, plus two reality checks); part 3 is next: the
-capstone page type, the "Life of a training run" capstone (the Phase 4 gate)
-and the rest of the training-at-scale track. The site redesign comes last and is mostly the landing page; the
+reasoning models, distillation, 10 pages, plus two reality checks); part 3 runs in two
+halves: 3a, the rest of the training-at-scale track (GPU memory, loss scaling,
+checkpointing, data/tensor/pipeline/context/expert parallelism, gradient accumulation,
+FlashAttention, FP8, μP: 12 pages, widgets Roofline, LossScale, PipelineSchedule), is
+written; 3b is next: the capstone page type and the "Life of a training run" capstone,
+which is the Phase 4 gate. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.

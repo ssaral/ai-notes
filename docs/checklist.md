@@ -1,6 +1,6 @@
 # AI field notes: design and content checklist
 
-> **Mirror.** The live version of this checklist is the Claude Doc [AI field notes: design and content checklist](https://claude.ai/artifact/D1yE2SQzYsPpXeSNiXsDi9). When the two differ, the live doc wins: update this file from it in the same pull request as any rule change. Last mirrored 2026-12-16.
+> **Mirror.** The live version of this checklist is the Claude Doc [AI field notes: design and content checklist](https://claude.ai/artifact/D1yE2SQzYsPpXeSNiXsDi9). When the two differ, the live doc wins: update this file from it in the same pull request as any rule change. Last mirrored 2026-12-17.
 
 ## How to use this checklist
 
@@ -214,6 +214,8 @@ Three more collisions were settled when the transformer pages were written. Atte
 The post-training pages settled five more. Value functions always carry their arguments, V(s) and Q(s, a), because plain V is the vocabulary size. The advantage is always written Â\_t, because A is a scaling-law constant. The temporal-difference error is δ\_t, because bare δ is backpropagation's error signal. GAE's mixing weight is λ\_GAE and PPO's clip range is ε\_clip, because bare λ is weight decay and bare ε is the optimizer's tiny constant.
 
 The preference-learning pages added the rest. The softmax temperature is τ, because T is the sequence length. GRPO's group size is bare G, because a return is always written G\_t. The distance √KL that over-optimization is measured against is d\_KL, because bare d is the model width. Preference pairs are written (x, y\_w, y\_l), and Bradley–Terry scores ξᵢ.
+
+The training-at-scale pages settled the systems symbols. Parallel degrees are n\_dp, n\_tp, n\_pp, n\_cp and n\_ep, and micro-batches n\_mb, because bare n is the number of best-of-n samples. The loss scale is S\_loss, an FP8 block scale s\_q and the MoE capacity factor c\_cap, because S counts steps, s is AdaGrad’s sum and C is compute. The online softmax’s running maximum, denominator and output are m̃, ℓ̃ and õ, because m is Adam’s moment and ℓᵢ a per-example loss.
 
 ## Visuals
 
@@ -479,16 +481,19 @@ The work runs in six phases, each opened by a gate. No dates are set yet; the ph
 
 Phase 2 is the decisive gate: it fixes the page template, visual language and widget spec on about 15 concepts before anything scales. Once it passes, phases 3 to 5 can run in parallel.
 
-**Progress, as of 2026-12-16:** Phases 0 to 3 are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 4 runs in three parts. Part 1, pretraining at scale, is written: twelve pages from next-token pretraining to continued pretraining, two reality checks, and three widgets (compute-optimal calculator, number-format explorer, training-memory calculator). Part 2, post-training, is written in two halves. 2a: ten pages from base models, SFT and loss masking through RL basics, policy gradients, baselines, value functions and actor-critic to PPO and KL-regularized RL, with three widgets (policy-gradient bandit, PPO clip explorer, KL-strength explorer). 2b: ten pages from the Bradley–Terry model, preference data and reward models through RLHF, reward hacking, DPO, verifiable rewards and GRPO to reasoning models and distillation, two reality checks, and three widgets (best-of-n overoptimization, DPO likelihood displacement, GRPO group advantages). Part 3 is next: the life-of-a-training-run capstone, which is the Phase 4 gate, and the rest of training at scale. The technical review of written pages is still to come, and the site redesign comes last.
+**Progress, as of 2026-12-17:** Phases 0 to 3 are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 4 runs in three parts. Part 1, pretraining at scale, is written: twelve pages from next-token pretraining to continued pretraining, two reality checks, and three widgets (compute-optimal calculator, number-format explorer, training-memory calculator). Part 2, post-training, is written in two halves: 2a, ten pages from base models and SFT through policy gradients and actor-critic to PPO and KL-regularized RL; 2b, ten pages from the Bradley–Terry model and reward models through RLHF, DPO and GRPO to reasoning models and distillation, with two reality checks; six widgets in all. Part 3 runs in two halves. 3a is written: the rest of the training-at-scale track, twelve pages from GPU memory and bandwidth, loss scaling and activation checkpointing through data, tensor, pipeline, context and expert parallelism to FlashAttention, FP8 training and μP, with three widgets (roofline explorer, loss-scale histogram, pipeline schedule). 3b is next: the capstone page type and the life-of-a-training-run capstone, which is the Phase 4 gate. The technical review of written pages is still to come, and the site redesign comes last.
 
 ## Decisions, open questions and parking lot
 
-Thirty-two decisions are made; six questions are still open.
+Thirty-five decisions are made; six questions are still open.
 
 **Decision log** (newest first)
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-17 | Phase 4 part 3 in two halves | 3a: the rest of the training-at-scale track (12 pages); 3b: the capstone page type and the life-of-a-training-run capstone, the Phase 4 gate |
+| 2026-12-17 | A fourth figure kind, data, for published specifications and measurements | Hardware numbers are not computed or synthetic; the caption names their sources |
+| 2026-12-17 | Systems notation: parallel degrees n\_dp, n\_tp, n\_pp, n\_cp, n\_ep; micro-batches n\_mb; S\_loss, s\_q, c\_cap; m̃, ℓ̃, õ for the online softmax | Bare n stays best-of-n, m Adam’s moment, ℓᵢ a per-example loss, C compute |
 | 2026-12-16 | Preference notation: temperature τ; GRPO group size G; d\_KL for √KL; pairs (x, y\_w, y\_l); Bradley–Terry scores ξᵢ | T stays the sequence length, G\_t a return, bare d the model width |
 | 2026-12-14 | Commits split by logical change, with a note per file | No single commit per phase; linked files share a commit; bundles start from the last commit confirmed on GitHub |
 | 2026-12-14 | Phase 4 part 2 in two halves | 2a: SFT and the RL foundations up to PPO and KL-regularized RL; 2b: preference data, reward models, RLHF, DPO, verifiable rewards, GRPO, reasoning models, distillation |
