@@ -3,7 +3,7 @@ id: data-parallelism
 title: Data parallelism
 summary: Copy the model to every GPU, give each a slice of the batch, and average their gradients.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [training-loop, batch-size, gpu-memory-and-bandwidth]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,97 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [ddp, distributed-data-parallel, all-reduce, ring-all-reduce]
+sources: [li-2020-ddp, nccl-tests-performance, goyal-2017, rajbhandari-2020]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RingAllReduce from '@/components/figures/RingAllReduce.astro';
+
+## Why it exists
+
+One GPU processes a batch only so fast. If the model fits on a single GPU, the simplest way to train faster is to run several copies at once: each GPU takes a different slice of the batch, computes its gradient, and the GPUs average their gradients before every update so all copies stay identical. The result is exactly the update one huge GPU would have made on the whole batch. Every large training run uses data parallelism as its outermost layer, usually combined with the others.
+
+## Plain-words intuition
+
+A class marking a stack of exams. Each teacher marks a pile and notes how the class is doing; before deciding what to reteach, they pool their notes so everyone acts on the same summary. Four teachers mark four times as fast, as long as pooling the notes is quick.
+
+Where the analogy breaks: pooling the notes is the expensive part. Every step, every GPU must exchange a gradient as large as the model, and that communication, not the marking, sets the limit at scale.
+
+## Picture
+
+<Figure kind="sketch" caption="Ring all-reduce: the GPUs pass chunks of their gradients round a ring, first adding them up, then sharing the sums. Each GPU sends about twice the gradient's size per step, however many GPUs there are.">
+  <RingAllReduce />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tc{g} = \frac{1}{\ta{n_{\text{dp}}}} \sum_{i=1}^{\ta{n_{\text{dp}}}} \tb{g_i}, \qquad \text{data sent per GPU} = \frac{2(\ta{n_{\text{dp}}} - 1)}{\ta{n_{\text{dp}}}} \times \text{gradient size}"
+  read="the update uses the average of the GPUs' gradients; a ring all-reduce computes that average with each GPU sending just under twice the gradient's size."
+  terms={[
+    { tex: 'n_{\\text{dp}}', symbol: 'n_dp, n_tp, n_pp, n_cp, n_ep', meaning: 'the number of data-parallel copies' },
+    { tex: 'g_i', symbol: 'g', meaning: 'the gradient computed on GPU i from its slice of the batch' },
+    { tex: 'g', symbol: 'g', meaning: 'the averaged gradient every GPU applies' },
+  ]}
+/>
+
+The average of the slice gradients equals the gradient of the whole batch, because the loss is an average over examples. The traffic formula is the all-reduce's lower bound (NCCL's performance notes): a reduce-scatter and an all-gather, each moving (n − 1)/n of the data.
+
+**Worked example.** Four simulated GPUs, each with 256 of 1,024 examples: their averaged gradient matches the full-batch gradient exactly. A 7B-parameter model has 14 GB of BF16 gradients; with 2, 8, 64 or 1,024 GPUs, each sends 14.0, 24.5, 27.6 or 28.0 GB per step. The traffic per GPU barely grows with the number of GPUs, but the step still waits for it.
+
+<Deeper title="Hiding the communication, and the memory problem">
+
+PyTorch's DistributedDataParallel groups gradients into buckets and starts all-reducing a bucket as soon as the backward pass has produced it, overlapping communication with the rest of the backward pass; configured well, it scaled almost linearly to 256 GPUs (Li et al., 2020). The limit of plain data parallelism is memory: every GPU holds a full copy of the weights, gradients and optimizer state, 16 bytes per parameter with mixed-precision Adam. Sharding that state across the data-parallel GPUs removes the redundancy (<C id="zero-fsdp" />; Rajbhandari et al., 2020).
+
+</Deeper>
+
+## What it does in training
+
+- **The global batch grows with the number of GPUs,** so scaling data parallelism also means training with larger batches, which only helps up to the critical batch size (<C id="critical-batch-size" />). Learning rates are usually adjusted as the batch grows (Goyal et al., 2017; <C id="lr-batch-scaling" />).
+- **It needs the model to fit on one GPU,** or to be combined with sharding, tensor or pipeline parallelism.
+- **Communication is overlapped** with the backward pass; fast interconnects and large buckets keep it hidden.
+- **All copies must stay identical:** same initialization, same averaged gradient, same optimizer state. Different random seeds per GPU are used only for data order and dropout.
+
+## Check yourself
+
+<details>
+<summary>Why does averaging the GPUs' gradients give the same result as one GPU on the full batch?</summary>
+
+The batch loss is the mean of the examples' losses, so its gradient is the mean of their gradients. Averaging equal-sized slices' mean gradients gives the same overall mean.
+</details>
+
+<details>
+<summary>Doubling the GPUs from 512 to 1,024 barely changes each GPU's all-reduce traffic. Why does scaling still get harder?</summary>
+
+Each GPU's share of the batch halves, so there is less computation to hide the same communication behind; and the global batch doubles, which can exceed the size where larger batches still help.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+X, y = rng.normal(size=(1024, 8)), rng.normal(size=1024)
+w = np.zeros(8)
+grad = lambda Xb, yb: 2 * Xb.T @ (Xb @ w - yb) / len(yb)   # mean-squared-error gradient
+
+full = grad(X, y)                                    # one GPU, the whole batch
+shards = np.split(np.arange(1024), 4)                # four GPUs, 256 examples each
+local = [grad(X[s], y[s]) for s in shards]
+averaged = np.mean(local, axis=0)                    # the all-reduce: average the local gradients
+print(np.allclose(full, averaged))                   # True: same update as one big GPU
+
+def allreduce_traffic(size_gb, n):                   # ring all-reduce: data each GPU sends
+    return 2 * (n - 1) / n * size_gb
+
+print([round(allreduce_traffic(14.0, n), 1) for n in (2, 8, 64, 1024)])
+# 14 GB of BF16 gradients (a 7B model): 14.0, 24.5, 27.6, 28.0 GB per GPU per step
+```
+
+In PyTorch: `model = torch.nn.parallel.DistributedDataParallel(model)`, launched with `torchrun --nproc_per_node=8 train.py`.
