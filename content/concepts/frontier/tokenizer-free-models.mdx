@@ -3,14 +3,106 @@ id: tokenizer-free-models
 title: Tokenizer-free models
 summary: Models that read raw bytes, grouping them dynamically instead of using a fixed vocabulary.
 region: frontier
-status: stub
+status: draft
 requires: [byte-level-bpe, tokenizer-fertility]
-fixes: []
+fixes:
+- node: tokenization
+  problem: A fixed vocabulary is brittle to typos, splits some languages into many more tokens than others, and hides characters from the model.
 same_idea_as: []
 generalizes: []
-alternative_to: []
+alternative_to: [subword-tokenization]
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [byte-level-models, byt5, megabyte, byte-latent-transformer, blt, dynamic-patching]
+sources: [xue-2022-byt5, yu-2023-megabyte, pagnoni-2024-blt]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import BytePatches from '@/components/figures/BytePatches.astro';
+
+## Why it exists
+
+Every mainstream language model reads text through a tokenizer fixed before training (<C id="tokenization" />). That choice has costs: a typo turns a common word into rare fragments, some languages need several times more tokens than English for the same content (<C id="tokenizer-fertility" />), and the model never sees the letters inside a token, which is why character-level tasks such as spelling can be hard. Reading raw bytes avoids all of this, but a byte sequence is several times longer than a token sequence, and attention and per-position compute grow with length. Tokenizer-free models are about making bytes affordable.
+
+## Plain-words intuition
+
+Reading letter by letter instead of word by word. Nothing is ever out of vocabulary, but it is slow. The trick is to read quickly through predictable stretches and slow down where the next letter is hard to guess.
+
+Where the analogy breaks: the model decides where its "words" begin from its own uncertainty, so its units need not match words at all; in predictable code or repeated text they can be long, in unusual text short.
+
+## Picture
+
+<Figure caption="Entropy-based patching on a short text: bars show a byte-bigram model's uncertainty about the next byte. Patches start where the next byte is hard to predict; in this text that is after each space, so the patches come out as words." kind="computed">
+  <BytePatches />
+</Figure>
+
+## The equation, decoded
+
+The Byte Latent Transformer (Pagnoni et al., 2024) cuts the byte stream into patches with a small byte-level model, and runs its large model once per patch:
+
+<Eq
+  tex="\text{new patch at byte } t+1 \iff \ta{H_{\text{next}}}(t) > \text{threshold}, \qquad \text{large-model steps} = \frac{\text{bytes}}{\text{average patch length}}"
+  read="start a new patch wherever the small model is uncertain about the next byte; the big model's work then scales with the number of patches, not the number of bytes."
+  terms={[
+    { tex: 'H_{\\text{next}}', symbol: 'H_next', meaning: "entropy of the small model's next-byte prediction, in bits" },
+  ]}
+/>
+
+Predictable stretches become long patches and cost little; surprising ones get more patches and more computation.
+
+**Worked example.** In the code below, a byte-bigram model fitted on a 73-byte text cuts it, with a 2-bit threshold, into 18 patches averaging 4.1 bytes, which turn out to be its words: "the ", "cat ", "sat ", and so on.
+
+## What it does in training
+
+- **Bytes can match tokens.** ByT5 showed that a standard Transformer with minimal changes on bytes is competitive with token-level models, more robust to noise and better at spelling and pronunciation, at a cost in compute and speed (Xue et al., 2022).
+- **Patches cut the length.** MEGABYTE groups bytes into fixed-size patches, with a global model between patches and a local model within them, making attention sub-quadratic and sequences of over a million bytes feasible (Yu et al., 2023).
+- **Dynamic patches scale.** BLT reported the first FLOP-controlled scaling study of byte-level models, up to 8B parameters and 4T training bytes, matching tokenization-based models and, at fixed inference cost, scaling better by growing patch size and model size together (Pagnoni et al., 2024).
+- **Still frontier.** Mainstream models still use subword tokenizers (<C id="subword-tokenization" />); byte-level models trade a simpler, more robust input for more complex architectures and training pipelines.
+
+<Deeper title="Why entropy is a good place to cut">
+
+Most of the information in text sits in a few hard-to-predict bytes, such as the first letters of words, while the rest follows almost deterministically. Spending one large-model step per patch that starts at a hard byte puts the expensive computation where the uncertainty is, much as a subword tokenizer merges frequent strings, but decided per context at run time rather than fixed in a vocabulary.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Why does a byte-level model need some form of patching to be practical at scale?</summary>
+
+English text is several bytes per subword token, so a byte sequence is several times longer. Attention cost grows with the square of length and every position costs a full forward pass through the model; patches bring the number of expensive steps back down.
+</details>
+
+<details>
+<summary>How does a byte-level model handle a typo like "teh" compared with a subword model?</summary>
+
+The byte model sees the same letters as always, just in a different order, so the input stays close to familiar inputs. A subword tokenizer may split the typo into unusual fragments that the model has rarely seen together.
+</details>
+
+## Minimal code
+
+```python
+import math
+from collections import Counter, defaultdict
+
+text = "the cat sat on the mat. the cat ate the rat. then the cat sat on the hat."
+follow = defaultdict(Counter)
+for a, b in zip(text, text[1:]):                        # a byte-bigram model fitted on the text
+    follow[a][b] += 1
+
+def next_entropy(ch):                                   # bits of uncertainty about the next byte
+    counts = follow[ch]
+    total = sum(counts.values())
+    return -sum(c / total * math.log2(c / total) for c in counts.values()) if total else 0.0
+
+starts = [0] + [i + 1 for i in range(len(text) - 1) if next_entropy(text[i]) > 2.0]
+patches = [text[s:e] for s, e in zip(starts, starts[1:] + [len(text)])]
+print(len(text), len(patches), round(len(text) / len(patches), 1))   # 73 bytes, 18 patches, 4.1 bytes each
+print(patches[:6])                                      # ['the ', 'cat ', 'sat ', 'on ', 'the ', 'mat. ']
+```
+
+ByT5 checkpoints load in Hugging Face Transformers like any T5 model, with a tokenizer that simply maps text to its UTF-8 bytes.
