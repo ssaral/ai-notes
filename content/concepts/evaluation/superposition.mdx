@@ -3,7 +3,7 @@ id: superposition
 title: Superposition
 summary: Networks represent more features than they have dimensions by overlapping them in shared directions.
 region: evaluation
-status: stub
+status: draft
 requires: [mechanistic-interpretability]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,118 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [polysemanticity, polysemantic-neurons, feature-superposition, toy-models-of-superposition]
+sources: [elhage-2022-superposition, bricken-2023-monosemanticity]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import SuperpositionPlanes from '@/components/figures/SuperpositionPlanes.astro';
+import SuperpositionToy from '@/widgets/SuperpositionToy';
+
+## Why it exists
+
+Interpretability would be easy if each neuron meant one thing. In practice many neurons respond to several unrelated things: they are polysemantic. Elhage et al. (2022) gave the leading explanation with a toy model. A network that must track more features than it has dimensions can still store them, as long as each feature is rarely active: it gives features directions that are not quite orthogonal and tolerates a little interference when two happen to be active together. That is superposition, and it is why neurons are the wrong unit for reading a model (<C id="mechanistic-interpretability" />).
+
+## Plain-words intuition
+
+A small notice board shared by many clubs. If every club posted every day, only a few could fit. If each posts only occasionally, dozens can share the board, overlapping a little, because two notices rarely compete for the same spot on the same day.
+
+Where the analogy breaks: the network's "board" is a vector space, and features overlap as directions at angles. When two overlapping features are active together, each leaks into the other's reading, so superposition is a bet that such collisions are rare.
+
+## Picture
+
+<Figure caption="The toy model trained at three sparsity levels: each line is the direction one feature gets in a 2-D hidden space. When every feature is always active, the model keeps the two most important at right angles and drops the rest. When features are active only 3% of the time, all five share the plane, about 72° apart." kind="synthetic">
+  <SuperpositionPlanes />
+</Figure>
+
+## The equation, decoded
+
+The toy model compresses n_feat features into d < n_feat dimensions and tries to recover them:
+
+<Eq
+  tex="\hat{x} = \mathrm{ReLU}\big(\ta{W}^{\top} \ta{W} \tb{x} + \tc{b}\big), \qquad \text{loss} = \sum_{i=1}^{\td{n_{\text{feat}}}} I_i\, (\tb{x}_i - \hat{x}_i)^2, \qquad \tb{x}_i \neq 0 \text{ with probability } \te{p_{\text{on}}}"
+  read="W squeezes the features into d dimensions and its transpose reads them back out; the ReLU and bias let the model clip away small interference. Each feature's error is weighted by its importance I_i."
+  terms={[
+    { tex: 'W', symbol: 'W', meaning: 'd × n_feat: column i is feature i\'s direction in the hidden space' },
+    { tex: 'x', symbol: 'x', meaning: 'the feature values, mostly zero' },
+    { tex: 'b', symbol: 'b', meaning: 'a bias per feature' },
+    { tex: 'n_{\\text{feat}}', symbol: 'n_feat, p_on', meaning: 'number of features' },
+    { tex: 'p_{\\text{on}}', symbol: 'n_feat, p_on', meaning: 'how often each feature is active' },
+  ]}
+/>
+
+Without the ReLU the best the model can do is principal components: keep d features, drop the rest. The nonlinearity is what makes superposition pay off, because small negative interference is clipped to zero.
+
+**Worked example.** In the code below, 5 features go into 2 dimensions. Always active: 2 features get directions of length 1 and the other 3 are dropped. Active 30% of the time: 4 are kept. Active 3% of the time: all 5.
+
+## What it is used for
+
+<WidgetFrame
+  question="When does a network start packing extra features into the same dimensions?"
+  tryThis="Start with 'always': two orthogonal features. Step to 30%: more features appear at angles. At 3%: all five share the plane as a pentagon. The model is retrained each time, in your browser."
+  fidelity="real"
+>
+  <SuperpositionToy client:visible />
+</WidgetFrame>
+
+- **Explaining polysemantic neurons.** If features are stored as directions that are not aligned with neurons, every neuron mixes several features, which is what interpretability researchers keep finding.
+- **Choosing the unit of analysis.** Superposition is the motivation for sparse autoencoders, which try to recover the many sparse features from the few dense dimensions (<C id="sparse-autoencoders" />). Bricken et al. (2023) found the features they recovered far more interpretable than the neurons of the same layer.
+- **A link to robustness.** Elhage et al. (2022) report evidence connecting superposition to adversarial examples: if many features share directions, small input changes aimed at one feature can move others.
+- **Geometry.** In the toy models, features arrange themselves into regular shapes such as pentagons and tetrahedra, with a phase change between storing a feature and not storing it.
+
+<Deeper title="Why real models probably use it">
+
+Language models must track far more distinct concepts than their width: a 4,096-wide residual stream versus the vast number of names, facts, syntactic roles and topics a model handles. Most of these are rare in any given context, which is exactly the regime in which the toy model chooses superposition. The toy model is a demonstration of a possibility, not a proof about large models; sparse autoencoder results are the main evidence that large models do it too.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Why does sparsity matter? Why not store 5 features in 2 dimensions even when all are always active?</summary>
+
+If all features are always active, every overlap produces interference every time, and the cost exceeds the benefit of representing more features. When features are rarely active together, the interference is rare, and representing an extra feature is worth the occasional error.
+</details>
+
+<details>
+<summary>Would a purely linear model (no ReLU) use superposition?</summary>
+
+No. A linear model's best compression keeps the most important directions and drops the rest, as principal component analysis does. The ReLU lets the model clip small interference to zero, which is what makes overlapping directions worthwhile.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def train(p_on, n=5, d=2, steps=3000, lr=0.02, batch=256, seed=0):
+    rng = np.random.default_rng(seed)
+    W = rng.normal(scale=0.3, size=(d, n))
+    b = np.zeros(n)
+    importance = 0.85 ** np.arange(n)
+    m = [np.zeros_like(W), np.zeros_like(b)]; v = [np.zeros_like(W), np.zeros_like(b)]
+    for t in range(1, steps + 1):
+        x = rng.random((batch, n)) * (rng.random((batch, n)) < p_on)   # sparse features in [0, 1]
+        h = x @ W.T                                                    # squeeze into d dimensions
+        pre = h @ W + b
+        out = np.maximum(pre, 0)                                       # x_hat = ReLU(W^T W x + b)
+        g_out = 2 * importance * (out - x) * (pre > 0) / batch
+        gW = h.T @ g_out + (g_out @ W.T).T @ x                         # both uses of W
+        gb = g_out.sum(0)
+        for i, (p, g) in enumerate([(W, gW), (b, gb)]):               # Adam
+            m[i] = 0.9 * m[i] + 0.1 * g
+            v[i] = 0.999 * v[i] + 0.001 * g**2
+            p -= lr * (m[i] / (1 - 0.9**t)) / (np.sqrt(v[i] / (1 - 0.999**t)) + 1e-8)
+    return W
+
+for p_on in (1.0, 0.3, 0.03):
+    norms = np.linalg.norm(train(p_on), axis=0)
+    print(p_on, np.round(norms, 2), int((norms > 0.5).sum()))   # 2, then 4, then 5 features kept
+```
+
+This follows the setup of Elhage et al. (2022) at small scale, with importance falling as 0.85^i.

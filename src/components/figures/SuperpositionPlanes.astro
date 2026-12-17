@@ -1,0 +1,40 @@
+---
+// The toy model of superposition trained at three sparsity levels
+// (src/lib/interp.ts): each line is one feature's direction in the 2-D hidden space.
+import { featureNorms, trainSuperposition } from '../../lib/interp';
+import { RUN_COLORS } from '../../lib/palette';
+
+const levels = [
+  { pOn: 1, label: 'always active' },
+  { pOn: 0.3, label: 'active 30% of the time' },
+  { pOn: 0.03, label: 'active 3% of the time' },
+];
+const runs = levels.map((l) => {
+  const m = trainSuperposition({ pOn: l.pOn, steps: 2500, batch: 128 });
+  return { ...l, m, kept: featureNorms(m).filter((x) => x > 0.5).length };
+});
+const S = 180;
+const C = S / 2;
+const R = 62;
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${S * 3 + 40} ${S + 40}`} width="100%" role="img" aria-label="Feature directions for three sparsity levels: two orthogonal features when dense, more features at angles as they get sparser">
+    {runs.map((r, k) => (
+      <g transform={`translate(${k * (S + 20)}, 0)`}>
+        <circle cx={C} cy={C} r={R} fill="none" class="fig-grid" />
+        {r.m.W[0].map((_, i) => (
+          <g>
+            <line x1={C} y1={C} x2={C + R * r.m.W[0][i]} y2={C - R * r.m.W[1][i]} stroke={RUN_COLORS[i]} stroke-width="3" stroke-linecap="round" />
+            <circle cx={C + R * r.m.W[0][i]} cy={C - R * r.m.W[1][i]} r="4" fill={RUN_COLORS[i]} />
+          </g>
+        ))}
+        <text x={C} y={S + 8} text-anchor="middle" class="fig-node-text">{r.label}</text>
+        <text x={C} y={S + 26} text-anchor="middle" class="fig-tick">{r.kept} of 5 features represented</text>
+      </g>
+    ))}
+  </svg>
+  <ul class="fig-legend">
+    {RUN_COLORS.slice(0, 5).map((c, i) => <li><span class="swatch" style={`background:${c}`}></span>feature {i + 1}{i === 0 ? ' (most important)' : ''}</li>)}
+  </ul>
+</div>
