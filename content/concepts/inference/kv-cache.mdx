@@ -3,7 +3,7 @@ id: kv-cache
 title: The KV cache
 summary: Store every past token's keys and values so each new token only computes its own.
 region: inference
-status: stub
+status: draft
 requires: [autoregressive-decoding, query-key-value]
 fixes:
 - node: autoregressive-decoding
@@ -13,6 +13,119 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [compute-for-memory]
-aliases: []
-sources: []
+aliases: [kv-caching, key-value-cache]
+sources: [pope-2022, shazeer-2019-mqa, ainslie-2023-gqa, kwon-2023-vllm, dubey-2024-llama3]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import KvCacheGrowth from '@/components/figures/KvCacheGrowth.astro';
+import KvCache from '@/widgets/KvCache';
+
+## Why it exists
+
+In a decoder-only transformer, a token's key and value vectors at every layer depend only on the tokens up to it (<C id="causal-masking" />). So when generation appends token t+1, the keys and values of tokens 1 to t are exactly what they were at the last step. Recomputing them every step would make the work per token grow with the length of the text. The KV cache stores them: each step computes the query, key and value of the one new token, appends its key and value to the cache, and attends over the whole cache (<C id="query-key-value" />).
+
+## Plain-words intuition
+
+A meeting where each new speaker needs to know what everyone said before. Replaying the whole recording before every new remark would be absurd; instead someone keeps minutes, and each new remark is added to them once.
+
+Where the analogy breaks: the minutes are not a summary. The cache keeps every token's full key and value vectors at every layer, so it grows with every token and can end up larger than the model.
+
+## Picture
+
+<Figure caption="KV cache for one sequence in BF16, against context length. Grouped-query attention (8 KV heads instead of 64) cuts Llama 3 70B's cache eightfold; even so, one 128K-token sequence needs 43 GB." kind="computed">
+  <KvCacheGrowth />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{cache bytes} = 2 \cdot \ta{n_{\text{layers}}} \cdot \tb{h_{\text{kv}}} \cdot \tc{d_k} \cdot \td{n_{\text{bytes}}} \cdot \te{T} \cdot \tf{B}"
+  read="one key and one value (the 2), for every layer, every key-value head and every token of every sequence in the batch, each a vector of d_k numbers."
+  terms={[
+    { tex: 'n_{\\text{layers}}', symbol: 'n_layers', meaning: 'layers in the model' },
+    { tex: 'h_{\\text{kv}}', symbol: 'h_kv', meaning: 'key-value heads per layer' },
+    { tex: 'd_k', symbol: 'd', meaning: 'size of each head' },
+    { tex: 'n_{\\text{bytes}}', symbol: 'n_bytes', meaning: 'bytes per number: 2 in BF16' },
+    { tex: 'T', symbol: 'T', meaning: 'tokens of context per sequence' },
+    { tex: 'B', symbol: 'B', meaning: 'sequences in the batch' },
+  ]}
+/>
+
+**Worked example.** Llama 3 8B has 32 layers, 8 key-value heads and heads of size 128 (Dubey et al., 2024): 2 × 32 × 8 × 128 × 2 = 131,072 bytes (128 KiB) per token. A 128K-token context takes 17.2 GB, more than the 16 GB of weights. The same formula gives 819,200 bytes per token for OPT-13B, the 800 KB that the vLLM paper quotes (Kwon et al., 2023).
+
+## What it does at inference
+
+<WidgetFrame
+  question="When does the cache, rather than the weights, decide how many GPUs a model needs?"
+  tryThis="Pick Llama 3 8B at 8K tokens and 16 requests: the cache is about the size of the weights. Tick ‘one KV head per query head’: it quadruples. Slide the context to 128K with one request, then switch to 70B."
+  fidelity="model"
+>
+  <KvCache client:visible />
+</WidgetFrame>
+
+- **Each step does one token's work** instead of re-running the prefix (<C id="autoregressive-decoding" />). The price is memory that grows with context length times batch size.
+- **The cache limits the batch.** Whatever memory the weights leave is shared by the caches of all running requests, so cache size caps how many requests a GPU serves at once, and with it throughput (<C id="latency-and-throughput" />; Pope et al., 2022).
+- **Every decode step reads the whole cache,** as well as the weights, which is why decoding is limited by memory bandwidth (<C id="prefill-and-decode" />; Shazeer, 2019).
+- **Shrinking it is an architecture decision.** Sharing keys and values across query heads (<C id="multi-query-attention" />, <C id="grouped-query-attention" />), compressing them (<C id="multi-head-latent-attention" />) or attending over a window (<C id="sliding-window-attention" />) all cut the cache; storing it in 8 bits halves it.
+- **Managing it is a systems problem:** allocating it in pages avoids reserving memory for tokens that never come (<C id="paged-attention" />).
+
+<Deeper title="Fewer key-value heads">
+
+Shazeer (2019) noticed that decoding was dominated by loading keys and values, and proposed multi-query attention: all query heads share one key head and one value head, shrinking the cache by the number of heads. Pope et al. (2022) found this let PaLM 540B handle up to 32 times longer contexts. Grouped-query attention keeps a few key-value heads instead of one, closer to full attention in quality, and an existing multi-head model can be converted using about 5% of its original pre-training compute (Ainslie et al., 2023). Llama 3 uses 8 key-value heads at every size.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Why can't an encoder like BERT use a KV cache in the same way?</summary>
+
+In a bidirectional encoder each token attends to tokens after it too, so adding a token changes every earlier token's representation at every layer above the first. Nothing computed for the old tokens stays valid. The cache works because causal masking makes past tokens' keys and values independent of the future.
+</details>
+
+<details>
+<summary>Doubling the batch and halving the context leaves the cache the same size. Does it leave the step time the same?</summary>
+
+Roughly, for the cache-reading part: the same number of bytes is read. But with a bigger batch the weights, which are read once per step whatever the batch, are shared by twice as many tokens, so throughput rises.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+d, T = 16, 10
+Wq, Wk, Wv = (rng.normal(size=(d, d)) / np.sqrt(d) for _ in range(3))
+x = rng.normal(size=(T, d))                                  # the tokens' inputs, in order
+
+def attend(q, K, V):
+    s = K @ q / np.sqrt(d)
+    p = np.exp(s - s.max())
+    return (p / p.sum()) @ V
+
+no_cache = [attend(x[t] @ Wq, x[:t + 1] @ Wk, x[:t + 1] @ Wv) for t in range(T)]   # recompute every key and value
+
+K_cache, V_cache, cached = [], [], []
+for t in range(T):                                           # only the new token's key and value
+    K_cache.append(x[t] @ Wk)
+    V_cache.append(x[t] @ Wv)
+    cached.append(attend(x[t] @ Wq, np.array(K_cache), np.array(V_cache)))
+print(np.allclose(no_cache, cached))                         # True: identical outputs
+
+def kv_bytes(layers, kv_heads, head_dim, n_bytes=2):        # per token
+    return 2 * layers * kv_heads * head_dim * n_bytes
+
+print(kv_bytes(40, 40, 128))                                 # 819200: OPT-13B (vLLM's 800 KB)
+per_token = kv_bytes(32, 8, 128)                             # Llama 3 8B
+print(per_token, per_token * 131072 / 1e9)                   # 131072 bytes; 17.18 GB at 128K tokens
+print(kv_bytes(32, 32, 128) // per_token)                    # 4: times larger with a KV head per query head
+```
+
+In Hugging Face Transformers the cache is on by default during `generate`; `past_key_values` holds it.

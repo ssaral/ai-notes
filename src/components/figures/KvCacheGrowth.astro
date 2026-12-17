@@ -1,0 +1,19 @@
+---
+// KV-cache size for one sequence against context length (BF16), for Llama 3
+// 8B and 70B as published (8 KV heads) and for 70B with one KV head per query head.
+import LineChart from './LineChart.astro';
+import { MODELS, kvBytesPerToken } from '../../lib/inference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const ctx = Array.from({ length: 29 }, (_, i) => 2 ** (10 + i * 0.25));
+const m8 = MODELS[0];
+const m70 = MODELS[1];
+const series = [
+  { label: 'Llama 3 70B without GQA (64 KV heads)', color: RUN_COLORS[2], points: ctx.map((n) => [n, (kvBytesPerToken(m70, m70.heads) * n) / 1e9] as [number, number]) },
+  { label: 'Llama 3 70B (8 KV heads)', color: RUN_COLORS[1], points: ctx.map((n) => [n, (kvBytesPerToken(m70) * n) / 1e9] as [number, number]) },
+  { label: 'Llama 3 8B (8 KV heads)', color: RUN_COLORS[0], points: ctx.map((n) => [n, (kvBytesPerToken(m8) * n) / 1e9] as [number, number]) },
+  { label: 'one H100: 80 GB', color: '#8a867d', dashed: true, points: ctx.map((n) => [n, 80] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="context length (tokens)" yLabel="KV cache for one sequence (GB)" xLog yLog xDomain={[1024, 131072]} yDomain={[0.1, 1000]} xTicks={[1024, 4096, 16384, 65536, 131072]} xTickLabels={['1K', '4K', '16K', '64K', '128K']} width={540} height={270} />
