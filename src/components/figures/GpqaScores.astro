@@ -1,0 +1,27 @@
+---
+// GPQA at its release (Rein et al., 2023): who scores what on 448
+// graduate-level questions with four options.
+import { RUN_COLORS } from '../../lib/palette';
+
+const rows = [
+  { name: 'random guessing', v: 25, c: '#c9c5bb' },
+  { name: 'non-experts, 30+ minutes of web search', v: 34, c: '#8a867d' },
+  { name: 'GPT-4 baseline (best)', v: 39, c: RUN_COLORS[1] },
+  { name: 'domain experts (PhD)', v: 65, c: RUN_COLORS[0] },
+];
+const W = 600;
+const left = 260;
+const scale = (W - left - 50) / 100;
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${W} ${rows.length * 34 + 10}`} width="100%" role="img" aria-label="GPQA accuracy: chance 25%, non-experts with web 34%, GPT-4 39%, experts 65%">
+    {rows.map((r, i) => (
+      <g>
+        <text x={left - 10} y={i * 34 + 24} text-anchor="end" class="fig-node-text">{r.name}</text>
+        <rect x={left} y={i * 34 + 10} width={r.v * scale} height="20" rx="3" fill={r.c} />
+        <text x={left + r.v * scale + 6} y={i * 34 + 25} class="fig-tick">{r.v}%</text>
+      </g>
+    ))}
+  </svg>
+</div>

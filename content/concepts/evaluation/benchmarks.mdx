@@ -3,14 +3,100 @@ id: benchmarks
 title: Benchmarks
 summary: Standard test sets for knowledge, reasoning, math and code, and how to read their scores.
 region: evaluation
-status: stub
+status: draft
 requires: [evaluating-language-models]
 fixes: []
 same_idea_as: []
 generalizes: []
-alternative_to: []
+alternative_to: [human-preference-arenas]
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [mmlu, gsm8k, humaneval, gpqa, swe-bench, mmlu-pro, benchmark-saturation]
+sources: [hendrycks-2021-mmlu, wang-2024-mmlu-pro, cobbe-2021-gsm8k, chen-2021-codex, rein-2023-gpqa, jimenez-2024-swebench]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import GpqaScores from '@/components/figures/GpqaScores.astro';
+
+## Why it exists
+
+To compare models, everyone needs the same test, scored the same way. A benchmark is a fixed set of questions with answers that can be checked automatically: the right option, the right number, code that passes unit tests. Shared benchmarks let a paper's claim be checked by anyone, and they shape what the field works on. Each one also has a life cycle: it is released when models do badly, becomes the target everyone climbs, and is retired when the top scores bunch up near the ceiling or the questions have leaked into training data.
+
+## Plain-words intuition
+
+Standardized exams for models. A good exam separates strong students from weak ones; once everyone scores 98%, it no longer tells you anything, and if the questions are passed around beforehand, it tells you less than nothing.
+
+Where the analogy breaks: students sit an exam once; models can be tuned against the same exam over and over, so a benchmark wears out much faster than a school test.
+
+## Picture
+
+<Figure caption="GPQA at release (Rein et al., 2023): 448 graduate-level science questions with four options. Domain experts scored 65%, skilled non-experts with over 30 minutes of web search 34%, barely above the 25% of guessing, and the best GPT-4 baseline 39%. A benchmark is most useful while that gap is open." kind="data">
+  <GpqaScores />
+</Figure>
+
+## The equation, decoded
+
+Multiple-choice scores start from the accuracy of guessing, so comparing benchmarks with different numbers of options needs a correction:
+
+<Eq
+  tex="\text{chance-corrected accuracy} = \frac{\ta{\mathrm{acc}} - \tb{\text{chance}}}{1 - \tb{\text{chance}}}"
+  read="how far the model is from guessing toward a perfect score: 0 means no better than chance, 1 means everything right."
+  terms={[
+    { tex: '\\mathrm{acc}', symbol: 'acc, conf', meaning: 'raw accuracy' },
+  ]}
+/>
+
+Chance is 1 divided by the number of options: 25% for MMLU's four, 10% for MMLU-Pro's ten.
+
+**Worked example.** 40% on a four-option test is 20% of the way from chance to perfect; 40% on a ten-option test is 33%. On GPQA, the experts' 65% is 53% of the way, the non-experts' 34% only 12%.
+
+## What it does in training
+
+- **The standard families.** Knowledge across subjects: MMLU, 57 tasks from elementary mathematics to law (Hendrycks et al., 2021). Grade-school math: GSM8K, 8.5K word problems (Cobbe et al., 2021). Code: HumanEval, 164 hand-written programming problems checked by unit tests (Chen et al., 2021; <C id="pass-at-k" />). Expert questions: GPQA. Real software tasks: SWE-bench, 2,294 GitHub issues from 12 Python repositories, of which the best model at launch resolved 1.96% (Jimenez et al., 2024).
+- **Saturation and successors.** When MMLU scores levelled off, MMLU-Pro added harder reasoning questions and ten options instead of four, dropping accuracy by 16 to 33 points and halving sensitivity to the prompt (Wang et al., 2024).
+- **How the answer is scored matters.** Multiple choice can be scored by which option the model finds most likely, or by letting it generate an answer and parsing it; the two can rank models differently. Chain of thought helps on MMLU-Pro but not on the original MMLU (Wang et al., 2024; <C id="chain-of-thought" />).
+- **Benchmarks steer research.** Data mixes, post-training and decoding are tuned against them, which is useful while the benchmark reflects real skill and misleading after (<C id="data-contamination" />).
+- **Reading a score.** Ask for the prompt format, the number of examples, whether chain of thought was used, how many samples, and the uncertainty (<C id="evaluating-language-models" />).
+
+<Deeper title="Why agentic benchmarks look different">
+
+SWE-bench-style tasks are judged by running tests on the code the model produces in a repository, over many steps with tools. Scores then depend on the scaffold (which tools, how many attempts, how much context), not only on the model, so leaderboard entries are model-plus-scaffold systems (<C id="tool-use" />, <C id="agentic-rl" />).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Model A scores 85% on MMLU and model B 86%. What would you check before concluding B is better?</summary>
+
+That both used the same prompt format, number of examples and scoring method; whether the gap exceeds the measurement noise (on a 14,000-question test near 85%, about ±0.6 points; more with fewer questions); and whether either model may have seen the questions in training.
+</details>
+
+<details>
+<summary>Why did GPQA's authors measure non-experts with web search?</summary>
+
+To show the questions are "Google-proof": skilled people with unlimited search still score close to chance, so a model cannot do well by retrieving memorized facts and needs expert-level reasoning instead.
+</details>
+
+## Minimal code
+
+```python
+import math
+
+def chance_corrected(acc, n_options):
+    chance = 1 / n_options
+    return (acc - chance) / (1 - chance)
+
+print(round(chance_corrected(0.40, 4), 3), round(chance_corrected(0.40, 10), 3))   # 0.2 0.333
+print(round(chance_corrected(0.65, 4), 2), round(chance_corrected(0.34, 4), 2))    # 0.53 0.12: GPQA experts, non-experts
+print(round(100 * 1.96 * math.sqrt(0.85 * 0.15 / 14000), 2))                      # 0.59 points: interval near 85% on 14,000 questions
+
+option_logprobs = {"A": -4.1, "B": -1.3, "C": -2.2, "D": -3.0}    # scoring multiple choice by likelihood
+print(max(option_logprobs, key=option_logprobs.get))               # B
+```
+
+EleutherAI's lm-evaluation-harness and similar tools implement most public benchmarks with fixed prompts and scoring.
