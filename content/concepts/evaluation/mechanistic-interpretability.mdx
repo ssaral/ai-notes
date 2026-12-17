@@ -3,7 +3,7 @@ id: mechanistic-interpretability
 title: Mechanistic interpretability
 summary: Reverse-engineer the algorithms a trained network actually implements, component by component.
 region: evaluation
-status: stub
+status: draft
 requires: [residual-stream, multi-head-attention]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,96 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [residual-stream]
-aliases: []
-sources: []
+aliases: [mech-interp, circuits, activation-patching, causal-tracing, interpretability]
+sources: [elhage-2021-framework, wang-2022-ioi, meng-2022-rome, elhage-2022-superposition]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import ResidualStreamSketch from '@/components/figures/ResidualStreamSketch.astro';
+
+## Why it exists
+
+A trained network is a working program nobody wrote. Benchmarks say what it gets right; they do not say how, or whether it gets right answers for reasons that will hold on new inputs. Mechanistic interpretability tries to read the program: find the internal variables (features) a model represents and the circuits of weights and components that compute with them, and check each claim by intervening on the model. Its basic tool is the view of a transformer as a residual stream that every attention head and MLP reads from and writes to, which turns the model into a sum of parts that can be studied one at a time (Elhage et al., 2021; <C id="residual-stream" />).
+
+## Plain-words intuition
+
+Reverse-engineering a compiled program without its source: you watch which memory locations change, guess what each routine does, then patch a routine and see whether the program breaks the way your guess predicts.
+
+Where the analogy breaks: a compiled program stores one variable per memory location. A network often packs several features into the same neurons and directions, so even finding the variables is a research problem (<C id="superposition" />).
+
+## Picture
+
+<Figure caption="The residual-stream view (Elhage et al., 2021): one vector per position runs from the embedding to the unembedding; each attention head and MLP reads it through a linear map and adds its output back. Because the contributions add, the effect of one component can be isolated." kind="sketch">
+  <ResidualStreamSketch />
+</Figure>
+
+## The equation, decoded
+
+The main test of a claim is causal: run the model on a clean input and on a corrupted one, then copy one component's clean output into the corrupted run.
+
+<Eq
+  tex="\text{effect of component } c = \frac{\tb{F}\big(\text{corrupted run with } c \text{ patched to its clean value}\big) - \tb{F}(\text{corrupted})}{\tb{F}(\text{clean}) - \tb{F}(\text{corrupted})}"
+  read="the share of the clean behaviour that comes back when only this component's output is restored. Near 1: the component carries the information; near 0: it does not."
+  terms={[
+    { tex: 'F', symbol: 'F(·), x′', meaning: 'the output being explained, such as the logit of the correct answer' },
+  ]}
+/>
+
+This is activation patching. Meng et al. (2022) used a version of it, restoring clean activations in a run with a corrupted subject, to locate where GPT models recall facts: in middle-layer feed-forward modules at the subject's tokens.
+
+**Worked example.** In the code below, a toy model adds the outputs of two heads and an MLP. Patching head A's clean output into the corrupted run restores 71.7% of the difference, the MLP 28.3%, head B nothing: the behaviour runs through head A and the MLP.
+
+## What it is used for
+
+- **Circuits for specific behaviours.** Wang et al. (2022) explained how GPT-2 small completes sentences like "When Mary and John went to the store, John gave a drink to" with "Mary": a circuit of 26 attention heads in 7 classes, checked for faithfulness, completeness and minimality.
+- **Known mechanisms.** Induction heads, which copy what followed an earlier occurrence of the current token, are the best-understood circuit and a mechanism behind in-context learning (<C id="induction-heads" />).
+- **Features at scale.** Sparse autoencoders split activations into many interpretable features, which can then be traced, ablated or amplified (<C id="sparse-autoencoders" />).
+- **Cheaper relatives.** Probes and the logit lens ask what is represented where, without a full mechanism (<C id="probing" />, <C id="logit-lens" />); gradient-based attribution assigns credit approximately (<C id="attribution-methods" />).
+- **Safety and debugging.** The hope is to detect undesirable reasoning or memorized shortcuts from the inside, not only from outputs; the methods are still far from covering a whole frontier model.
+
+<Deeper title="Why superposition makes this hard">
+
+If each neuron meant one thing, reading a model would be a matter of labelling neurons. Elhage et al. (2022) showed in toy models that networks store more features than they have dimensions when features are sparse, so a single neuron responds to several unrelated things. Much of the field's recent work is about finding the right units of analysis before tracing circuits between them.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Why patch from the clean run into the corrupted run, rather than just switching a component off?</summary>
+
+Switching a component off (setting its output to zero) puts the model in a state it never saw in training, so the result may reflect that oddity rather than the component's role. Patching replaces the output with a realistic value from another input and changes only the information it carries.
+</details>
+
+<details>
+<summary>A circuit explains a behaviour on 1,000 prompts of one template. What can you not yet claim?</summary>
+
+That the model uses the same circuit for the behaviour in general. Other phrasings may be handled by other components; a claim of completeness needs the circuit to account for the behaviour across varied inputs.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def model(x, patch=None, cache=None):                   # three components that add to one output
+    parts = {"head A": np.tanh(2 * x[0]), "head B": 0.1 * x[1], "MLP": 0.5 * np.tanh(x[0] * x[1])}
+    if cache is not None:
+        cache.update(parts)
+    if patch:
+        parts[patch[0]] = patch[1]                      # overwrite one component's output
+    return sum(parts.values())
+
+clean, corrupted = np.array([1.0, 1.0]), np.array([-1.0, 1.0])
+cache = {}
+y_clean, y_bad = model(clean, cache=cache), model(corrupted)
+for name, value in cache.items():                       # patch the clean value into the corrupted run
+    recovered = (model(corrupted, patch=(name, value)) - y_bad) / (y_clean - y_bad)
+    print(name, round(float(recovered), 3))            # head A 0.717 / head B 0.0 / MLP 0.283
+```
+
+Libraries such as TransformerLens and nnsight expose hooks on every head and MLP, which is what activation patching needs.
