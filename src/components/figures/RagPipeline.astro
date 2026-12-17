@@ -1,0 +1,34 @@
+---
+// Retrieval-augmented generation: embed the question, find the nearest
+// passages in an index, put them in the prompt, generate.
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 200" width="100%" role="img" aria-label="Question is embedded, top passages retrieved from an index, placed in the prompt with the question, and the model generates an answer citing them">
+    <defs>
+      <marker id="rag-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker>
+    </defs>
+    <rect x="10" y="20" width="120" height="50" rx="10" class="fig-node" />
+    <text x="70" y="42" text-anchor="middle" class="fig-node-text">question</text>
+    <text x="70" y="59" text-anchor="middle" class="fig-tick">"When did … ?"</text>
+    <line x1="130" y1="45" x2="168" y2="45" class="fig-edge" marker-end="url(#rag-arrow)" />
+    <rect x="170" y="20" width="130" height="50" rx="10" class="fig-node" />
+    <text x="235" y="42" text-anchor="middle" class="fig-node-text">retriever</text>
+    <text x="235" y="59" text-anchor="middle" class="fig-tick">embed, nearest k</text>
+    <rect x="170" y="120" width="130" height="56" rx="10" class="fig-node" />
+    <text x="235" y="143" text-anchor="middle" class="fig-node-text">index</text>
+    <text x="235" y="160" text-anchor="middle" class="fig-tick">millions of passages</text>
+    <line x1="235" y1="70" x2="235" y2="118" class="fig-edge" marker-end="url(#rag-arrow)" marker-start="url(#rag-arrow)" />
+    <line x1="300" y1="45" x2="338" y2="45" class="fig-edge" marker-end="url(#rag-arrow)" />
+    <rect x="340" y="10" width="130" height="80" rx="10" class="fig-node" />
+    <text x="405" y="32" text-anchor="middle" class="fig-node-text">prompt</text>
+    <text x="405" y="50" text-anchor="middle" class="fig-tick">passage 1 … passage k</text>
+    <text x="405" y="66" text-anchor="middle" class="fig-tick">+ the question</text>
+    <line x1="470" y1="50" x2="498" y2="50" class="fig-edge" marker-end="url(#rag-arrow)" />
+    <rect x="500" y="20" width="90" height="60" rx="10" class="fig-node" />
+    <text x="545" y="46" text-anchor="middle" class="fig-node-text">model</text>
+    <text x="545" y="63" text-anchor="middle" class="fig-tick">answer</text>
+    <text x="340" y="140" class="fig-tick">The model's weights never change;</text>
+    <text x="340" y="156" class="fig-tick">updating the index updates what it knows.</text>
+  </svg>
+</div>

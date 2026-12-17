@@ -3,14 +3,118 @@ id: retrieval-augmented-generation
 title: Retrieval-augmented generation (RAG)
 summary: Fetch relevant documents and put them in the prompt so the model can draw on them.
 region: inference
-status: stub
+status: draft
 requires: [in-context-learning, contrastive-learning]
 fixes: []
 same_idea_as: []
 generalizes: []
-alternative_to: []
+alternative_to: [continued-pretraining]
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [rag, retrieval, dense-retrieval, vector-search, grounding]
+sources: [lewis-2020-rag, karpukhin-2020-dpr, liu-2023-lost-middle]
+last_reviewed: 2026-12-18
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RagPipeline from '@/components/figures/RagPipeline.astro';
+
+## Why it exists
+
+A model's weights hold what it saw in training, frozen at a cutoff date, compressed and impossible to cite. Many questions need facts that are newer, private or too specific to have been memorized: a company's documents, today's prices, a long manual. Retraining for each change is far too slow. Retrieval-augmented generation keeps the knowledge outside the model: search a collection for the passages most relevant to the question, put them in the prompt, and let the model answer from them (<C id="in-context-learning" />). Lewis et al. (2020) framed it as two memories: the parametric one in a pretrained model's weights, and a non-parametric one, a dense vector index of Wikipedia read by a neural retriever.
+
+## Plain-words intuition
+
+An open-book exam. The student still needs to understand the subject to find and use the right page, but no longer has to have memorized every date; and when the book is updated, so are the answers.
+
+Where the analogy breaks: the "student" reads only the few pages the retriever hands over. If the right passage is not retrieved, the model answers without it, and often fluently anyway.
+
+## Picture
+
+<Figure caption="The RAG pipeline. The question is embedded and compared with an index of passages embedded in advance; the closest few go into the prompt with the question, and the model writes the answer. Updating the index changes what the system knows without touching the model." kind="sketch">
+  <RagPipeline />
+</Figure>
+
+## The equation, decoded
+
+Lewis et al. (2020) treat the retrieved passage as a hidden choice and sum over the top few:
+
+<Eq
+  tex="\tc{P}(\ta{y} \mid \tb{x}) \approx \sum_{d\, \in\, \text{top-}\td{k_{\text{ret}}}(\tb{x})} \tc{P}(d \mid \tb{x})\; \tc{P}(\ta{y} \mid \tb{x}, d), \qquad \tc{P}(d \mid \tb{x}) \propto \exp\big(E(\tb{x}) \cdot E(d)\big)"
+  read="the answer's probability mixes what the model would say given each retrieved passage, weighted by how relevant the retriever finds that passage; relevance is a dot product of embeddings."
+  terms={[
+    { tex: 'y', symbol: 'y', meaning: 'the answer' },
+    { tex: 'x', symbol: 'x', meaning: 'the question' },
+    { tex: 'P', symbol: 'P(·)', meaning: 'probability: of a passage under the retriever, of an answer under the generator' },
+    { tex: 'k_{\\text{ret}}', symbol: 'k_ret', meaning: 'passages retrieved per question' },
+  ]}
+/>
+
+Here d is a passage and E an encoder that maps text to a vector, trained so that questions land near the passages that answer them (<C id="contrastive-learning" />). In many systems the sum is replaced by simply putting all k_ret passages into one prompt.
+
+**Worked example.** In the code below, five passages are indexed with a toy encoder. For "When was the Eiffel Tower completed?" the two closest are the passage giving the year (similarity 0.65) and another passage about the tower (0.35); both go into the prompt.
+
+## What it does at inference
+
+- **Fresh, private and citable knowledge** without retraining: the index can be updated daily, restricted per user, and the passages shown as sources.
+- **Retrieval quality caps answer quality.** Dense retrievers trained on question-passage pairs beat the classic keyword method BM25 by 9 to 19 points in top-20 retrieval accuracy (Karpukhin et al., 2020); many systems combine both and rerank.
+- **Position in the prompt matters.** Liu et al. (2023) found models use information best when it is at the start or end of a long context and worst in the middle, even for long-context models (<C id="long-context" />).
+- **Not a cure for hallucination.** The model can ignore a passage, mix it with what it remembers, or answer confidently when nothing relevant was retrieved. Asking it to cite passages and checking the citations helps.
+- **Retrieval as a tool.** Agents decide for themselves when to search and what to search for, rather than retrieving once per question (<C id="tool-use" />).
+
+<Deeper title="RAG or fine-tuning?">
+
+They solve different problems. Retrieval adds facts the model can look up at answer time; fine-tuning or continued pretraining changes the model's skills, style and defaults (<C id="supervised-fine-tuning" />, <C id="continued-pretraining" />). A domain assistant often uses both: fine-tuned to the domain's language and format, with retrieval for the specifics that change.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>A RAG system answers a question wrongly although the right document is in the index. Name two places it could have failed.</summary>
+
+Retrieval: the right passage was not among the top k, for example because the question and passage use different words and the encoder missed the match. Generation: the passage was retrieved but the model ignored it, used it wrongly, or preferred what it remembered.
+</details>
+
+<details>
+<summary>Why embed the passages in advance but the question at query time?</summary>
+
+The collection is large and changes slowly, so its embeddings are computed once and stored in an index built for fast nearest-neighbour search. Each question is new, so it is embedded when it arrives, one cheap encoder pass.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+passages = [
+    "The Eiffel Tower was completed in 1889 for the World's Fair in Paris.",
+    "Mount Everest is the highest mountain above sea level, at 8,849 metres.",
+    "The Louvre in Paris is the world's most-visited art museum.",
+    "Construction of the Eiffel Tower took two years, two months and five days.",
+    "The Great Wall of China is thousands of kilometres long.",
+]
+vocab = sorted({w.strip(".,'?").lower() for p in passages for w in p.split()})
+
+def embed(text):                                       # a stand-in for a trained encoder: normalized word counts
+    v = np.zeros(len(vocab))
+    for w in text.split():
+        w = w.strip(".,'?").lower()
+        if w in vocab:
+            v[vocab.index(w)] += 1
+    return v / (np.linalg.norm(v) or 1)
+
+index = np.stack([embed(p) for p in passages])         # built once, offline
+question = "When was the Eiffel Tower completed?"
+scores = index @ embed(question)                       # cosine similarity with every passage
+top = np.argsort(scores)[::-1][:2]                     # k_ret = 2
+print([int(i) for i in top], np.round(scores[top], 2))     # [0, 3] [0.65 0.35]
+
+prompt = "Answer using the passages.\n" + "\n".join(f"[{i}] {passages[i]}" for i in top) + f"\nQuestion: {question}\nAnswer:"
+print(prompt)
+```
+
+Production systems use a trained embedding model and a vector database for the nearest-neighbour search, often with a keyword search and a reranker alongside.
