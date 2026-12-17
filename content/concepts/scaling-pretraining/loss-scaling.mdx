@@ -3,16 +3,121 @@ id: loss-scaling
 title: Loss scaling
 summary: Multiply the loss before the backward pass so small FP16 gradients do not underflow to zero.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [mixed-precision]
 fixes:
-- node: mixed-precision
-  problem: Small FP16 gradients underflow to zero and are lost.
+  - node: mixed-precision
+    problem: Small FP16 gradients underflow to zero and are lost.
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: [numerical-precision]
-aliases: []
-sources: []
+aliases: [dynamic-loss-scaling, grad-scaler, gradient-scaling]
+sources: [micikevicius-2018, pytorch-gradscaler, kalamkar-2019]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import LossScaleTrace from '@/components/figures/LossScaleTrace.astro';
+import LossScale from '@/widgets/LossScale';
+
+## Why it exists
+
+FP16 can only represent magnitudes down to about 6 × 10⁻⁸; anything smaller rounds to zero. Gradients are often that small, especially in early layers and late in training, so in FP16 they silently vanish and those weights stop learning. Micikevicius et al. (2018) fixed this with a simple trick: multiply the loss by a large constant before the backward pass. By the chain rule every gradient is multiplied by the same constant, which lifts them into FP16's range; divide them back before the optimizer step, in FP32.
+
+## Plain-words intuition
+
+Measuring tiny lengths with a ruler that only has millimetre marks. Anything under half a millimetre reads as zero. So you measure everything at 1,000× magnification, write the numbers down, and divide by 1,000 afterwards. Too much magnification and the big things no longer fit on the ruler.
+
+Where the analogy breaks: the scale must be chosen without knowing the gradients in advance, and they change during training, so in practice it adjusts itself: it shrinks whenever something overflows and grows again after a quiet period.
+
+## Picture
+
+<Figure kind="synthetic" caption="Dynamic loss scaling with PyTorch's defaults on an illustrative run: start at 2¹⁶, halve the scale and skip the step whenever a gradient overflows, double it after 2,000 clean steps. The scale settles where overflows are rare; here 8 of 10,000 steps were skipped.">
+  <LossScaleTrace />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\nabla_\theta \big(\ta{S_{\text{loss}}} \cdot \tb{L}\big) = \ta{S_{\text{loss}}} \cdot \nabla_\theta \tb{L} \quad\Longrightarrow\quad \tc{g} = \frac{1}{\ta{S_{\text{loss}}}}\, \nabla_\theta \big(\ta{S_{\text{loss}}} \cdot \tb{L}\big)"
+  read="scaling the loss scales every gradient by the same factor; compute the backward pass on the scaled loss in FP16, then divide by the factor in FP32 to get the true gradient."
+  terms={[
+    { tex: 'S_{\\text{loss}}', symbol: 'S_loss', meaning: 'the loss scale, usually a power of 2 so multiplying and dividing are exact' },
+    { tex: 'L', symbol: 'L', meaning: 'the loss for the batch' },
+    { tex: 'g', symbol: 'g', meaning: 'the true gradient, recovered before the optimizer step' },
+  ]}
+/>
+
+Dynamic loss scaling sets S_loss automatically. PyTorch's GradScaler starts at 2¹⁶; on a step where any gradient is infinite or NaN it skips the update and halves the scale; after 2,000 consecutive clean steps it doubles the scale.
+
+**Worked example.** Gradients spread around 10⁻⁶ over about ten orders of magnitude: at scale 1, 15% of them round to zero in FP16. At 2⁸, 0.4%; at 2¹⁶, none are lost. At 2²⁴ the largest 0.8% overflow to infinity, which would ruin the step if it were not skipped.
+
+<Deeper title="Why BF16 usually needs no loss scaling">
+
+BF16 has the same 8 exponent bits as FP32, so its range reaches down to about 10⁻³⁸ and gradients do not underflow; it pays with fewer mantissa bits, less precision per number (Kalamkar et al., 2019). That is why most large-scale training moved from FP16 with loss scaling to BF16 without it (<C id="mixed-precision" />). The idea returns with FP8, whose range is narrower still, as per-tensor or per-block scale factors (<C id="fp8-training" />).
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="How big a loss scale keeps FP16 gradients alive without overflowing?"
+  tryThis="At scale 1, watch the left edge of the histogram fall into the red zone: those gradients become zero. Slide to about 2¹⁶: everything fits. Keep going to 2²⁴: the right edge hits infinity."
+  fidelity="model"
+>
+  <LossScale client:visible />
+</WidgetFrame>
+
+- **Needed for FP16 training,** usually not for BF16.
+- **Skipped steps are normal** early on and occasionally later; many skipped steps in a row point to a real problem, such as a diverging loss (<C id="loss-spikes" />).
+- **Unscale before clipping.** Gradient clipping and other gradient inspections must work on the unscaled gradient (GradScaler's `unscale_`), or the threshold means something different at every scale.
+- **The master weights stay in FP32,** so the division by the scale and the update itself lose nothing.
+
+## Check yourself
+
+<details>
+<summary>Why is the loss scale a power of 2?</summary>
+
+Multiplying and dividing a floating-point number by a power of 2 only changes its exponent, so it is exact (as long as it stays in range). Any other factor would add a rounding error to every gradient.
+</details>
+
+<details>
+<summary>A step overflows. Why skip it rather than clip the infinite gradients?</summary>
+
+An infinite or NaN gradient carries no usable direction, and other gradients in the same step may be distorted. Skipping one step out of thousands costs almost nothing; applying a corrupted update could damage the weights.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+grads = 10 ** rng.normal(-6, 1.5, 100_000)          # gradient magnitudes over ~10 orders of magnitude
+
+for scale in (1, 2 ** 8, 2 ** 16, 2 ** 24):
+    with np.errstate(over="ignore"):
+        g16 = (grads * scale).astype(np.float16)     # what FP16 can store
+    print(scale, f"zero {np.mean(g16 == 0):.1%}", f"inf {np.mean(np.isinf(g16)):.2%}")
+# scale 1: 15.4% vanish; 2^8: 0.4%; 2^16: none lost; 2^24: the largest 0.84% overflow
+
+# Dynamic loss scaling, as in PyTorch's GradScaler defaults.
+scale, good, skipped = 2.0 ** 16, 0, 0
+for step in range(10_000):
+    max_grad = 10 ** (-1.5 + 0.8 * rng.standard_normal())   # largest gradient this step (illustrative)
+    if max_grad * scale > 65504:                     # overflow: skip the step, halve the scale
+        scale, good, skipped = scale / 2, 0, skipped + 1
+    else:
+        good += 1
+        if good == 2000:                             # 2,000 clean steps: try a larger scale
+            scale, good = scale * 2, 0
+print(skipped, scale)                                # 10 skipped steps out of 10,000; scale 1024
+```
+
+In PyTorch: `scaler = torch.amp.GradScaler()`, then `scaler.scale(loss).backward()`, `scaler.step(optimizer)`, `scaler.update()`.

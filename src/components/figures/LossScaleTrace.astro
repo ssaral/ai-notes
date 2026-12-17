@@ -1,0 +1,29 @@
+---
+// Dynamic loss scaling with PyTorch GradScaler's defaults, on an illustrative
+// sequence of per-step largest gradients: halve and skip on overflow, double
+// after 2,000 clean steps.
+import LineChart from './LineChart.astro';
+import { gaussian } from '../../lib/optimizers';
+import { RUN_COLORS } from '../../lib/palette';
+
+const g = gaussian(21);
+let scale = 2 ** 16;
+let good = 0;
+const pts: [number, number][] = [];
+const skips: number[] = [];
+for (let step = 0; step < 10000; step++) {
+  const maxGrad = 10 ** (-1.5 + 0.8 * g());
+  if (maxGrad * scale > 65504) {
+    scale /= 2;
+    good = 0;
+    skips.push(step);
+  } else if (++good === 2000) {
+    scale *= 2;
+    good = 0;
+  }
+  pts.push([step, Math.log2(scale)]);
+}
+const series = [{ label: `log₂ of the loss scale (${skips.length} skipped steps)`, color: RUN_COLORS[0], points: pts }];
+---
+
+<LineChart series={series} xLabel="training step" yLabel="log₂ loss scale" xDomain={[0, 10000]} yDomain={[8, 17]} xTicks={[0, 2000, 4000, 6000, 8000, 10000]} xTickLabels={['0', '2K', '4K', '6K', '8K', '10K']} yTicks={[8, 10, 12, 14, 16]} width={520} height={250} />
