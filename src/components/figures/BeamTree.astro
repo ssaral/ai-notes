@@ -1,0 +1,42 @@
+---
+// Greedy decoding vs the most probable sequence on a two-step toy tree
+// (src/lib/inference.ts). Greedy takes the likeliest first word; beam search
+// with width 2 keeps the runner-up, whose continuation is far more likely.
+import { TOY_TREE } from '../../lib/inference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const seqs = TOY_TREE.flatMap((f) => f.next.map((n) => ({ words: `The ${f.first} ${n.t}`, p: f.p * n.p, first: f.first })));
+const greedyFirst = TOY_TREE.reduce((a, b) => (b.p > a.p ? b : a));
+const greedyNext = greedyFirst.next.reduce((a, b) => (b.p > a.p ? b : a));
+const greedy = `The ${greedyFirst.first} ${greedyNext.t}`;
+const best = seqs.reduce((a, b) => (b.p > a.p ? b : a));
+const rows = TOY_TREE.map((f, i) => ({ ...f, y: 34 + i * 64 }));
+const edge = (on: boolean, color: string) => (on ? `stroke:${color};stroke-width:3` : '');
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 205" width="100%" role="img" aria-label="Tree of first and second words with probabilities; greedy picks nice then woman with probability 0.2, while dog then has has probability 0.36">
+    <text x="10" y="118" class="fig-node-text">The</text>
+    {rows.map((f) => (
+      <g>
+        <line x1="45" y1="114" x2="128" y2={f.y + 4} class="fig-edge" style={f.first === greedyFirst.first ? edge(true, RUN_COLORS[2]) : edge(f.first === best.first, RUN_COLORS[0])} />
+        <text x="134" y={f.y + 8} class="fig-node-text">{f.first} ({f.p})</text>
+        {f.next.map((n, j) => {
+          const y = f.y - 16 + j * 20;
+          const isGreedy = f.first === greedyFirst.first && n.t === greedyNext.t;
+          const isBest = `The ${f.first} ${n.t}` === best.words;
+          return (
+            <g>
+              <line x1="236" y1={f.y + 4} x2="318" y2={y + 4} class="fig-edge" style={isGreedy ? edge(true, RUN_COLORS[2]) : edge(isBest, RUN_COLORS[0])} />
+              <text x="324" y={y + 8} class="fig-tick">{n.t} ({n.p}) → {(f.p * n.p).toFixed(2)}</text>
+            </g>
+          );
+        })}
+      </g>
+    ))}
+  </svg>
+  <ul class="fig-legend">
+    <li><span class="swatch" style={`background:${RUN_COLORS[2]}`}></span>greedy: "{greedy}", probability {(greedyFirst.p * greedyNext.p).toFixed(2)}</li>
+    <li><span class="swatch" style={`background:${RUN_COLORS[0]}`}></span>most probable (found by a beam of 2): "{best.words}", probability {best.p.toFixed(2)}</li>
+  </ul>
+</div>

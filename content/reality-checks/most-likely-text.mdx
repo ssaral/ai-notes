@@ -1,0 +1,51 @@
+---
+id: most-likely-text
+title: The most likely text is not the best text
+summary: For open-ended generation, searching for the highest-probability continuation gives bland, repetitive text; sampling from a trimmed distribution reads better.
+claim: A model trained to maximize likelihood should be decoded by finding the most likely output.
+confidence: established
+status: draft
+sources: [holtzman-2020, fan-2018]
+last_reviewed: 2026-12-17
+---
+
+import C from '@/components/C.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import SamplingLab from '@/widgets/SamplingLab';
+
+## What actually happens
+
+The model is trained to give high probability to real text, so its most probable output sounds like the natural thing to want. For open-ended writing it is not. Holtzman et al. (2020) found that maximizing likelihood when decoding produces text that is bland and strangely repetitive: beam search falls into loops, and once a phrase has been repeated, the model rates a further repetition as even more likely, so the loop feeds itself. Fan et al. (2018) likewise found beam search produced short, generic stories, and sampled from the top 10 tokens instead.
+
+## Why
+
+Human text is not the most probable text. Holtzman et al. (2020) measured that the per-token probability of natural text is, on average, much lower than that of text found by beam search: people pick surprising words all the time, and a maximizer never does. A maximizer also rewards whatever the model is most certain about, and repetition is something models learn to be very certain about.
+
+## The resolving picture
+
+<WidgetFrame
+  question="What does trimming the distribution, rather than maximizing it, do?"
+  tryThis="Set τ near 0: only the top token can be chosen, the maximizer's view. Set τ = 1 and top-p = 0.9: several plausible tokens stay in play, and the absurd tail is cut."
+  fidelity="illustration"
+>
+  <SamplingLab client:visible />
+</WidgetFrame>
+
+Likelihood is the right training objective and the wrong decoding objective for open-ended text. Sampling keeps the variety that real text has; cutting the tail with top-p keeps the variety plausible (<C id="top-k-top-p" />).
+
+## When the textbook claim still holds
+
+- **Tightly scoped outputs.** In translation and summarization the input pins down the output, so repetition and genericness matter less, and beam search is the usual decoder (Holtzman et al., 2020; <C id="greedy-and-beam-search" />).
+- **One right answer.** For extraction, classification or a single verifiable answer, greedy decoding is a reasonable default.
+
+## Watch out for
+
+- **Temperature 0 is not a quality setting.** It removes variety; on long outputs it can bring back the repetition this check describes (<C id="sampling-temperature" />).
+- **High temperature without a cutoff** goes wrong the other way: the tail takes over.
+
+## Evidence
+
+- Holtzman et al. (2020): degeneration under likelihood maximization; human text less probable per token than beam-search text; nucleus sampling.
+- Fan et al. (2018): top-k sampling (k = 10) instead of beam search for story generation.
+
+**Confidence: established.** The effect is widely reproduced, and sampling with a cutoff is the standard way to decode chat models.

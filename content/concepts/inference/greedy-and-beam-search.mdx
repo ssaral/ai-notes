@@ -3,14 +3,102 @@ id: greedy-and-beam-search
 title: Greedy and beam search
 summary: Always take the most likely token, or keep several candidate continuations and pick the best overall.
 region: inference
-status: stub
+status: draft
 requires: [autoregressive-decoding]
 fixes: []
 same_idea_as: []
 generalizes: []
-alternative_to: []
-tension: []
+alternative_to: [sampling-temperature]
+tension: [most-likely-text]
 threads: []
-aliases: []
-sources: []
+aliases: [greedy-decoding, beam-search, argmax-decoding, length-penalty]
+sources: [holtzman-2020, fan-2018, kwon-2023-vllm]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import BeamTree from '@/components/figures/BeamTree.astro';
+
+## Why it exists
+
+The simplest way to turn next-token probabilities into text is to take the most likely token every time: **greedy decoding**. It is deterministic and cheap, but short-sighted: the best first word can lead into a poor sentence, while a slightly worse first word opens a much better one. Finding the single most probable whole sequence exactly is hopeless, since the number of sequences grows exponentially with length. **Beam search** is the standard compromise: at every step keep the few most probable partial sequences, extend each by every token, and keep the best few again.
+
+## Plain-words intuition
+
+Hiking toward the highest summit in fog. Greedy always takes the steepest path up from where you stand, and may end on a minor peak. Beam search sends a few scouts along the most promising paths at each fork and keeps the best of them.
+
+Where the analogy breaks: the "highest summit" here is the most probable text, and for open-ended writing that is not what people want (see the reality check below).
+
+## Picture
+
+<Figure caption="A two-step toy. Greedy takes 'nice' (0.5) and ends with probability 0.20. A beam of width 2 also keeps 'dog' (0.4), whose continuation 'has' is very likely, and finds 'The dog has' at 0.36." kind="synthetic">
+  <BeamTree />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{greedy: } \ta{x}_t = \arg\max_{x} \tb{P}(x \mid \ta{x}_{<t}) \qquad \text{beam: keep the } \tc{n_{\text{beam}}} \text{ prefixes with the largest } \sum_{s \le t} \log \tb{P}(\ta{x}_s \mid \ta{x}_{<s})"
+  read="greedy commits to one token per step; beam search scores partial sequences by their total log-probability and keeps the top n_beam after each step."
+  terms={[
+    { tex: 'x_t', symbol: 'x', meaning: 'the token chosen at step t' },
+    { tex: 'P', symbol: 'P(·)', meaning: "the model's next-token probability" },
+    { tex: 'n_{\\text{beam}}', symbol: 'n_beam', meaning: 'the beam width; greedy is a beam of 1' },
+  ]}
+/>
+
+Summing log-probabilities means every extra token lowers the score, so beam search favors short outputs. Implementations usually divide the score by a power of the length to compensate.
+
+**Worked example.** In the toy, greedy gives "The nice woman" with probability 0.5 × 0.4 = 0.20. With n_beam = 2, after the first step the beams are "nice" (0.5) and "dog" (0.4); after the second, the best of the six extensions is "The dog has" at 0.4 × 0.9 = 0.36.
+
+## What it does at inference
+
+- **Greedy: deterministic and cheap.** A reasonable default when there is one right answer, such as extraction or a short factual reply.
+- **Beam search: the default for tightly scoped tasks.** In translation and summarization the input pins down the output, and beam search is the usual decoder (Holtzman et al., 2020).
+- **Bad for open-ended text.** Maximizing probability produces bland, repetitive text; beam search falls into loops, and the model rates each further repetition as more likely (Holtzman et al., 2020; Fan et al., 2018). Chat models sample instead (<C id="sampling-temperature" />, <C id="top-k-top-p" />).
+- **Cost grows with the beam:** n_beam sequences decode in parallel, each with its own KV cache, though beams share their common prefix, and PagedAttention stores that prefix once (<C id="paged-attention" />; Kwon et al., 2023).
+
+<RealityCheckNote id="most-likely-text">
+Holtzman et al. (2020) found that human-written text has a much lower per-token probability, on average, than text found by beam search. Likelihood is the right objective for training and the wrong one for decoding open-ended text.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>Is beam search with a very large beam guaranteed to find the most probable sequence?</summary>
+
+Only if the beam can hold every prefix, which grows exponentially. Any practical width can still prune the prefix that would have led to the best sequence.
+</details>
+
+<details>
+<summary>Why does greedy decoding sometimes repeat the same sentence forever?</summary>
+
+Once a phrase has appeared, the model rates repeating it as more likely, and greedy always takes the most likely token. Each repetition strengthens the next one, and nothing random breaks the loop.
+</details>
+
+## Minimal code
+
+```python
+import math
+
+tree = {                                                   # first word -> (P, {second word: P})
+    "nice": (0.5, {"woman": 0.4, "house": 0.3, "guy": 0.3}),
+    "dog": (0.4, {"has": 0.9, "and": 0.05, "runs": 0.05}),
+    "car": (0.1, {"is": 0.6, "drives": 0.4}),
+}
+
+first = max(tree, key=lambda w: tree[w][0])                # greedy: best word at each step
+second = max(tree[first][1], key=tree[first][1].get)
+print("greedy:", first, second, round(tree[first][0] * tree[first][1][second], 2))   # nice woman 0.2
+
+beams = sorted(tree, key=lambda w: -tree[w][0])[:2]        # beam of 2: keep "nice" and "dog"
+candidates = [(math.log(tree[w][0]) + math.log(p), w, v) for w in beams for v, p in tree[w][1].items()]
+score, w, v = max(candidates)                              # best total log-probability
+print("beam:", w, v, round(math.exp(score), 2))            # dog has 0.36
+```
+
+In Hugging Face Transformers: `generate(..., num_beams=4, length_penalty=1.0)`; `num_beams=1` without sampling is greedy.
