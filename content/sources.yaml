@@ -1027,3 +1027,159 @@
   year: 2024
   url: https://lmsys.org/blog/2024-08-28-style-control
   note: Controlling for answer length and markdown (headers, bold, list items) in the Bradley–Terry fit changes the Chatbot Arena ranking; the start of style-controlled ratings.
+- id: elhage-2021-framework
+  title: A Mathematical Framework for Transformer Circuits
+  authors: Nelson Elhage, Neel Nanda, Catherine Olsson, Tom Henighan, Nicholas Joseph, Ben Mann, et al. (Chris Olah, correspondence)
+  year: 2021
+  venue: Transformer Circuits Thread, Anthropic
+  url: https://transformer-circuits.pub/2021/framework/index.html
+  note: The residual stream as a communication channel that layers read from and write to linearly; attention heads split into QK circuits (where to attend) and OV circuits (what moves); induction heads in two-layer attention-only models, which search the context for an earlier occurrence of the current token and copy what followed.
+- id: olsson-2022-induction
+  title: In-context Learning and Induction Heads
+  authors: Catherine Olsson, Nelson Elhage, Neel Nanda, Nicholas Joseph, et al.
+  year: 2022
+  url: https://arxiv.org/abs/2209.11895
+  note: Induction heads may be the mechanism for most in-context learning; they form at precisely the point where in-context learning sharply improves, a bump in the training loss; six lines of evidence, causal in small attention-only models and correlational in larger ones.
+- id: wang-2022-ioi
+  title: "Interpretability in the Wild: a Circuit for Indirect Object Identification in GPT-2 small"
+  authors: Kevin Wang, Alexandre Variengien, Arthur Conmy, Buck Shlegeris, Jacob Steinhardt
+  year: 2022
+  url: https://arxiv.org/abs/2211.00593
+  note: A circuit of 26 attention heads in 7 classes explains how GPT-2 small completes "When Mary and John went to the store, John gave a drink to" with "Mary"; judged by faithfulness, completeness and minimality.
+- id: elhage-2022-superposition
+  title: Toy Models of Superposition
+  authors: Nelson Elhage, Tristan Hume, Catherine Olsson, Nicholas Schiefer, Tom Henighan, et al.
+  year: 2022
+  url: https://arxiv.org/abs/2209.10652
+  note: Small ReLU models store extra sparse features in superposition, which produces polysemantic neurons; a phase change, links to uniform polytopes and to adversarial examples.
+- id: bricken-2023-monosemanticity
+  title: "Towards Monosemanticity: Decomposing Language Models With Dictionary Learning"
+  authors: Trenton Bricken, Adly Templeton, Joshua Batson, et al. (Chris Olah)
+  year: 2023
+  venue: Transformer Circuits Thread, Anthropic
+  url: https://transformer-circuits.pub/2023/monosemantic-features/index.html
+  note: Sparse autoencoders on the 512-neuron MLP layer of a one-layer transformer, from 512 to 131,072 features (main run 4,096), trained on 8 billion activations; the median neuron scored 0 on an interpretability rubric and the median feature 12.
+- id: templeton-2024-scaling
+  title: "Scaling Monosemanticity: Extracting Interpretable Features from Claude 3 Sonnet"
+  authors: Adly Templeton, Tom Conerly, Jonathan Marcus, et al.
+  year: 2024
+  venue: Transformer Circuits Thread, Anthropic
+  url: https://transformer-circuits.pub/2024/scaling-monosemanticity/index.html
+  note: Sparse autoencoders with about 1M, 4M and 34M features on a production model; features such as the Golden Gate Bridge and safety-relevant ones; clamping a feature steers behaviour.
+- id: gao-2024-sae
+  title: Scaling and evaluating sparse autoencoders
+  authors: Leo Gao, Tom Dupré la Tour, Henk Tillman, Gabriel Goh, Rajan Troll, et al.
+  year: 2024
+  url: https://arxiv.org/abs/2406.04093
+  note: k-sparse (TopK) autoencoders set sparsity directly; a 16 million latent autoencoder on GPT-4 activations for 40 billion tokens, few dead latents, clean scaling laws in size and sparsity.
+- id: alain-bengio-2016
+  title: Understanding intermediate layers using linear classifier probes
+  authors: Guillaume Alain, Yoshua Bengio
+  year: 2016
+  url: https://arxiv.org/abs/1610.01644
+  note: Linear classifiers trained on each layer's features, independently of the model; linear separability increases monotonically with depth.
+- id: hewitt-liang-2019
+  title: Designing and Interpreting Probes with Control Tasks
+  authors: John Hewitt, Percy Liang
+  year: 2019
+  url: https://arxiv.org/abs/1909.03368
+  note: Control tasks assign random outputs to word types, so only the probe can learn them; a good probe is selective (high task accuracy, low control accuracy); dropout does not improve the selectivity of MLP probes.
+- id: li-2023-othello
+  title: "Emergent World Representations: Exploring a Sequence Model Trained on a Synthetic Task"
+  authors: Kenneth Li, Aspen K. Hopkins, David Bau, Fernanda Viégas, Hanspeter Pfister, Martin Wattenberg
+  year: 2023
+  venue: ICLR 2023 (arXiv 2022)
+  url: https://arxiv.org/abs/2210.13382
+  note: A GPT trained only to predict legal Othello moves develops a nonlinear internal representation of the board; editing it changes the model's predictions.
+- id: nostalgebraist-2020
+  title: "interpreting GPT: the logit lens"
+  authors: nostalgebraist
+  year: 2020
+  venue: LessWrong
+  url: https://www.lesswrong.com/posts/AcKRB8wDpdaN6v6ru/interpreting-gpt-the-logit-lens
+  note: Applying GPT-2's output layer to intermediate activations gives sensible token distributions; a good guess forms around the middle layers and later layers refine it.
+- id: belrose-2023-tuned-lens
+  title: Eliciting Latent Predictions from Transformers with the Tuned Lens
+  authors: Nora Belrose, Igor Ostrovsky, Lev McKinney, Zach Furman, Logan Smith, Danny Halawi, Stella Biderman, Jacob Steinhardt
+  year: 2023
+  url: https://arxiv.org/abs/2303.08112
+  note: The logit lens is often brittle; an affine probe trained per block (the tuned lens) is more predictive, reliable and unbiased on models up to 20B parameters.
+- id: simonyan-2013-saliency
+  title: "Deep Inside Convolutional Networks: Visualising Image Classification Models and Saliency Maps"
+  authors: Karen Simonyan, Andrea Vedaldi, Andrew Zisserman
+  year: 2013
+  url: https://arxiv.org/abs/1312.6034
+  note: Class saliency maps from the gradient of the class score with respect to the input image.
+- id: sundararajan-2017-ig
+  title: Axiomatic Attribution for Deep Networks
+  authors: Mukund Sundararajan, Ankur Taly, Qiqi Yan
+  year: 2017
+  url: https://arxiv.org/abs/1703.01365
+  note: Integrated gradients, built on two axioms (sensitivity and implementation invariance); needs no change to the network, only calls to the gradient.
+- id: adebayo-2018-sanity
+  title: Sanity Checks for Saliency Maps
+  authors: Julius Adebayo, Justin Gilmer, Michael Muelly, Ian Goodfellow, Moritz Hardt, Been Kim
+  year: 2018
+  url: https://arxiv.org/abs/1810.03292
+  note: Some saliency methods are independent of both the model and the data-generating process, so they cannot explain either.
+- id: meng-2022-rome
+  title: Locating and Editing Factual Associations in GPT
+  authors: Kevin Meng, David Bau, Alex Andonian, Yonatan Belinkov
+  year: 2022
+  url: https://arxiv.org/abs/2202.05262
+  note: A causal intervention (restoring clean activations in a corrupted run) locates factual recall in middle-layer feed-forward modules at the subject's tokens; ROME edits a fact with a rank-one weight change.
+- id: snell-2024-test-time
+  title: Scaling LLM Test-Time Compute Optimally can be More Effective than Scaling Model Parameters
+  authors: Charlie Snell, Jaehoon Lee, Kelvin Xu, Aviral Kumar
+  year: 2024
+  url: https://arxiv.org/abs/2408.03314
+  note: Searching against process-based verifiers and revising answers; allocating test-time compute per prompt is over 4 times more efficient than best-of-N, and on problems a small model sometimes solves, it beats a 14 times larger model at equal FLOPs.
+- id: brown-2024-monkeys
+  title: "Large Language Monkeys: Scaling Inference Compute with Repeated Sampling"
+  authors: Bradley Brown, Jordan Juravsky, Ryan Ehrlich, Ronald Clark, Quoc V. Le, Christopher Ré, Azalia Mirhoseini
+  year: 2024
+  url: https://arxiv.org/abs/2407.21787
+  note: Coverage grows roughly log-linearly with the number of samples; SWE-bench Lite rose from 15.9% with one sample to 56% with 250 (DeepSeek-Coder-V2-Instruct); without a verifier, majority voting and reward models plateau after several hundred samples.
+- id: wei-2025-swe-rl
+  title: "SWE-RL: Advancing LLM Reasoning via Reinforcement Learning on Open Software Evolution"
+  authors: Yuxiang Wei, Olivier Duchenne, Jade Copet, et al.
+  year: 2025
+  url: https://arxiv.org/abs/2502.18449
+  note: RL on open-source software history with a rule-based similarity reward; Llama3-SWE-RL-70B solves 41.0% of SWE-bench Verified and gains on five out-of-domain tasks, where an SFT baseline degraded.
+- id: jin-2025-search-r1
+  title: "Search-R1: Training LLMs to Reason and Leverage Search Engines with Reinforcement Learning"
+  authors: Bowen Jin, Hansi Zeng, Zhenrui Yue, et al.
+  year: 2025
+  url: https://arxiv.org/abs/2503.09516
+  note: The model learns to issue search queries while reasoning; retrieved tokens are masked from the loss and the reward checks only the final answer; 41% (Qwen2.5-7B) and 20% (3B) better than RAG baselines.
+- id: openai-2025-deep-research
+  title: Introducing deep research
+  authors: OpenAI
+  year: 2025
+  url: https://openai.com/index/introducing-deep-research/
+  note: Trained with end-to-end reinforcement learning on hard browsing and reasoning tasks; plans multi-step trajectories, backtracks and reacts to new information.
+- id: kwa-2025-time-horizon
+  title: Measuring AI Ability to Complete Long Software Tasks
+  authors: Thomas Kwa, Ben West, Joel Becker, et al. (METR)
+  year: 2025
+  url: https://arxiv.org/abs/2503.14499
+  note: The 50% time horizon, the length of tasks (in human time) a model completes half the time; about 50 minutes for Claude 3.7 Sonnet, doubling roughly every seven months since 2019.
+- id: xue-2022-byt5
+  title: "ByT5: Towards a Token-Free Future with Pre-trained Byte-to-Byte Models"
+  authors: Linting Xue, Aditya Barua, Noah Constant, Rami Al-Rfou, Sharan Narang, Mihir Kale, Adam Roberts, Colin Raffel
+  year: 2022
+  venue: TACL (arXiv 2021)
+  url: https://arxiv.org/abs/2105.13626
+  note: A standard Transformer with minimal changes on raw bytes is competitive with token-level models, more robust to noise and better at spelling and pronunciation, at a cost in compute and speed.
+- id: yu-2023-megabyte
+  title: "MEGABYTE: Predicting Million-byte Sequences with Multiscale Transformers"
+  authors: Lili Yu, Dániel Simig, Colin Flaherty, Armen Aghajanyan, Luke Zettlemoyer, Mike Lewis
+  year: 2023
+  url: https://arxiv.org/abs/2305.07185
+  note: Fixed-size patches of bytes; a global model between patches and a local model within them, giving sub-quadratic attention and sequences over one million bytes.
+- id: pagnoni-2024-blt
+  title: "Byte Latent Transformer: Patches Scale Better Than Tokens"
+  authors: Artidoro Pagnoni, Ram Pasunuru, Pedro Rodriguez, et al.
+  year: 2024
+  url: https://arxiv.org/abs/2412.09871
+  note: Dynamically sized byte patches, cut where the next byte's entropy is high; the first FLOP-controlled scaling study of byte-level models (up to 8B parameters, 4T bytes); matches tokenized models and scales better at fixed inference cost by growing patch and model size together.
