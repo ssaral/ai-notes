@@ -3,7 +3,7 @@ id: paged-attention
 title: PagedAttention
 summary: Store the KV cache in fixed-size pages, like virtual memory, so little of it is wasted.
 region: inference
-status: stub
+status: draft
 requires: [kv-cache, continuous-batching]
 fixes:
 - node: kv-cache
@@ -13,6 +13,93 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [pagedattention, vllm, kv-cache-paging, block-table]
+sources: [kwon-2023-vllm, yu-2022-orca]
+last_reviewed: 2026-12-17
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import PagedBlocks from '@/components/figures/PagedBlocks.astro';
+
+## Why it exists
+
+A request's KV cache grows by one token per step until it stops, and nobody knows in advance when that will be (<C id="kv-cache" />). Serving systems before vLLM stored each request's cache in one contiguous chunk of memory, so they reserved room for the maximum possible length up front. Most of that room was never used, and the gaps between chunks could not be handed to anyone else. Kwon et al. (2023) measured that in the systems they compared, only 20.4% to 38.2% of the cache memory held actual tokens. PagedAttention borrows the operating system's answer to the same problem: split memory into small fixed-size blocks and give a request a new block only when its last one fills.
+
+## Plain-words intuition
+
+A library that, for every new author, reserves an entire empty shelf in case they write a hundred books. Most write two. Paging is lending shelf space one small box at a time, wherever a box is free, and keeping a card that says where each author's boxes are.
+
+Where the analogy breaks: the attention kernel has to follow that card on every step. PagedAttention is a rewritten attention computation that reads keys and values from scattered blocks through a block table, not only a memory allocator.
+
+## Picture
+
+<Figure caption="Three requests' caches stored as 16-token blocks scattered across GPU memory, with free blocks in between. For the 64 requests on this page, reserving 2,048 token slots each leaves 17% of the reserved memory holding tokens; 16-token blocks raise that to 98%." kind="synthetic">
+  <PagedBlocks />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{used fraction} = \frac{\sum_i \ta{T}_i}{\sum_i \text{reserved}_i}, \qquad \text{reserved}_i = \begin{cases} T_{\max} & \text{contiguous} \\ 16 \left\lceil \ta{T}_i / 16 \right\rceil & \text{paged, blocks of 16} \end{cases}"
+  read="the share of reserved cache memory that holds real tokens. Contiguous allocation reserves the maximum length; paging rounds each request up to the next block, wasting at most 15 slots per request."
+  terms={[
+    { tex: 'T_i', symbol: 'T', meaning: 'tokens in request i so far: prompt plus output' },
+  ]}
+/>
+
+**Worked example.** The 64 requests from <C id="continuous-batching" />, each with a 200-token prompt, against a maximum length of 2,048: reserving the maximum uses 16.7% of the memory; 16-token blocks use 98.2%. Nearly six times as many requests fit in the same memory, and more requests per step means more throughput (<C id="latency-and-throughput" />).
+
+## What it does at inference
+
+- **Bigger batches in the same memory.** vLLM reported 2 to 4 times the throughput of FasterTransformer and Orca at the same latency, with the largest gains for long sequences, large models and complex decoding (Kwon et al., 2023).
+- **Sharing.** Blocks can be shared between sequences: parallel samples from one prompt, or beams in beam search, point at the same prompt blocks and copy a block only when they diverge (<C id="greedy-and-beam-search" />). The same idea lets requests with a common prefix, such as a long system prompt, share its cache.
+- **A small cost per step:** the kernel looks up the block table, and the last block of each request is partly empty. vLLM uses 16 tokens per block by default.
+- **It needs continuous batching to pay off:** memory freed by a finished request is reused at the next step (<C id="continuous-batching" />).
+
+<Deeper title="When memory still runs out">
+
+Paging makes memory use efficient, not unlimited. If running requests keep growing until no block is free, vLLM pauses some of them: it either moves their blocks to CPU memory or drops them and recomputes the cache later, when the request is resumed (Kwon et al., 2023).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Why not use blocks of 1 token, which would waste nothing?</summary>
+
+Each block needs a table entry and the kernel reads blocks one at a time. Very small blocks make the table large and the reads small and scattered, which GPUs handle poorly. A block of 16 wastes at most 15 tokens' worth per request, already small next to a typical cache.
+</details>
+
+<details>
+<summary>Ten users send requests that begin with the same 3,000-token system prompt. What does block sharing save?</summary>
+
+The prompt's blocks are stored once instead of ten times: nine copies of a 3,000-token cache. For Llama 3 8B that is 9 × 3,000 × 128 KiB, about 3.5 GB.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+u = (np.arange(64) * 37 % 64) / 63
+tokens = np.floor(20 + 480 * u**3).astype(int) + 200    # output plus a 200-token prompt
+
+max_len, block = 2048, 16
+contiguous = tokens.sum() / (len(tokens) * max_len)               # reserve the maximum for each
+paged = tokens.sum() / (block * np.ceil(tokens / block)).sum()    # whole blocks only
+print(round(float(contiguous), 3), round(float(paged), 3))        # 0.167 0.982
+
+table, free = {}, list(range(100))                       # a block table: request -> physical blocks
+def append_token(req, n_tokens):
+    if n_tokens % block == 1:                            # first token of a new block
+        table.setdefault(req, []).append(free.pop(0))
+for t in range(1, 41):
+    append_token("A", t)
+print(table["A"])                                        # [0, 1, 2]: 40 tokens in 3 blocks
+print(9 * 3000 * 131072 / 1e9)                           # 3.54 GB saved by sharing a system prompt
+```
+
+vLLM's `block_size` engine argument sets the block size (16 by default).

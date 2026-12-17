@@ -1,0 +1,30 @@
+---
+// PagedAttention: each request's KV cache is a list of fixed-size blocks
+// placed anywhere in GPU memory, like pages of virtual memory. Utilization of
+// the reserved memory for 64 requests (src/lib/inference.ts).
+import { kvUtilization, requestLengths } from '../../lib/inference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const lens = requestLengths().map((l) => l + 200); // prompt plus output
+const reserve = kvUtilization(lens, 2048, 0);
+const paged = kvUtilization(lens, 2048, 16);
+const physical = [0, 3, 1, -1, 2, 4, -1, 5, 6, -1, 7, -1];
+const owner = ['A', 'B', 'A', '', 'A', 'B', '', 'C', 'B', '', 'C', ''];
+const colors: Record<string, string> = { A: RUN_COLORS[0], B: RUN_COLORS[1], C: RUN_COLORS[3] };
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 112" width="100%" role="img" aria-label="Blocks of three requests scattered across GPU memory blocks, with free blocks between them">
+    <text x="10" y="20" class="fig-node-text">GPU memory, in blocks of 16 tokens</text>
+    {physical.map((_, i) => (
+      <g>
+        <rect x={10 + i * 48} y="30" width="44" height="40" rx="4" style={owner[i] ? `fill:${colors[owner[i]]};fill-opacity:0.85` : 'fill:var(--border)'} />
+        <text x={32 + i * 48} y="55" text-anchor="middle" class="fig-tick" style={owner[i] ? 'fill:#fff' : ''}>{owner[i] || 'free'}</text>
+      </g>
+    ))}
+    <text x="10" y="92" class="fig-tick">Each request's block table lists its blocks, wherever they are; a new block is taken only when the last one fills.</text>
+  </svg>
+  <ul class="fig-legend">
+    <li>Share of reserved memory holding tokens: {(100 * reserve).toFixed(0)}% if each request reserves 2,048 slots; {(100 * paged).toFixed(0)}% with 16-token blocks.</li>
+  </ul>
+</div>
