@@ -1,0 +1,14 @@
+---
+// Lower bound on one forward step of an 8B model on an H100 (BF16) against
+// the number of tokens processed in that step: flat while reading the
+// weights dominates, then rising with the arithmetic.
+import LineChart from './LineChart.astro';
+import { MODELS, stepTime } from '../../lib/inference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const m = MODELS[0];
+const ts = Array.from({ length: 49 }, (_, i) => 2 ** (i * 0.25));
+const series = [{ label: 'time per forward step', color: RUN_COLORS[0], points: ts.map((t) => [t, stepTime(m, t, 0) * 1e3] as [number, number]) }];
+---
+
+<LineChart series={series} xLabel="tokens processed in one step" yLabel="milliseconds (lower bound)" xLog yLog xDomain={[1, 4096]} yDomain={[1, 100]} xTicks={[1, 16, 256, 4096]} xTickLabels={['1', '16', '256', '4K']} width={520} height={250} />
