@@ -1,0 +1,18 @@
+---
+// Decoding an 8B model on one H100 with 2,048 tokens of context per request:
+// total throughput and each request's speed against the number of requests
+// batched together (memory-bandwidth lower bound), up to 128 requests, where
+// the caches take 34 GB of the 80 GB.
+import LineChart from './LineChart.astro';
+import { MODELS, stepTime } from '../../lib/inference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const m = MODELS[0];
+const bs = Array.from({ length: 29 }, (_, i) => 2 ** (i * 0.25));
+const series = [
+  { label: 'total tokens/s (throughput)', color: RUN_COLORS[0], points: bs.map((b) => [b, b / stepTime(m, b, b * 2048)] as [number, number]) },
+  { label: 'tokens/s seen by each request', color: RUN_COLORS[2], points: bs.map((b) => [b, 1 / stepTime(m, b, b * 2048)] as [number, number]) },
+];
+---
+
+<LineChart series={series} xLabel="requests batched together" yLabel="tokens per second" xLog yLog xDomain={[1, 128]} yDomain={[10, 20000]} xTicks={[1, 4, 16, 64, 128]} yTicks={[10, 100, 1000, 10000]} yTickLabels={['10', '100', '1K', '10K']} width={520} height={260} />
