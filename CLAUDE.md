@@ -82,9 +82,10 @@ sentence uses hand-built vectors, so its WidgetFrame fidelity is `illustration`)
 `src/lib/preference.ts`: `BestOfN` (props `overReward`, `harm`), `DpoDisplacement` (hand-built
 embeddings, so its fidelity is `illustration`) and `GrpoGroup`; and on `src/lib/systems.ts`:
 `Roofline`, `LossScale` and `PipelineSchedule`; and on `src/lib/inference.ts`: `SamplingLab`,
-`KvCache` and `Speculative`.
+`KvCache` and `Speculative`; and on `src/lib/evaluation.ts`: `PassAtK`, `Arena` and
+`CalibrationLab`.
 Widgets go in a section the Intuition depth shows (usually "What it does in training"), never in
-"The equation, decoded", which that depth hides.
+"The equation, decoded", which that depth hides; the build fails if one is placed there.
 Every number quoted in a page's text is computed by code (the page's own
 Minimal code, a figure, or a script), never by hand.
 
@@ -162,7 +163,10 @@ The Life of a training run, Training at scale and Post-training tracks are draft
 Tokenization and data track is still a stub (only its tokenization page is written).
 Phase 5 (regions 11 to 13 and the review cadence) runs in three parts: 5a, decoding and
 serving (13 inference pages, widgets SamplingLab, KvCache, Speculative, and the reality
-check "The most likely text is not the best text"), is written; next are 5b, prompting
-and evaluation, and 5c, interpretability, the frontier pages and review-cadence tooling. The site redesign comes last and is mostly the landing page; the
+check "The most likely text is not the best text"), is written; 5b, prompting and
+evaluation (in-context learning, chain of thought, RAG, perplexity, evaluation,
+benchmarks, pass@k, contamination, LLM judges, arenas, calibration: 11 pages, widgets
+PassAtK, Arena, CalibrationLab), is written; next is 5c, interpretability, the frontier
+pages and review-cadence tooling. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
