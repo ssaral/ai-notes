@@ -3,7 +3,7 @@ id: momentum
 title: Momentum
 summary: Keep a running sum of past gradients, so consistent directions build speed and back-and-forth jitter cancels.
 region: optimization
-status: draft
+status: stable
 requires: [sgd, conditioning]
 fixes:
   - node: sgd
@@ -15,7 +15,7 @@ tension: []
 threads: [moving-averages]
 aliases: [heavy-ball, polyak-momentum]
 sources: [polyak-1964, sutskever-2013, goh-2017]
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-18
 ---
 
 import Eq from '@/components/Eq.astro';

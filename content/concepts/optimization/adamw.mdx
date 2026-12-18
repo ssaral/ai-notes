@@ -3,7 +3,7 @@ id: adamw
 title: AdamW
 summary: Adam with weight decay applied directly to the weights instead of through the loss.
 region: optimization
-status: draft
+status: evolving
 requires: [adam, weight-decay]
 fixes:
   - node: adam
@@ -15,7 +15,7 @@ tension: [weight-decay-without-overfitting]
 threads: [moving-averages]
 aliases: [decoupled-weight-decay]
 sources: [loshchilov-hutter-2019, kingma-ba-2014, touvron-2023-llama, pytorch-adam-docs, pytorch-adamw-docs]
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-18
 ---
 
 import Eq from '@/components/Eq.astro';

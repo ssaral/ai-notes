@@ -1,0 +1,21 @@
+---
+page: conditioning
+kind: concept
+reviewed: 2026-12-18
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass
+status_after: stable
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | imprecise | "Shrinking the error a thousandfold takes about 6.3 steps" / "about 86 steps, almost 14 times longer" | The page's own code counts whole steps and prints 7 and 87, a ratio of about 12.4. The text quotes the continuous values ln(1000)/ln(1/r) = 6.29 and 86.3 (ratio 13.7), which no code on the page computes; CLAUDE.md requires every quoted number to come from code. The momentum page quotes **87** steps for the same problem, so two linked pages give different numbers for one quantity. | Now quotes the code's whole-step counts: 7 and 87 steps, about 12 times longer. |
+| 2 | imprecise | "Adaptive methods such as AdaGrad, RMSProp and Adam give each parameter its own step size." | A per-parameter (diagonal) step size fixes ill-conditioning only when the steep and flat directions line up with individual parameters. The widget's own "Narrow valley" is rotated 25°. Running src/lib/optimizers.ts for 120 steps at the widget's default rates: RMSProp reaches loss 2.8e-21 on the "aligned" valley but stalls at 4.4e-3 on the rotated one; Adam reaches 2.6e-5 aligned and 8.3e-3 rotated. A reader may conclude that Adam removes ill-conditioning in general. | Added: per-parameter step sizes help most when the narrow directions line up with individual parameters (compare the aligned and tilted valleys). |
+| 3 | nit | "it can grow or shrink about 100-fold" | Multiplying a feature by 10 makes the curvature along its weight grow 100-fold; it shrinks only if you divide. When features are correlated, the Hessian's eigenvalues do not simply scale with one diagonal entry, so "the curvature along that feature's weight" is not one of the λᵢ. | Answer now says ×10 makes the curvature 100 times larger and ÷10 100 times smaller, and that these are the λᵢ only when features are uncorrelated. |
+| 4 | nit | Eq terms: `{ tex: '\\lambda_i', symbol: 'λᵢ', …}` | The coloured terms in the equation are λ_max and λ_min, but the decoded term is listed as λᵢ, so the legend names a symbol that does not appear in the equation. Not wrong, but it can confuse. | λᵢ's meaning now says λ_max and λ_min are the largest and smallest of the λᵢ. |
+
+Sources opened: goh-2017: Distill article, full text in two parts; checked the optimal GD step 2/(λ₁+λₙ), the rate (κ−1)/(κ+1), κ defined as λₙ/λ₁, and the stability range 0 < αλᵢ < 2. All match the page. goodfellow-2016: chapter 4 HTML (deeplearningbook.org/contents/numerical.html); checked the condition-number definition (Sec. 4.2, ratio of largest to smallest eigenvalue magnitude), "When the Hessian has a poor condition number, gradient descent performs poorly" (Sec. 4.3.1), and that the second derivative along an eigenvector equals its eigenvalue. All match.
+
+Checks run: Ran the Python block with `python3 -I`. It prints (2.0, 7) and (25.0, 87), which match its comments. Computed ln(1000)/ln(1/r) for r = 1/3 and 24/26: 6.29 and 86.3 steps, a ratio of 13.7. These match the text's "6.3", "86" and "almost 14", but no code on the page computes them (see #1). Ran the figure's two runs with `runOptimizer` from src/lib/optimizers.ts. Bowl, η = 0.6667: the distance to the minimum falls from 3.26 to 0.0015 by step 7. Valley, η = 0.0769: after 20 steps it is still 0.57 from the minimum, with loss 2.44. Both fit the caption. For the widget hint, ran GD on the valley for 120 steps (the widget's length) at η = 0.07, 0.0767, 0.0785, 0.0803 and 0.085. Final losses were 4.7e-8, 7.2e-8, 6.2e-3 and 359, then divergence; the steep direction blows up before the flat one speeds up, as the hint says. Checked the "Check yourself" arithmetic (κ = 100, η < 0.04, 99/101 = 0.980, about 2% per step); correct. Checked notation: κ, λᵢ, λ_max, λ_min, H, η and θ against notation.yaml; consistent. The Deeper derivation (θ_{t+1} = (I − ηH)θ_t, |1 − ηλᵢ| < 1, 1 − ηλ_min > 1 − 2/κ) is correct. Found no quotation from a source of 15 words or more.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

@@ -1,0 +1,22 @@
+---
+page: gradient-descent
+kind: concept
+reviewed: 2026-12-18
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass
+status_after: stable
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | imprecise | "minus a step of size η against the gradient" | The step taken is η∇L(θₜ), so its length is η‖∇L(θₜ)‖, not η. The η term's meaning ("how far to step") says the same thing. The next page (learning-rate) builds on exactly this distinction ("The gradient's length is not a distance you can trust"). Goodfellow eq. 4.5 calls ε the learning rate, a scalar multiplying the gradient. | Read text is now "minus η times the gradient"; η's meaning is "how much of the gradient to step". |
+| 2 | imprecise | "for this loss it happens exactly when $\eta \ge 1$" | At η = 1 the factor is −1. θ goes 3, −3, 3, −3 (computed): it never converges, but it does not diverge either. Divergence happens exactly when η > 1. The Check-yourself answer (converges for 0 < η < 1) is correct, so only this sentence is off. | Now: fails to converge once η ≥ 1 (at exactly 1, θ bounces between 3 and −3) and diverges for η > 1. |
+| 3 | imprecise | "Almost no other model does" | Any model that is linear in its parameters and trained with squared error also has a closed form: basis-function regression, and L2-regularized (ridge) least squares. The linear-regression page sends readers to both as its next steps. What actually removes the formula is a nonlinear model (a neural network) or a different loss (logistic regression). | Reworded as suggested. |
+| 4 | nit | "a real loss surface has millions of dimensions" | Large models now have billions of parameters, and the track ends at large-model optimizers. | Now "millions or billions of dimensions". |
+| 5 | nit | `sources: [cauchy-1847, …]` | The cauchy-1847 entry in sources.yaml has no URL, so a reader or reviewer cannot open it from the bibliography. The page cites it but never uses it in the text. | cauchy-1847 now has its venue (Comptes rendus 25, pp. 536–538) and a fuller note; the page adds that Cauchy proposed the method to solve systems of equations. |
+
+Sources opened: goodfellow-2016: chapter 4 (deeplearningbook.org/contents/numerical.html). §4.3 gives the steepest-descent argument through the directional derivative uᵀ∇f minimized at u = −∇f/‖∇f‖ (eqs. 4.3–4.4) and the update x' = x − ε∇f (eq. 4.5), cites Cauchy (1847), and notes that too large a step can move uphill (eq. 4.9, Fig. 4.4). goh-2017: opened distill.pub/2017/momentum (the gradient-descent-on-a-quadratic section, which falls inside the first 100k of 205k characters): per-eigendirection factor (1 − αλᵢ)ᵏ and convergence for 0 < αλᵢ < 2. cauchy-1847: sources.yaml gives no URL. Found and opened R. J. Pulskamp's English translation (gtfp.cs.rhul.ac.uk, PDF "1847 CR 536(383)"). It confirms Comptes rendus 25, pp. 536–538: minimize a non-negative u by steps α = −θ·∂u/∂x, …, with θ small or chosen by a line search. The page makes no claim that depends on this source.
+
+Checks run: Ran the Python block with `python3 -I`. Output `[4.28174308e-05]` matches the comment "about 4.3e-05" (3·0.8⁵⁰ = 4.2817e-05). Re-computed the worked example: η = 0.1 gives 3, 2.4, 1.92; η = 1.1 gives 3, −3.6, 4.32, −5.184; and η = 1.0 gives 3, −3, 3, −3 (see finding 2). Ran ContourRuns with `npx tsx` on the bowl surface 0.5(x² + 2y²), curvatures 1 and 2, limit η < 1. η = 0.05 for 40 steps ends at (−0.31, 0.03), loss 0.049 ("crawls"). η = 0.5 for 12 steps ends at (−0.0006, 0), loss 1.7e-7 ("arrives quickly"). η = 0.95 for 12 steps has y alternating 2.2, −1.98, 1.78, … and ends at y = 0.62 ("bounces"), so the caption matches. Checked the widget hint against OptimizerPlayground.tsx. Clicking the map moves the start (`onMapClick`). The surface selector is present because there is no `lockSurface`, and it lists "Narrow valley". On the bowl the GD learning-rate slider spans 0.0015 to 2.99. On the valley, GD at the default η = 0.07 visibly zig-zags (cross-valley factor −0.75) and then crawls along the floor (factor 0.93). Fidelity "real" is right: the widget runs the same update rule. Checked the Eq terms θ, η, ∇L against notation.yaml. `torch.optim.SGD` defaults (momentum 0, weight_decay 0) make it plain GD.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

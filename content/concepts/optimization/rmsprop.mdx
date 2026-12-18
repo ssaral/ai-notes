@@ -3,7 +3,7 @@ id: rmsprop
 title: RMSProp
 summary: Like AdaGrad, but scale steps by a moving average of squared gradients so they never shrink to zero.
 region: optimization
-status: draft
+status: stable
 requires: [adagrad]
 fixes:
   - node: adagrad
@@ -15,7 +15,7 @@ tension: []
 threads: [moving-averages, normalization]
 aliases: []
 sources: [hinton-2012-rmsprop, goodfellow-2016]
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-18
 ---
 
 import Eq from '@/components/Eq.astro';

@@ -3,7 +3,7 @@ id: wsd-schedule
 title: Warmup-stable-decay schedules
 summary: Warm up, hold the learning rate flat for most of training, then cool down quickly at the end.
 region: training-dynamics
-status: draft
+status: evolving
 requires: [learning-rate-schedules]
 fixes:
   - node: cosine-decay
@@ -15,7 +15,7 @@ tension: [lr-schedule-cooldown]
 threads: []
 aliases: [wsd, trapezoidal-schedule, constant-with-cooldown]
 sources: [hu-2024-minicpm, hagele-2024, zhang-2019-nqm, zhai-2022]
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-18
 ---
 
 import Eq from '@/components/Eq.astro';

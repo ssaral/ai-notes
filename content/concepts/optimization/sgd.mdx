@@ -3,7 +3,7 @@ id: sgd
 title: Stochastic gradient descent
 summary: Estimate the gradient from a small random batch instead of the whole dataset, trading exactness for many cheap steps.
 region: optimization
-status: draft
+status: stable
 requires: [gradient-descent, monte-carlo-estimation]
 fixes:
   - node: gradient-descent
@@ -15,7 +15,7 @@ tension: []
 threads: [noise-as-regularizer]
 aliases: [minibatch-sgd]
 sources: [robbins-monro-1951, bottou-curtis-nocedal-2018, keskar-2017, shallue-2018]
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-18
 ---
 
 import Eq from '@/components/Eq.astro';
