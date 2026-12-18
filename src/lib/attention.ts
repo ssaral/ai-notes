@@ -47,7 +47,7 @@ export const HEADS: { name: string; about: string; queries: number[][] }[] = [
   },
   {
     name: 'Function words',
-    about: 'Every token gathers the small grammatical words around it.',
+    about: 'Every token gathers the small grammatical words around it (before it, with the causal mask on).',
     queries: SENTENCE.map(() => [0, 0, 0, 2.5, 0, 0]),
   },
 ];

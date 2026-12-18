@@ -17,9 +17,9 @@ const peak = (d: number, scaled: boolean) => {
 };
 const series = [
   { label: 'raw scores q·k', color: RUN_COLORS[2], points: dims.map((d) => [d, peak(d, false)] as [number, number]) },
-  { label: 'scores divided by √d', color: RUN_COLORS[0], points: dims.map((d) => [d, peak(d, true)] as [number, number]) },
+  { label: 'scores divided by √dₖ', color: RUN_COLORS[0], points: dims.map((d) => [d, peak(d, true)] as [number, number]) },
   { label: 'uniform attention (0.1)', color: '#8a867d', dashed: true, points: [[2, 0.1], [1024, 0.1]] as [number, number][] },
 ];
 ---
 
-<LineChart series={series} xLabel="width of queries and keys, d" yLabel="largest attention weight in a row" xLog xDomain={[2, 1024]} yDomain={[0, 1]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={520} height={280} />
+<LineChart series={series} xLabel="width of queries and keys, dₖ" yLabel="largest attention weight in a row" xLog xDomain={[2, 1024]} yDomain={[0, 1]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={520} height={280} />

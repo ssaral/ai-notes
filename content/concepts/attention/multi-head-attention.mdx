@@ -14,7 +14,7 @@ alternative_to: []
 tension: []
 threads: [low-rank]
 aliases: [attention-heads, mha]
-sources: [vaswani-2017, michel-2019]
+sources: [vaswani-2017, michel-2019, radford-2019, openai-gpt2-code]
 last_reviewed: 2026-12-10
 ---
 
@@ -38,7 +38,7 @@ Where the analogy breaks: nobody assigns the heads their jobs. Specializations e
 
 ## Picture
 
-<Figure kind="synthetic" caption="Three heads on the same sentence, each attending by a different rule: who the word is about, the previous word, and the function words around it. Hand-built to show the kinds of patterns trained heads learn.">
+<Figure kind="synthetic" caption="Three heads on the same sentence, each attending by a different rule: who the word is about, the previous word, and the function words before it (causal mask on). Hand-built to show the kinds of patterns trained heads learn.">
   <AttentionMap head={0} title="Head 1: who is this about?" />
   <AttentionMap head={1} title="Head 2: previous word" />
   <AttentionMap head={2} title="Head 3: function words" />
@@ -47,8 +47,8 @@ Where the analogy breaks: nobody assigns the heads their jobs. Specializations e
 ## The equation, decoded
 
 <Eq
-  tex="\ta{\mathrm{MHA}}(X) = \big[\,\mathrm{head}_1;\ \dots;\ \mathrm{head}_{\tb{h}}\,\big]\, \tc{W_O}, \qquad \mathrm{head}_i = \mathrm{Attention}\big(X \tc{W_Q^{(i)}},\ X \tc{W_K^{(i)}},\ X \tc{W_V^{(i)}}\big)"
-  read="run h attention operations, each with its own projections into a smaller space, place their outputs side by side, and mix them with one more matrix."
+  tex="\ta{\mathrm{MHA}}(X) = \mathrm{Concat}\big(\mathrm{head}_1,\ \dots,\ \mathrm{head}_{\tb{h}}\big)\, \tc{W_O}, \qquad \mathrm{head}_i = \mathrm{Attention}\big(X \tc{W_Q^{(i)}},\ X \tc{W_K^{(i)}},\ X \tc{W_V^{(i)}}\big)"
+  read="run h attention operations, each with its own projections into a smaller space, place their outputs side by side along the features, and mix them with one more matrix."
   terms={[
     { tex: '\\mathrm{MHA}', symbol: 'MHA(·)', meaning: 'multi-head attention over the token vectors X' },
     { tex: 'h', symbol: 'h', meaning: 'the number of heads; each works in d_k = d / h dimensions' },
@@ -56,9 +56,9 @@ Where the analogy breaks: nobody assigns the heads their jobs. Specializations e
   ]}
 />
 
-Because each head works in $d/h$ dimensions, all $h$ heads together cost the same as one full-width head: the projections still have $4d^2$ parameters in total. In code, the heads are not separate operations; the projected matrices are reshaped into $h$ slices and attended in one batched computation.
+Because each head works in $d/h$ dimensions, all $h$ heads together cost about the same compute as one full-width head, and the projections still have $4d^2$ parameters in total. (There are $h$ score matrices instead of one, so the softmax work grows with $h$.) In code, the heads are not separate operations; the projected matrices are reshaped into $h$ slices and attended in one batched computation.
 
-**Worked example.** GPT-2's smallest model has $d = 768$ and 12 heads, so each head attends in $768 / 12 = 64$ dimensions. The four projection matrices hold $4 \times 768^2 = 2{,}359{,}296$ weights per layer, exactly as many as a single 768-wide head would need.
+**Worked example.** GPT-2's smallest released model has $d = 768$ and 12 heads (OpenAI's released code), so each head attends in $768 / 12 = 64$ dimensions. The four projection matrices hold $4 \times 768^2 = 2{,}359{,}296$ weights per layer, exactly as many as a single 768-wide head would need.
 
 <Deeper title="Heads, low rank, and redundancy">
 
@@ -70,7 +70,7 @@ Each head's score matrix $X W_Q^{(i)} (X W_K^{(i)})^\top$ has rank at most $d_k$
 
 <WidgetFrame
   question="How do different heads read the same sentence?"
-  tryThis="Switch between the three heads and click the rows for 'it', 'mat' and 'tired'. The same token gathers completely different information in each head."
+  tryThis="Switch between the three heads and click the rows for 'it', 'because' and 'tired'. The same token gathers completely different information in each head."
   fidelity="illustration"
 >
   <AttentionExplorer client:visible heads />
@@ -78,7 +78,7 @@ Each head's score matrix $X W_Q^{(i)} (X W_K^{(i)})^\top$ has rank at most $d_k$
 
 - **Specialized heads do appear in trained models,** for example heads that look at the previous token, and pairs of heads that together copy a pattern seen earlier in the context (<C id="induction-heads" />).
 - **Head count is a tuning choice, not a capacity knob.** With $d$ fixed, more heads means narrower heads at the same parameter count; common choices keep each head at 64 or 128 dimensions.
-- **At generation time, heads multiply memory.** Each head's keys and values are cached per token, which is why sharing them across heads matters for long contexts (<C id="kv-cache" />).
+- **At generation time, every head's keys and values are cached:** 2 × h × d_k = 2d numbers per token per layer, whatever the number of heads. Letting several query heads share one key-value head shrinks this by h / h_kv, which matters for long contexts (<C id="kv-cache" />).
 
 ## Check yourself
 
@@ -116,6 +116,7 @@ out = heads.transpose(1, 0, 2).reshape(T, d) @ W_O    # concatenate, then mix
 print(out.shape)                                      # (5, 12)
 print(np.round(A[:, 4], 2))                           # the last token's weights: one row per head
 print(4 * d * d, "parameters, however many heads")    # 576
+print(4 * 768**2, 4 * 4096**2)                        # 2359296 67108864: GPT-2 small, check yourself
 ```
 
 In PyTorch: `torch.nn.MultiheadAttention(embed_dim=768, num_heads=12)`.

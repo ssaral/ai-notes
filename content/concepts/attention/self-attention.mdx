@@ -14,7 +14,7 @@ alternative_to: [rnn]
 tension: []
 threads: [softmax-temperature]
 aliases: [intra-attention]
-sources: [vaswani-2017, bahdanau-2014]
+sources: [vaswani-2017, bahdanau-2014, haviv-2022]
 last_reviewed: 2026-12-10
 ---
 
@@ -29,7 +29,7 @@ import AttentionExplorer from '@/widgets/AttentionExplorer';
 
 ## Why it exists
 
-An <C id="rnn" /> passes information along the sequence one step at a time, so two words 100 tokens apart are linked only through 100 state updates, and the steps cannot run in parallel. <C id="attention-mechanism" /> already let a decoder look directly at every input. Self-attention applies it within one sequence: every token builds its new representation by attending to the other tokens of the same text. Any two positions are one step apart, and all positions are computed at once, which suits GPUs (Vaswani et al., 2017).
+An <C id="rnn" /> passes information along the sequence one step at a time, so two words 100 tokens apart are linked only through 100 state updates, and the steps cannot run in parallel. <C id="attention-mechanism" /> already let a decoder look directly at every input. Self-attention, used before the transformer under the name intra-attention, applies it within one sequence: every token builds its new representation by attending to the other tokens of the same text. Any two positions are one step apart, and all positions are computed at once, which suits GPUs. The transformer was the first model built on self-attention alone (Vaswani et al., 2017).
 
 ## Plain-words intuition
 
@@ -60,23 +60,23 @@ With the token vectors stacked as rows of $X$, queries, keys and values are thre
 
 $\mathbf{Q}\mathbf{K}^\top$ is a $T \times T$ matrix of every pairwise score, computed in one matrix multiplication. Each row of the softmax is one token's attention weights, and multiplying by $\mathbf{V}$ gives every token's output at once.
 
-**Worked example.** For random queries and keys with entries of variance 1, a dot product of width $d_k$ has standard deviation $\sqrt{d_k}$: about 8 for $d_k = 64$ and 32 for $d_k = 1{,}024$. Scores that large make the softmax put almost all weight on one key. Dividing by $\sqrt{d_k}$ brings the spread back to 1 whatever the width.
+**Worked example.** For queries and keys whose entries are independent, with mean 0 and variance 1, a dot product of width $d_k$ has standard deviation $\sqrt{d_k}$: about 8 for $d_k = 64$ and 32 for $d_k = 1{,}024$. Scores that large saturate the softmax: almost all the weight goes to one key, and the gradients through the softmax become tiny (Vaswani et al., 2017). Dividing by $\sqrt{d_k}$ brings the spread back to 1 whatever the width.
 
 <Deeper title="Order does not matter, until you add positions">
 
-Swap two tokens in $X$ and self-attention swaps the corresponding rows of its output, nothing more: without extra information it treats the input as a set, not a sequence. "Dog bites man" and "man bites dog" would look the same apart from the mask. Transformers therefore inject position information into the token vectors or into the scores (<C id="positional-information" />, <C id="rope" />).
+Without the mask, swap two tokens in $X$ and self-attention only swaps the corresponding rows of its output: it treats the input as a set, not a sequence, so "dog bites man" and "man bites dog" look the same. A causal mask breaks this symmetry, and causal models with no position encoding can still infer position (Haviv et al., 2022). Transformers still inject position information explicitly into the token vectors or into the scores (<C id="positional-information" />, <C id="rope" />).
 
 </Deeper>
 
 ## What it does in training
 
-<Figure caption="Without scaling, wider queries and keys make attention collapse onto a single key; dividing the scores by √d keeps it spread out at every width.">
+<Figure caption="Without scaling, wider queries and keys make attention collapse onto a single key; dividing the scores by √dₖ keeps it spread out at every width.">
   <DotProductScale />
 </Figure>
 
 <WidgetFrame
-  question="Why divide the scores by √d?"
-  tryThis="With 'divide by √d' off, raise the width d and watch every row snap onto one key. Turn it back on: the rows stay spread out at any width. Toggle the causal mask to see the upper triangle disappear."
+  question="Why divide the scores by √dₖ?"
+  tryThis="With 'divide by √dₖ' off, raise the width dₖ and watch every row snap onto one key. Turn it back on: the rows stay spread out at any width. Untick the causal mask to fill in the upper triangle; tick it again to hide the future."
   fidelity="real"
 >
   <AttentionExplorer client:visible random />
@@ -130,6 +130,7 @@ for width in (64, 1024):                             # why divide by sqrt(d_k)
     print(width, round(float(s.std()), 1), round(float((s / np.sqrt(width)).std()), 2))
 # 64 7.9 0.99
 # 1024 32.0 1.0
+print(1024**2, 8192**2)   # 1048576 67108864: scores per head at T = 1,024 and 8,192
 ```
 
 In PyTorch: `torch.nn.functional.scaled_dot_product_attention(q, k, v, is_causal=True)`.

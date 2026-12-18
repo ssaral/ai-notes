@@ -1,8 +1,8 @@
 // Attention explorer: the attention matrix of a short sentence, row by row.
 // Pick a query token to see its scores, the softmax weights, and the causal
 // mask. The sentence uses hand-built query/key vectors (an illustration of
-// what trained heads do); the random mode uses random vectors of width d
-// (real computation) to show why scores are divided by √d.
+// what trained heads do); the random mode uses random vectors of width d_k
+// (real computation) to show why scores are divided by √d_k.
 import { useMemo, useState } from 'react';
 import { SENTENCE, HEADS, exampleScores, randomScores, attentionWeights } from '../lib/attention';
 
@@ -71,10 +71,10 @@ export default function AttentionExplorer(props: Props) {
         ) : (
           <>
             <label>
-              Width d <input type="range" min={0} max={DIMS.length - 1} step={1} value={dIdx} onChange={(e) => setDIdx(Number(e.target.value))} /> <output>{d}</output>
+              Width dₖ <input type="range" min={0} max={DIMS.length - 1} step={1} value={dIdx} onChange={(e) => setDIdx(Number(e.target.value))} /> <output>{d}</output>
             </label>
             <label>
-              <input type="checkbox" checked={scaled} onChange={(e) => setScaled(e.target.checked)} /> divide scores by √d
+              <input type="checkbox" checked={scaled} onChange={(e) => setScaled(e.target.checked)} /> divide scores by √dₖ
             </label>
           </>
         )}
@@ -123,7 +123,7 @@ export default function AttentionExplorer(props: Props) {
             <thead>
               <tr>
                 <th scope="col">Key</th>
-                <th scope="col">Score{mode === 'random' && scaled ? ' ÷ √d' : ''}</th>
+                <th scope="col">Score{mode === 'random' && scaled ? ' ÷ √dₖ' : ''}</th>
                 <th scope="col">Weight</th>
               </tr>
             </thead>
@@ -154,7 +154,7 @@ export default function AttentionExplorer(props: Props) {
       <p className="opt-about">
         {mode === 'example'
           ? `${HEADS[head].about} The vectors are hand-built to show what trained heads typically do; they are not from a trained model.`
-          : 'Random queries and keys of width d. Without dividing by √d, wider vectors give larger scores and the softmax snaps to a single key.'}
+          : 'Random queries and keys of width dₖ. Without dividing by √dₖ, wider vectors give larger scores and the softmax snaps to a single key.'}
       </p>
     </div>
   );
