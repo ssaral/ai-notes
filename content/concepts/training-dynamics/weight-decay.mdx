@@ -27,17 +27,17 @@ import OptimizerPlayground from '@/widgets/OptimizerPlayground';
 
 ## Why it exists
 
-Left alone, a network's weights can grow as large as the data allows, and large weights let a model fit quirks of its training set. The classic fix is to prefer small weights (Krogh and Hertz, 1991): shrink every weight a little at each step, so a weight stays large only if the data keeps pushing it there.
+Left alone, a network's weights can grow as large as the data allows, and large weights let a model fit quirks of its training set. The classic fix is to prefer small weights: shrink every weight a little at each step, so a weight stays large only if the data keeps pushing it there. Krogh and Hertz (1991) explained why this improves generalization, in linear networks: it suppresses weight components the task does not need, and some of the noise in the targets.
 
 ## Plain-words intuition
 
 Imagine every weight sitting on a spring that pulls it toward zero. The gradient pulls the weight toward wherever the data wants it; the spring pulls back. Where the loss cares a lot about a weight, the gradient wins and the weight barely moves. Where the loss hardly cares, the spring wins and the weight shrinks. Weight decay removes what the data does not insist on.
 
-Where the analogy breaks: in modern training, the "spring" matters less for keeping the model simple than for how it changes the path of optimization. See the reality check below.
+Where the analogy breaks: for weights that feed a normalization layer, shrinking them does not change what the network computes at all. It makes each later gradient step relatively larger, so the "spring" acts on the speed of training rather than on the function. In modern training that effect matters more than keeping the model simple; see the reality check below.
 
 ## Picture
 
-<Figure caption="With weight decay the run settles at a compromise between the loss minimum (the star) and zero. The shallow horizontal direction gives way far more than the steep vertical one.">
+<Figure caption="With weight decay the run settles at a compromise between the loss minimum (the cross) and zero. The shallow horizontal direction gives way far more than the steep vertical one.">
   <ContourRuns
     surface="offset"
     runs={[
@@ -66,7 +66,7 @@ For plain gradient descent this is exactly the same as adding an <C id="l2-regul
 
 <Deeper title="Where the compromise lands">
 
-Adding $\frac{\lambda}{2}\lVert\theta\rVert^2$ to a quadratic loss with curvature $h_i$ along direction $i$ moves the minimum from $c_i$ to $\frac{h_i}{h_i + \lambda}\, c_i$. Directions with $h_i \gg \lambda$ keep their value; directions with $h_i \ll \lambda$ are pulled almost to zero. Weight decay is a soft filter that removes the directions the loss is flat in. In the picture, $\frac{0.4}{0.9} \times 1.8 = 0.8$ and $\frac{3}{3.5} \times 1.2 \approx 1.03$.
+Add $\frac{\lambda}{2}\lVert\theta\rVert^2$ to a quadratic loss and look along each principal axis $i$ of the bowl, where the curvature is $\lambda_i$ (<C id="conditioning" />). The minimum's coordinate on that axis is multiplied by $\frac{\lambda_i}{\lambda_i + \lambda}$. Axes with $\lambda_i \gg \lambda$ keep their value; axes with $\lambda_i \ll \lambda$ are pulled almost to zero. Weight decay is a soft filter that removes the directions the loss is flat in. In the picture the bowl's axes are the horizontal and vertical ones, so $\frac{0.4}{0.9} \times 1.8 = 0.8$ and $\frac{3}{3.5} \times 1.2 \approx 1.03$.
 
 </Deeper>
 
@@ -74,21 +74,21 @@ Adding $\frac{\lambda}{2}\lVert\theta\rVert^2$ to a quadratic loss with curvatur
 
 <WidgetFrame
   question="Which directions does weight decay pull on hardest?"
-  tryThis="Slide the weight decay up from 0 and watch where the run ends: the flat horizontal direction gives way first, the steep vertical one last."
+  tryThis="Slide the weight decay up from 0 and watch where the run ends: the flat horizontal direction gives way much more than the steep vertical one."
   fidelity="real"
 >
   <OptimizerPlayground client:visible surface="offset" optimizers={['gd', 'momentum']} show={['gd']} decay />
 </WidgetFrame>
 
 - **Typical values are small per step but large in effect.** LLaMA used a weight decay of 0.1 with AdamW (Touvron et al., 2023). What matters is the product $\eta\lambda$: the weights' memory of their starting values fades over roughly $1/(\eta\lambda)$ steps.
-- **Biases and normalization gains are often left undecayed** in transformer codebases, since pulling a layer-norm gain toward zero has no simplicity benefit.
+- **Which parameters to decay.** Many codebases leave biases and normalization gains undecayed. In D'Angelo et al.'s GPT-2 runs, also decaying the LayerNorm weights made no difference at λ = 0.1 but hurt at λ = 0.3.
 - **Too much decay:** the training loss stalls above where it should be, because the spring outweighs the data.
 - **The coefficient interacts with the learning rate.** Under SGD the shrink per step is $\eta\lambda$, so halving the learning rate halves the decay. Re-tune $\lambda$ when the learning rate or schedule changes.
 
 ## Reality check
 
 <RealityCheckNote id="weight-decay-without-overfitting">
-Language models trained for about one pass over their data have little overfitting to prevent, yet weight decay still helps. D'Angelo et al. (2024) find that in this regime it lowers the training loss itself and improves stability, by changing the optimization dynamics rather than by regularizing.
+Language models trained for about one pass over their data have little overfitting to prevent, yet weight decay still helps. In D'Angelo et al.'s (2024) GPT-2-small runs, the training loss with weight decay was higher for most of training and ended lower once the learning rate decayed, and weight decay prevented late loss divergences in bfloat16 training: it works through the optimization dynamics rather than by regularizing.
 </RealityCheckNote>
 
 ## Check yourself

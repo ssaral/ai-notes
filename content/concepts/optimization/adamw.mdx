@@ -14,7 +14,7 @@ alternative_to: []
 tension: [weight-decay-without-overfitting]
 threads: [moving-averages]
 aliases: [decoupled-weight-decay]
-sources: [loshchilov-hutter-2019, kingma-ba-2014, touvron-2023-llama]
+sources: [loshchilov-hutter-2019, kingma-ba-2014, touvron-2023-llama, pytorch-adam-docs, pytorch-adamw-docs]
 last_reviewed: 2026-12-10
 ---
 
@@ -29,17 +29,17 @@ import OptimizerPlayground from '@/widgets/OptimizerPlayground';
 
 ## Why it exists
 
-With SGD, <C id="weight-decay" /> and an L2 penalty on the loss are the same thing, so libraries implemented weight decay as an L2 penalty. With <C id="adam" /> they are not the same: the penalty's gradient is divided by Adam's per-parameter denominator like every other gradient. Loshchilov and Hutter (2019) showed this silently weakens the decay exactly where it matters, and that applying the decay directly to the weights ("decoupling" it) makes Adam generalize much better.
+With plain SGD (no momentum), <C id="weight-decay" /> and an L2 penalty on the loss are the same up to how λ is scaled, and libraries commonly implement "weight decay" as an L2 penalty. With <C id="adam" /> they are not the same: the penalty's gradient is divided by Adam's per-parameter denominator like every other gradient. Loshchilov and Hutter (2019) showed this weakens the decay for weights with large gradients, and that applying the decay directly to the weights ("decoupling" it) substantially improved Adam's test error on image classification (CIFAR-10 and ImageNet32x32).
 
 ## Plain-words intuition
 
-Adam divides every push by how hard that parameter is usually pushed. An L2 penalty is just one more push, so it gets divided too. For a parameter with large gradients, the penalty is divided by a large number and nearly vanishes; for one with tiny gradients, it is divided by a tiny number and becomes huge. The spring that should pull every weight equally ends up strongest on the quiet weights and weakest on the busy ones.
+Adam divides every push by how hard that parameter is usually pushed. An L2 penalty is just one more push, so it gets divided too. For a parameter with large gradients, the penalty is divided by a large number and nearly vanishes; for one with tiny gradients, it is divided by a small number and grows to about a full Adam step. The spring that should shrink every weight by the same fraction ends up strongest on the quiet weights and weakest on the busy ones.
 
 AdamW takes the spring out of the gradient. It runs Adam on the loss alone, then shrinks every weight by the same fraction, the way weight decay was always meant to work.
 
 ## Picture
 
-<Figure caption="For a weight of size 1 (η = 0.001, λ = 0.1), AdamW pulls every parameter toward zero equally. With an L2 penalty inside Adam, parameters with small gradients are pulled ten times harder and those with large gradients a hundred times more weakly.">
+<Figure caption="For a weight of size 1 (η = 0.001, λ = 0.1), AdamW pulls every parameter toward zero by the same amount. With an L2 penalty inside Adam, parameters with small gradients are pulled ten times harder and, at the right edge of the plot (gradient size 10), ten times more weakly.">
   <EffectiveDecay />
 </Figure>
 
@@ -56,19 +56,19 @@ AdamW takes the spring out of the gradient. It runs Adam on the loss alone, then
   ]}
 />
 
-Compare Adam with an L2 penalty, where $\lambda\theta$ is added to the gradient *before* the moment estimates, so it ends up divided by $\sqrt{\hat{v}_t}$. That is the whole difference: one term moved outside the fraction.
+Compare Adam with an L2 penalty, where $\lambda\theta$ is added to the gradient *before* the moment estimates, so it ends up divided by $\sqrt{\hat{v}_t}$. That is the whole difference: one term moved outside the fraction, and out of the moment estimates.
 
 **Worked example.** Take $\eta = 0.001$, $\lambda = 0.1$ and a weight of size 1. Under AdamW it is pulled toward zero by $\eta\lambda = 0.0001$ per step, whatever its gradients look like. Under Adam with an L2 penalty, the pull is divided by $\sqrt{\hat{v}}$. If the parameter's gradients are noisy with typical size 10, $\sqrt{\hat{v}} \approx 10$ and the pull drops to **0.00001**, ten times weaker. If its gradients are tiny, the penalty itself dominates $\hat{v}$ and the pull becomes about $\eta$ = **0.001** per step, ten times stronger.
 
 <Deeper title="The schedule multiplier, and two conventions for λ">
 
-Loshchilov and Hutter write the update with a schedule multiplier $\eta_t$ on both the Adam step and the decay, and a separate base rate $\alpha$ on the Adam step only, so the decay follows the schedule but not the base learning rate. PyTorch's `AdamW` multiplies the decay by the full learning rate, as in the equation above. The two conventions need different values of $\lambda$ for the same effect, so copy $\lambda$ only together with the code it came from.
+Loshchilov and Hutter write the update with a schedule multiplier on both the Adam step and the decay, and a separate base step size on the Adam step only, so the decay follows the schedule but not the base learning rate. PyTorch's `AdamW` multiplies the decay by the full learning rate, as in the equation above. The two conventions need different values of $\lambda$ for the same effect, so copy $\lambda$ only together with the code it came from.
 
 </Deeper>
 
 ## What it does in training
 
-<Figure caption="On the off-centre bowl, Adam with an L2 penalty settles at the same compromise as gradient descent with L2. AdamW with the same coefficient settles elsewhere: it gives way less along the flat direction and more along the steep one.">
+<Figure caption="On the off-centre bowl, after 150 steps: Adam with an L2 penalty has settled at the same compromise as gradient descent with L2. AdamW with the same coefficient is somewhere else and still moving. Its decay is not weighed against the curvature the way an L2 penalty is, so where it ends up depends on the size of the gradients, not only on the shape of the bowl.">
   <ContourRuns
     surface="offset"
     runs={[
@@ -87,8 +87,8 @@ Loshchilov and Hutter write the update with a schedule multiplier $\eta_t$ on bo
 </WidgetFrame>
 
 - **AdamW is the default optimizer for transformers.** LLaMA, for example, used AdamW with $\beta_2 = 0.95$ and weight decay 0.1 (Touvron et al., 2023).
-- **Learning rate and weight decay become easier to tune separately.** Loshchilov and Hutter found that decoupling makes the best weight decay depend much less on the learning rate.
-- **"weight_decay" means different things in different optimizers.** In PyTorch, `Adam(weight_decay=...)` is the L2 penalty and `AdamW(weight_decay=...)` is decoupled decay. Switching one for the other with the same number changes the regularization completely.
+- **Tuning λ with η.** In Loshchilov and Hutter's convention, where the decay does not scale with the base learning rate, the best weight decay depended much less on the learning rate. With PyTorch's `AdamW` what matters is the product ηλ, so λ still has to be retuned when η changes (<C id="weight-decay" />).
+- **"weight_decay" means different things in different optimizers.** In PyTorch, `Adam(weight_decay=...)` is by default the L2 penalty (recent versions add a `decoupled_weight_decay` flag) and `AdamW(weight_decay=...)` is decoupled decay. Switching one for the other with the same number changes the regularization completely.
 
 ## Check yourself
 
@@ -101,7 +101,7 @@ Those with the largest gradients. The penalty's push is divided by √v̂, which
 <details>
 <summary>With plain SGD, is there any difference between an L2 penalty and decoupled weight decay?</summary>
 
-No (up to how λ is scaled). SGD does not rescale the gradient per parameter, so adding λθ to the gradient and shrinking θ by ηλ are the same update.
+Without momentum, no (up to how λ is scaled): SGD does not rescale the gradient per parameter, so adding λθ to the gradient and shrinking θ by ηλ are the same update. With momentum they differ, because the L2 term also passes through the momentum buffer.
 </details>
 
 ## Minimal code
