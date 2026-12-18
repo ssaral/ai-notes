@@ -3,7 +3,7 @@ id: self-attention
 title: Self-attention
 summary: Every token attends to every other token in the same sequence, all in parallel.
 region: attention
-status: draft
+status: stable
 requires: [scaled-dot-product-attention, tensors-and-batching]
 fixes:
   - node: rnn
@@ -15,7 +15,7 @@ tension: []
 threads: [softmax-temperature]
 aliases: [intra-attention]
 sources: [vaswani-2017, bahdanau-2014, haviv-2022]
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-18
 ---
 
 import Eq from '@/components/Eq.astro';

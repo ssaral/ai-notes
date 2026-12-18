@@ -3,7 +3,7 @@ id: cross-entropy-loss
 title: Cross-entropy loss
 summary: 'Penalize a predicted distribution by how surprised it is by the true answer: minus the log probability of the correct class.'
 region: losses
-status: draft
+status: stable
 requires: [logistic-regression, entropy]
 fixes:
   - node: mse-loss
@@ -15,7 +15,7 @@ tension: []
 threads: [likelihood, kl-everywhere]
 aliases: [nll-loss, log-loss, negative-log-likelihood]
 sources: [goodfellow-2016, szegedy-2016]
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-18
 ---
 
 import Eq from '@/components/Eq.astro';

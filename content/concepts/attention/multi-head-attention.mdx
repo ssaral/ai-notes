@@ -3,7 +3,7 @@ id: multi-head-attention
 title: Multi-head attention
 summary: Run several attention operations side by side, each in its own smaller subspace.
 region: attention
-status: draft
+status: stable
 requires: [self-attention]
 fixes:
   - node: self-attention
@@ -15,7 +15,7 @@ tension: []
 threads: [low-rank]
 aliases: [attention-heads, mha]
 sources: [vaswani-2017, michel-2019, radford-2019, openai-gpt2-code]
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-18
 ---
 
 import Eq from '@/components/Eq.astro';
