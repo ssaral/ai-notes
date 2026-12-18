@@ -14,7 +14,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [warmup, lr-warmup]
-sources: [goyal-2017, liu-2020-radam, vaswani-2017, touvron-2023-llama, kingma-ba-2014]
+sources: [goyal-2017, liu-2020-radam, vaswani-2017, touvron-2023-llama, kingma-ba-2014, wortsman-2023]
 last_reviewed: 2026-12-10
 ---
 
@@ -34,11 +34,11 @@ A learning rate that works well for most of training can wreck the first few hun
 
 You do not floor the accelerator on a cold engine. For the first minutes you drive gently, while everything comes up to temperature, then use the full power. Warmup gives the optimizer a few hundred or thousand cheap steps to calibrate before its steps reach full size.
 
-Where the analogy breaks: driving slowly at first costs very little here. A warmup of a few thousand steps is usually a fraction of a percent of a large run, so it is cheap insurance.
+Where the analogy breaks: an engine warms up on a clock whatever you do, but the warmup a run needs depends on how hard it is driven. A longer warmup matters more at high learning rates and for larger models (Wortsman et al., 2023). And overlarge early steps can do damage that later steps do not undo. A warmup of a few thousand steps is usually a fraction of a percent of a large run, so it is cheap insurance.
 
 ## Picture
 
-<Figure kind="synthetic" caption="Adam's first steps are its biggest. At step 1 every parameter moves by exactly the learning rate; once the averages fill in, steps on noisy gradients shrink to about a fifth of that. Most of that early motion is noise.">
+<Figure kind="synthetic" caption="On noisy gradients of steady size, Adam's first steps are, on average, its biggest. At step 1 every parameter with a nonzero gradient moves by the learning rate (ignoring ε); once the averages fill in, steps on noisy gradients shrink to about a fifth of that. Most of that early motion is noise.">
   <AdamEarlySteps />
 </Figure>
 
@@ -57,23 +57,23 @@ The usual linear warmup, followed by whatever schedule comes next:
   ]}
 />
 
-**Worked example.** With pure-noise gradients, Adam's average step is exactly $1.0\,\eta$ at step 1, $0.27\,\eta$ at step 10 and settles near $0.18\,\eta$ by step 100. Multiply by a 100-step linear warmup and the actual update becomes $0.01\,\eta$ at step 1 and $0.027\,\eta$ at step 10: a hundred times smaller at step 1 and ten times smaller at step 10, just when Adam's statistics are least reliable. By step 100 the warmup is over and nothing has changed for the rest of the run.
+**Worked example.** With pure-noise gradients, Adam's average step is exactly $1.0\,\eta$ at step 1, $0.27\,\eta$ at step 10 and settles near $0.18\,\eta$ by step 100. Multiply by a 100-step linear warmup and the actual update becomes $0.01\,\eta$ at step 1 and $0.027\,\eta$ at step 10: a hundred times smaller at step 1 and ten times smaller at step 10, just when Adam's statistics are least reliable. From step 100 on, the multiplier is 1 and the two runs take identically sized steps.
 
 <Deeper title="Why Adam's first step is sign descent">
 
-After one step, the bias-corrected averages are $\hat{m}_1 = g_1$ and $\hat{v}_1 = g_1^2$, so the update is $\eta\, g_1/|g_1| = \pm\eta$ for every parameter, whatever its gradient's size or reliability. The second-moment estimate is built from a single sample, and Liu et al. (2020) show that the variance of Adam's adaptive scale $1/\sqrt{\hat{v}_t}$ is very large in the first steps. Their RAdam turns the adaptive scaling off until enough gradients have accumulated, and they argue warmup works by keeping steps small during exactly this period.
+After one step, the bias-corrected averages are $\hat{m}_1 = g_1$ and $\hat{v}_1 = g_1^2$, so the update is $\eta\, g_1/|g_1| = \pm\eta$ for every parameter with a nonzero gradient (ignoring $\epsilon$), whatever its gradient's size or reliability. The second-moment estimate is built from a single sample, and Liu et al. (2020) show that the variance of Adam's adaptive scale $1/\sqrt{\hat{v}_t}$ is very large in the first steps. Their RAdam turns the adaptive scaling off for the first few steps, then scales the adaptive step down by a factor that rises much as a linear warmup does; they argue warmup works by keeping steps small during exactly this period.
 
 </Deeper>
 
 ## What it does in training
 
-<Figure caption="Warmup is a short ramp in front of the main schedule. In these examples it lasts 5% of the run; in large language-model runs it is often around 2,000 steps, under 1% of training.">
+<Figure caption="Warmup is a short ramp in front of the main schedule (cosine, WSD and 1/√t, defined on the learning-rate schedules page). In these examples it lasts 5% of the run; in large language-model runs it is often around 2,000 steps, under 1% of training.">
   <ScheduleShapes only={['cosine', 'wsd', 'invsqrt']} />
 </Figure>
 
-- **Large-batch training needs it.** Goyal et al. (2017) scaled the learning rate linearly with the batch size to train on ImageNet with minibatches of 8,192 images; without a gradual warmup over the first epochs, that scaled learning rate made early training fail.
+- **Large-batch training needs it.** Goyal et al. (2017) scaled the learning rate linearly with the batch size to train on ImageNet with minibatches of 8,192 images; without warmup, the 8k run still trained but ended about 1.1 points worse (24.8% against 23.7% top-1 error); a gradual warmup over the first 5 epochs closed the gap with small-batch training.
 - **Transformers almost always use it.** The original transformer warmed up linearly over 4,000 steps (Vaswani et al., 2017); LLaMA used 2,000 warmup steps (Touvron et al., 2023).
-- **The loss spikes or goes to NaN in the first few hundred steps:** lengthen the warmup or lower the peak. If spikes come later in training, warmup is not the cure; see <C id="loss-spikes" /> and <C id="gradient-clipping" />.
+- **The loss spikes or goes to NaN in the first few hundred steps:** lengthen the warmup or lower the peak. A longer warmup rarely cures spikes that come late in training, though it can make a high peak learning rate safer (Wortsman et al., 2023); see <C id="loss-spikes" /> and <C id="gradient-clipping" />.
 - **Too long a warmup only wastes time.** It is rarely harmful, but steps spent below the peak make less progress.
 
 ## Check yourself

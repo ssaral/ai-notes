@@ -12,9 +12,8 @@ same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: [lr-schedule-cooldown]
-threads: [noise-as-regularizer]
 aliases: [lr-schedule, learning-rate-decay]
-sources: [loshchilov-hutter-2017-sgdr, vaswani-2017, goyal-2017, touvron-2023-llama, zhang-2019-nqm]
+sources: [loshchilov-hutter-2017-sgdr, vaswani-2017, goyal-2017, touvron-2023-llama, zhang-2019-nqm, hagele-2024]
 last_reviewed: 2026-12-10
 ---
 
@@ -39,21 +38,21 @@ Where the analogy breaks: a driver sees how close the destination is. A learning
 
 ## Picture
 
-<Figure caption="Common schedules over a 1,000-step run. They differ in when the learning rate comes down: in jumps, smoothly from the start, at the very end, or in proportion to 1/√t.">
+<Figure caption="Common schedules over a 1,000-step run. They differ in when the learning rate comes down: in jumps, smoothly from the start, at the very end, or in proportion to 1/√t. Step decay divides the rate by 10 at 50% and 75% of the run; WSD falls in a straight line to zero over the last 20%; the 1/√t schedule is the peak times √(warmup steps / t) after warmup.">
   <ScheduleShapes />
 </Figure>
 
 ## The equation, decoded
 
-The most common schedule today, cosine decay (from Loshchilov and Hutter's SGDR, 2017):
+A common default, cosine decay (from Loshchilov and Hutter's SGDR, 2017), used for example by LLaMA:
 
 <Eq
-  tex="\ta{\eta(t)} = \tb{\eta_{\min}} + \tfrac{1}{2}\,(\tc{\eta_{\max}} - \tb{\eta_{\min}})\left(1 + \cos\!\left(\pi\, \frac{\td{t}}{\te{t_{\text{end}}}}\right)\right)"
+  tex="\ta{\eta(t)} = \tb{\eta_{\min}} + \tfrac{1}{2}\,(\tc{\eta_{\text{peak}}} - \tb{\eta_{\min}})\left(1 + \cos\!\left(\pi\, \frac{\td{t}}{\te{t_{\text{end}}}}\right)\right)"
   read="start at the peak, follow half a cosine wave down, and arrive at the minimum exactly when training ends."
   terms={[
     { tex: '\\eta(t)', symbol: 'η', meaning: 'the learning rate at step t' },
     { tex: '\\eta_{\\min}', symbol: 'η', meaning: 'where it ends: zero, or often 10% of the peak' },
-    { tex: '\\eta_{\\max}', symbol: 'η', meaning: 'the peak learning rate' },
+    { tex: '\\eta_{\\text{peak}}', symbol: 'η', meaning: 'the peak learning rate' },
     { tex: 't', symbol: 't', meaning: 'the current step' },
     { tex: 't_{\\text{end}}', symbol: 't_end, t_warm, t_cool', meaning: 'the total number of steps, which must be fixed in advance' },
   ]}
@@ -61,11 +60,11 @@ The most common schedule today, cosine decay (from Loshchilov and Hutter's SGDR,
 
 With $\eta_{\min} = 0$ the learning rate is 85% of the peak a quarter of the way through, 50% halfway and 15% at three quarters: it lingers near the top, falls fastest in the middle, and eases into zero.
 
-**Worked example.** On the noisy quadratic model used in the <C id="batch-size" /> explorer (3,000 steps, peak learning rate 0.8), a constant learning rate at the peak gets stuck at a loss of **0.0246**. A constant learning rate ten times smaller ends at about **0.003**, and cosine decay from the same peak ends at **0.0011**, below both: it gets the fast start of the large rate and the low floor of the small one.
+**Worked example.** On the noisy quadratic model used in the <C id="batch-size" /> explorer (3,000 steps, peak learning rate 0.8), a constant learning rate at the peak gets stuck at a loss of **0.0246**. A constant learning rate ten times smaller ends at **0.0028**, still crawling toward its own lower floor, and cosine decay from the same peak ends at **0.0011**, below both: it gets the fast start of the large rate and the low floor of the small one.
 
 <Deeper title="Why the floor is proportional to the learning rate">
 
-Near a minimum with curvature $h$, one step of SGD shrinks the distance by a factor $(1 - \eta h)$ and adds noise of variance $\eta^2 \sigma^2 h / B$. The expected squared distance settles where the two balance: at $\eta \sigma^2 / \big(B\,(2 - \eta h)\big)$, about $\eta\sigma^2/(2B)$ for small $\eta$. Halve the learning rate and the floor halves; but progress along flat directions (small $h$) also takes twice as many steps. This is the noisy quadratic model of Zhang et al. (2019), and it is why decaying the learning rate at the end helps: the work of travelling is done, and only the floor remains.
+Along a direction with curvature $\lambda_i$ near a minimum, one step of SGD shrinks the distance by a factor $(1 - \eta \lambda_i)$ and adds noise of variance $\eta^2 \sigma^2 \lambda_i / B$, assuming, as Zhang et al. do, that the gradient noise is larger in steeper directions in proportion to their curvature. The expected squared distance settles where the two balance: at $\eta \sigma^2 / \big(B\,(2 - \eta \lambda_i)\big)$, about $\eta\sigma^2/(2B)$ for small $\eta$. Halve the learning rate and the floor halves; but progress along flat directions (small $\lambda_i$) also takes twice as many steps. This is the noisy quadratic model of Zhang et al. (2019), and it is why decaying the learning rate at the end helps: the work of travelling is done, and only the floor remains.
 
 </Deeper>
 
@@ -73,22 +72,22 @@ Near a minimum with curvature $h$, one step of SGD shrinks the distance by a fac
 
 <WidgetFrame
   question="Which schedule reaches the lowest loss, and when does each one make its progress?"
-  tryThis="Compare cosine and warmup-stable-decay in the loss chart: one improves steadily, the other waits and then drops. Then raise the gradient noise and watch every constant schedule's floor rise."
+  tryThis="Compare cosine and WSD in the loss chart: late in training one improves steadily, the other creeps along its floor and then drops. Then raise the gradient noise and watch every constant schedule's floor rise."
   fidelity="model"
 >
   <ScheduleExplorer client:visible />
 </WidgetFrame>
 
-- **Language models mostly use warmup followed by cosine decay**, often to 10% of the peak rather than zero; LLaMA did exactly this (Touvron et al., 2023). The original transformer used a linear warmup over 4,000 steps followed by $1/\sqrt{t}$ decay (Vaswani et al., 2017).
+- **Many language models use warmup followed by cosine decay**, often to 10% of the peak rather than zero; LLaMA did exactly this (Touvron et al., 2023). Some recent runs, such as MiniCPM and JetMoE, hold the rate constant and decay only at the end instead (<C id="wsd-schedule" />). The original transformer used a linear warmup over 4,000 steps followed by $1/\sqrt{t}$ decay (Vaswani et al., 2017).
 - **Classic image-classification recipes use step decay**, dividing the learning rate by 10 at a few fixed epochs (Goyal et al., 2017).
 - **The loss flattens, then drops sharply when the learning rate is cut:** the plateau was the noise floor, not a true limit of the model.
 - **Cosine needs the run's length in advance.** Stop a cosine run halfway and the learning rate is still at half its peak, so that checkpoint is worse than a run planned to end there. <C id="wsd-schedule" /> removes this constraint.
-- **The schedule and the peak are tuned together.** A schedule that decays early tolerates a higher peak; changing one means re-tuning the other.
+- **The schedule and the peak are tuned together.** A schedule that decays early tolerates a higher peak: Hägele et al. (2024) find the best peak for a constant rate with a final cooldown is about half the best cosine peak. Changing one means re-tuning the other.
 
 ## Reality check
 
 <RealityCheckNote id="lr-schedule-cooldown">
-The textbook picture is a learning rate that decreases steadily. Many recent language models instead hold it constant for most of training and decay it only in a short final phase; most of the loss improvement then arrives at the very end.
+The textbook picture is a learning rate that decreases steadily. Many recent language models instead hold it constant for most of training and decay it only in a short final phase. Late in training the loss then creeps down slowly, and drops sharply in the cooldown.
 </RealityCheckNote>
 
 ## Check yourself
