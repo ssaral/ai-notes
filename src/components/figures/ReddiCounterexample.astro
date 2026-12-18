@@ -1,0 +1,38 @@
+---
+// Reddi et al.'s (2018) Theorem 1 problem: on x ∈ [−1, 1], the loss is Cx on
+// every third step and −x otherwise (C = 3), so the best point is x = −1.
+// Adam with β₁ = 0 and β₂ = 1/(1 + C²) drifts to the worst point, x = +1;
+// AMSGrad with the same betas, and Adam with its default betas, find x = −1.
+// Step size 0.5/√t, as in the theorem's setting.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+function run({ b1, b2, amsgrad = false, correct = false }: { b1: number; b2: number; amsgrad?: boolean; correct?: boolean }, C = 3, steps = 100_000) {
+  let x = 0;
+  let m = 0;
+  let v = 0;
+  let vmax = 0;
+  const pts: [number, number][] = [];
+  for (let t = 1; t <= steps; t++) {
+    const g = t % 3 === 1 ? C : -1;
+    m = b1 * m + (1 - b1) * g;
+    v = b2 * v + (1 - b2) * g * g;
+    vmax = Math.max(vmax, v);
+    const mh = correct ? m / (1 - b1 ** t) : m;
+    const vh = correct ? v / (1 - b2 ** t) : amsgrad ? vmax : v;
+    x = Math.max(-1, Math.min(1, x - ((0.5 / Math.sqrt(t)) * mh) / (Math.sqrt(vh) + 1e-8)));
+    // Sample on a log grid, using the last step of each 3-step cycle so the curve is not a sawtooth.
+    if (t % 3 === 0 && (t < 300 || t % 99 === 0)) pts.push([t, x]);
+  }
+  return pts;
+}
+
+const C = 3;
+const series = [
+  { label: 'Adam, β₁ = 0, β₂ = 1/(1 + C²) = 0.1: ends at the worst point', color: RUN_COLORS[2], points: run({ b1: 0, b2: 1 / (1 + C * C) }) },
+  { label: 'AMSGrad, same betas: finds the best point', color: RUN_COLORS[0], points: run({ b1: 0, b2: 1 / (1 + C * C), amsgrad: true }) },
+  { label: 'Adam, default betas (0.9, 0.999): finds the best point', color: RUN_COLORS[1], dashed: true, points: run({ b1: 0.9, b2: 0.999, correct: true }) },
+];
+---
+
+<LineChart series={series} xLabel="step" yLabel="x (best point −1, worst +1)" xLog xDomain={[3, 100000]} yDomain={[-1.05, 1.05]} xTicks={[3, 30, 300, 3000, 30000]} xTickLabels={['3', '30', '300', '3K', '30K']} yTicks={[-1, -0.5, 0, 0.5, 1]} width={540} height={270} />
