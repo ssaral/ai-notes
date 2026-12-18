@@ -45,14 +45,19 @@ const ticks = (domain: [number, number], log: boolean, n = 5) =>
   log ? logTicks(domain[0], domain[1]) : Array.from({ length: n }, (_, i) => domain[0] + ((domain[1] - domain[0]) * i) / (n - 1));
 const xTicks = Astro.props.xTicks ?? ticks(xDomain, xLog);
 const yTicks = Astro.props.yTicks ?? ticks(yDomain, yLog);
-const clampY = (y: number) => Math.max(yDomain[0], Math.min(yDomain[1], y));
+// Values outside yDomain are drawn where they really are and cut off by a clip path at the
+// plot's edge, so a series that leaves the chart is seen leaving it, not running flat along it.
 const paths = series.map((s) => ({
   ...s,
   d: s.points
     .filter(([x, y]) => Number.isFinite(y) && (!xLog || x > 0) && (!yLog || y > 0) && x >= xDomain[0] && x <= xDomain[1])
-    .map(([x, y], i) => `${i ? 'L' : 'M'}${sx(x).toFixed(1)} ${sy(clampY(y)).toFixed(1)}`)
+    .map(([x, y], i) => `${i ? 'L' : 'M'}${sx(x).toFixed(1)} ${Math.max(-1e5, Math.min(1e5, sy(y))).toFixed(1)}`)
     .join(''),
 }));
+const key = `${width}x${height}|${xLabel}|${yLabel}|${series.map((s) => s.label).join('|')}`;
+let hash = 0;
+for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+const clipId = `lc-clip-${hash.toString(36)}`;
 ---
 
 <div class="chart-fig">
@@ -71,9 +76,14 @@ const paths = series.map((s) => ({
     <line x1={left} x2={left} y1={top} y2={height - bottom} class="fig-axis" />
     <text x={(left + width - right) / 2} y={height - 6} text-anchor="middle" class="fig-label">{xLabel}</text>
     <text x={14} y={(top + height - bottom) / 2} text-anchor="middle" class="fig-label" transform={`rotate(-90 14 ${(top + height - bottom) / 2})`}>{yLabel}</text>
-    {paths.map((s) => (
-      <path d={s.d} fill="none" stroke={s.color} stroke-width="2.2" stroke-dasharray={s.dashed ? '5 4' : undefined} stroke-linejoin="round" />
-    ))}
+    <clipPath id={clipId}>
+      <rect x={left} y={top - 2} width={width - right - left} height={height - bottom - top + 4} />
+    </clipPath>
+    <g clip-path={`url(#${clipId})`}>
+      {paths.map((s) => (
+        <path d={s.d} fill="none" stroke={s.color} stroke-width="2.2" stroke-dasharray={s.dashed ? '5 4' : undefined} stroke-linejoin="round" />
+      ))}
+    </g>
   </svg>
   <ul class="fig-legend">
     {series.map((s) => (
