@@ -12,7 +12,7 @@ alternative_to: []
 tension: [adam-convergence]
 threads: [moving-averages, normalization]
 aliases: [adam-optimizer]
-sources: [kingma-ba-2014, reddi-2018, touvron-2023-llama]
+sources: [kingma-ba-2014, reddi-2018, touvron-2023-llama, goodfellow-2016, loshchilov-hutter-2019, phuong-phong-2019]
 last_reviewed: 2026-12-10
 ---
 
@@ -27,7 +27,7 @@ import OptimizerPlayground from '@/widgets/OptimizerPlayground';
 
 ## Why it exists
 
-<C id="momentum" /> smooths the direction of the steps, and <C id="rmsprop" /> gives each parameter a step size that suits its own gradients. They fix different problems, so Kingma and Ba (2014) combined them, and added a correction for the fact that both running averages start at zero. The result, Adam, became the default optimizer of deep learning, and its variant <C id="adamw" /> trains most large language models.
+<C id="momentum" /> smooths the direction of the steps, and <C id="rmsprop" /> gives each parameter a step size that suits its own gradients. They fix different problems. Kingma and Ba (2014) built an optimizer with both ingredients (their paper describes it as combining the strengths of AdaGrad and RMSProp; Goodfellow et al. (2016) read it as RMSProp plus momentum), and added a correction for the fact that both running averages start at zero. The result, Adam, became the default optimizer of deep learning, and its variant <C id="adamw" /> trains most openly documented large language models, LLaMA among them.
 
 ## Plain-words intuition
 
@@ -37,7 +37,7 @@ So the learning rate in Adam is roughly a **distance per step**, not a multiplie
 
 ## Picture
 
-<Figure caption="Both averages start at zero. Without correction, Adam's early steps would be up to 6.5 times too large in this example; bias correction removes the distortion, and after a few thousand steps it no longer matters.">
+<Figure caption="Both averages start at zero. For a constant gradient and the default betas, Adam's early steps without correction would be up to about 6.6 times too large; bias correction removes the distortion, and after a few thousand steps it no longer matters.">
   <AdamBias />
 </Figure>
 
@@ -58,7 +58,7 @@ For each parameter separately, with $g_t$ its gradient at step $t$:
 
 <Eq
   tex="\ta{\hat{m}_t} = \frac{m_t}{1 - \beta_1^{\,t}}, \quad \ta{\hat{v}_t} = \frac{v_t}{1 - \beta_2^{\,t}}, \qquad \theta_{t} = \theta_{t-1} - \tb{\eta}\, \frac{\ta{\hat{m}_t}}{\sqrt{\ta{\hat{v}_t}} + \tc{\epsilon}}"
-  read="undo the averages' start-at-zero bias, then step along the average direction divided by the typical size."
+  read="undo the averages' start-at-zero bias, then step along the average direction divided by the typical size (indexed as in Kingma and Ba: step t turns θ_{t−1} into θ_t)."
   terms={[
     { tex: '\\hat{m}, \\hat{v}', symbol: 'm̂, v̂', meaning: 'bias-corrected averages: the raw ones divided by the weight they have accumulated so far' },
     { tex: '\\eta', symbol: 'η', meaning: 'the learning rate (Kingma and Ba call it α); 0.001 by default' },
@@ -66,11 +66,11 @@ For each parameter separately, with $g_t$ its gradient at step $t$:
   ]}
 />
 
-**Worked example.** Take a constant gradient $g = 1$. After one step, $m_1 = 0.1$ and $v_1 = 0.001$, so the raw ratio $m_1/\sqrt{v_1}$ is **3.16**: more than three times the steady-state step. Dividing by $1 - 0.9 = 0.1$ and $1 - 0.999 = 0.001$ gives $\hat{m}_1 = 1$ and $\hat{v}_1 = 1$, a step of exactly $\eta$. Without the correction the distortion would peak at about **6.5** around step 10 and still be **1.26** at step 1,000.
+**Worked example.** Take a constant gradient $g = 1$. After one step, $m_1 = 0.1$ and $v_1 = 0.001$, so the raw ratio $m_1/\sqrt{v_1}$ is **3.16**: more than three times the steady-state step. Dividing by $1 - 0.9 = 0.1$ and $1 - 0.999 = 0.001$ gives $\hat{m}_1 = 1$ and $\hat{v}_1 = 1$, a step of exactly $\eta$. Without the correction the distortion would peak at about **6.6** around step 12 and still be **1.26** at step 1,000.
 
 <Deeper title="Why Adam's step is bounded">
 
-Because the update divides an average gradient by the root of an average squared gradient, its size depends on how consistent the gradients are, not on their scale. Multiply every gradient by 1,000 and $\hat{m}$ grows by 1,000 while $\sqrt{\hat{v}}$ does too: the step is unchanged. Kingma and Ba (2014, section 2.1) show that the step is at most about $\eta$ in common cases, and at most $\eta(1-\beta_1)/\sqrt{1-\beta_2}$ (about $3.2\,\eta$ with the defaults) in the worst case, which needs a very sparse gradient. This is why the learning rate sets a trust region: how far a parameter may move per step.
+Because the update divides an average gradient by the root of an average squared gradient, its size depends on how consistent the gradients are, not on their scale. Multiply every gradient by 1,000 and $\hat{m}$ grows by 1,000 while $\sqrt{\hat{v}}$ does too: the step is unchanged. Kingma and Ba (2014, section 2.1) argue that the step is about $\eta$ in common cases, and that a very sparse gradient gives at most $\eta(1-\beta_1)/\sqrt{1-\beta_2}$, about $3.2\,\eta$ with the defaults. That is not a true worst case: a gradient that keeps growing, about 11% per step with the defaults, pushes the step to about $7\,\eta$ (the code below shows both). So the learning rate sets an *approximate* trust region: roughly how far a parameter may move per step.
 
 </Deeper>
 
@@ -78,21 +78,21 @@ Because the update divides an average gradient by the root of an average squared
 
 <WidgetFrame
   question="How does Adam move through a curved valley compared with its parents?"
-  tryThis="Each optimizer starts at a learning rate that works reasonably on Rosenbrock. Adam reaches the minimum; try to tune momentum or RMSProp to match it. Then add gradient noise and watch which paths stay usable."
+  tryThis="Each optimizer starts near a good learning rate for Rosenbrock. Adam reaches the minimum. Momentum can match it with tuning; RMSProp cannot, and its huge first step is the cold start that Adam's bias correction removes. Then add gradient noise and watch which paths stay usable."
   fidelity="real"
 >
   <OptimizerPlayground client:visible surface="rosenbrock" optimizers={['gd', 'momentum', 'rmsprop', 'adam']} show={['momentum', 'rmsprop', 'adam']} lr={{ momentum: 0.0005, rmsprop: 0.1, adam: 0.1 }} />
 </WidgetFrame>
 
 - **The defaults are a starting point, not a law.** Language-model runs commonly lower $\beta_2$: LLaMA used $\beta_1 = 0.9$, $\beta_2 = 0.95$ (Touvron et al., 2023). A shorter memory for $v$ lets the denominator catch up faster when gradient sizes change.
-- **Loss spikes after a long calm stretch:** a parameter's gradient has been tiny, so $\hat{v}$ shrank, and a sudden large gradient produces a step far bigger than usual. Warmup, gradient clipping and a lower $\beta_2$ are the usual defences (<C id="learning-rate-warmup" />, <C id="gradient-clipping" />, <C id="loss-spikes" />).
-- **Adam costs memory.** It stores $m$ and $v$ for every parameter: two extra numbers per weight. For large models this optimizer state rivals the weights themselves, which motivates memory-saving variants such as <C id="adafactor" />.
+- **Loss spikes after a long calm stretch:** a parameter's gradient has been tiny, so $\hat{v}$ shrank, and a sudden or growing large gradient produces a step several times bigger than usual. Warmup, gradient clipping and a lower $\beta_2$ are the usual defences (<C id="learning-rate-warmup" />, <C id="gradient-clipping" />, <C id="loss-spikes" />).
+- **Adam costs memory.** It stores $m$ and $v$ for every parameter: two extra numbers per weight. This optimizer state is twice the size of the weights, four times with 32-bit moments for 16-bit weights, which motivates memory-saving variants such as <C id="adafactor" />.
 - **Adding an L2 penalty to Adam's loss does not do what it does with SGD.** The penalty's gradient gets divided by $\sqrt{\hat{v}}$ like everything else. <C id="adamw" /> fixes this.
 
 ## Reality check
 
 <RealityCheckNote id="adam-convergence">
-Reddi et al. (2018) built a simple convex problem on which Adam converges to the worst possible answer, and proposed AMSGrad, which keeps the largest v seen so far, to restore the guarantee. Yet practitioners kept Adam: AdamW with tuned betas, warmup and clipping still trains most large language models.
+Reddi et al. (2018) built simple convex problems, one for any choice of β₁ < √β₂ (the defaults included), on which Adam does not converge to the optimum; in the simplest it ends at the worst point. They proposed AMSGrad, which keeps the largest v seen so far and comes with a convergence guarantee for convex problems under a decaying step size (its proof was later corrected by Phuong and Phong, 2019). Yet practitioners kept Adam: AdamW with tuned betas, warmup and clipping still trains most openly documented large language models.
 </RealityCheckNote>
 
 ## Check yourself
@@ -131,6 +131,11 @@ print(round(adam_steps([1.0] * 1000)[-1], 2))      # 1.0: corrected steps are st
 print(round(adam_steps([100.0] * 1000)[-1], 2))    # 1.0: gradient scale cancels out
 flip = adam_steps([1.0, -1.0] * 500)
 print(round(abs(flip[-1]), 3))                     # 0.053: flip-flopping barely moves
+
+print(round(max(raw), 2), int(np.argmax(raw)) + 1)  # 6.57 12: uncorrected peak, at step 12
+sparse = adam_steps([0.0] * 4999 + [1.0])           # silence, then one gradient
+growing = adam_steps([0.001] * 4850 + [0.001 * 1.11**k for k in range(1, 151)])
+print(round(max(sparse), 2), round(max(growing), 2))   # 3.15 7.25: a growing gradient beats the "worst case"
 ```
 
 In PyTorch: `torch.optim.Adam(params, lr=1e-3, betas=(0.9, 0.999), eps=1e-8)`.

@@ -34,7 +34,7 @@ import OptimizerPlayground from '@/widgets/OptimizerPlayground';
 
 Keep a running tally, for each parameter, of how much it has been pushed so far. Divide each new push by the square root of that tally. Parameters that have been pushed hard get gentler steps; parameters that have barely moved get relatively bigger ones. Steep directions slow down and shallow directions speed up, without anyone tuning them separately.
 
-Where the analogy breaks: the tally only ever grows, so every parameter's steps keep shrinking, even when it would be better to keep moving. That is the problem <C id="rmsprop" /> was built to fix.
+Where the analogy breaks: the tally only ever grows, so every parameter's steps keep shrinking, even when it would be better to keep moving. That is the problem <C id="rmsprop" /> fixes.
 
 ## Picture
 
@@ -75,15 +75,15 @@ Dividing each coordinate by its own number is multiplying the gradient by a diag
 
 <WidgetFrame
   question="When does per-parameter scaling help?"
-  tryThis="Compare the aligned valley with the tilted narrow valley, then look at how AdaGrad's steps shrink on Rosenbrock."
+  tryThis="Compare the aligned valley with the tilted narrow valley, then look at Rosenbrock: one huge early gradient fills AdaGrad's sum, and its steps never recover."
   fidelity="real"
 >
   <OptimizerPlayground client:visible surface="aligned" optimizers={['gd', 'adagrad']} show={['gd', 'adagrad']} />
 </WidgetFrame>
 
 - **Rare features learn quickly.** Parameters with small or infrequent gradients keep large step sizes, which is why AdaGrad worked well for sparse problems such as word features.
-- **Training slows to a crawl over long runs:** the running sum only grows, so every step size keeps shrinking roughly like $1/\sqrt{t}$. For the long runs of deep learning, that decay is usually too aggressive; this is the problem <C id="rmsprop" /> fixes.
-- **The base learning rate can be larger than for SGD.** AdaGrad's first step moves each parameter by about $\eta$, whatever the gradient's size, so $\eta$ sets a distance rather than a multiplier.
+- **Training slows to a crawl over long runs:** the running sum only grows, so every step size keeps shrinking, roughly like $1/\sqrt{t}$ when gradients keep a steady size. For the long runs of deep learning, that decay is usually too aggressive; this is the problem <C id="rmsprop" /> fixes.
+- **The learning rate means something different.** AdaGrad's first step moves each parameter by about $\eta$, whatever the gradient's size, so $\eta$ sets a distance per step rather than a multiplier on the gradient. A good value does not carry over from SGD.
 
 ## Check yourself
 

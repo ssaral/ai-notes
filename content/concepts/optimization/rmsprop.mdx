@@ -28,7 +28,7 @@ import OptimizerPlayground from '@/widgets/OptimizerPlayground';
 
 ## Why it exists
 
-<C id="adagrad" /> divides each step by the square root of a sum that only grows, so its steps shrink forever. In a long training run, that is fatal: after enough steps the model barely moves, even if it is far from a good solution. RMSProp, proposed by Hinton in a 2012 lecture rather than a paper, keeps AdaGrad's per-parameter scaling but forgets old gradients.
+<C id="adagrad" /> divides each step by the square root of a sum that only grows, so its steps shrink forever. In a long training run that is often crippling: after enough steps the model barely moves, even if it is far from a good solution. RMSProp was presented in Hinton's 2012 lecture course (credited there to Tijmen Tieleman) rather than in a paper, as a mini-batch version of an older method, rprop. In hindsight it is AdaGrad with forgetting (Goodfellow et al., 2016): it keeps AdaGrad's per-parameter scaling but forgets old gradients.
 
 ## Plain-words intuition
 
@@ -38,7 +38,7 @@ Where the analogy breaks: "recent" has a definite length. With the decay rate $\
 
 ## Picture
 
-<Figure caption="With the same gradient every step, AdaGrad's step size keeps falling like 1 over the square root of the step count, while RMSProp's settles at a constant level after a handful of steps.">
+<Figure caption="With the same gradient every step, AdaGrad's step size keeps falling like 1 over the square root of the step count, while RMSProp's settles at a constant level within a few dozen steps.">
   <StepScale />
 </Figure>
 
@@ -71,7 +71,7 @@ Because $v$ starts at zero, its first values underestimate the true mean square,
 
 <WidgetFrame
   question="How do AdaGrad and RMSProp differ on a long, curved valley?"
-  tryThis="Both start with the same learning rate, 0.1, and take the same first step. AdaGrad's steps fade as its sum grows and it stalls partway along the valley; RMSProp keeps moving. Lower β₂ to make RMSProp forget faster."
+  tryThis="Both start with the same learning rate, 0.1. RMSProp's first step is ten times larger, the cold start described above (β₂ starts at 0.99 here). Then AdaGrad's steps fade as its sum grows and it stalls partway along the valley, while RMSProp keeps moving. Lower β₂ to make RMSProp forget faster."
   fidelity="real"
 >
   <OptimizerPlayground client:visible surface="rosenbrock" optimizers={['gd', 'adagrad', 'rmsprop']} show={['adagrad', 'rmsprop']} lr={{ adagrad: 0.1, rmsprop: 0.1 }} />
@@ -86,13 +86,13 @@ Because $v$ starts at zero, its first values underestimate the true mean square,
 <details>
 <summary>A parameter's gradients suddenly become 10 times larger and stay that way. What happens to its RMSProp step after the average catches up?</summary>
 
-Almost nothing changes: √v also grows tenfold, so gradient divided by √v is back to about the same size. RMSProp responds to changes in direction, not to changes in scale.
+Once the average has caught up, almost nothing: √v also grows tenfold, so gradient divided by √v is back to about the same size. Right after the jump the step is briefly larger (about 3 times, with β₂ = 0.9), until the average catches up. RMSProp is insensitive to a lasting change of scale.
 </details>
 
 <details>
 <summary>With β₂ = 0.99, roughly how many recent steps does the average mostly reflect?</summary>
 
-About 100. An exponential moving average with decay β has an effective memory of about 1 / (1 − β) steps.
+About 100. An exponential moving average with decay β₂ has an effective memory of about 1 / (1 − β₂) steps.
 </details>
 
 ## Minimal code
@@ -112,6 +112,10 @@ def step_sizes(steps, beta2=0.9):
 
 print(step_sizes(1000))   # (0.032, 3.162, 1.0)
 # AdaGrad's step has faded; RMSProp's first step was large, its last is steady
+
+v = 1.0                                           # settled on gradients of 1; then g jumps to 10
+v = 0.9 * v + 0.1 * 10.0**2
+print(round(10.0 / np.sqrt(v), 2))                # 3.03: briefly about 3 times the usual step
 ```
 
 In PyTorch: `torch.optim.RMSprop(params, lr=0.001, alpha=0.99)`, where `alpha` is β₂.
