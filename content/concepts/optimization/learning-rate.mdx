@@ -36,20 +36,20 @@ Where the analogy breaks: the safe stride is not one number for the whole landsc
 
 ## Picture
 
-<Figure caption="On L(θ) = θ², learning rates below 0.5 shrink the loss smoothly, between 0.5 and 1 they overshoot but still converge, and above 1 the loss grows without limit.">
+<Figure caption="On L(θ) = θ², the loss falls at every learning rate below 1: below 0.5 θ approaches the minimum from one side, between 0.5 and 1 it overshoots and flips sign each step while the loss still falls. Above 1 the loss grows without limit and leaves the chart.">
   <LrCurves />
 </Figure>
 
 ## The equation, decoded
 
-On a quadratic loss, each direction of the parameters behaves on its own. Along a direction whose curvature (second derivative) is $\lambda_i$, one step of gradient descent multiplies the distance to the minimum by the same factor every time:
+On a quadratic loss there are special directions, the principal axes of the bowl, along which the parameters move independently of each other (<C id="conditioning" /> shows how to find them). Along an axis whose curvature (second derivative) is $\lambda_i$, one step of gradient descent multiplies the signed offset from the minimum by the same factor every time:
 
 <Eq
-  tex="\text{distance}_{t+1} = \left(1 - \ta{\eta}\,\tb{\lambda_i}\right)\, \text{distance}_t"
-  read="each step shrinks the distance by a fixed factor that depends on the learning rate times the curvature."
+  tex="\text{offset}_{t+1} = \left(1 - \ta{\eta}\,\tb{\lambda_i}\right)\, \text{offset}_t"
+  read="each step multiplies the offset from the minimum by a fixed factor that depends on the learning rate times the curvature; a negative factor means the parameter jumps to the other side."
   terms={[
     { tex: '\\eta', symbol: 'η', meaning: 'the learning rate' },
-    { tex: '\\lambda_i', symbol: 'λᵢ', meaning: 'the curvature along direction i (an eigenvalue of the Hessian)' },
+    { tex: '\\lambda_i', symbol: 'λᵢ', meaning: 'the curvature (second derivative) along principal axis i' },
   ]}
 />
 
@@ -59,9 +59,9 @@ $$
 0 < \eta < \frac{2}{\lambda_{\max}}
 $$
 
-where $\lambda_{\max}$ is the steepest curvature. Between $1/\lambda_{\max}$ and $2/\lambda_{\max}$ the factor is negative: the parameters overshoot and flip side on every step, while still closing in.
+where $\lambda_{\max}$ is the steepest curvature. Between $1/\lambda_{\max}$ and $2/\lambda_{\max}$ the factor along the steepest axis is negative: the parameters overshoot and flip side on every step, while still closing in, and the loss still falls at every step.
 
-**Worked example.** For $L(\theta) = \theta^2$ the curvature is $\lambda = 2$, so the limit is $\eta < 2/2 = 1$, and the factor is $1 - 2\eta$. With $\theta_0 = 3$:
+**Worked example.** For $L(\theta) = \theta^2$ there is one direction, with curvature $\lambda_{\max} = 2$, so the limit is $\eta < 2/2 = 1$, and the factor is $1 - 2\eta$. With $\theta_0 = 3$:
 
 - $\eta = 0.05$: factor $0.9$. Loss $9 \to 7.29 \to 5.90$: steady but slow.
 - $\eta = 0.45$: factor $0.1$. Loss $9 \to 0.09 \to 0.0009$: very fast.
@@ -78,15 +78,15 @@ With curvatures between $\lambda_{\min}$ and $\lambda_{\max}$, the slowest direc
 
 <WidgetFrame
   question="Where is the edge between fast and unstable?"
-  tryThis="On the round bowl, the steepest curvature is 2, so the limit is a learning rate of 1. Push the slider past it and watch the path fly off."
+  tryThis="On this bowl, the steepest curvature is 2, so the limit is a learning rate of 1. Push the slider past it and watch the path fly off."
   fidelity="real"
 >
   <OptimizerPlayground client:visible surface="bowl" optimizers={['gd']} show={['gd']} lockSurface />
 </WidgetFrame>
 
 - **The loss goes to NaN or jumps up early:** the learning rate is above the stability limit for the steepest direction. Lower it, or start low and raise it gradually (<C id="learning-rate-warmup" />).
-- **The loss falls in a long, slow, straight line:** the learning rate is far below the limit. Try values roughly 3 times larger until training becomes unstable, then back off.
-- **The loss bounces but trends down:** you are between half the limit and the limit. This is often the fastest regime, but noise can tip it over.
+- **The loss falls slowly and steadily, never wobbling:** the learning rate is far below the limit. Search upward on a log scale, for example in steps of about 3 times, until training becomes unstable, then back off.
+- **The parameters zig-zag but the loss still falls every step:** you are between half the limit and the limit, often the fastest regime. If the loss itself bounces in full-batch training, some direction is at or past the limit; with minibatches, gradient noise also makes it bounce.
 - **The right value changes over training.** That is why real runs use <C id="learning-rate-schedules" /> rather than one fixed number, and why the right value depends on the <C id="batch-size" /> (<C id="lr-batch-scaling" />).
 
 ## Check yourself
@@ -94,7 +94,7 @@ With curvatures between $\lambda_{\min}$ and $\lambda_{\max}$, the slowest direc
 <details>
 <summary>A loss has curvatures 4 and 0.1 in two directions. What is the largest stable learning rate, and which direction will be slow?</summary>
 
-The limit is 2/4 = 0.5, set by the steep direction. Even at η = 0.49, the flat direction shrinks only by a factor of 1 − 0.49 × 0.1 ≈ 0.95 per step, so it takes many steps.
+The limit is 2/4 = 0.5, set by the steep direction. At η = 0.45 the steep direction's factor is 1 − 0.45 × 4 = −0.8, but the flat one's is 1 − 0.45 × 0.1 = 0.955: about 50 steps for every tenfold reduction, against about 10 for the steep one. No stable learning rate does better than a factor of 0.95 per step here, the (κ − 1)/(κ + 1) of the box above with κ = 40.
 </details>
 
 <details>
@@ -119,6 +119,9 @@ for lr in [0.05, 0.45, 0.9, 1.05]:
 # 0.45 [9.0, 0.09, 0.0009, 0.0, 0.0]
 # 0.9 [9.0, 5.76, 3.6864, 2.3593, 1.5099]
 # 1.05 [9.0, 10.89, 13.1769, 15.944, 19.2923]
+
+import math                                # curvatures 4 and 0.1 at lr = 0.45: steps per tenfold reduction
+print([round(math.log(0.1) / math.log(abs(1 - 0.45 * c)), 1) for c in (4, 0.1)])   # [10.3, 50.0]
 ```
 
 In a framework the learning rate is the `lr` argument of every optimizer, for example `torch.optim.SGD(params, lr=0.1)`.

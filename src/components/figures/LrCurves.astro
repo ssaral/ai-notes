@@ -7,7 +7,7 @@ import { RUN_COLORS } from '../../lib/palette';
 const runs = [
   { eta: 0.05, label: 'η = 0.05: too small, crawls' },
   { eta: 0.45, label: 'η = 0.45: fast' },
-  { eta: 0.9, label: 'η = 0.9: overshoots back and forth, still converges' },
+  { eta: 0.9, label: 'η = 0.9: θ overshoots and flips sign each step; the loss still falls' },
   { eta: 1.05, label: 'η = 1.05: too large, diverges' },
 ];
 const series = runs.map((r, i) => {
