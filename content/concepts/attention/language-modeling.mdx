@@ -34,8 +34,8 @@ Where the analogy breaks: the model does not guess one word. It spreads its bet 
 
 ## Picture
 
-<Figure caption="A counting model's prediction for the word after 'the', from the small corpus used on these pages: a probability for every word it has seen in that position.">
-  <NextTokenBars />
+<Figure kind="synthetic" caption="A counting model's prediction for the word after 'the', from the toy corpus of the worked example below: a probability for every word it has seen in that position, and zero for every other.">
+  <NextTokenBars corpus={"the cat sat on the mat . the dog sat on the rug .\nthe cat saw the dog . the dog saw the cat ."} />
 </Figure>
 
 ## The equation, decoded
@@ -50,20 +50,20 @@ Where the analogy breaks: the model does not guess one word. It spreads its bet 
   ]}
 />
 
-This is the chain rule of probability, so it is exact, not an approximation: every distribution over texts can be written this way. A language model is a learned function from a context to a distribution over the next token, trained by minimizing <C id="cross-entropy-loss" /> on real text. The labels come free from the text itself, which is why it counts as <C id="self-supervised-learning" />.
+This is the chain rule of probability, so it is exact, not an approximation: every distribution over texts can be written this way (for texts of varying length, the last prediction is an end-of-text token). A language model is a learned function from a context to a distribution over the next token, trained by minimizing <C id="cross-entropy-loss" /> on real text. The labels come free from the text itself, which is why it counts as <C id="self-supervised-learning" />.
 
-**Worked example.** In a 26-token toy corpus, "the" is followed by "cat" 3 times out of 8, so a counting model gives $P(\text{cat} \mid \text{the}) = 0.375$. Multiplying six such probabilities gives the sentence "the cat sat on the rug ." a probability of 0.0156: an average loss of 0.693 per token, or a <C id="perplexity" /> of 2.0, as if the model were choosing between two equally likely tokens at every step.
+**Worked example.** In a 26-token toy corpus, "the" is followed by "cat" 3 times out of 8, so a counting model gives $P(\text{cat} \mid \text{the}) = 0.375$. Multiplying six such probabilities gives the sentence "the cat sat on the rug ." a probability of 0.0156, given that it starts with "the": an average loss of 0.693 per token, or a <C id="perplexity" /> of 2.0, as if the model were choosing between two equally likely tokens at every step.
 
 <Deeper title="Loss, bits and Shannon's estimate">
 
-Measured in bits instead of nats (divide by $\ln 2$), the average loss is the number of bits per token needed to encode the text with the model's probabilities: a better language model is a better compressor. Shannon's guessing experiments put ordinary English at roughly one bit per letter once long-range context is used (Shannon, 1951). The loss of a language model can approach the true entropy of the text but never go below it (<C id="entropy" />).
+Measured in bits instead of nats (divide by $\ln 2$), the average loss is the number of bits per token needed to encode the text with the model's probabilities: a better language model is a better compressor. Shannon's guessing experiments put ordinary English at roughly one bit per letter once long-range context is used (Shannon, 1951). On average over text from the true source, the loss of a language model can approach the entropy of the text but not go below it (<C id="entropy" />). Per-letter and per-token figures differ by the number of letters per token (<C id="perplexity" />).
 
 </Deeper>
 
 ## What it does in training
 
-- **One sentence gives many training examples.** Every position is a prediction problem: a sequence of 1,000 tokens provides 1,000 next-token predictions at once (<C id="next-token-pretraining" />).
-- **Counting models run out of data fast.** A model that conditions on the previous few words by counting has never seen most contexts it meets; neural language models share what they learn between similar contexts (<C id="neural-language-models" />).
+- **One sentence gives many training examples.** Every position is a prediction problem: a sequence of 1,000 tokens provides 999 next-token predictions at once (1,000 with a start-of-text token) (<C id="next-token-pretraining" />).
+- **Counting models run out of data fast.** A model that conditions on the previous few words by counting often meets contexts it has never seen, and more often the longer the context; neural language models share what they learn between similar contexts (<C id="neural-language-models" />).
 - **Generation is repeated prediction.** Sample a token from the predicted distribution, append it, predict again (<C id="autoregressive-decoding" />). How the token is chosen, greedily or by sampling with a temperature, changes the output a lot (<C id="sampling-temperature" />).
 - **A good language model is not automatically a good assistant.** It predicts what text tends to come next, not what is true or helpful; making it an assistant is the job of post-training (<C id="sft" />).
 
@@ -103,6 +103,7 @@ print(round(p_next("the", "cat"), 3), round(p_next("sat", "on"), 3))   # 0.375 1
 print(round(math.exp(logp), 4), round(-logp / n, 3), round(math.exp(-logp / n), 2))
 # 0.0156 0.693 2.0     probability, loss per token, perplexity
 print(p_next("cat", "rug"))                 # 0.0: never seen, so impossible
+print(round(math.log(50_000), 2))           # 10.82: an untrained model's loss, check yourself
 ```
 
 In PyTorch the loss is `cross_entropy(logits[:, :-1].flatten(0, 1), tokens[:, 1:].flatten())`: predictions at each position against the token one step later.

@@ -1,11 +1,13 @@
 ---
-// What a counting (bigram) model predicts after one word, from the small
-// corpus used on these pages: P(next word | previous word).
+// What a counting (bigram) model predicts after one word: P(next word | previous word).
+// The corpus is the page's own (the `corpus` prop), or the tokenization pages' sample text.
+// Every next word is drawn, so the bars sum to 1.
 import { SAMPLE_CORPUS } from '../../lib/bpe';
 import { RUN_COLORS } from '../../lib/palette';
 
 const prev = Astro.props.prev ?? 'the';
-const lines = SAMPLE_CORPUS.split('\n').map((l) => l.trim().split(/\s+/));
+const corpus: string = Astro.props.corpus ?? SAMPLE_CORPUS;
+const lines = corpus.split('\n').map((l) => l.trim().split(/\s+/));
 const counts = new Map<string, number>();
 let total = 0;
 for (const words of lines) {
@@ -15,7 +17,7 @@ for (const words of lines) {
     total++;
   }
 }
-const top = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8);
+const top = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 const W = 460;
 const rowH = 26;
 const H = top.length * rowH + 8;
@@ -29,7 +31,7 @@ const maxP = top[0][1] / total;
       <g>
         <text x="92" y={i * rowH + 18} text-anchor="end" class="fig-node-text">{w}</text>
         <rect x="100" y={i * rowH + 5} width={((c / total) / maxP) * 300} height="17" rx="3" fill={RUN_COLORS[0]} />
-        <text x={108 + ((c / total) / maxP) * 300} y={i * rowH + 18} class="fig-tick">{(c / total).toFixed(2)}</text>
+        <text x={108 + ((c / total) / maxP) * 300} y={i * rowH + 18} class="fig-tick">{(c / total).toFixed(3)}</text>
       </g>
     ))}
   </svg>
