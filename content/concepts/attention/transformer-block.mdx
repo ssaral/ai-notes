@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: [residual-stream, normalization]
 aliases: [transformer-layer, pre-ln-block]
-sources: [vaswani-2017, he-2016, ba-2016, xiong-2020, radford-2019]
+sources: [vaswani-2017, he-2016, ba-2016, xiong-2020, radford-2019, openai-gpt2-code, wortsman-2023]
 last_reviewed: 2026-12-10
 ---
 
@@ -48,18 +48,18 @@ The pre-norm block used by GPT-2 and most later models:
   terms={[
     { tex: "x, x', x''", symbol: 'x', meaning: 'the token vectors: the residual stream before, between and after the two steps' },
     { tex: '\\mathrm{MHA}', symbol: 'MHA(·)', meaning: 'multi-head attention, with the causal mask in a language model' },
-    { tex: '\\mathrm{LN}', symbol: 'LN(·), FFN(·)', meaning: 'layer normalization: rescale each token vector to zero mean and unit spread, then apply a learned scale' },
+    { tex: '\\mathrm{LN}', symbol: 'LN(·), FFN(·)', meaning: 'layer normalization: rescale each token vector to zero mean and unit spread, then apply a learned scale and shift (each LN in the block has its own)' },
     { tex: '\\mathrm{FFN}', symbol: 'LN(·), FFN(·)', meaning: 'the feed-forward block: an MLP with a hidden layer about 4 times wider than d, applied to each token separately' },
   ]}
 />
 
-The "+ x" terms are <C id="residual-connections" /> (He et al., 2016): each sub-layer learns a correction to its input rather than a replacement. A block whose output weights are zero is exactly the identity, so a deep stack starts close to a shallow one and stays trainable.
+The "+ x" terms are <C id="residual-connections" /> (He et al., 2016): each sub-layer learns a correction to its input rather than a replacement. A block whose output weights (and biases) are zero is exactly the identity. Initializing them small, as GPT-2 does by scaling them by 1/√N for N residual layers (Radford et al., 2019), keeps a deep stack close to a shallow one at the start, and the residual path carries the input through unchanged.
 
-**Worked example.** At width $d = 768$, attention has $4d^2$ weights (queries, keys, values, output) and the feed-forward block $2 \times d \times 4d = 8d^2$, together $12d^2 = 7{,}077{,}888$ per block, plus a few thousand biases and normalization gains. Two thirds of the block's parameters are in the feed-forward part.
+**Worked example.** At width $d = 768$, attention has $4d^2$ weights (queries, keys, values, output) and the feed-forward block $2 \times d \times 4d = 8d^2$, together $12d^2 = 7{,}077{,}888$ per block, plus about ten thousand biases and normalization parameters. Two thirds of the block's parameters are in the feed-forward part.
 
 <Deeper title="Post-norm, pre-norm and warmup">
 
-The original transformer normalized after adding the residual, $\mathrm{LN}(x + \mathrm{MHA}(x))$ ("post-norm"). Xiong et al. (2020) showed that at initialization this makes gradients near the output large, so post-norm transformers need a careful <C id="learning-rate-warmup" />; moving the normalization inside the residual branch ("pre-norm", as above) keeps gradients well-behaved and can train without warmup. GPT-2 moved layer normalization to the input of each sub-block and added a final one after the last block (Radford et al., 2019). Many recent models replace layer norm with the cheaper <C id="rmsnorm" />.
+The original transformer normalized after adding the residual, $\mathrm{LN}(x + \mathrm{MHA}(x))$ ("post-norm"). Xiong et al. (2020) showed that at initialization this makes gradients near the output large, so post-norm transformers need a careful <C id="learning-rate-warmup" />; moving the normalization inside the residual branch ("pre-norm", as above) keeps gradients well-behaved and trained without warmup in their experiments; pre-norm language models still usually use a short warmup. GPT-2 moved layer normalization to the input of each sub-block and added a final one after the last block (Radford et al., 2019; placement as in the released code). Many recent models replace layer norm with the cheaper <C id="rmsnorm" />.
 
 </Deeper>
 
@@ -68,14 +68,14 @@ The original transformer normalized after adding the residual, $\mathrm{LN}(x + 
 - **The block is the unit of scale.** A transformer is this block repeated: GPT-2's sizes range from 12 blocks of width 768 to 48 blocks of width 1,600 (Radford et al., 2019). Depth and width are the main knobs of model size (<C id="parameter-count-flops" />).
 - **The feed-forward block is where most parameters live,** and it is the part replaced by many experts in <C id="mixture-of-experts" /> models. Its activation is usually GELU or a gated variant such as <C id="swiglu" />.
 - **The residual stream is the model's working memory.** Every block reads from and writes to the same vectors, which is why interpretability work studies what is written where (<C id="residual-stream" />).
-- **Loss spikes in deep stacks** often trace back to activations growing along the residual stream; normalization placement, initialization and learning rate are the usual suspects (<C id="loss-spikes" />).
+- **Loss spikes in deep stacks** are often traced to logits that grow, in attention and at the output (Wortsman et al., 2023); normalization placement, initialization and learning rate are the usual suspects (<C id="loss-spikes" />).
 
 ## Check yourself
 
 <details>
 <summary>In a pre-norm block, what is the output if both the attention output projection and the second feed-forward matrix are all zeros?</summary>
 
-The input, unchanged: both branches add zero to the residual stream. This is why stacking many freshly initialized blocks does not destroy the signal.
+The input, unchanged: both branches add zero to the residual stream. Real initializations make these weights small rather than zero, so a fresh deep stack starts close to this: the residual path carries the signal through.
 </details>
 
 <details>
@@ -119,6 +119,7 @@ x = rng.normal(size=(T, d))
 print(block(x, params(1.0)).shape)                        # (4, 8): same shape in and out
 print(np.allclose(block(x, params(0.0)), x))              # True: zero output weights = identity
 print(12 * 768 ** 2)                                      # 7077888 weights per block at d = 768
+print(4 * 768 + 5 * 768 + 4 * 768)                        # 9984: biases (4d + 5d) and two norms (4d)
 ```
 
 In PyTorch: `torch.nn.TransformerEncoderLayer(d_model=768, nhead=12, dim_feedforward=3072, norm_first=True)`, used with a causal mask.

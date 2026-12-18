@@ -18,7 +18,7 @@ const L = Astro.props.layers ?? 12;
       </g>
     ))}
     <rect x="80" y="326" width="400" height="34" rx="8" class="fig-node" />
-    <text x="280" y="348" text-anchor="middle" class="fig-node-text">token embedding + position information</text>
+    <text x="280" y="348" text-anchor="middle" class="fig-node-text">token embedding (+ position, in GPT-2)</text>
     <rect x="80" y="190" width="400" height="120" rx="10" class="fig-node" stroke-dasharray="5 4" />
     {[0, 1, 2].map((k) => (
       <rect x="110" y={276 - k * 36} width="340" height="26" rx="6" class="fig-node" />
