@@ -1,7 +1,7 @@
 ---
 id: weight-decay-without-overfitting
 title: Weight decay helps even when nothing overfits
-summary: In single-epoch pretraining there is little overfitting to prevent, yet weight decay still improves results, mainly through optimization dynamics.
+summary: In single-epoch pretraining there is little overfitting to prevent, yet weight decay still improves the final loss, mainly through optimization dynamics.
 claim: Weight decay is a regularizer that prevents overfitting.
 confidence: likely
 status: draft
@@ -10,34 +10,42 @@ last_reviewed: 2026-12-10
 ---
 
 import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import WeightDecayCrossing from '@/components/figures/WeightDecayCrossing.astro';
 
 ## What actually happens
 
-Large language models usually see each training example about once, so their training and validation losses stay close together: there is little overfitting for a regularizer to prevent. Yet they are trained with substantial weight decay (LLaMA used 0.1 with AdamW), and removing it makes results worse. D'Angelo et al. (2024) find that in this regime, weight decay lowers the *training* loss itself and makes training more stable, which a regularizer in the classical sense should not do.
+Large language models usually see each training example about once, so their training and validation losses stay close together: there is little overfitting for a regularizer to prevent. Yet they are trained with substantial weight decay (LLaMA used 0.1 with AdamW). In a controlled study with GPT-2-small (124M parameters, trained on OpenWebText), D'Angelo et al. (2024) find that weight decay makes the *training* loss end lower once the learning rate has decayed, although it is higher for most of the run. It also prevents late-training loss divergences in bfloat16 mixed precision. A regularizer in the classical sense should do neither.
 
 ## Why
 
-Classically, <C id="weight-decay" /> pulls weights toward zero so the model cannot fit quirks of a small dataset (Krogh and Hertz, 1991). In modern training it also changes how the optimizer moves: it keeps the size of the weights in check, which changes the effective step size of layers followed by normalization, and it interacts with the learning-rate schedule. D'Angelo et al. describe its effect in near-one-epoch training as balancing the bias and variance of stochastic optimization; for vision models trained for many epochs, they find it works by strengthening the implicit regularization of SGD noise. In both settings, they conclude, it acts through the training dynamics rather than as an explicit penalty.
+Classically, <C id="weight-decay" /> pulls weights toward zero so the model cannot fit quirks of a small dataset (Krogh and Hertz, 1991). In modern training it also changes how the optimizer moves. Many weights feed into a normalization layer, which undoes their overall size, so only their direction matters. For such weights a step of fixed length turns the direction less when the weights are large. Using sign descent as a stand-in for Adam, D'Angelo et al. show that the step that matters is the learning rate divided by the weights' size, $\eta_t / \lVert \theta_t \rVert$: an *effective learning rate*. Weight decay keeps $\lVert \theta_t \rVert$ small, so the effective rate stays high early on (faster but noisier progress, hence the higher loss) and then falls with the schedule, ending the run with less noise. It acts like a learning-rate schedule of its own.
+
+D'Angelo et al. describe this near-one-epoch effect as balancing the bias and variance of stochastic optimization; for vision models trained for many epochs, they find it works by strengthening the implicit regularization of SGD noise. In both settings, they conclude, it acts through the training dynamics rather than as an explicit penalty.
 
 ## The resolving picture
 
-Keep both roles in mind. When data is scarce and reused many times, weight decay still regularizes in the textbook sense. When data is plentiful and seen once, the same knob is mostly an optimization setting: tune it together with the learning rate and schedule, and judge it by the training loss, not only by the gap between training and validation.
+<Figure kind="sketch" caption="The shape of D'Angelo et al.'s (2024) result for GPT-2-small with a cosine schedule (a sketch, not their data). With weight decay the training loss is higher for most of the run, because the effective learning rate stays high; it ends lower once the learning rate has decayed.">
+  <WeightDecayCrossing />
+</Figure>
+
+Keep the roles apart. For linear and kernel models, an L2 penalty is a regularizer in the textbook sense. For deep networks, weight decay is mostly an optimization setting, whether the data is seen once or many times: tune it together with the learning rate and schedule, and judge it by the final loss after the learning rate has decayed, not mid-run.
 
 ## When the textbook claim still holds
 
-- **Small datasets and many epochs.** Fine-tuning on a few thousand examples, or classic image classification, can overfit; there weight decay does regularize.
-- **Plain linear and kernel models.** For these, an L2 penalty is exactly a regularizer with a well-understood effect.
+- **Plain linear and kernel models.** For these, an L2 penalty is exactly a regularizer with a well-understood effect (Krogh and Hertz, 1991).
+- **Deep networks trained for many epochs** do generalize better with weight decay, so "it prevents overfitting" is right about the outcome. D'Angelo et al. find the route is the training dynamics, with a higher training loss, rather than the penalty on the weights' size.
 
 ## Watch out for
 
-- **Judging weight decay only by the generalization gap.** In pretraining, its benefit shows up in the training loss.
-- **Copying a value without its optimizer.** The same coefficient means different things in `Adam` (an L2 penalty) and `AdamW` (decoupled decay), and its effect scales with the learning rate: <C id="adamw" />.
+- **Judging weight decay mid-run, or only by the generalization gap.** In pretraining its benefit shows up in the final training loss, after the learning rate has decayed. Comparing runs halfway through, or with a constant learning rate, can make weight decay look harmful.
+- **Copying a value without its optimizer.** In PyTorch, the same coefficient means different things in `Adam` (an L2 penalty, by default) and `AdamW` (decoupled decay), and in `AdamW` its effect scales with the learning rate: <C id="adamw" />.
 
 ## Evidence
 
-- D'Angelo, Andriushchenko, Varre and Flammarion (2024), *Why Do We Need Weight Decay in Modern Deep Learning?*: lower training loss and better stability for language models trained for about one epoch.
-- Krogh and Hertz (1991), *A Simple Weight Decay Can Improve Generalization*: the classical view.
-- Loshchilov and Hutter (2019): decoupled weight decay in Adam.
-- Touvron et al. (2023): weight decay 0.1 in a large pretraining run.
+- D'Angelo, Andriushchenko, Varre and Flammarion (2024), *Why Do We Need Weight Decay in Modern Deep Learning?*: GPT-2-small (124M) on OpenWebText for about one epoch; lower final training loss with weight decay, stable bfloat16 training, and the effective-learning-rate account.
+- Krogh and Hertz (1991), *A Simple Weight Decay Can Improve Generalization*: the classical view, for linear networks.
+- Touvron et al. (2023), *LLaMA*: weight decay 0.1 with AdamW in a large pretraining run, showing the practice (not its effect).
+- Loshchilov and Hutter (2019), *Decoupled Weight Decay Regularization*: why the coefficient behaves differently in Adam and AdamW (the "Watch out for" bullet).
 
-**Confidence: likely.** The practical effect is widely used and reported; the mechanism is an active research question.
+**Confidence: likely.** The practice is universal; the controlled evidence for the effect on pretraining is one study at small scale, and the mechanism is still studied.

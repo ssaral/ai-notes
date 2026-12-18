@@ -1,0 +1,40 @@
+---
+// A qualitative sketch of what D'Angelo et al. (2024) report for GPT-2-small
+// on OpenWebText with a cosine schedule: with weight decay the training loss
+// is higher for most of the run and ends lower once the learning rate decays.
+// The curves are hand-drawn shapes, not data.
+const W = 560;
+const H = 230;
+const left = 50;
+const right = 20;
+const top = 16;
+const bottom = 40;
+const sx = (f: number) => left + f * (W - left - right);
+const sy = (l: number) => top + (1 - l) * (H - top - bottom);
+// Shapes only: both fall; the run with decay sits higher until late, then drops below
+// as the learning rate (dashed) approaches its minimum.
+const curve = (fn: (f: number) => number) => Array.from({ length: 101 }, (_, i) => i / 100).map((f, i) => `${i ? 'L' : 'M'}${sx(f).toFixed(1)} ${sy(fn(f)).toFixed(1)}`).join('');
+const noWd = (f: number) => 0.25 + 0.65 * Math.exp(-5 * f) - 0.05 * f;
+const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+// Higher by a margin that opens early, then a late drop that crosses below near 80% of the run.
+const withWd = (f: number) => noWd(f) + 0.07 * (1 - Math.exp(-8 * f)) - 0.12 * smooth((f - 0.55) / 0.45);
+// The learning rate is drawn above the losses, on its own (unlabelled) scale.
+const lr = (f: number) => 0.55 + 0.42 * 0.5 * (1 + Math.cos(Math.PI * f));
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Sketch: training loss with weight decay is above the run without it for most of training and crosses below near the end as the learning rate decays">
+    <line x1={left} x2={W - right} y1={H - bottom} y2={H - bottom} class="fig-axis" />
+    <line x1={left} x2={left} y1={top} y2={H - bottom} class="fig-axis" />
+    <path d={curve(lr)} fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4 4" />
+    <text x={sx(0.06)} y={sy(lr(0.06)) - 6} class="fig-tick">learning rate (cosine, not to scale)</text>
+    <path d={curve(noWd)} fill="none" stroke="#e15759" stroke-width="2.4" />
+    <path d={curve(withWd)} fill="none" stroke="#4e79a7" stroke-width="2.4" />
+    <text x={(left + W - right) / 2} y={H - 10} text-anchor="middle" class="fig-label">training steps (cosine schedule)</text>
+    <text x="16" y={(top + H - bottom) / 2} text-anchor="middle" class="fig-label" transform={`rotate(-90 16 ${(top + H - bottom) / 2})`}>training loss</text>
+  </svg>
+  <ul class="fig-legend">
+    <li><span class="swatch" style="background:#e15759"></span>no weight decay</li>
+    <li><span class="swatch" style="background:#4e79a7"></span>with weight decay: higher for most of the run, lower at the end</li>
+  </ul>
+</div>
