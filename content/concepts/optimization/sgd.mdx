@@ -14,7 +14,7 @@ alternative_to: []
 tension: []
 threads: [noise-as-regularizer]
 aliases: [minibatch-sgd]
-sources: [robbins-monro-1951, bottou-curtis-nocedal-2018, keskar-2017]
+sources: [robbins-monro-1951, bottou-curtis-nocedal-2018, keskar-2017, shallue-2018]
 last_reviewed: 2026-12-09
 ---
 
@@ -28,7 +28,7 @@ import OptimizerPlayground from '@/widgets/OptimizerPlayground';
 
 ## Why it exists
 
-<C id="gradient-descent" /> needs the exact gradient of the loss, which is an average over every training example. With a few hundred examples that is fine. With billions of tokens, a single exact step would take longer than an entire training run should. Stochastic gradient descent replaces the exact gradient with an estimate from a small random sample, so each step costs the same no matter how big the dataset is.
+<C id="gradient-descent" /> needs the exact gradient of the loss, which is an average over every training example. With a few hundred examples that is fine. With billions of tokens, a single exact step would cost as much as the entire training run. Stochastic gradient descent replaces the exact gradient with an estimate from a small random sample, so each step costs the same no matter how big the dataset is.
 
 ## Plain-words intuition
 
@@ -63,13 +63,13 @@ The full loss is an average of per-example losses, $L = \frac{1}{N}\sum_i \ell_i
   ]}
 />
 
-Two facts make this work. On average the estimate is exactly right: $\mathbb{E}[g_B] = \nabla L$. And its noise shrinks as the batch grows: if a single example's gradient has variance $\sigma^2$, a batch average has variance $\sigma^2 / B$ (<C id="averaging-reduces-variance" />).
+Two facts make this work. On average the estimate is exactly right: $\mathbb{E}[g_B] = \nabla L$. And its noise shrinks as the batch grows: if a single example's gradient has variance $\sigma^2$, a batch average of $B$ examples drawn independently has variance $\sigma^2 / B$ (<C id="averaging-reduces-variance" />). Sampling without replacement, as a shuffled data loader does, gives slightly less.
 
 **Worked example.** Four examples with gradients $1, 3, -1, 5$ have a true average of $2$ and a variance of $\sigma^2 = 5$. A batch of two, drawn at random with replacement, can give any estimate from $-1$ to $5$. Over all 16 equally likely batches the estimates average exactly $2$, and their variance is $2.5$, which is $5/2$.
 
 <Deeper title="Why SGD still converges: the Robbins-Monro conditions">
 
-With a fixed learning rate, SGD does not settle at the minimum: the noise keeps kicking it, so it jitters inside a region whose size grows with $\eta$ and with the noise. Robbins and Monro (1951) showed that a stochastic approximation of this kind converges if the step sizes $\eta_t$ shrink over time so that $\sum_t \eta_t = \infty$ (steps are large enough in total to get anywhere) and $\sum_t \eta_t^2 < \infty$ (the noise they inject adds up to something finite). A schedule like $\eta_t \propto 1/t$ meets both. Modern training uses <C id="learning-rate-schedules" /> in the same spirit: large steps early, small steps at the end.
+With a fixed learning rate, SGD does not settle at the minimum: the noise keeps kicking it, so it jitters inside a region whose size grows with $\eta$ and with the noise. Robbins and Monro (1951) proved, for finding the root of a function in one dimension from noisy measurements, that this kind of stochastic approximation converges if the step sizes $\eta_t$ shrink over time so that $\sum_t \eta_t = \infty$ (steps are large enough in total to get anywhere) and $\sum_t \eta_t^2 < \infty$ (the noise they inject adds up to something finite). The same conditions give convergence of SGD on strongly convex losses (Bottou et al., 2018). A schedule like $\eta_t \propto 1/t$ meets both. Modern training uses <C id="learning-rate-schedules" /> in the same spirit: large steps early, small steps at the end.
 
 </Deeper>
 
@@ -86,7 +86,7 @@ With a fixed learning rate, SGD does not settle at the minimum: the noise keeps 
 - **The loss curve is jagged:** that is the batch-to-batch noise. Judge progress by a smoothed curve, or by the validation loss.
 - **The loss stops improving at a level that depends on the learning rate:** a constant learning rate leaves a noise floor. Lowering the learning rate late in training (a schedule) lets the loss go lower.
 - **More examples per step make the gradient more accurate, but not proportionally more useful.** Doubling the <C id="batch-size" /> halves the variance, yet past some point extra accuracy barely speeds training. That point is the <C id="critical-batch-size" />.
-- **The noise is not only a cost.** Small-batch SGD tends to end up in different solutions from large-batch training; one influential study found large batches favouring sharp minima that generalized worse (Keskar et al., 2017). See <C id="sharp-flat-minima" />.
+- **The noise is not only a cost.** Small-batch SGD tends to end up in different solutions from large-batch training; one influential study found large batches favouring sharp minima that generalized worse (Keskar et al., 2017). Later large-scale measurements found no such gap once the learning rate and other settings were re-tuned for each batch size (Shallue et al., 2018). See <C id="sharp-flat-minima" />.
 
 ## Check yourself
 
@@ -119,6 +119,10 @@ for step in range(3000):
     b -= lr * 2 * err.mean()
 
 print(round(w, 2), round(b, 2))                      # close to 1.9 and 1.0
+
+g = np.array([1, 3, -1, 5])                          # the worked example: all 16 batches of two
+est = np.array([(a + c) / 2 for a in g for c in g])
+print(g.var(), est.mean(), est.var())                # 5.0 2.0 2.5
 ```
 
 In PyTorch, the same loop is a `DataLoader(dataset, batch_size=32, shuffle=True)` feeding `torch.optim.SGD(model.parameters(), lr=0.05)`.

@@ -330,6 +330,10 @@ export default function OptimizerPlayground(props: Props) {
   };
 
   const usesBeta1 = listed.some((id) => enabled.has(id) && ['momentum', 'nesterov', 'adam'].includes(id));
+  // One slider drives momentum's μ and Adam's β₁ (notation.yaml keeps the two symbols apart).
+  const usesMu = listed.some((id) => enabled.has(id) && ['momentum', 'nesterov'].includes(id));
+  const usesAdam = listed.some((id) => enabled.has(id) && id === 'adam');
+  const beta1Label = usesMu && usesAdam ? 'μ / β₁ (momentum)' : usesMu ? 'μ (momentum)' : 'β₁ (momentum)';
   const usesBeta2 = listed.some((id) => enabled.has(id) && ['rmsprop', 'adam'].includes(id));
 
   return (
@@ -434,7 +438,7 @@ export default function OptimizerPlayground(props: Props) {
           <div className="opt-row">
             {usesBeta1 && (
               <label>
-                β₁ (momentum) <input type="range" min={0} max={0.99} step={0.01} value={beta1} onChange={(e) => setBeta1(Number(e.target.value))} />{' '}
+                {beta1Label} <input type="range" min={0} max={0.99} step={0.01} value={beta1} onChange={(e) => setBeta1(Number(e.target.value))} />{' '}
                 <output>{beta1.toFixed(2)}</output>
               </label>
             )}

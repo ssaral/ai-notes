@@ -38,7 +38,7 @@ Where the analogy breaks: a real ball keeps rolling forever on a frictionless fl
 
 ## Picture
 
-<Figure caption="Starting near one end of the narrow valley, gradient descent zig-zags across it and slows as it nears the minimum. Momentum builds speed along the floor and gets the loss below 0.001 in 28 steps instead of 57.">
+<Figure caption="Starting near one end of the narrow valley, gradient descent zig-zags across it and slows as it nears the minimum. Momentum builds speed along the floor and gets the loss below 0.001 in 28 steps; gradient descent needs 57, beyond the 40 drawn.">
   <ContourRuns
     surface="valley"
     start={[-2.66, -0.91]}
@@ -64,11 +64,11 @@ Where the analogy breaks: a real ball keeps rolling forever on a frictionless fl
 
 If the gradient points the same way every step, the velocity grows to $1/(1-\mu)$ times the gradient: ten times for $\mu = 0.9$. So momentum multiplies the effective step along consistent directions, while gradients that flip sign keep cancelling.
 
-**Worked example.** On the narrow valley (curvatures 1 and 25), plain gradient descent with its best learning rate needs **87 steps** to shrink the distance to the minimum a thousandfold. Momentum with its best settings, $\eta = 0.111$ and $\mu = 0.444$, needs **27**. Momentum is not automatically faster, though: with the usual $\mu = 0.9$ and a learning rate of 0.01 or 0.02 left untuned, the same problem takes 94 to 108 steps, because the ball overshoots and sloshes back and forth.
+**Worked example.** On the narrow valley (curvatures 1 and 25), plain gradient descent with its best learning rate needs **87 steps** to shrink the distance to the minimum a thousandfold. Momentum with the settings that have the best guaranteed rate (Polyak's, below), $\eta = 0.111$ and $\mu = 0.444$, needs **27**. The rate of 2/3 per step alone would suggest about 17; at these settings the error shrinks like $t \cdot (2/3)^t$, which takes a little longer. Momentum is not automatically faster, though: with the usual $\mu = 0.9$ and a learning rate of 0.01 or 0.02 left untuned, the distance first dips below a thousandth at steps 94 and 108, then sloshes back above it, and stays below only from about step 130.
 
 <Deeper title="Why momentum's speed-up is a square root">
 
-On a quadratic, gradient descent's best per-step rate is $(\kappa - 1)/(\kappa + 1)$, where $\kappa$ is the condition number. Polyak (1964) showed that with $\eta = 4/(\sqrt{\lambda_{\max}} + \sqrt{\lambda_{\min}})^2$ and $\mu = \left(\frac{\sqrt{\kappa} - 1}{\sqrt{\kappa} + 1}\right)^2$, the rate becomes $(\sqrt{\kappa} - 1)/(\sqrt{\kappa} + 1)$. Momentum effectively replaces $\kappa$ by $\sqrt{\kappa}$: for $\kappa = 25$ the rate improves from $24/26 \approx 0.92$ to $4/6 \approx 0.67$. Goh (2017) walks through this direction by direction. The guarantee is for quadratics near the minimum; on general losses momentum is a strong heuristic, not a theorem.
+On a quadratic, gradient descent's best per-step rate is $(\kappa - 1)/(\kappa + 1)$, where $\kappa$ is the condition number. Polyak (1964) showed that with $\eta = 4/(\sqrt{\lambda_{\max}} + \sqrt{\lambda_{\min}})^2$ and $\mu = \left(\frac{\sqrt{\kappa} - 1}{\sqrt{\kappa} + 1}\right)^2$, the rate becomes $(\sqrt{\kappa} - 1)/(\sqrt{\kappa} + 1)$. Momentum effectively replaces $\kappa$ by $\sqrt{\kappa}$: for $\kappa = 25$ the rate improves from $24/26 \approx 0.92$ to $4/6 \approx 0.67$. Goh (2017) walks through this direction by direction. The guarantee is for quadratics, and holds locally near a smooth, strongly convex minimum. On general losses momentum is a strong heuristic, not a theorem: Goh notes that on some convex functions heavy-ball momentum can fail to converge at all.
 
 </Deeper>
 
@@ -76,15 +76,15 @@ On a quadratic, gradient descent's best per-step rate is $(\kappa - 1)/(\kappa +
 
 <WidgetFrame
   question="Does momentum beat gradient descent in the narrow valley?"
-  tryThis="Compare the paths, then raise μ toward 0.99 and watch the ball overshoot and slosh. Switch on Nesterov: it looks ahead before it pushes, which damps the overshoot."
+  tryThis="Compare the paths, then raise the μ slider toward 0.99 and watch the ball overshoot and slosh. Switch on Nesterov: it looks ahead before it pushes, which damps the overshoot."
   fidelity="real"
 >
   <OptimizerPlayground client:visible surface="valley" optimizers={['gd', 'momentum', 'nesterov']} show={['gd', 'momentum']} beta1={0.7} lr={{ momentum: 0.03, nesterov: 0.03 }} start={[-2.66, -0.91]} />
 </WidgetFrame>
 
 - **Loss oscillates with a slow, regular rhythm:** momentum is too high, or the learning rate too high for that momentum. Lower one of them.
-- **Raising μ without lowering η makes training unstable:** the effective step along steady directions is about $\eta / (1 - \mu)$, so going from 0.9 to 0.99 makes it ten times larger.
-- **Momentum is a standard part of deep learning, not an optional extra.** Sutskever et al. (2013) found that SGD with well-tuned momentum and good initialization trains deep and recurrent networks that had seemed to need second-order methods. In <C id="adam" />, $\beta_1$ plays the same role.
+- **Raising μ without lowering η makes the effective step along steady directions about $\eta / (1 - \mu)$**, ten times larger going from 0.9 to 0.99. On real, noisy losses that often overshoots or diverges; on a quadratic it mostly makes the ball slosh for longer.
+- **Momentum is a standard part of deep learning, not an optional extra.** Sutskever et al. (2013) found that SGD with well-tuned momentum and good initialization trains deep and recurrent networks that had seemed to need second-order methods. In <C id="adam" />, $\beta_1$ plays the same smoothing role, without the $1/(1-\beta_1)$ boost, because Adam averages the gradients rather than summing them.
 - **Nesterov momentum** (<C id="nesterov-momentum" />) evaluates the gradient at the point the velocity is about to carry you to, which corrects overshoots one step earlier.
 
 ## Check yourself
@@ -116,9 +116,19 @@ def steps_to_converge(lr, mu, tol=1e-3):
         if np.abs(theta).max() < tol:
             return step
 
+def steps_to_stay(lr, mu, tol=1e-3, horizon=2_000):
+    theta, m, last_above = np.ones(2), np.zeros(2), 0
+    for step in range(1, horizon):
+        m = mu * m + h * theta
+        theta = theta - lr * m
+        if np.abs(theta).max() >= tol:
+            last_above = step
+    return last_above + 1                      # first step after which it stays below
+
 print(steps_to_converge(2 / 26, 0.0))          # 87: plain gradient descent, best rate
-print(steps_to_converge(4 / 36, 4 / 9))        # 27: momentum, best settings
-print(steps_to_converge(0.02, 0.9))            # 108: momentum, untuned
+print(steps_to_converge(4 / 36, 4 / 9))        # 27: momentum, Polyak's settings
+print(steps_to_converge(0.01, 0.9), steps_to_converge(0.02, 0.9))   # 94 108: untuned, first dip
+print(steps_to_stay(0.01, 0.9), steps_to_stay(0.02, 0.9))           # 129 132: stays below
 ```
 
 In PyTorch: `torch.optim.SGD(params, lr=0.01, momentum=0.9)`, and `nesterov=True` for Nesterov momentum.

@@ -50,7 +50,7 @@ Curvature in each direction comes from the Hessian $H$, the matrix of second der
   read="the condition number is the steepest curvature divided by the flattest, and it alone sets how fast gradient descent can converge on a quadratic."
   terms={[
     { tex: '\\kappa', symbol: 'κ', meaning: 'the condition number: 1 for a perfectly round bowl, large for a narrow valley' },
-    { tex: '\\lambda_i', symbol: 'λᵢ', meaning: 'curvatures along the eigen-directions of the Hessian' },
+    { tex: '\\lambda_i', symbol: 'λᵢ', meaning: 'λ_max and λ_min are the largest and smallest of the curvatures λᵢ along the eigen-directions of the Hessian' },
   ]}
 />
 
@@ -58,8 +58,8 @@ The "best rate" is the factor by which the distance to the minimum shrinks per s
 
 **Worked example.** The two surfaces in the picture:
 
-- **Round bowl, curvatures 1 and 2:** $\kappa = 2$, best rate $1/3$. Shrinking the error a thousandfold takes about 6.3 steps.
-- **Narrow valley, curvatures 1 and 25:** $\kappa = 25$, best rate $24/26 \approx 0.923$. The same thousandfold shrink takes about 86 steps, almost 14 times longer, with the best learning rate in both cases.
+- **Round bowl, curvatures 1 and 2:** $\kappa = 2$, best rate $1/3$. Shrinking the error a thousandfold takes 7 steps.
+- **Narrow valley, curvatures 1 and 25:** $\kappa = 25$, best rate $24/26 \approx 0.923$. The same thousandfold shrink takes 87 steps, about 12 times longer, with the best learning rate in both cases.
 
 <Deeper title="Why each eigen-direction moves on its own">
 
@@ -79,7 +79,7 @@ For a quadratic $L(\theta) = \tfrac{1}{2}\theta^\top H \theta$, the gradient is 
 
 - **The loss drops fast at first, then crawls for a long time:** the steep directions were fixed quickly; the flat ones remain. This is the signature of poor conditioning.
 - **Raising the learning rate makes things unstable before it makes them faster:** the limit is set by the steepest direction, not by the ones that are slow.
-- **The standard fixes each attack the shape.** <C id="feature-scaling" /> makes the bowl rounder before training starts. <C id="momentum" /> builds speed along consistent directions and damps the zig-zag. Adaptive methods such as <C id="adagrad" />, <C id="rmsprop" /> and <C id="adam" /> give each parameter its own step size. <C id="second-order-methods" /> rescale by curvature directly.
+- **The standard fixes each attack the shape.** <C id="feature-scaling" /> makes the bowl rounder before training starts. <C id="momentum" /> builds speed along consistent directions and damps the zig-zag. Adaptive methods such as <C id="adagrad" />, <C id="rmsprop" /> and <C id="adam" /> give each parameter its own step size, which helps most when the narrow directions line up with individual parameters (compare the aligned and tilted valleys in <C id="adagrad" />'s widget). <C id="second-order-methods" /> rescale by curvature directly.
 
 ## Check yourself
 
@@ -92,7 +92,7 @@ For a quadratic $L(\theta) = \tfrac{1}{2}\theta^\top H \theta$, the gradient is 
 <details>
 <summary>You rescale one input feature by 10 in a linear regression. How can that change the condition number?</summary>
 
-The curvature along that feature's weight scales with the square of the feature's size, so it can grow or shrink about 100-fold. That can turn a round bowl into a narrow valley, or the reverse, which is why feature scaling matters.
+The curvature along that feature's weight scales with the square of the feature's size: multiplying the feature by 10 makes it 100 times larger, and dividing by 10 makes it 100 times smaller. (When features are uncorrelated, these are exactly the curvatures λᵢ; correlated features mix them.) That can turn a round bowl into a narrow valley, or the reverse, which is why feature scaling matters.
 </details>
 
 ## Minimal code
