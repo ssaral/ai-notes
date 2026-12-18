@@ -34,7 +34,7 @@ Where the analogy breaks: squaring is a choice, not a law. It is the right choic
 
 ## Picture
 
-<Figure caption="Squared error grows much faster than absolute error once a miss is bigger than 1, so large mistakes dominate the loss.">
+<Figure caption="Squared error exceeds absolute error once a miss is bigger than 1, and the gap widens quickly, so large mistakes dominate the loss.">
   <PenaltyCurves />
 </Figure>
 
@@ -57,7 +57,7 @@ The slope that training follows is simple. The derivative of $L$ with respect to
 
 <Deeper title="Why squares: MSE is maximum likelihood under Gaussian noise">
 
-Suppose each target is the model's prediction plus Gaussian noise with a fixed spread $\sigma$: $y_i = \hat{y}_i + \text{noise}$. The probability of seeing $y_i$ is proportional to $\exp\!\left(-\frac{(y_i - \hat{y}_i)^2}{2\sigma^2}\right)$. The negative log of the probability of the whole dataset is
+Suppose each target is the model's prediction plus Gaussian noise with a fixed variance $\sigma^2$: $y_i = \hat{y}_i + \text{noise}$. The probability density of $y_i$ is proportional to $\exp\!\left(-\frac{(y_i - \hat{y}_i)^2}{2\sigma^2}\right)$. If the noise is independent across examples, the negative log of the likelihood of the whole dataset is
 
 $$
 \sum_i \frac{(y_i - \hat{y}_i)^2}{2\sigma^2} + \text{constant}

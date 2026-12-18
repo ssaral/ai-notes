@@ -26,13 +26,13 @@ import OptimizerPlayground from '@/widgets/OptimizerPlayground';
 
 ## Why it exists
 
-<C id="linear-regression" /> with mean squared error has a formula that jumps straight to the best weights. Almost no other model does: for a neural network there is no equation you can solve for the optimum. We need a way to improve the parameters using only what we can compute where we stand, namely the loss and its slope.
+<C id="linear-regression" /> with mean squared error has a formula that jumps straight to the best weights. As soon as the model is not linear in its weights, or the loss is not squared error, there is no such formula: for a neural network there is no equation you can solve for the optimum. We need a way to improve the parameters using only what we can compute where we stand, namely the loss and its slope. Cauchy (1847) proposed exactly that, as a way to solve systems of equations.
 
 ## Plain-words intuition
 
 Stand on a hillside in thick fog. You cannot see the valley, but you can feel which way the ground slopes under your feet. Take a step downhill, feel again, repeat. The learning rate is your stride: too short and you take forever, too long and you overshoot the valley floor and can end up higher than you started.
 
-Where the analogy breaks: a real loss surface has millions of dimensions, and "downhill" is computed exactly by calculus rather than felt.
+Where the analogy breaks: a real loss surface has millions or billions of dimensions, and "downhill" is computed exactly by calculus rather than felt.
 
 ## Picture
 
@@ -51,11 +51,11 @@ Where the analogy breaks: a real loss surface has millions of dimensions, and "d
 
 <Eq
   tex="\ta{\theta_{t+1}} = \tb{\theta_t} - \tc{\eta} \, \td{\nabla L(\theta_t)}"
-  read="the new parameters are the old parameters, minus a step of size η against the gradient."
+  read="the new parameters are the old parameters minus η times the gradient: a step against the gradient, scaled by the learning rate."
   terms={[
     { tex: '\\theta_{t+1}', symbol: 'θ', meaning: 'the parameters after the step' },
     { tex: '\\theta_t', symbol: 'θ', meaning: 'the parameters now, a vector of shape [p]' },
-    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate: how far to step' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate: how much of the gradient to step' },
     { tex: '\\nabla L(\\theta_t)', symbol: '∇L', meaning: 'the gradient of the loss here, same shape as θ; it points uphill, so the minus sign steps downhill' },
   ]}
 />
@@ -65,7 +65,7 @@ Where the analogy breaks: a real loss surface has millions of dimensions, and "d
 - $\theta_1 = 3 - 0.1 \times 6 = 2.4$
 - $\theta_2 = 2.4 - 0.1 \times 4.8 = 1.92$
 
-Each step multiplies $\theta$ by $1 - 2\eta = 0.8$, so it shrinks toward the minimum at 0. With $\eta = 1.1$ the factor is $1 - 2.2 = -1.2$: the value flips sign and grows ($3, -3.6, 4.32, -5.184$). That is divergence, and for this loss it happens exactly when $\eta \ge 1$. The <C id="learning-rate" /> page explains where that limit comes from.
+Each step multiplies $\theta$ by $1 - 2\eta = 0.8$, so it shrinks toward the minimum at 0. With $\eta = 1.1$ the factor is $1 - 2.2 = -1.2$: the value flips sign and grows ($3, -3.6, 4.32, -5.184$). That is divergence. For this loss, training fails to converge once $\eta \ge 1$ (at exactly 1, θ bounces between 3 and −3 forever) and diverges for $\eta > 1$. The <C id="learning-rate" /> page explains where that limit comes from.
 
 <Deeper title="Why the gradient is the steepest way down">
 

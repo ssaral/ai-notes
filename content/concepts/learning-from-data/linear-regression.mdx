@@ -24,7 +24,7 @@ import RegressionFit from '@/components/figures/RegressionFit.astro';
 
 ## Why it exists
 
-You have examples of inputs and the numbers that go with them: house sizes and prices, hours studied and scores. You want a rule that predicts the number for an input you have not seen. Linear regression is the simplest such rule that can be learned from data, and almost everything later in these notes, up to a transformer's output layer, is built from the same weighted sum.
+You have examples of inputs and the numbers that go with them: house sizes and prices, hours studied and scores. You want a rule that predicts the number for an input you have not seen. Linear regression is one of the simplest such rules that can be learned from data, and almost everything later in these notes, up to a transformer's output layer, is built from the same weighted sum.
 
 ## Plain-words intuition
 
@@ -51,7 +51,7 @@ Where the analogy breaks: "closest" needs a precise meaning. Linear regression m
   ]}
 />
 
-Shapes: $x$ and $w$ are vectors of length $d$, so $w^\top x$ is their <C id="dot-product" />, a single number. For a whole dataset stacked as a matrix $X$ of shape $[N, d]$, all predictions at once are $Xw + b$.
+Shapes: $x$ and $w$ are vectors of length $d$, so $w^\top x$ is their <C id="dot-product" />, a single number. For a whole dataset of $N$ examples stacked as a matrix $X$ of shape $[N, d]$, all predictions at once are $Xw + b$, with $b$ added to every row.
 
 Training means choosing $w$ and $b$ to make the mean squared error between predictions $\hat{y}$ and targets $y$ as small as possible.
 
@@ -65,7 +65,7 @@ $$
 w = \frac{\sum_i (x_i - \bar{x})(y_i - \bar{y})}{\sum_i (x_i - \bar{x})^2}, \qquad b = \bar{y} - w \bar{x}
 $$
 
-where $\bar{x}$ and $\bar{y}$ are the averages. For the worked example, $\bar{x} = 2.5$, $\bar{y} = 5.75$, the numerator is $9.5$ and the denominator is $5$, so $w = 1.9$ and $b = 5.75 - 1.9 \times 2.5 = 1.0$. With many features the same conditions become the <C id="normal-equations" />. Large models have no such formula, which is why <C id="gradient-descent" /> exists.
+where $\bar{x}$ and $\bar{y}$ are the averages. For the worked example, $\bar{x} = 2.5$, $\bar{y} = 5.75$, the numerator is $9.5$ and the denominator is $5$, so $w = 1.9$ and $b = 5.75 - 1.9 \times 2.5 = 1.0$. With many features the same conditions become the <C id="normal-equations" />. Models that are not linear in their weights, such as neural networks, have no such formula, and with very many features even this one is costly to solve; <C id="gradient-descent" /> handles both cases.
 
 </Deeper>
 
