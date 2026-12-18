@@ -15,7 +15,7 @@ import BatchSizeExplorer from '@/widgets/BatchSizeExplorer';
 
 ## What actually happens
 
-Bigger batches do reduce the number of optimizer steps needed, so with enough hardware a run finishes sooner in wall-clock time. But they do not reduce the amount of data needed, and past a point they increase it sharply. Language-model pretraining is almost always limited by a token budget. With a fixed number of tokens, a batch far above the critical batch size means far fewer optimizer steps, each barely better than a smaller-batch step, and the run ends at a higher loss.
+Bigger batches do reduce the number of optimizer steps needed, so with enough hardware a run finishes sooner in wall-clock time. But they do not reduce the amount of data needed, and past a point they increase it sharply. Language-model pretraining usually runs on a fixed budget: once compute and model size are chosen, so is the number of tokens. With a fixed number of tokens, a batch far above the critical batch size means far fewer optimizer steps, each barely better than a smaller-batch step, and the run ends at a higher loss.
 
 ## Why
 
@@ -23,11 +23,11 @@ A minibatch gradient is an average, and averaging more examples only reduces its
 
 ## The resolving picture
 
-Plot the same runs against steps and against examples, and the ranking flips: the largest batch wins on steps and loses badly on examples.
+Plot the same runs against steps and against examples, and the ranking flips: the largest batch wins on steps and loses badly on examples. The explorer is a small (100-direction) noisy quadratic model after Zhang et al. (2019); for language models, read examples as tokens.
 
 <WidgetFrame
   question="Does the largest batch train fastest?"
-  tryThis="Compare the first two charts. Then switch the learning rate to fixed: without re-tuning, larger batches look better than they should."
+  tryThis="Compare the first two charts. Then switch the learning rate to fixed: without re-tuning, larger batches barely save any steps, and look much worse than they should."
   fidelity="model"
 >
   <BatchSizeExplorer client:visible />
@@ -43,7 +43,7 @@ Plot the same runs against steps and against examples, and the ranking flips: th
 
 - **Comparisons at a fixed learning rate.** The best learning rate rises with batch size, so comparing batch sizes without re-tuning it mixes two effects: <C id="lr-batch-scaling" />.
 - **Different optimizers, different knees.** Preconditioned optimizers such as Adam have much larger critical batch sizes than SGD with momentum (Zhang et al., 2019).
-- **Different tasks, different numbers.** How steps scale with batch size varies widely across models and datasets (Shallue et al., 2018). In language-model pretraining the critical batch size grows mainly with the amount of training data rather than with model size (Zhang et al., 2025).
+- **Different tasks, different numbers.** How steps scale with batch size varies widely across models and datasets (Shallue et al., 2018). In one study of 85M to 1.2B-parameter language models, the critical batch size grew mainly with the amount of training data rather than with model size (Zhang et al., 2025).
 
 ## Evidence
 

@@ -27,7 +27,7 @@ import BatchSizeExplorer from '@/widgets/BatchSizeExplorer';
 
 ## Why it exists
 
-<C id="sgd" /> must choose how many examples to average for each step. Few examples give a noisy direction; many give an accurate one but cost more compute per step. Modern hardware processes a big batch almost as fast as a small one, so it is tempting to make batches huge. Batch size is the knob that decides how a training run trades the number of steps against the amount of data, and getting it wrong wastes either time or data.
+<C id="sgd" /> must choose how many examples to average for each step. Few examples give a noisy direction; many give an accurate one but cost more compute per step. Until a device is fully used, a bigger batch takes almost no longer per step, and data parallelism spreads larger batches across more devices, so it is tempting to make batches huge. Batch size is the knob that decides how a training run trades the number of steps against the amount of data, and getting it wrong wastes either time or data.
 
 ## Plain-words intuition
 
@@ -64,17 +64,17 @@ McCandlish et al. (2018) measured, across many tasks, how the steps $S$ and the 
 
 At $B = B_{\text{crit}}$ both brackets equal 1, so a run needs about twice the minimum steps and twice the minimum data. Well below it, doubling the batch roughly halves the steps at almost no extra data: **perfect scaling**. Well above it, doubling the batch barely reduces the steps and doubles the data: **diminishing returns**.
 
-**Worked example.** The explorer below runs SGD on the noisy quadratic model of Zhang et al. (2019), with each batch size's learning rate tuned for speed. To reach 1% of the starting loss:
+**Worked example.** The explorer below runs SGD on a 100-direction version of the noisy quadratic model of Zhang et al. (2019), with each batch size's learning rate tuned for speed. To reach 1% of the starting loss:
 
 - Batch 4: 2,518 steps, 10,072 examples.
 - Batch 256: 83 steps, 21,248 examples.
 - Batch 16,384: 53 steps, 868,352 examples.
 
-$S_{\min} \approx 53$ and $E_{\min} \approx 10{,}065$, so $B_{\text{crit}} \approx 190$. Going from batch 256 to 16,384 multiplies the data by 41 to save 30 steps. Halve the target loss and $B_{\text{crit}}$ rises to about 356.
+$S_{\min} \approx 53$ and $E_{\min} \approx 10{,}065$, so $B_{\text{crit}} \approx 190$ (the model's runs follow the hyperbola above only roughly). Going from batch 256 to 16,384 multiplies the data by 41 to save 30 steps. Halve the target loss and $B_{\text{crit}}$ rises to about 356.
 
 <Deeper title="Where the critical batch size comes from: the gradient noise scale">
 
-McCandlish et al. model one step's progress as $\Delta L(B) = \Delta L_{\max} / (1 + B_{\text{noise}}/B)$: linear in $B$ when $B \ll B_{\text{noise}}$, saturating when $B \gg B_{\text{noise}}$. The noise scale is $B_{\text{noise}} = \operatorname{tr}(H\Sigma) / (G^\top H G)$, where $G$ is the true gradient, $\Sigma$ the per-example gradient covariance and $H$ the Hessian. A cheaper version, $B_{\text{simple}} = \operatorname{tr}(\Sigma) / |G|^2$, is the gradient's noise relative to its size, and it predicts $B_{\text{crit}}$ to within about an order of magnitude. As training approaches a minimum, $|G|$ shrinks while the noise does not, so the noise scale, and with it the critical batch size, typically grows by an order of magnitude or more over a run.
+McCandlish et al. model one step's progress, at the best learning rate for each batch size, as $\Delta L(B) = \Delta L_{\max} / (1 + B_{\text{noise}}/B)$: linear in $B$ when $B \ll B_{\text{noise}}$, saturating when $B \gg B_{\text{noise}}$. The noise scale is $B_{\text{noise}} = \operatorname{tr}(H\Sigma) / (\nabla L^\top H \, \nabla L)$, where $\nabla L$ is the true gradient, $\Sigma$ the per-example gradient covariance and $H$ the Hessian. A cheaper version, the simple noise scale $\operatorname{tr}(\Sigma) / |\nabla L|^2$, is the gradient's noise relative to its size, and it predicts $B_{\text{crit}}$ to within about an order of magnitude. As training approaches a minimum, $|\nabla L|$ shrinks while the noise does not, so the noise scale, and with it the critical batch size, typically grows by an order of magnitude or more over a run.
 
 </Deeper>
 
@@ -94,8 +94,8 @@ Bigger batches converge faster per step, not per token. Past the critical batch 
 
 - **Doubling the batch cut the steps nearly in half:** you are below the critical batch size; larger batches are close to free speed.
 - **Doubling the batch barely changed the steps:** you are above it; the extra data per step is mostly wasted. Under a fixed data budget, this means a worse final model.
-- **A larger batch usually needs a larger learning rate.** The best learning rate rises with batch size until the stability limit (McCandlish et al.; Goyal et al., 2017, scaled it linearly up to minibatches of 8,192 images). Compare batch sizes only with each one's learning rate re-tuned: <C id="lr-batch-scaling" />.
-- **The useful batch grows during training.** Because the critical batch size rises as the loss falls, large runs often start small and grow the batch (<C id="batch-size-ramp" />). In language-model pretraining it grows mainly with the amount of training data rather than with model size (Zhang et al., 2025).
+- **A larger batch usually needs a larger learning rate.** The best learning rate rises with batch size and then levels off (McCandlish et al.; Goyal et al., 2017, scaled it linearly up to minibatches of 8,192 images). Compare batch sizes only with each one's learning rate re-tuned: <C id="lr-batch-scaling" />.
+- **The useful batch grows during training.** Because the critical batch size rises as the loss falls, large runs often start small and grow the batch (<C id="batch-size-ramp" />). In one study of 85M to 1.2B-parameter language models, it grew mainly with the amount of training data rather than with model size (Zhang et al., 2025).
 - **It depends on the model and the optimizer.** Measured step counts vary a lot across models and datasets (Shallue et al., 2018), and preconditioned optimizers such as <C id="adam" /> have much larger critical batch sizes than SGD with momentum (Zhang et al., 2019).
 
 ## Check yourself
@@ -127,4 +127,4 @@ for batch in [1, 4, 16, 64, 256]:
 # the measured spread of the batch estimate matches 3 / sqrt(batch)
 ```
 
-In a framework, batch size is the `batch_size` of the data loader; with gradient accumulation, the effective batch is that times the number of accumulated steps.
+In a framework, batch size is the `batch_size` of the data loader; with gradient accumulation, the effective batch is that times the number of accumulated steps, times the number of data-parallel workers.

@@ -44,12 +44,12 @@ Where the analogy breaks: the fog thins as you get closer. Near a good solution 
 ## The equation, decoded
 
 <Eq
-  tex="\ta{B_{\text{noise}}} = \frac{\operatorname{tr}(\tb{\Sigma})}{|\tc{G}|^2}, \qquad \Big(\frac{S}{S_{\min}} - 1\Big)\Big(\frac{E}{E_{\min}} - 1\Big) = 1"
+  tex="\ta{B_{\text{noise}}} = \frac{\operatorname{tr}(\tb{\Sigma})}{|\tc{\nabla L}|^2}, \qquad \Big(\frac{S}{S_{\min}} - 1\Big)\Big(\frac{E}{E_{\min}} - 1\Big) = 1"
   read="the noise scale is the total variance of single-example gradients divided by the squared size of the true gradient; steps and examples then trade off along a hyperbola."
   terms={[
     { tex: 'B_{\\text{noise}}', symbol: 'B_noise', meaning: 'the gradient noise scale: roughly the batch size at which noise and signal in the averaged gradient are equal' },
-    { tex: '\\Sigma', symbol: 'σ²', meaning: 'the covariance of per-example gradients; its trace adds up their variances' },
-    { tex: 'G', symbol: '∇L', meaning: 'the true gradient over all the data' },
+    { tex: '\\Sigma', symbol: 'Σ', meaning: 'the covariance of per-example gradients; its trace adds up their variances' },
+    { tex: '\\nabla L', symbol: '∇L', meaning: 'the true gradient over all the data' },
   ]}
 />
 
