@@ -26,7 +26,7 @@ import ClassifierPlayground from '@/widgets/ClassifierPlayground';
 
 ## Why it exists
 
-<C id="gradient-descent" /> needs the gradient of the loss with respect to every parameter, and a network can have billions of them. The naive way, nudging each parameter and measuring the change in the loss, costs one full forward pass per parameter. Backpropagation gets all of them in one backward sweep that costs about as much as a forward pass, by reusing shared intermediate results (Rumelhart et al., 1986). Without it, training a large network would be hopeless.
+<C id="gradient-descent" /> needs the gradient of the loss with respect to every parameter, and a network can have billions of them. The naive way, nudging each parameter and measuring the change in the loss, costs one full forward pass per parameter. Backpropagation gets all of them in one backward sweep that costs a small multiple of a forward pass (about twice, in networks made mostly of matrix multiplications), however many parameters there are, by reusing shared intermediate results. The method is reverse-mode differentiation (Linnainmaa, 1970); Rumelhart et al. (1986) made it the standard way to train neural networks (history in Baydin et al., 2018). Without it, training a large network would be hopeless.
 
 ## Plain-words intuition
 
@@ -36,7 +36,7 @@ Where the analogy breaks: "blame" can be negative. A negative gradient means inc
 
 ## Picture
 
-<Figure caption="One forward pass computes the values (black); one backward pass, from the loss to the weights, computes every gradient (colour). Each node multiplies the gradient it receives by its own local derivative.">
+<Figure caption="One forward pass computes the values (grey); one backward pass, from the loss to the weights, computes every gradient (colour). Each node multiplies the gradient it receives by its own local derivative.">
   <BackpropGraph />
 </Figure>
 
@@ -77,7 +77,7 @@ Backpropagation is the special case of reverse-mode <C id="automatic-differentia
   <ClassifierPlayground client:visible datasets={['spiral', 'circle']} hiddenChoices={[4, 16, 32]} hidden={16} />
 </WidgetFrame>
 
-- **Activations dominate training memory.** Every layer's forward values are stored for the backward pass; for long sequences they can outweigh the parameters. <C id="activation-checkpointing" /> stores fewer and recomputes the rest: compute traded for memory.
+- **Activations are often the largest part of training memory.** Every layer's forward values are stored for the backward pass; for long sequences and large batches they can outweigh the weights, gradients and optimizer state together. <C id="activation-checkpointing" /> stores fewer and recomputes the rest: compute traded for memory.
 - **You almost never write it by hand.** Frameworks record the forward computation and run the backward pass for you (`loss.backward()` in PyTorch). Writing it once, as below, is still the best way to understand what goes wrong when gradients vanish or explode (<C id="vanishing-exploding-gradients" />).
 - **Check a hand-written gradient numerically.** Comparing it with finite differences on a few parameters catches most bugs; the two should agree to many digits.
 

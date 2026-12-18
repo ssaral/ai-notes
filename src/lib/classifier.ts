@@ -89,7 +89,7 @@ function makeDatasets(): Record<string, Dataset> {
     },
     xor: { id: 'xor', title: 'XOR', about: 'Opposite corners share a class: no single straight line can separate them.', classes: 2, points: xor },
     circle: { id: 'circle', title: 'Circle', about: 'One class inside, the other around it: the boundary has to bend all the way round.', classes: 2, points: circle },
-    spiral: { id: 'spiral', title: 'Spiral', about: 'Two interleaved spirals: hard even for a small network.', classes: 2, points: spiral },
+    spiral: { id: 'spiral', title: 'Spiral', about: 'Two interleaved spirals, each just under one turn: a straight line fails, a few hidden units are enough.', classes: 2, points: spiral },
   };
 }
 

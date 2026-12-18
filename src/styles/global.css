@@ -235,6 +235,8 @@ a.cref { text-decoration-style: dotted; text-decoration-thickness: 1.5px; }
 figure.fig { margin: 1.5rem 0; }
 figure.fig.wide { margin-left: -2rem; margin-right: -2rem; }
 .fig-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; align-items: start; }
+/* Three small panels side by side; they stack on narrow screens. */
+.fig-trio { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.8rem; align-items: start; }
 figcaption { font-size: 0.9rem; color: var(--muted); margin-top: 0.5rem; }
 .fig-takeaway { color: var(--text); font-weight: 500; }
 .fig-kind { font-size: 0.8rem; }

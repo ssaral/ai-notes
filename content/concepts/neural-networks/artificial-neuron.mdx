@@ -55,7 +55,7 @@ Where the analogy breaks: biological neurons inspired the name, but the resembla
   ]}
 />
 
-With $\phi = \sigma$ (the sigmoid) this is exactly logistic regression. The choice of $\phi$ matters once neurons are stacked: see <C id="activation-functions" />.
+With $\phi(z) = \sigma(z)$, the sigmoid, this is exactly logistic regression. The choice of $\phi$ matters once neurons are stacked: see <C id="activation-functions" />.
 
 **Worked example.** Inputs $x = (1.0,\ 2.0,\ -1.0)$, weights $w = (0.5,\ -0.3,\ 0.8)$ and bias $b = 0.1$ give $z = 0.5 - 0.6 - 0.8 + 0.1 = -0.8$. The sigmoid gives $\sigma(-0.8) = 0.31$; tanh would give $-0.66$; ReLU would give $0$, because the sum is negative.
 
@@ -67,7 +67,7 @@ The set of inputs where a neuron's weighted sum is positive is one side of a fla
 
 ## What it does in training
 
-<Figure caption="One neuron on XOR: whatever its weights, a straight boundary gets about half the points wrong.">
+<Figure kind="synthetic" caption="One neuron on XOR: trained with cross-entropy, it ends up predicting 50/50 everywhere and gets about half the points wrong. No straight line does well here: even the best one gets a quarter of the points wrong.">
   <DecisionRegions dataset="xor" title="One neuron (logistic regression) on XOR" />
 </Figure>
 
@@ -79,9 +79,9 @@ The set of inputs where a neuron's weighted sum is positive is one side of a fla
   <ClassifierPlayground client:visible dataset="xor" hiddenChoices={[0, 2, 4, 8]} />
 </WidgetFrame>
 
-- **A modern network has millions to billions of them,** organized into layers so that a whole layer is computed as one matrix multiplication (<C id="matrix-multiplication" />). Nobody computes neurons one by one.
-- **"Neuron" usually means a unit in a hidden layer.** In a transformer's feed-forward block, each of the hidden units is a neuron in exactly this sense.
-- **Dead neurons:** with ReLU, a neuron whose weighted sum is negative for every input outputs 0 and gets zero gradient, so it never recovers. A too-high learning rate is a common cause.
+- **A modern network has millions of them, joined by billions of weights,** organized into layers so that a whole layer is computed as one matrix multiplication (<C id="matrix-multiplication" />). Nobody computes neurons one by one.
+- **"Neuron" usually means a unit in a hidden layer.** In a transformer's feed-forward block, each of the hidden units is a neuron in this sense (in gated blocks such as SwiGLU, each unit multiplies two weighted sums, one passed through the activation).
+- **Dead neurons:** with ReLU, a neuron whose weighted sum is negative for every input outputs 0 and gets no gradient from any example, so it cannot fix itself; it stays dead unless the layers below change its inputs.
 
 ## Check yourself
 
