@@ -6,10 +6,10 @@
   latex: \theta
   meaning: model parameters (all trainable weights)
   shape: vector, [p]
-  introduced_in: linear-regression
+  introduced_in: gradient-descent
 - symbol: η
   latex: \eta
-  meaning: learning rate; η(t) when it follows a schedule
+  meaning: learning rate; ηₜ or η(t) at step t when it follows a schedule
   shape: scalar
   introduced_in: gradient-descent
 - symbol: g
@@ -106,7 +106,7 @@
   latex: N
   meaning: number of training examples; in scaling-law formulas (with C and D), the number of parameters
   shape: integer
-  introduced_in: mse-loss
+  introduced_in: linear-regression
 - symbol: t
   latex: t
   meaning: optimization step counter
@@ -139,7 +139,7 @@
   introduced_in: sgd
 - symbol: σ²
   latex: \sigma^2
-  meaning: variance of a single example's gradient around the true gradient
+  meaning: a variance; in SGD, the variance of a single example's gradient around the true gradient, in MSE's derivation the noise variance
   shape: scalar (per direction)
   introduced_in: sgd
 - symbol: S, S_min
@@ -161,6 +161,11 @@
   latex: B_{\text{noise}}
   meaning: gradient noise scale; predicts the critical batch size
   shape: scalar
+  introduced_in: critical-batch-size
+- symbol: Σ
+  latex: \Sigma
+  meaning: covariance matrix of the per-example gradients; its trace adds up their variances (the σ² of each coordinate)
+  shape: matrix
   introduced_in: critical-batch-size
 - symbol: ℓᵢ
   latex: \ell_i
