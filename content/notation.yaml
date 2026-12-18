@@ -80,7 +80,7 @@
 - symbol: x
   latex: x
   meaning: an input, or its vector of features
-  shape: vector, [d]
+  shape: vector, [number of input features] (often d)
   introduced_in: linear-regression
 - symbol: y
   latex: y
@@ -100,7 +100,7 @@
 - symbol: b
   latex: b
   meaning: bias (intercept) of a linear model; b₁, b₂ for the layers of a network
-  shape: scalar
+  shape: scalar, or [K] (one per output)
   introduced_in: linear-regression
 - symbol: N
   latex: N
@@ -224,7 +224,7 @@
   introduced_in: softmax-regression
 - symbol: W
   latex: W
-  meaning: a weight matrix, one row per output unit; W₁, W₂ for the layers of a network
+  meaning: a weight matrix, one row per output unit when applied on the left (W x), one column per output when applied on the right (X W); W₁, W₂ for the layers of a network
   shape: matrix
   introduced_in: softmax-regression
 - symbol: a
@@ -567,3 +567,8 @@
   meaning: the entropy, in bits, of a small byte model's prediction of the next byte
   shape: scalar ≥ 0
   introduced_in: tokenizer-free-models
+- symbol: n_win
+  latex: n_{\text{win}}
+  meaning: the number of previous words a fixed-window language model reads
+  shape: integer
+  introduced_in: neural-language-models

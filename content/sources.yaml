@@ -1220,3 +1220,23 @@
   venue: CVPR 2022 (arXiv 2021)
   url: https://arxiv.org/abs/2106.04560
   note: Credited by Hägele et al. (2024) with the earlier "trapezoidal" schedule, a constant learning rate followed by a cooldown.
+- id: szegedy-2016
+  title: Rethinking the Inception Architecture for Computer Vision
+  authors: Christian Szegedy, Vincent Vanhoucke, Sergey Ioffe, Jonathon Shlens, Zbigniew Wojna
+  year: 2016
+  venue: CVPR 2016 (arXiv 2015)
+  url: https://arxiv.org/abs/1512.00567
+  note: Section 7 introduces label smoothing; with one-hot targets the correct logit is pushed far above the others, which can overfit and make the model too confident.
+- id: haviv-2022
+  title: Transformer Language Models without Positional Encodings Still Learn Positional Information
+  authors: Adi Haviv, Ori Ram, Ofir Press, Peter Izsak, Omer Levy
+  year: 2022
+  venue: Findings of EMNLP 2022
+  url: https://arxiv.org/abs/2203.16634
+  note: Causal language models with no positional encoding stay competitive; probes find absolute position, likely inferred from the causal mask (how many tokens each position can see).
+- id: openai-gpt2-code
+  title: gpt-2 (code and models for "Language Models are Unsupervised Multitask Learners")
+  authors: OpenAI
+  year: 2019
+  url: https://github.com/openai/gpt-2
+  note: Released hyperparameters (smallest model 12 layers, width 768, 12 heads, context 1,024), tied input and output embeddings, a final layer norm, and the README's note that the paper's parameter counts (117M, 345M) were wrong.
