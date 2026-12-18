@@ -47,6 +47,8 @@ author has resolved them; it **fails** if it needs rewriting.
 - `evolving`: established but still moving (current training practice, recent methods). Every 6 months.
 - `frontier`: active research where results change quickly. Every 3 months.
 
+A track takes a reviewed status once every concept on it has one: `stable` if all its pages are stable, otherwise `evolving` (or `frontier` if any page is). The build refuses a reviewed track with an unreviewed concept on it.
+
 ## Record format
 
 `content/reviews/<page id>.md`:

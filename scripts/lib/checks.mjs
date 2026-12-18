@@ -263,8 +263,14 @@ export function runChecks(content, { today = new Date() } = {}) {
     }
   }
   const trackIds = new Set(content.tracks.map((t) => t.id));
+  const conceptStatus = new Map(content.concepts.map((c) => [c.id, c.status]));
   for (const track of content.tracks) {
     for (const e of asList(track.entry)) if (!trackIds.has(e)) err(track._file, `entry: unknown track "${e}"`);
+    // A track is reviewed once every concept on it is: its status may not claim more than its pages.
+    if (REVIEWED_STATUSES.includes(track.status)) {
+      const unreviewed = asList(track.concepts).filter((id) => conceptStatus.has(id) && !REVIEWED_STATUSES.includes(conceptStatus.get(id)));
+      if (unreviewed.length) err(track._file, `status "${track.status}" needs every concept reviewed; still unreviewed: ${unreviewed.join(', ')}`);
+    }
   }
 
   // Capstones: long walkthroughs. Their concepts are the <C> links in the body.

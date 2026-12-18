@@ -123,6 +123,15 @@ test('a reviewed reality check needs a picture in its resolving picture', () => 
   assert.deepEqual(runChecks(c, { today: new Date('2026-12-18') }).errors, []);
 });
 
+test('a track may claim a reviewed status only when all its concepts are reviewed', () => {
+  const c = base();
+  const track = { id: 't', title: 'T', goal: 'g', status: 'evolving', entry: [], concepts: ['loss', 'gd'], _file: 'tracks/t.yaml', _stem: 't' };
+  c.tracks = [track];
+  assert.match(runChecks(c).errors.join('\n'), /needs every concept reviewed/);
+  track.status = 'draft';
+  assert.deepEqual(runChecks(c).errors, []);
+});
+
 test('a review record must name an existing page and a valid verdict', () => {
   const c = base();
   c.reviews = [{ page: 'nope', kind: 'concept', reviewed: '2026-12-18', reviewer: 'r', verdict: 'fine', _stem: 'nope', _file: 'reviews/nope.md' }];
