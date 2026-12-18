@@ -23,10 +23,10 @@ const preds = ['cat', 'sat', 'on', 'the'];
           <line x1={x + 35} y1="210" x2={x + 35} y2="152" class="fig-edge" marker-end="url(#rnn-arrow)" />
           <line x1={x + 35} y1="110" x2={x + 35} y2="62" class="fig-edge" marker-end="url(#rnn-arrow)" />
           <text x={x + 35} y="50" text-anchor="middle" class="fig-tick">predicts "{preds[i]}"</text>
-          <text x={x - 18} y="122" text-anchor="middle" class="fig-grad">W</text>
+          <text x={x - 18} y="122" text-anchor="middle" class="fig-grad">Wₕ</text>
         </g>
       );
     })}
-    <text x="290" y="20" text-anchor="middle" class="fig-tick">The same weights W are used at every step; the state h carries everything the model remembers.</text>
+    <text x="290" y="20" text-anchor="middle" class="fig-tick">The same weights Wₕ are used at every step; the state hₜ carries everything the model remembers.</text>
   </svg>
 </div>

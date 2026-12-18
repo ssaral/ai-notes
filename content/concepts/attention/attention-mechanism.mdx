@@ -30,7 +30,7 @@ import AttentionExplorer from '@/widgets/AttentionExplorer';
 
 ## Why it exists
 
-Early neural translation read the whole source sentence with an <C id="rnn" /> and squeezed it into a single vector, which the decoder then had to unpack word by word (<C id="seq2seq" />). Long sentences did not fit. Bahdanau et al. (2014) let the decoder, at every output word, look back over all the encoder's states and take a weighted average of the relevant ones. No single vector has to hold everything, and information from far back is one step away instead of many.
+Early neural translation read the whole source sentence with an <C id="rnn" /> and squeezed it into a single vector, which the decoder then had to unpack word by word (<C id="seq2seq" />). In this basic encoder–decoder, quality dropped quickly as sentences grew longer (Cho et al., 2014, shown again by Bahdanau et al.). Bahdanau et al. (2014) let the decoder, at every output word, look back over all the encoder's states and take a weighted average of the relevant ones. No single vector has to hold everything, and information from far back is one step away instead of many.
 
 ## Plain-words intuition
 
@@ -40,22 +40,22 @@ Where the analogy breaks: the lookup is soft. The model never picks one note; it
 
 ## Picture
 
-<Figure kind="synthetic" caption="Attention weights for a ten-word sentence, one row per word. The row for 'it' puts most of its weight on 'cat', the noun it refers to. The query and key vectors here are hand-built to illustrate this; trained models learn such patterns.">
+<Figure kind="synthetic" caption="Attention weights for a ten-word sentence, one row per word. Grey cells are hidden: each word looks only at itself and the words before it (a causal mask, see self-attention). The row for 'it' puts most of its weight on 'cat', the noun it refers to. The query and key vectors here are hand-built to illustrate this; trained models can learn such patterns.">
   <AttentionMap head={0} title="Hand-built example: who is each word about?" />
 </Figure>
 
 ## The equation, decoded
 
-For one query $q$ looking at $T$ positions with keys $k_j$ and values $v_j$ (the rows of $\mathbf{K}$ and $\mathbf{V}$):
+For one query $\mathbf{q}$ looking at $T$ positions with keys $\mathbf{k}_j$ and values $\mathbf{v}_j$ (the rows of $\mathbf{K}$ and $\mathbf{V}$):
 
 <Eq
-  tex="\ta{\alpha_j} = \frac{\exp(\tb{q} \cdot \tc{k_j})}{\sum_{i=1}^{T} \exp(\tb{q} \cdot \tc{k_i})}, \qquad \text{output} = \sum_{j=1}^{T} \ta{\alpha_j}\, \td{v_j}"
+  tex="\ta{\alpha_j} = \frac{\exp(\tb{\mathbf{q}} \cdot \tc{\mathbf{k}_j})}{\sum_{i=1}^{T} \exp(\tb{\mathbf{q}} \cdot \tc{\mathbf{k}_i})}, \qquad \text{output} = \sum_{j=1}^{T} \ta{\alpha_j}\, \td{\mathbf{v}_j}"
   read="score every key against the query, turn the scores into weights with a softmax, and return the weighted average of the values."
   terms={[
     { tex: '\\alpha_j', symbol: 'αⱼ', meaning: 'the attention weight on position j: positive, and summing to 1 over positions' },
-    { tex: 'q', symbol: '𝐐, 𝐊, 𝐕', meaning: 'the query: what the current position is looking for' },
-    { tex: 'k_j', symbol: '𝐐, 𝐊, 𝐕', meaning: 'the key of position j: what it offers to be found by' },
-    { tex: 'v_j', symbol: '𝐐, 𝐊, 𝐕', meaning: 'the value of position j: what it hands over when attended to' },
+    { tex: '\\mathbf{q}', symbol: '𝐐, 𝐊, 𝐕', meaning: 'the query: what the current position is looking for' },
+    { tex: '\\mathbf{k}_j', symbol: '𝐐, 𝐊, 𝐕', meaning: 'the key of position j: what it offers to be found by' },
+    { tex: '\\mathbf{v}_j', symbol: '𝐐, 𝐊, 𝐕', meaning: 'the value of position j: what it hands over when attended to' },
   ]}
 />
 
@@ -79,8 +79,8 @@ A Python dictionary returns the value whose key exactly equals the query. Attent
   <AttentionExplorer client:visible />
 </WidgetFrame>
 
-- **The weights are not an explanation.** Attention weights show where information was read from, not why a prediction was made; values can carry very different amounts of information, and later layers mix things further.
-- **Every pair is scored, so cost grows with the square of the length.** With $T$ positions there are $T^2$ scores per attention operation: 1,024 tokens give about a million (<C id="flash-attention" />, <C id="long-context" />).
+- **The weights are not a full explanation.** Attention weights show where information was read from, not on their own why a prediction was made, and how far they explain a model is debated; values can carry very different amounts of information, and later layers mix things further.
+- **Every pair is scored, so cost grows with the square of the length.** With $T$ queries over $T$ positions, as in self-attention, there are $T^2$ scores per attention operation (target length × source length in translation): 1,024 tokens give about a million (<C id="flash-attention" />, <C id="long-context" />).
 - **Attention generalizes the lookup to the sequence itself.** When queries, keys and values all come from the same sequence, it is <C id="self-attention" />, the core of the transformer.
 
 ## Check yourself
