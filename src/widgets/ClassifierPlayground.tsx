@@ -49,12 +49,12 @@ export default function ClassifierPlayground(props: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(320);
 
-  // Restart whenever the problem or the model changes.
+  // Restart whenever the problem, the model or the learning rate changes, so runs compare from the same start.
   useEffect(() => {
     const p = initParams(spec, seed);
     setState({ p, step: 0, history: [[0, evaluate(spec, p, data.points).loss]] });
     setRunning(true);
-  }, [spec, seed, dataId]);
+  }, [spec, seed, dataId, lrExp]);
 
   useEffect(() => {
     const ro = new ResizeObserver(() => {

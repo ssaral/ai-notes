@@ -28,7 +28,7 @@ import ClassifierPlayground from '@/widgets/ClassifierPlayground';
 
 ## Why it exists
 
-Many questions have yes-or-no answers: will this student pass, is this email spam, is this token the right one. <C id="linear-regression" /> fitted to 0/1 labels gives a line, and a line keeps going: for large enough inputs it predicts "probabilities" above 1, for small ones below 0. Logistic regression keeps the weighted sum and bends it into the range 0 to 1, so its output can be read as a probability (Cox, 1958).
+Many questions have yes-or-no answers: will this student pass, is this email spam, is this token the right one. <C id="linear-regression" /> fitted to 0/1 labels gives a line, and a line keeps going: for large enough inputs it predicts "probabilities" above 1, for small ones below 0. Logistic regression keeps the weighted sum and bends it into the range 0 to 1, so its output can be read as a probability. The logistic curve is older; Cox (1958) developed its use as a regression for yes/no outcomes.
 
 ## Plain-words intuition
 
@@ -38,7 +38,7 @@ Where the analogy breaks: the "score" has a precise meaning, not just "higher is
 
 ## Picture
 
-<Figure caption="On yes/no data, the sigmoid stays between 0 and 1 and gets steep exactly where passing becomes likely. A straight line through the same points runs below 0 and above 1.">
+<Figure kind="synthetic" caption="On yes/no data, the sigmoid stays between 0 and 1 and gets steep exactly where passing becomes likely. A straight line through the same points runs below 0 and above 1.">
   <SigmoidFit />
 </Figure>
 
@@ -49,7 +49,7 @@ Where the analogy breaks: the "score" has a precise meaning, not just "higher is
   read="compute a weighted score, then squash it into a probability between 0 and 1."
   terms={[
     { tex: '\\hat{y}', symbol: 'ŷ', meaning: 'the predicted probability that the answer is yes (label 1)' },
-    { tex: '\\sigma', symbol: 'σ(·)', meaning: 'the sigmoid: 0 for very negative z, ½ at z = 0, 1 for very positive z' },
+    { tex: '\\sigma', symbol: 'σ(·)', meaning: 'the sigmoid: near 0 for very negative z, ½ at z = 0, near 1 for very positive z' },
     { tex: 'z', symbol: 'z', meaning: 'the score, or logit: the log of the odds ŷ / (1 − ŷ)' },
     { tex: 'w', symbol: 'w', meaning: 'one weight per input feature' },
     { tex: 'x', symbol: 'x', meaning: 'the input features' },
@@ -57,7 +57,7 @@ Where the analogy breaks: the "score" has a precise meaning, not just "higher is
   ]}
 />
 
-The model is trained by minimizing <C id="cross-entropy-loss" />, which is the same as choosing the weights under which the observed labels are most probable (<C id="maximum-likelihood" />). Its gradient is remarkably simple: $(\hat{y} - y)\,x$ for each example, the same form as linear regression's.
+The model is trained by minimizing <C id="cross-entropy-loss" />, which is the same as choosing the weights under which the observed labels are most probable (<C id="maximum-likelihood" />). Its gradient is remarkably simple: $(\hat{y} - y)\,x$ for each example, the same form as linear regression's (up to a factor of 2, since its loss has no ½).
 
 **Worked example.** Suppose training finds $w = 1.1$ per hour of study and $b = -5.5$. After 3 hours, $z = -2.2$ and $\hat{y} = 0.10$; after 5 hours, $z = 0$ and $\hat{y} = 0.50$; after 7 hours, $\hat{y} = 0.90$. Every extra hour adds 1.1 to the log-odds, so it multiplies the odds of passing by $e^{1.1} \approx 3.0$.
 
@@ -71,7 +71,7 @@ If $\hat{y} = \sigma(z)$, then $z = \log\frac{\hat{y}}{1-\hat{y}}$: the model sa
 
 <WidgetFrame
   question="What boundary can logistic regression draw?"
-  tryThis="On the two clusters, the boundary is a straight line and the shading shows the probability fading across it. Switch to XOR: no straight line works, and accuracy stays near 50%."
+  tryThis="On the two clusters, the boundary is a straight line and the shading shows the probability fading across it. Switch to XOR: no straight line separates the classes, so logistic regression settles on predicting about 0.5 everywhere and accuracy stays near 50%."
   fidelity="real"
 >
   <ClassifierPlayground client:visible datasets={['blobs', 'xor']} />
@@ -112,6 +112,10 @@ for step in range(20_000):
 
 print(round(w, 2), round(b, 2))     # 1.19 -6.35: near the true 1.1 and -5.5
 print(round(-b / w, 2))             # 5.34: the hours at which p crosses 0.5
+
+for h in (3, 5, 7):                 # the worked example: w = 1.1, b = -5.5
+    print(h, round(1 / (1 + np.exp(-(1.1 * h - 5.5))), 2))   # 0.1, 0.5, 0.9
+print(round(float(np.exp(1.1)), 1))  # 3.0: each hour multiplies the odds by this
 ```
 
-In scikit-learn: `sklearn.linear_model.LogisticRegression().fit(X, y)`; in PyTorch, a `torch.nn.Linear(d, 1)` trained with `torch.nn.BCEWithLogitsLoss()`.
+In scikit-learn: `sklearn.linear_model.LogisticRegression(penalty=None).fit(X, y)` (it adds an L2 penalty by default); in PyTorch, a `torch.nn.Linear(d, 1)` trained with `torch.nn.BCEWithLogitsLoss()`.

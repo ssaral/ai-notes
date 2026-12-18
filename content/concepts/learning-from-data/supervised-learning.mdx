@@ -37,7 +37,7 @@ Where the analogy breaks: the student understands why an answer is right. A mode
 
 ## Picture
 
-<Figure caption="Two kinds of supervised learning from the same recipe. Regression predicts a number, here a straight line through the points. Classification predicts a label, here a boundary between two groups.">
+<Figure kind="synthetic" caption="Two kinds of supervised learning from the same recipe. Regression predicts a number, here a straight line through the points. Classification predicts a label, here a boundary between two groups.">
   <RegressionFit />
   <DecisionRegions dataset="blobs" title="Classification" />
 </Figure>
@@ -56,9 +56,9 @@ Where the analogy breaks: the student understands why an answer is right. A mode
   ]}
 />
 
-Three choices define every supervised method: the **model family** $f_\theta$ (a line, a neural network), the **loss** $\ell$ (<C id="mse-loss" /> for numbers, <C id="cross-entropy-loss" /> for labels), and the **optimizer** that searches for $\theta^*$ (usually <C id="gradient-descent" />).
+Three choices define most supervised methods, and every one in this track: the **model family** $f_\theta$ (a line, a neural network), the **loss** $\ell$ (<C id="mse-loss" /> for numbers, <C id="cross-entropy-loss" /> for labels), and the **optimizer** that searches for $\theta^*$ (usually <C id="gradient-descent" />).
 
-**Worked example.** Ten noisy points from a smooth curve, fitted by polynomials. A straight line gets a training error of 0.116 and an error of 0.296 on 500 new points from the same curve. A cubic gets 0.004 and 0.081. A degree-9 polynomial passes through all ten points (training error 0.0) but its error on new points is **31.5**: perfect on the book, useless in the exam.
+**Worked example.** Ten noisy points from a smooth curve, fitted by polynomials. A straight line gets a training mean squared error of 0.116 and an error of 0.296 on 500 new points from the same curve. A cubic gets 0.004 and 0.081. A degree-9 polynomial passes through all ten points (training error 0.0) but its error on new points is **31.5**: perfect on the book, useless in the exam.
 
 <Deeper title="What the training loss estimates">
 
@@ -78,7 +78,7 @@ The quantity we care about is the expected loss on new examples drawn from the s
 
 - **The labels are the bottleneck.** Labelled data is expensive, which is why modern language models are first trained on text whose "labels" come free from the text itself, the next word: <C id="self-supervised-learning" />. Fine-tuning on labelled examples comes later (<C id="sft" />).
 - **Training error near zero, test error high:** the model memorized the examples. More data, a simpler model or regularization help (<C id="overfitting-underfitting" />).
-- **Both errors high:** the model family is too simple or training stopped too early.
+- **Both errors high:** the model family is too simple, training stopped too early, or the targets are inherently noisy (compare the errors with the noise level: here no model can beat about 0.06 on new points).
 - **Test data that differs from training data breaks the promise.** Everything rests on new inputs coming from the same distribution as the examples.
 
 ## Check yourself

@@ -14,7 +14,7 @@ alternative_to: []
 tension: []
 threads: [likelihood, kl-everywhere]
 aliases: [nll-loss, log-loss, negative-log-likelihood]
-sources: [goodfellow-2016, cox-1958]
+sources: [goodfellow-2016, szegedy-2016]
 last_reviewed: 2026-12-10
 ---
 
@@ -28,7 +28,7 @@ import ClassifierPlayground from '@/widgets/ClassifierPlayground';
 
 ## Why it exists
 
-A classifier outputs probabilities, and we need one number that says how good they were. Squared error, borrowed from regression (<C id="mse-loss" />), works badly here: it caps the penalty for a confident wrong answer at 1, and on a sigmoid output its gradient almost vanishes exactly when the model is most wrong. Cross-entropy charges $-\log$ of the probability given to the right answer, so a confident mistake costs a lot and produces a strong correction.
+A classifier outputs probabilities, and we need one number that says how good they were. Squared error, borrowed from regression (<C id="mse-loss" />), works badly here: on a single sigmoid output it caps the penalty for a confident wrong answer at 1, and its gradient almost vanishes exactly when the model is most wrong. Cross-entropy charges $-\log$ of the probability given to the right answer, so a confident mistake costs a lot and produces a strong correction.
 
 ## Plain-words intuition
 
@@ -38,7 +38,7 @@ Where the analogy breaks: only the probability of the correct answer enters the 
 
 ## Picture
 
-<Figure caption="Cross-entropy grows without limit as the correct class's probability goes to zero, and its push on the score stays strong. Squared error saturates, and its push fades to almost nothing for a confident mistake.">
+<Figure caption="Cross-entropy grows without limit as the correct class's probability goes to zero, and its push on the score stays strong. On a sigmoid output, squared error saturates, and its push fades to almost nothing for a confident mistake.">
   <LossVsProb panel="loss" />
   <LossVsProb panel="grad" />
 </Figure>
@@ -56,13 +56,13 @@ Where the analogy breaks: only the probability of the correct answer enters the 
   ]}
 />
 
-With a sigmoid or softmax output, the gradient with respect to the scores is $\hat{y} - y$: the predicted distribution minus the one-hot target. The log in the loss cancels the exponential in the softmax, which is why the two are always used together.
+The log is the natural logarithm, so the loss is measured in nats. With a sigmoid or softmax output, the gradient with respect to the scores is $\hat{y} - y$: the predicted distribution minus the target written as a one-hot vector. The log in the loss cancels the exponential in the softmax, which is why a softmax output layer is almost always trained with cross-entropy.
 
-**Worked example.** Probability 0.9 on the right answer costs $-\log 0.9 = 0.105$; probability 0.5 costs 0.693; probability 0.01 costs **4.61**. For that last, confidently wrong case, the push on the score is $1 - 0.01 = 0.99$ under cross-entropy, but only $2(0.99)(0.01)(0.99) \approx 0.02$ under squared error: fifty times weaker, right when the model most needs correcting.
+**Worked example.** Probability 0.9 on the right answer costs $-\log 0.9 = 0.105$; probability 0.5 costs 0.693; probability 0.01 costs **4.61**. For that last, confidently wrong case, the push on the score is $1 - 0.01 = 0.99$ under cross-entropy, but only $2(0.99)(0.01)(0.99) \approx 0.02$ under squared error on a sigmoid output: fifty times weaker, right when the model most needs correcting.
 
 <Deeper title="Cross-entropy, likelihood and KL divergence">
 
-Minimizing $-\frac{1}{N}\sum_i \log \hat{y}_{i,y_i}$ is the same as maximizing $\prod_i \hat{y}_{i,y_i}$, the probability the model assigns to the observed labels: cross-entropy training is <C id="maximum-likelihood" />. Written for distributions, the cross-entropy of a model $q$ against the true distribution $p$ is $H(p, q) = -\sum_k p_k \log q_k = H(p) + D_{\mathrm{KL}}(p \,\|\, q)$. The entropy $H(p)$ does not depend on the model, so lowering cross-entropy lowers the <C id="kl-divergence" /> from the truth; the loss can never go below $H(p)$, the data's own unpredictability (<C id="entropy" />).
+Minimizing $-\frac{1}{N}\sum_i \log \hat{y}_{i,y_i}$ is the same as maximizing $\prod_i \hat{y}_{i,y_i}$, the probability the model assigns to the observed labels: cross-entropy training is <C id="maximum-likelihood" />. Written for distributions, the cross-entropy of a model $q$ against the true distribution $p$ is $H(p, q) = -\sum_k p_k \log q_k = H(p) + D_{\mathrm{KL}}(p \,\|\, q)$. The entropy $H(p)$ does not depend on the model, so lowering cross-entropy lowers the <C id="kl-divergence" /> from the truth; the loss the expected loss can never go below $H(p)$, the data's own unpredictability (<C id="entropy" />).
 
 </Deeper>
 
@@ -70,7 +70,7 @@ Minimizing $-\frac{1}{N}\sum_i \log \hat{y}_{i,y_i}$ is the same as maximizing $
 
 <WidgetFrame
   question="Does the choice of loss change how fast a classifier learns?"
-  tryThis="Watch the first few hundred steps on the spiral with cross-entropy, then switch the loss to squared error: same network, same starting weights. After 100 steps, cross-entropy classifies 93% of the points correctly and squared error 57%. Both get there in the end; the difference is how fast the model fixes its mistakes."
+  tryThis="Watch the first few hundred steps on the spiral with cross-entropy, then switch the loss to squared error: same network, same starting weights. Squared error falls behind (around step 100, 57% of points right against 93%). Here nothing starts confidently wrong: near a probability of 0.5, squared error simply pushes half as hard, so it learns as if the learning rate were halved. Double its learning rate to 1.0 and it keeps pace. Its real weakness, the fading push on confident mistakes, is in the figure above."
   fidelity="real"
 >
   <ClassifierPlayground client:visible dataset="spiral" hidden={16} lossChoice />
@@ -79,7 +79,7 @@ Minimizing $-\frac{1}{N}\sum_i \log \hat{y}_{i,y_i}$ is the same as maximizing $
 - **It is the loss of language-model pretraining.** Predicting the next token is softmax classification over the vocabulary, and the reported "loss" of a language model is this number, averaged over tokens (<C id="next-token-pretraining" />).
 - **A sanity check for a new run:** a freshly initialized model guesses nearly uniformly, so its loss should start near $\log V$, about 10.8 for a 50,000-token vocabulary. A much higher starting loss points to a bug or a bad initialization.
 - **Perplexity is the same number in another unit:** $e^{L}$. A loss of 2.0 is a perplexity of about 7.4, as if the model were choosing uniformly among 7.4 tokens (<C id="perplexity" />).
-- **Hard labels make models overconfident.** Pushing the correct class all the way to probability 1 encourages ever larger scores; <C id="label-smoothing" /> spreads a little of the target over the other classes.
+- **Hard labels make models overconfident.** Pushing the correct class all the way to probability 1 encourages ever larger scores, which can overfit and make the model too confident (Szegedy et al., 2016); <C id="label-smoothing" /> spreads a little of the target over the other classes.
 
 ## Check yourself
 
@@ -92,7 +92,7 @@ Minimizing $-\frac{1}{N}\sum_i \log \hat{y}_{i,y_i}$ is the same as maximizing $
 <details>
 <summary>Can the cross-entropy loss on real text reach zero?</summary>
 
-No, if the text itself is unpredictable: the loss is bounded below by the entropy of the data. Zero would require probability 1 on every next token, which only works for fully determined text, or for memorized training data.
+On new text, no, if the text itself is unpredictable: the expected loss cannot go below the entropy of the next token given its context. Zero would require probability 1 on every next token, which only works for fully determined text. On the training set the loss can approach zero by memorization, which is why the bound is checked on held-out text.
 </details>
 
 ## Minimal code
@@ -111,6 +111,11 @@ scores = np.array([2.0, 1.0, 0.1])
 print(round(float(cross_entropy(scores, 0)), 3))  # 0.417 = -log 0.659
 uniform = np.zeros(50_000)                        # an untrained model's scores
 print(round(float(cross_entropy(uniform, 123)), 2))   # 10.82 = log 50,000
+
+q = 0.01                                          # the worked example: confidently wrong
+ce_push, se_push = 1 - q, 2 * (1 - q) * q * (1 - q)  # squared error on a sigmoid output
+print(round(ce_push, 2), round(se_push, 4), round(ce_push / se_push, 1))   # 0.99 0.0196 50.5
+print(round(float(np.exp(2.0)), 1), round(float(np.log(4)), 3))  # 7.4 1.386: perplexity, and a 1-in-4 guess
 ```
 
 In PyTorch: `torch.nn.functional.cross_entropy(scores, targets)`, which takes raw scores, not probabilities.

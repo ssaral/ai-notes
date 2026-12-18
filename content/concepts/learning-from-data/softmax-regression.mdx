@@ -30,13 +30,13 @@ import ClassifierPlayground from '@/widgets/ClassifierPlayground';
 
 ## Plain-words intuition
 
-Each class gets a judge who scores the input: how much does this look like my class? Then the scores are compared. Softmax exaggerates differences between scores and makes them sum to one: the highest-scoring class gets the largest share of the probability, but every class keeps some.
+Each class gets a judge who scores the input: how much does this look like my class? Then the scores are compared. Softmax turns score differences into probability ratios: each unit of difference multiplies the ratio by e ≈ 2.7, so large gaps become lopsided shares while close scores stay close. The probabilities sum to one, the highest score gets the largest share, and every class keeps some.
 
 Where the analogy breaks: the judges are not independent. Training pushes the correct class's score up and every other class's score down at the same time, in proportion to how much probability each one wrongly claimed.
 
 ## Picture
 
-<Figure caption="With three classes, each region is where one class's score is highest. The boundaries between regions are still straight lines, because every score is a weighted sum of the inputs.">
+<Figure kind="synthetic" caption="With three classes, each region is where one class's score is highest. The boundaries between regions are still straight lines, because every score is a weighted sum of the inputs.">
   <DecisionRegions dataset="three" title="Softmax regression, three classes" />
 </Figure>
 
@@ -69,7 +69,7 @@ Dividing raw scores by their sum fails as soon as a score is negative or zero. E
 
 <WidgetFrame
   question="How do three classes share the plane?"
-  tryThis="Watch the three regions form. Lower the learning rate and see the probabilities sharpen more slowly; the boundaries settle long before the confidence does."
+  tryThis="Watch the three regions form. Lower the learning rate (the run restarts from the same weights) and see the probabilities sharpen more slowly; the boundaries settle long before the confidence does."
   fidelity="real"
 >
   <ClassifierPlayground client:visible dataset="three" />
@@ -90,7 +90,7 @@ One third each in both cases. Softmax only sees differences between scores, and 
 <details>
 <summary>The model gives the correct class probability 0.7 and two wrong classes 0.2 and 0.1. What is the gradient with respect to the three scores?</summary>
 
-ŷ − y = (0.7 − 1, 0.2, 0.1) = (−0.3, 0.2, 0.1). Gradient descent raises the correct score by 0.3 times the learning rate and lowers the others by 0.2 and 0.1 times it.
+ŷ − y = (0.7 − 1, 0.2, 0.1) = (−0.3, 0.2, 0.1). Gradient descent pushes the correct score up and the two others down, in the proportions 0.3 : 0.2 : 0.1 (the scores move through the weights and the bias, so the amounts also depend on the input).
 </details>
 
 ## Minimal code
@@ -115,6 +115,10 @@ for step in range(500):
     W -= 0.5 * d.T @ X / len(X)
     b -= 0.5 * d.mean(axis=0)
 print(round(float(np.mean(p.argmax(axis=1) == labels)), 3))   # 0.983 correct
+
+z = np.array([2.0, 1.0, 0.1])                     # the worked example
+print(np.round(softmax(z[None]), 3), np.allclose(softmax(z[None]), softmax(z[None] + 5)))  # [[0.659 0.242 0.099]] True
+print(round(float(softmax(np.array([[2.0, 1.0]]))[0, 0]), 3), round(1 / (1 + np.exp(-1.0)), 3))  # 0.731 0.731
 ```
 
 In PyTorch: `torch.nn.Linear(d, K)` followed by `torch.nn.CrossEntropyLoss()`, which applies the softmax itself and expects raw scores.
