@@ -17,6 +17,17 @@ export const REQUIRED_SECTIONS = [
   'Minimal code',
 ];
 
+// Section headings every non-stub reality check must contain, in this order.
+// The confidence line closes the Evidence section.
+export const RC_SECTIONS = [
+  'What actually happens',
+  'Why',
+  'The resolving picture',
+  'When the textbook claim still holds',
+  'Watch out for',
+  'Evidence',
+];
+
 // Accepted alternative titles, read as the canonical section they stand for.
 // Pages about running a trained model describe what the idea does at inference;
 // pages about methods for studying a model (interpretability) say what it is used for.
@@ -25,6 +36,12 @@ export const SECTION_ALIASES = { 'What it does at inference': 'What it does in t
 // Maximum days since last_reviewed, by status. Over the limit is an error for
 // fast-moving material and a warning for stable pages.
 export const REVIEW_DAYS = { evolving: 183, frontier: 92, stable: 366 };
+
+// A page reaches one of these statuses only through an independent technical
+// review, recorded in content/reviews/<id>.md (docs/review-protocol.md).
+export const REVIEWED_STATUSES = ['stable', 'evolving', 'frontier'];
+export const REVIEW_VERDICTS = ['pass', 'pass after fixes'];
+const REVIEW_KINDS = { concept: 'concepts', 'reality check': 'realityChecks', capstone: 'capstones' };
 
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_REQUIRES = 5;
@@ -126,6 +143,18 @@ export function runChecks(content, { today = new Date() } = {}) {
     if (!CONFIDENCE.includes(rc.confidence)) err(rc._file, `confidence must be one of ${CONFIDENCE.join(', ')}`);
     if (!STATUSES.includes(rc.status)) err(rc._file, `status must be one of ${STATUSES.join(', ')}`);
     for (const s of asList(rc.sources)) if (!sourceIds.has(s)) err(rc._file, `unknown source "${s}"`);
+    if (rc.status && rc.status !== 'stub') {
+      const headings = headingsOf(rc._body ?? '');
+      const missing = RC_SECTIONS.filter((h) => !headings.includes(h));
+      if (missing.length) err(rc._file, `missing sections: ${missing.join(', ')}`);
+      const seen = headings.filter((h) => RC_SECTIONS.includes(h));
+      if (!missing.length && seen.join('|') !== RC_SECTIONS.join('|')) err(rc._file, `sections out of order; expected ${RC_SECTIONS.join(' > ')}`);
+      if (asList(rc.sources).length === 0) err(rc._file, 'non-stub reality checks need at least one source');
+    }
+    // The resolving picture is a picture: a reviewed reality check must show a figure or a widget there.
+    if (REVIEWED_STATUSES.includes(rc.status) && !/<(Figure|WidgetFrame)\b/.test(sectionText(rc._body ?? '', 'The resolving picture'))) {
+      err(rc._file, '"The resolving picture" needs a figure or a widget before the page can be marked reviewed');
+    }
     if (rc.id) checkIds.add(rc.id);
   }
 
@@ -272,6 +301,31 @@ export function runChecks(content, { today = new Date() } = {}) {
     if (n?.symbol) seenSymbols.add(n.symbol);
     if (n?.introduced_in && !conceptIds.has(n.introduced_in)) {
       err('content/notation.yaml', `"${n.symbol}" introduced_in unknown concept "${n.introduced_in}"`);
+    }
+  }
+
+  // Independent review records.
+  const records = new Map();
+  for (const r of asList(content.reviews)) {
+    const where = `content/${r._file?.replace(/^content\//, '') ?? 'reviews'}`;
+    if (r.page !== r._stem) err(where, `page "${r.page}" must match the file name "${r._stem}"`);
+    const list = REVIEW_KINDS[r.kind];
+    const target = list && asList(content[list]).find((p) => p.id === r.page);
+    if (!list) err(where, `kind must be one of: ${Object.keys(REVIEW_KINDS).join(', ')}`);
+    else if (!target) err(where, `no ${r.kind} with id "${r.page}"`);
+    if (!REVIEW_VERDICTS.includes(r.verdict)) err(where, `verdict must be one of: ${REVIEW_VERDICTS.join(', ')}`);
+    if (!toDate(r.reviewed)) err(where, 'reviewed must be a date (YYYY-MM-DD)');
+    if (!r.reviewer) err(where, 'reviewer is required');
+    records.set(`${r.kind}:${r.page}`, r);
+  }
+  for (const [kind, list] of Object.entries(REVIEW_KINDS)) {
+    for (const p of asList(content[list])) {
+      if (!REVIEWED_STATUSES.includes(p.status)) continue;
+      const rec = records.get(`${kind}:${p.id}`);
+      if (!rec) err(p._file ?? p.id, `status "${p.status}" needs an independent review record at content/reviews/${p.id}.md`);
+      else if (toDate(rec.reviewed) && toDate(p.last_reviewed) && toDate(p.last_reviewed) < toDate(rec.reviewed)) {
+        err(p._file ?? p.id, `last_reviewed is earlier than its review record (${rec.reviewed})`);
+      }
     }
   }
 

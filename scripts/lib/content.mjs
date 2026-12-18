@@ -73,6 +73,8 @@ export function loadContent(contentDir = CONTENT) {
     threads: loadPages(path.join(contentDir, 'threads')),
     realityChecks: loadPages(path.join(contentDir, 'reality-checks')),
     capstones: loadPages(path.join(contentDir, 'capstones')),
+    // One record per independent technical review (content/reviews/<page id>.md).
+    reviews: loadPages(path.join(contentDir, 'reviews')),
     tracks,
   };
 }

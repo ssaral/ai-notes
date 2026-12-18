@@ -1,7 +1,7 @@
 // Tests for the content rules. Run with `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runChecks, findCycle, conceptLinksOf, CAPSTONE_MIN_CONCEPTS, REQUIRED_SECTIONS } from './lib/checks.mjs';
+import { runChecks, findCycle, conceptLinksOf, CAPSTONE_MIN_CONCEPTS, REQUIRED_SECTIONS, RC_SECTIONS } from './lib/checks.mjs';
 
 const base = () => ({
   regions: [{ id: 'optimization' }, { id: 'losses' }],
@@ -80,6 +80,7 @@ test('a widget in "The equation, decoded" is an error', () => {
 test('an overdue frontier page is a warning, not an error', () => {
   const c = base();
   Object.assign(c.concepts[1], { status: 'frontier', sources: ['src-a'], last_reviewed: '2026-01-01', _body: fullBody });
+  c.reviews = [{ page: 'gd', kind: 'concept', reviewed: '2026-01-01', reviewer: 'r', verdict: 'pass', _stem: 'gd', _file: 'reviews/gd.md' }];
   const { errors, warnings } = runChecks(c, { today: new Date('2026-12-08') });
   assert.deepEqual(errors, []);
   assert.match(warnings.join('\n'), /frontier page last reviewed/);
@@ -92,6 +93,42 @@ test('a notation symbol defined twice is an error', () => {
     { symbol: 'κ', latex: '\\kappa', meaning: "Cohen's kappa" },
   ];
   assert.match(runChecks(c).errors.join('\n'), /"κ" is defined twice/);
+});
+
+test('a reviewed status needs an independent review record', () => {
+  const c = base();
+  Object.assign(c.concepts[1], { status: 'stable', sources: ['src-a'], last_reviewed: '2026-12-18', _body: fullBody });
+  assert.match(runChecks(c, { today: new Date('2026-12-18') }).errors.join('\n'), /needs an independent review record/);
+  c.reviews = [{ page: 'gd', kind: 'concept', reviewed: '2026-12-18', reviewer: 'independent agent', verdict: 'pass after fixes', _stem: 'gd', _file: 'reviews/gd.md' }];
+  assert.deepEqual(runChecks(c, { today: new Date('2026-12-18') }).errors, []);
+});
+
+const rcBody = (picture) => RC_SECTIONS.map((h) => `## ${h}\n\n${h === 'The resolving picture' ? picture : 'text'}\n`).join('\n');
+const rc = (body, status = 'draft') => ({ id: 'rc', title: 'T', summary: 's', claim: 'c', confidence: 'likely', status, sources: ['src-a'], last_reviewed: '2026-12-18', _file: 'reality-checks/rc.mdx', _stem: 'rc', _body: body });
+
+test('a reality check needs its sections in order', () => {
+  const c = base();
+  c.realityChecks = [rc(rcBody('text'))];
+  assert.deepEqual(runChecks(c).errors, []);
+  c.realityChecks = [rc(rcBody('text').replace('## Why\n', '## Reasons\n'))];
+  assert.match(runChecks(c).errors.join('\n'), /missing sections: Why/);
+});
+
+test('a reviewed reality check needs a picture in its resolving picture', () => {
+  const c = base();
+  c.reviews = [{ page: 'rc', kind: 'reality check', reviewed: '2026-12-18', reviewer: 'r', verdict: 'pass', _stem: 'rc', _file: 'reviews/rc.md' }];
+  c.realityChecks = [rc(rcBody('words only'), 'evolving')];
+  assert.match(runChecks(c, { today: new Date('2026-12-18') }).errors.join('\n'), /needs a figure or a widget/);
+  c.realityChecks = [rc(rcBody('<Figure caption="x">\n</Figure>'), 'evolving')];
+  assert.deepEqual(runChecks(c, { today: new Date('2026-12-18') }).errors, []);
+});
+
+test('a review record must name an existing page and a valid verdict', () => {
+  const c = base();
+  c.reviews = [{ page: 'nope', kind: 'concept', reviewed: '2026-12-18', reviewer: 'r', verdict: 'fine', _stem: 'nope', _file: 'reviews/nope.md' }];
+  const errors = runChecks(c).errors.join('\n');
+  assert.match(errors, /no concept with id "nope"/);
+  assert.match(errors, /verdict must be one of/);
 });
 
 test('aliases share the id namespace', () => {
