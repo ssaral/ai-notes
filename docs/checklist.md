@@ -142,13 +142,14 @@ A reality check is its own page, linked from every concept it touches by a `tens
 
 **Required fields, in this order:**
 
-1. **The textbook claim:** stated fairly, in one sentence.
+1. **The textbook claim:** stated fairly, in one sentence (the page’s `claim` field).
 2. **What actually happens:** in the setting where it breaks (for example, LLM pretraining with a fixed token budget).
 3. **Why:** the mechanism, in plain words first, then the math.
-4. **Conditions:** when the textbook claim still holds, and when it does not.
-5. **Evidence:** papers, public training reports, or reproducible runs, each with a date.
-6. **Confidence:** established, likely, or debated.
-7. **The resolving picture:** the one visual that makes the paradox disappear. For batch size, the same runs plotted against steps and then against tokens, where the ranking flips.
+4. **The resolving picture:** the one visual that makes the paradox disappear, as a figure or a widget. For batch size, the same runs plotted against steps and then against tokens, where the ranking flips. A reality check cannot be marked reviewed without it.
+5. **When the textbook claim still holds:** the conditions under which each side holds.
+6. **Watch out for:** the mistakes the paradox leads to in practice.
+7. **Evidence:** papers, public training reports, or reproducible runs, each with a date.
+8. **Confidence:** established, likely, or debated, saying which claim it rates; the last line of Evidence.
 
 **Seed list**
 
@@ -427,7 +428,7 @@ Track membership is not repeated in concept files: each `content/tracks/<id>.yam
 - a non-stub page is missing a required template section;
 - an `<Eq>` uses a symbol missing from the notation registry;
 - a page has no `summary` or no sources;
-- an `evolving` or `frontier` page is past its review date;
+- a page marked `stable`, `evolving` or `frontier` has no independent review record in `content/reviews/`, or a reviewed reality check shows no figure or widget in The resolving picture (a past review date only warns);
 - a code snippet fails to run, or a widget fails to render.
 
 **Conventions**
@@ -497,16 +498,19 @@ The work runs in six phases, each opened by a gate. No dates are set yet; the ph
 
 Phase 2 is the decisive gate: it fixes the page template, visual language and widget spec on about 15 concepts before anything scales. Once it passes, phases 3 to 5 can run in parallel.
 
-**Progress, as of 2026-12-18:** All six phases are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 4 ran in three parts. Part 1, pretraining at scale: twelve pages, two reality checks and three widgets. Part 2, post-training: twenty pages from base models and SFT through PPO, RLHF, DPO and GRPO to reasoning models and distillation, two reality checks and six widgets. Part 3: the rest of the training-at-scale track (twelve pages from GPU memory through the five kinds of parallelism to FlashAttention, FP8 and μP, with three widgets), then the capstone page type and the Life of a training run capstone, which meets the Phase 4 gate. Phase 5, frontier and upkeep, ran in three parts: 5a, decoding and serving (thirteen pages from autoregressive generation and sampling to the KV cache, batching, speculative decoding and quantization, one reality check and three widgets), is written; 5b, prompting and evaluation (eleven pages from in-context learning, chain of thought and RAG to perplexity, benchmarks, pass@k, contamination, LLM judges, arenas and calibration, with three widgets), is written; 5c, interpretability (seven pages from mechanistic interpretability and superposition to sparse autoencoders, probes, the logit lens, induction heads and attribution), the frontier pages (test-time compute, agentic RL, tokenizer-free models) and the review-cadence tooling, with two widgets, is written. The technical review of written pages is still to come, and the site redesign comes last.
+**Progress, as of 2026-12-18:** All six phases are written as drafts and the site is live at [ai-notes-sable.vercel.app](https://ai-notes-sable.vercel.app). Phase 4 ran in three parts. Part 1, pretraining at scale: twelve pages, two reality checks and three widgets. Part 2, post-training: twenty pages from base models and SFT through PPO, RLHF, DPO and GRPO to reasoning models and distillation, two reality checks and six widgets. Part 3: the rest of the training-at-scale track (twelve pages from GPU memory through the five kinds of parallelism to FlashAttention, FP8 and μP, with three widgets), then the capstone page type and the Life of a training run capstone, which meets the Phase 4 gate. Phase 5, frontier and upkeep, ran in three parts: 5a, decoding and serving (thirteen pages from autoregressive generation and sampling to the KV cache, batching, speculative decoding and quantization, one reality check and three widgets), is written; 5b, prompting and evaluation (eleven pages from in-context learning, chain of thought and RAG to perplexity, benchmarks, pass@k, contamination, LLM judges, arenas and calibration, with three widgets), is written; 5c, interpretability (seven pages from mechanistic interpretability and superposition to sparse autoencoders, probes, the logit lens, induction heads and attribution), the frontier pages (test-time compute, agentic RL, tokenizer-free models) and the review-cadence tooling, with two widgets, is written. The technical review has begun: the Optimizers track (sixteen concepts and four reality checks) passed independent review, with every finding fixed and recorded; the other tracks follow, and the site redesign comes last.
 
 ## Decisions, open questions and parking lot
 
-Forty-five decisions are made; six questions are still open.
+Forty-eight decisions are made; six questions are still open.
 
 **Decision log** (newest first)
 
 | Date | Decision | Note |
 | --- | --- | --- |
+| 2026-12-18 | A page becomes stable, evolving or frontier only with an independent review record (content/reviews/\<id>.md: findings, resolutions, sources opened, checks run); the build checks it | First used for the Optimizers track: 20 pages reviewed by fresh agents, about 140 findings, all fixed. Process in docs/review-protocol.md |
+| 2026-12-18 | Reality checks keep the section order in use (the resolving picture third, after Why); a reviewed one needs a figure or widget there | Every page already used this order; the picture reads best right after the mechanism. Reviewers found pages with no picture, so the build now enforces it |
+| 2026-12-18 | Line charts clip values outside their range at the plot edge instead of pinning them to it | Pinned values drew a diverging run as a flat line along the top and hid steep early falls |
 | 2026-12-18 | Phase 5 drafted: all six phases now have written drafts | Next: technical review of the drafts, the remaining stubs, and the site redesign |
 | 2026-12-18 | Review cadence runs as a weekly review issue; overdue pages warn but never fail the build | Failing the build on a date would block unrelated deploys; the issue keeps overdue pages in front of a person instead |
 | 2026-12-18 | Interpretability pages may title the fifth section “What it is used for” | They describe methods for studying a model, not something that happens in training or inference |
