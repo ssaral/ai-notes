@@ -28,7 +28,7 @@ function schedules(peak: number, cooldown: number, floor: number): Schedule[] {
     { id: 'cosine', label: 'cosine decay', color: RUN_COLORS[1], lr: (t) => lo + 0.5 * (peak - lo) * (1 + Math.cos((Math.PI * t) / T)) },
     {
       id: 'wsd',
-      label: `warmup-stable-decay (last ${Math.round(cooldown * 100)}%)`,
+      label: `WSD without warmup (cooldown: last ${Math.round(cooldown * 100)}%)`,
       color: RUN_COLORS[3],
       lr: (t) => (t < (1 - cooldown) * T ? peak : lo + (peak - lo) * ((T - t) / (cooldown * T))),
     },

@@ -12,7 +12,7 @@ const noise = 0.02; // per-step gradient noise, sigma^2 / B
 const schedules: Record<string, { label: string; f: (t: number) => number; color: string; dashed?: boolean }> = {
   constant: { label: 'constant learning rate', f: () => peak, color: '#8a867d', dashed: true },
   cosine: { label: 'cosine decay', f: (t) => peak * 0.5 * (1 + Math.cos((Math.PI * t) / T)), color: RUN_COLORS[1] },
-  wsd: { label: 'warmup-stable-decay (cooldown: last 20%)', f: (t) => (t < 0.8 * T ? peak : (peak * (T - t)) / (0.2 * T)), color: RUN_COLORS[3] },
+  wsd: { label: 'WSD without warmup (cooldown: last 20%)', f: (t) => (t < 0.8 * T ? peak : (peak * (T - t)) / (0.2 * T)), color: RUN_COLORS[3] },
 };
 const series = Object.values(schedules).map((s) => {
   let m = H.map(() => 1);
@@ -26,4 +26,4 @@ const series = Object.values(schedules).map((s) => {
 });
 ---
 
-<LineChart series={series} xLabel="training step" yLabel="expected loss" yLog xDomain={[0, 3000]} yDomain={[1e-3, 0.1]} xTicks={[0, 1000, 2000, 3000]} width={520} height={290} />
+<LineChart series={series} xLabel="training step" yLabel="expected loss" yLog xDomain={[0, 3000]} yDomain={[1e-3, 3]} xTicks={[0, 1000, 2000, 3000]} width={520} height={290} />
