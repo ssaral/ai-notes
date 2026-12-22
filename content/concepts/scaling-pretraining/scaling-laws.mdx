@@ -12,7 +12,7 @@ alternative_to: []
 tension: [lower-loss-better-model]
 threads: []
 aliases: [neural-scaling-laws, power-laws]
-sources: [kaplan-2020, hoffmann-2022, besiroglu-2024]
+sources: [kaplan-2020, hoffmann-2022, besiroglu-2024, dubey-2024-llama3]
 last_reviewed: 2026-12-10
 ---
 
@@ -26,17 +26,17 @@ import ComputeOptimal from '@/widgets/ComputeOptimal';
 
 ## Why it exists
 
-A frontier pretraining run costs months and a fortune, so you get one try. Scaling laws make the decision less of a gamble: across a huge range, the pretraining loss of language models turns out to be a smooth, predictable function of model size, data and compute. Fit the curve on cheap small runs, and you can predict the loss of a run a thousand times larger, and choose its size and token count before spending the money (Kaplan et al., 2020).
+A frontier pretraining run costs months and a fortune, so you get one try. Scaling laws make the decision less of a gamble: across a huge range, the pretraining loss of language models turns out to be a smooth, predictable function of model size, data and compute. Fit the curve on cheap small runs, and you can predict the loss of a much larger run (Kaplan et al., 2020); Llama 3's team extrapolated from runs up to 10²² FLOPs to a run about 3,800 times larger, and chose its size and token count before spending the money (Dubey et al., 2024).
 
 ## Plain-words intuition
 
 Diminishing returns with no wall. Every tenfold increase in compute buys about the same fractional cut in the reducible part of the loss: big at first in absolute terms, smaller later, but it keeps coming. Plotted on log-log axes, the loss above its floor falls along a straight line, and a straight line is easy to extend.
 
-Where the analogy breaks: the laws describe the pretraining loss, not abilities. A capability can appear suddenly while the loss moves smoothly, and the fitted constants change with the data, the tokenizer and the architecture.
+Where the analogy breaks: the laws describe the pretraining loss, not abilities. A benchmark score can seem to jump while the loss moves smoothly (whether such jumps are real or an artefact of the metric is debated: <C id="emergent-abilities" />), and the fitted constants change with the data, the tokenizer and the architecture.
 
 ## Picture
 
-<Figure caption="Each curve is one compute budget: every model size it could train, and the loss each would reach. Too small a model is starved of capacity, too large a model is starved of data; the dashed line joins the best model for each budget.">
+<Figure caption="Each curve is one compute budget (Besiroglu et al.'s refit): every model size it could train, and the loss each would reach. Too small a model is starved of capacity, too large a model is starved of data; the dashed line joins the best model for each budget.">
   <IsoFlopCurves />
 </Figure>
 
@@ -51,7 +51,7 @@ The form fitted by Hoffmann et al. (2022):
     { tex: 'L', symbol: 'L', meaning: 'the predicted pretraining loss' },
     { tex: 'N', symbol: 'N', meaning: 'the number of parameters' },
     { tex: 'D', symbol: 'D', meaning: 'the number of training tokens' },
-    { tex: 'E', symbol: 'E, A, B, α, β', meaning: 'the irreducible loss: the entropy of the text, which no model removes' },
+    { tex: 'E', symbol: 'E, A, B, α, β', meaning: 'the fitted irreducible loss: an estimate of the text\'s entropy per token, for this data and tokenizer, which no model removes (1.69 in the published fit, 1.82 in the refit)' },
     { tex: 'A, B', symbol: 'E, A, B, α, β', meaning: 'how large the model-limited and data-limited parts of the loss are' },
     { tex: '\\alpha, \\beta', symbol: 'E, A, B, α, β', meaning: 'how fast each part shrinks: about 0.35 for both in the refit' },
   ]}
@@ -63,7 +63,7 @@ With $C \approx 6ND$ fixed, minimizing $L$ gives the best $N$ and $D$ for each b
 
 <Deeper title="Two famous fits that disagreed">
 
-Kaplan et al. (2020) concluded that compute is best spent on very large models trained on relatively little data and stopped early. Hoffmann et al. (2022) found instead that parameters and tokens should grow together, and their 70B Chinchilla, trained on about four times Gopher's data with the same compute, beat the 280B Gopher. Even Hoffmann et al.'s published parametric fit has problems: Besiroglu et al. (2024) found it fits the data poorly and implies about 70 tokens per parameter, not the 20 Chinchilla used; their refit gives about 20. Switch between the two fits in the widget.
+Kaplan et al. (2020) concluded that compute is best spent on very large models trained on relatively little data and stopped early. Hoffmann et al. (2022) found instead that parameters and tokens should grow together, and their 70B Chinchilla, trained on about 4.7 times Gopher's data (1.4T against 300B tokens) with the same compute, beat the 280B Gopher. Even Hoffmann et al.'s published parametric fit has problems: Besiroglu et al. (2024) found it fits the data poorly and implies far more tokens per parameter than Chinchilla used, and more as the budget grows (59 at Chinchilla's own budget; about 70 by their account); their refit gives about 20. Switch between the two fits in the widget.
 
 </Deeper>
 
@@ -77,7 +77,7 @@ Kaplan et al. (2020) concluded that compute is best spent on very large models t
   <ComputeOptimal client:visible />
 </WidgetFrame>
 
-- **Small runs plan big ones.** Labs fit scaling curves on a ladder of small models before committing to a large run, and use them to compare data mixes and architectures at equal compute.
+- **Small runs plan big ones.** Labs fit scaling curves on a ladder of small models before committing to a large run (Llama 3 did: Dubey et al., 2024), and use them to compare data mixes and architectures at equal compute.
 - **The laws predict loss, not behaviour.** Downstream scores can jump, plateau or depend on the data mix in ways the loss does not show (see the reality check on <C id="next-token-pretraining" />).
 - **Fits are local.** Change the tokenizer, the data or the architecture and the constants move; laws fitted at one ratio of tokens to parameters can mislead at extreme ratios (<C id="overtraining-for-inference" />).
 

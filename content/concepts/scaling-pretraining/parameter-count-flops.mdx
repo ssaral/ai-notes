@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [flops, 6nd, compute-budget]
-sources: [kaplan-2020, hoffmann-2022, radford-2019, dubey-2024-llama3]
+sources: [kaplan-2020, hoffmann-2022, radford-2019, dubey-2024-llama3, chowdhery-2022, openai-gpt2-code]
 last_reviewed: 2026-12-10
 ---
 
@@ -47,17 +47,17 @@ Where the analogy breaks: attention adds a cost that depends on the context leng
     { tex: 'C', symbol: 'C', meaning: 'training compute in floating-point operations (FLOPs)' },
     { tex: 'N', symbol: 'N', meaning: 'the number of parameters (here: not counting embeddings)' },
     { tex: 'D', symbol: 'D', meaning: 'the number of training tokens' },
-    { tex: 'd', symbol: 'd', meaning: 'the model width; each block has 4d² attention and 8d² feed-forward weights' },
+    { tex: 'd', symbol: 'd', meaning: 'the model width; with standard attention and a 4d-wide feed-forward, each block has 4d² attention and 8d² feed-forward weights (grouped-query attention and gated blocks change the constants)' },
   ]}
 />
 
 Each weight does one multiply and one add per token in the forward pass: $2N$ FLOPs. The backward pass computes gradients with respect to both the activations and the weights, about twice the forward cost: $4N$. Together, $6N$ per token (Kaplan et al., 2020).
 
-**Worked example.** GPT-2 small has about 85 million non-embedding parameters and 39 million in its embedding tables. Training it on 10 billion tokens takes about $6 \times 124\text{M} \times 10\text{B} \approx 7.5 \times 10^{18}$ FLOPs, roughly 21 hours on hardware sustaining $10^{14}$ FLOPs per second. Attention's score computations add about 11% to the forward cost at its 1,024-token context.
+**Worked example.** GPT-2 small, counted from its released configuration (12 blocks, width 768, 50,257 tokens, 1,024 positions; the paper lists it as 117M), has about 85 million non-embedding parameters and 39 million in its embedding tables. Its output layer reuses the token table and costs real work on every token, so for a model this small with a large vocabulary we count all 124M: training on 10 billion tokens takes about $6 \times 124\text{M} \times 10\text{B} \approx 7.5 \times 10^{18}$ FLOPs, roughly 21 hours on hardware sustaining $10^{14}$ FLOPs per second. By Kaplan's count, attention's score computations add about 11% to the non-embedding forward cost at its 1,024-token context.
 
 <Deeper title="The attention term and other fine print">
 
-Kaplan et al. count the forward pass as $2N + 2\, L_{\text{blocks}}\, n_{\text{ctx}}\, d$ per token: the second term is the $\mathbf{Q}\mathbf{K}^\top$ and weights-times-$\mathbf{V}$ products, which grow with the context length $n_{\text{ctx}}$. It matters at long contexts and in small models. Other conventions differ in whether $N$ includes embeddings and whether recomputation from <C id="activation-checkpointing" /> is counted; hardware utilization is reported against the useful $6ND$, so recomputed work counts as overhead.
+Kaplan et al. count the forward pass as $2N + 2\, n_{\text{layers}}\, n_{\text{ctx}}\, d$ per token: the second term is the $\mathbf{Q}\mathbf{K}^\top$ and weights-times-$\mathbf{V}$ products, averaged over a causal context, which grow with the context length $n_{\text{ctx}}$. Other conventions, such as PaLM's, count the full attention matrix and get twice as much. It matters at long contexts and in small models. Conventions also differ in whether $N$ includes embeddings and whether recomputation from <C id="activation-checkpointing" /> is counted: model FLOPs utilization (MFU), the usual headline number, counts only the model's own forward and backward work, so recomputed work counts as overhead; hardware FLOPs utilization (HFU) includes it (Chowdhery et al., 2022).
 
 </Deeper>
 

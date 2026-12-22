@@ -150,8 +150,8 @@ export default function ComputeOptimal(props: Props) {
         </>
       )}
       <p className="opt-about">
-        Predictions from a fitted law, L = E + A/N^α + B/D^β with C ≈ 6ND. The two fits disagree: the published one implies far more tokens per parameter than the
-        rule of thumb of 20 that Chinchilla itself followed.
+        Predictions from a fitted law, L = E + A/N^α + B/D^β with C ≈ 6ND. The two fits disagree: the published one implies more tokens per parameter than the
+        rule of thumb of 20 that Chinchilla itself followed, and ever more as the budget grows.
       </p>
     </div>
   );

@@ -4,7 +4,7 @@ title: Pretraining with next-token prediction
 summary: Train a decoder-only transformer with cross-entropy on trillions of tokens of text.
 region: scaling-pretraining
 status: draft
-requires: [decoder-only-transformer, cross-entropy-loss, data-mixtures, adamw]
+requires: [decoder-only-transformer, cross-entropy-loss, adamw]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -12,7 +12,7 @@ alternative_to: []
 tension: [lower-loss-better-model]
 threads: [likelihood]
 aliases: [pretraining, llm-pretraining]
-sources: [radford-2019, dubey-2024-llama3, kaplan-2020, liu-2023-same-loss]
+sources: [radford-2019, dubey-2024-llama3, kaplan-2020, liu-2023-same-loss, besiroglu-2024]
 last_reviewed: 2026-12-10
 ---
 
@@ -25,7 +25,7 @@ import LossVsTokens from '@/components/figures/LossVsTokens.astro';
 
 ## Why it exists
 
-Labelled data is scarce; text is not. Next-token prediction turns any text into training examples, since every token is the label for the tokens before it (<C id="language-modeling" />). Predicting the next token well on a vast, varied corpus forces a model to pick up grammar, facts, styles and some reasoning, because all of them help predict text. This first stage, pretraining, uses nearly all of a model's training compute and produces a base model that later stages turn into an assistant.
+Labelled data is scarce; text is not. Next-token prediction turns any text into training examples, since every token is the label for the tokens before it (<C id="language-modeling" />). Predicting the next token well on a vast, varied corpus forces a model to pick up grammar, facts, styles and some reasoning, because all of them help predict text. This first stage, pretraining, usually uses most of a model's training compute (long RL stages for reasoning models have raised the share of later stages) and produces a base model that later stages turn into an assistant.
 
 ## Plain-words intuition
 
@@ -35,7 +35,7 @@ Where the analogy breaks: the model does not read for understanding. It is rewar
 
 ## Picture
 
-<Figure caption="Predicted pretraining loss as models see more tokens, from a fitted scaling law. Loss keeps falling with more data, ever more slowly, and larger models reach lower loss; no model can go below the data's own unpredictability.">
+<Figure kind="data" caption="Predicted pretraining loss as models see more tokens, from Besiroglu et al.'s (2024) refit of the Chinchilla scaling law (see scaling-laws). Loss keeps falling with more data, ever more slowly, and larger models reach lower loss; no model can go below the data's own unpredictability.">
   <LossVsTokens />
 </Figure>
 
@@ -47,7 +47,7 @@ Where the analogy breaks: the model does not read for understanding. It is rewar
   terms={[
     { tex: 'L', symbol: 'L', meaning: 'the pretraining loss, in nats per token' },
     { tex: '\\theta', symbol: 'θ', meaning: 'all the model\'s parameters' },
-    { tex: 'N', symbol: 'N', meaning: 'the number of predicted tokens in the batch or dataset' },
+    { tex: 'N', symbol: 'N', meaning: 'the number of predicted tokens in the batch or dataset (here N counts tokens, not parameters as in the 6ND rule)' },
     { tex: 'P_\\theta', symbol: 'P(·)', meaning: 'the model\'s next-token distribution, computed by a decoder-only transformer' },
   ]}
 />
@@ -64,15 +64,15 @@ Pretraining loss is easy to measure and improves smoothly and predictably with s
 
 ## What it does in training
 
-- **Loss falls fast, then slowly, for a very long time.** Most of the run is spent on small improvements, and they still matter: Kaplan et al. (2020) found smooth power-law gains across more than seven orders of magnitude.
-- **The data mix matters as much as the architecture.** Filtering, deduplication and the share of code, math and other languages shape what the model can do; late in training the mix often shifts toward higher-quality data (<C id="mid-training" />).
+- **Loss falls fast, then slowly, for a very long time.** Most of the run is spent on small improvements, and they still matter: Kaplan et al. (2020) found smooth power laws, some spanning more than seven orders of magnitude.
+- **The data mix matters a great deal.** Filtering, deduplication and the share of code, math and other languages shape what the model can do; late in training the mix often shifts toward higher-quality data (<C id="mid-training" />).
 - **The result is a base model, not an assistant.** It continues text; it does not follow instructions or refuse harmful requests until <C id="supervised-fine-tuning" /> and preference training (<C id="base-vs-assistant-models" />).
 - **Everything is planned around compute.** Model size, token count, batch size and schedule are chosen together (<C id="compute-optimal-training" />, <C id="pretraining-run-anatomy" />).
 
 ## Reality check
 
 <RealityCheckNote id="lower-loss-better-model">
-Lower pretraining loss usually means a better model, but not always. Liu et al. (2023) trained language models to the same minimal pretraining loss and found they transferred differently to downstream tasks; flatter solutions transferred better.
+Lower pretraining loss usually means a better model, but not always. On synthetic languages where the minimal loss is reachable, Liu et al. (2023) trained small transformers to that same loss in different ways and found they transferred differently; flatter solutions transferred better. In fine-tuning, held-out loss can even rise while quality improves.
 </RealityCheckNote>
 
 ## Check yourself
