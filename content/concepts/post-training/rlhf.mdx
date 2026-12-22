@@ -3,7 +3,7 @@ id: rlhf
 title: Reinforcement learning from human feedback (RLHF)
 summary: Fine-tune a model with RL against a learned reward model, held near its starting point by a KL penalty.
 region: post-training
-status: draft
+status: evolving
 requires: [reward-model, ppo, kl-regularized-rl]
 fixes:
   - node: supervised-fine-tuning
@@ -15,7 +15,7 @@ tension: [reward-up-model-better]
 threads: [kl-everywhere]
 aliases: [reinforcement-learning-from-human-feedback, rlhf-ppo]
 sources: [christiano-2017, ziegler-2019, stiennon-2020, ouyang-2022, bai-2022-hh, gao-2022-overopt, singhal-2023, sharma-2023-sycophancy]
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-22
 ---
 
 import Eq from '@/components/Eq.astro';

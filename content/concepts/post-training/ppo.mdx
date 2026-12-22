@@ -3,7 +3,7 @@ id: ppo
 title: Proximal policy optimization (PPO)
 summary: Reuse each batch of samples for several updates, clipping the objective so the policy cannot move far from the one that generated them.
 region: post-training
-status: draft
+status: evolving
 requires: [actor-critic]
 fixes:
   - node: policy-gradient
@@ -15,7 +15,7 @@ tension: []
 threads: []
 aliases: [proximal-policy-optimization, clipped-objective, ppo-clip]
 sources: [schulman-2017-ppo, schulman-2016-gae, ziegler-2019, ouyang-2022, trl-v1-13]
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-22
 ---
 
 import Eq from '@/components/Eq.astro';

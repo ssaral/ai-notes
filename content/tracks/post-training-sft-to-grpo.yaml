@@ -4,7 +4,7 @@ id: post-training-sft-to-grpo
 title: 'Post-training: from SFT to GRPO'
 goal: By the end you can explain how a base model becomes an assistant, and why the field moved from PPO to DPO and GRPO.
 entry: [regression-to-transformer]
-status: draft
+status: evolving
 concepts:
 - base-vs-assistant-models
 - supervised-fine-tuning

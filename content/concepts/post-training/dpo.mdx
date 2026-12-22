@@ -3,7 +3,7 @@ id: dpo
 title: Direct preference optimization (DPO)
 summary: Train directly on preference pairs with a classification-style loss derived from the KL-regularized RLHF objective.
 region: post-training
-status: draft
+status: evolving
 requires: [kl-regularized-rl, bradley-terry-model, lagrange-multipliers, preference-data]
 fixes:
   - node: rlhf
@@ -15,7 +15,7 @@ tension: [dpo-vs-rlhf]
 threads: [kl-everywhere, likelihood]
 aliases: [direct-preference-optimization, implicit-reward]
 sources: [rafailov-2023, razin-2024, xu-2024-dpo-ppo, ivison-2024, lambert-2024-tulu3]
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-22
 ---
 
 import Eq from '@/components/Eq.astro';
