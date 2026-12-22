@@ -54,11 +54,11 @@ Where the analogy breaks: the coach learns while the performer changes, so the c
 
 The actor follows the policy gradient with Âₜ as the weight. The critic is trained to predict returns, by regressing V(sₜ) towards rₜ + γV(sₜ₊₁) or towards the observed return. The sum on the right is <C id="gae">generalized advantage estimation</C>, GAE (Schulman et al., 2016).
 
-**Worked example.** A five-step episode with reward 1 at the end; the critic predicts 0.5, 0.4, 0.6, 0.7, 0.8 along the way; γ = 1. With λ = 0 the advantages are the TD errors: −0.1, 0.2, 0.1, 0.1, 0.2. Step 2 gets credit because the critic's estimate rose from 0.4 to 0.6 after it. With λ = 1 they are the full return minus each prediction: 0.5, 0.6, 0.4, 0.3, 0.2.
+**Worked example.** A five-step episode with reward 1 at the end; the critic predicts 0.5, 0.4, 0.6, 0.7, 0.8 along the way; γ = 1. With λ_GAE = 0 the advantages are the TD errors: −0.1, 0.2, 0.1, 0.1, 0.2. Step 2 gets credit because the critic's estimate rose from 0.4 to 0.6 after it. With λ_GAE = 1 they are the full return minus each prediction: 0.5, 0.6, 0.4, 0.3, 0.2.
 
 <Deeper title="The bias–variance dial">
 
-λ chooses between two errors. Small λ leans on the critic: low variance, but if the critic is wrong, the advantages are wrong too. Large λ leans on actual rewards: unbiased, but noisy. λ = 0.95 is a common default, including in LLM frameworks, which usually also set γ = 1. Critic-free methods such as <C id="grpo" /> take the other route: the whole response's reward, minus the average reward of other responses to the same prompt, so there is no critic to be wrong.
+λ_GAE chooses between two errors. Small λ_GAE leans on the critic: low variance, but if the critic is wrong, the advantages are wrong too. Large λ_GAE leans on actual rewards: unbiased, but noisy. λ_GAE = 0.95 is a common choice (the PPO paper's setting for its control tasks); LLM setups usually set γ = 1, and some use λ_GAE = 1. Critic-free methods such as <C id="grpo" /> take the other route: the whole response's reward, minus the mean reward of a group of responses to the same prompt (divided by the group's standard deviation), so there is no critic to be wrong.
 
 </Deeper>
 
@@ -66,7 +66,7 @@ The actor follows the policy gradient with Âₜ as the weight. The critic is tr
 
 - **PPO for RLHF is actor-critic.** The critic is usually initialized from the reward model or the policy and has its own value head and loss (<C id="ppo" />).
 - **It costs a second large model.** The critic is often as big as the policy, doubling the memory for trainable weights and optimizer states (<C id="zero-fsdp" />).
-- **The critic needs warming up.** A random critic gives meaningless advantages; runs often train the value head briefly before updating the policy.
+- **The critic needs warming up.** An untrained value head gives meaningless advantages; some runs train the critic alone for a few steps before updating the policy.
 - **Per-token credit is the payoff.** With a good critic, tokens that made success more likely get more credit than tokens that did not matter.
 
 ## Check yourself
@@ -74,13 +74,13 @@ The actor follows the policy gradient with Âₜ as the weight. The critic is tr
 <details>
 <summary>The critic predicts V = 0.3 for a state; after an action, the reward is 0 and the next state's predicted value is 0.7, with γ = 1. Was the action good?</summary>
 
-δ = 0 + 0.7 − 0.3 = 0.4. Positive: the action moved the agent to a state the critic thinks is better, so it gets pushed up.
+δₜ = 0 + 0.7 − 0.3 = 0.4. Positive: the action moved the agent to a state the critic thinks is better, so it gets pushed up.
 </details>
 
 <details>
-<summary>Why is the critic's error less harmful with λ close to 1?</summary>
+<summary>Why is the critic's error less harmful with λ_GAE close to 1?</summary>
 
-With λ = 1 the advantage is the full return minus V(sₜ): the critic only acts as a baseline, which cannot bias the gradient. With small λ, the critic's predictions of future states enter the advantage directly.
+With λ_GAE = 1 the advantage is the full return minus V(sₜ): for complete episodes the critic only acts as a baseline, which cannot bias the gradient. With small λ_GAE, the critic's predictions of future states enter the advantage directly.
 </details>
 
 ## Minimal code
@@ -105,4 +105,4 @@ print(advantages(0.0))   # [-0.1 0.2 0.1 0.1 0.2]: the TD errors (low variance, 
 print(advantages(1.0))   # [0.5 0.6 0.4 0.3 0.2]: return minus V(s_t) (unbiased, noisier)
 ```
 
-In verl, `algorithm.adv_estimator=gae` selects this estimator and `algorithm.lam` sets λ; NeMo RL's PPO defaults are γ = 1 and λ = 0.95.
+In verl, `algorithm.adv_estimator=gae` selects this estimator and `algorithm.lam` sets λ_GAE (check the default of the version you use).

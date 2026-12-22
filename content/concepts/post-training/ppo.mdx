@@ -4,7 +4,7 @@ title: Proximal policy optimization (PPO)
 summary: Reuse each batch of samples for several updates, clipping the objective so the policy cannot move far from the one that generated them.
 region: post-training
 status: draft
-requires: [actor-critic, kl-divergence]
+requires: [actor-critic]
 fixes:
   - node: policy-gradient
     problem: A single overly large update can wreck a policy that took a long time to learn.
@@ -14,7 +14,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [proximal-policy-optimization, clipped-objective, ppo-clip]
-sources: [schulman-2017-ppo, schulman-2016-gae, ziegler-2019, ouyang-2022]
+sources: [schulman-2017-ppo, schulman-2016-gae, ziegler-2019, ouyang-2022, trl-v1-13]
 last_reviewed: 2026-12-14
 ---
 
@@ -32,7 +32,7 @@ Samples are expensive: for a language model each one is a generated response. A 
 
 ## Plain-words intuition
 
-Take what each sample teaches, but no more. If a response did better than expected, make it more likely, up to about 20% more likely than before, and then stop pushing on it. If it did worse, make it less likely, down to about 20% less, and then stop. Each batch can move the policy only a bounded amount, however many times you reuse it.
+Take what each sample teaches, but no more. If a response did better than expected, make it more likely, up to about 20% more likely than before, and then stop pushing on it. If it did worse, make it less likely, down to about 20% less, and then stop. Each sample stops pushing once its probability has moved about 20%, so reusing a batch several times does far less damage.
 
 Where the analogy breaks: the clip stops the gradient for each sample, it does not cap the policy's change. Probabilities can still move past the bounds, through other samples or many small steps, which is why runs also monitor the KL divergence from the old policy.
 
@@ -49,12 +49,12 @@ Where the analogy breaks: the clip stops the gradient for each sample, it does n
 
 <Eq
   tex="L^{\text{CLIP}} = \tf{\mathbb{E}}_t\Big[\min\big(\ta{\rho_t}\,\tb{\hat{A}_t},\ \operatorname{clip}(\ta{\rho_t},\, 1-\tc{\epsilon_{\text{clip}}},\, 1+\tc{\epsilon_{\text{clip}}})\,\tb{\hat{A}_t}\big)\Big], \qquad \ta{\rho_t} = \frac{\td{\pi_\theta}(a_t \mid s_t)}{\td{\pi_{\text{old}}}(a_t \mid s_t)}"
-  read="weight each action's advantage by how much more likely the new policy makes it, but stop counting once that ratio leaves the band from 1 − ε to 1 + ε in the direction the advantage favours."
+  read="weight each action's advantage by how much more likely the new policy makes it, but stop counting once that ratio leaves the band from 1 − ε_clip to 1 + ε_clip in the direction the advantage favours."
   terms={[
     { tex: '\\rho_t', symbol: 'ρ_t', meaning: 'the probability ratio: new policy over the policy that generated the sample; 1 at the start of each batch' },
     { tex: '\\hat{A}_t', symbol: 'Â_t', meaning: 'the advantage estimate, usually from a critic with GAE' },
     { tex: '\\epsilon_{\\text{clip}}', symbol: 'ε_clip', meaning: 'the clip range, typically 0.1 to 0.3' },
-    { tex: '\\pi_\\theta, \\pi_{\\text{old}}', symbol: 'π, π_ref', meaning: 'the policy being updated, and the snapshot that generated the batch' },
+    { tex: '\\pi_\\theta, \\pi_{\\text{old}}', symbol: 'π_old', meaning: 'the policy being updated, and the snapshot that generated the batch' },
     { tex: '\\mathbb{E}_t', symbol: '𝔼', meaning: 'the average over all sampled tokens in the batch' },
   ]}
 />
@@ -81,7 +81,7 @@ RLHF with PPO runs four models: the policy, a frozen reference model, the reward
 
 - **It made RLHF practical.** InstructGPT used PPO with a KL penalty to the SFT model (Ouyang et al., 2022).
 - **It is fiddly.** Many implementation details matter: advantage normalization, value clipping, learning rates for actor and critic, the number of epochs per batch. Small differences change results.
-- **It is memory hungry.** Four models, two of them trained. This cost pushed the field towards <C id="dpo" /> (no RL at all) and <C id="grpo" /> (no critic).
+- **It is memory hungry.** Four models, two of them trained. This cost and complexity pushed the field towards <C id="dpo" /> (no RL at all) and <C id="grpo" /> (no critic).
 - **Watch the clip fraction and KL.** A large share of clipped tokens, or a fast-growing KL to the old policy, means steps are too large.
 
 ## Check yourself
@@ -89,13 +89,13 @@ RLHF with PPO runs four models: the policy, a frozen reference model, the reward
 <details>
 <summary>An action with a negative advantage now has ratio 0.6 (ε_clip = 0.2). Does PPO still push its probability down?</summary>
 
-No. For a negative advantage the objective is flat below 1 − ε = 0.8, so this sample gives no gradient. The policy has already moved far enough away from it.
+No. For a negative advantage the objective is flat below 1 − ε_clip = 0.8, so this sample gives no gradient. The policy has already moved far enough away from it.
 </details>
 
 <details>
 <summary>Same action, but its ratio is 1.5. Does the clip stop the gradient?</summary>
 
-No. The new policy made a bad action more likely. The min picks the unclipped term, −1.5 × |A|, which is worse, so the full gradient pushes the probability back down.
+No. The new policy made a bad action more likely. The min picks the unclipped term, −1.5 × |Âₜ|, which is worse, so the full gradient pushes the probability back down.
 </details>
 
 ## Minimal code
@@ -127,4 +127,4 @@ for clip in (None, 0.2):
 # 0.2 [1.43 0.71 1.22 0.64]: the clip stops each sample's push near the band
 ```
 
-For LLMs, verl and NeMo RL implement PPO with a critic and GAE; in verl, `actor_rollout_ref.actor.clip_ratio` is ε_clip, 0.2 by default. Hugging Face TRL removed its PPO trainer in v1.13 (September 2026).
+For LLMs, verl and NeMo RL implement PPO with a critic and GAE; in verl, `actor_rollout_ref.actor.clip_ratio` is ε_clip, 0.2 by default. Hugging Face TRL removed its PPO trainer in v1.13 (September 2026; release notes).

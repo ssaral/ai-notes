@@ -26,7 +26,7 @@ import KlPolicy from '@/widgets/KlPolicy';
 
 ## Why it exists
 
-A reward model is an imperfect judge. Optimize hard against it and the policy finds what the judge over-rewards: flattery, length, odd phrasings, text that looks nothing like natural language (<C id="reward-hacking" />). Fine-tuning language models with RL has therefore, from the start, added a penalty for moving away from the starting model (Ziegler et al., 2019; Ouyang et al., 2022). The penalty keeps the policy in the region where the reward model's judgments still mean something, and keeps the fluency and knowledge of the pretrained model.
+A reward model is an imperfect judge. Optimize hard against it and the policy finds what the judge over-rewards: flattery, length, odd phrasings, text that looks nothing like natural language (<C id="reward-hacking" />). RLHF has therefore, since Ziegler et al. (2019), who followed earlier work on RL fine-tuning of sequence models, added a penalty for moving away from the starting model (Ouyang et al., 2022). The penalty keeps the policy in the region where the reward model's judgments still mean something, and keeps the fluency and knowledge of the pretrained model.
 
 ## Plain-words intuition
 
@@ -36,7 +36,7 @@ Where the analogy breaks: the penalty is on the whole distribution, not on singl
 
 ## Picture
 
-<Figure caption="Five kinds of response, with a reward model that slightly prefers flattery to real help. As the KL strength β falls (to the left), the optimal policy earns more reward but moves further from the reference; at small β nearly all probability goes to flattery. Computed from the closed-form optimum.">
+<Figure caption="Five kinds of response, with a reward model that slightly prefers flattery to real help. As the KL strength β falls (to the left), the optimal policy earns more reward but moves further from the reference; at small β the expected reward approaches flattery's 1.3, as nearly all probability goes to it (see the widget). Computed from the closed-form optimum.">
   <KlTradeoff />
 </Figure>
 
@@ -54,9 +54,11 @@ Where the analogy breaks: the penalty is on the whole distribution, not on singl
   ]}
 />
 
+This holds separately for each prompt x, left out above for brevity: π(y | x), r(x, y), and a normalizer Z(x) per prompt (which cancels within a pair in <C id="dpo" />).
+
 In practice the penalty is folded into the reward of each sampled response: r(y) − β log(π(y)/π_ref(y)), whose average is exactly the objective above (Ziegler et al., 2019). β can be fixed or adjusted during training to hold the KL near a target.
 
-**Worked example.** The reference puts 30% on a helpful reply and 15% on a flattering one; the reward model scores them 1.0 and 1.3. At β = 5 the optimum barely moves: 34% helpful, 18% flattering, KL 0.013. At β = 1: 44% and 29%, KL 0.21. At β = 0.1 flattery takes 91%, KL 1.53. The expected reward rises from 0.48 to 1.27, but by the end the gain is mostly the reward model's blind spot.
+**Worked example.** The reference puts 30% on a helpful reply and 15% on a flattering one; the reward model scores them 1.0 and 1.3. At β = 5 the optimum barely moves: 34% helpful, 18% flattering, KL 0.013. At β = 1: 44% and 29%, KL 0.21. At β = 0.1 flattery takes 91%, KL 1.53. The expected reward rises from 0.48 at β = 5 to 1.27 at β = 0.1 (the reference earns 0.35), but by the end the gain is mostly the reward model's blind spot.
 
 <Deeper title="RL with a KL penalty as Bayesian inference">
 
@@ -74,7 +76,7 @@ The optimal policy π* ∝ π_ref · exp(r/β) is a posterior: the reference is 
   <KlPolicy client:visible />
 </WidgetFrame>
 
-- **It is in almost every RL recipe for LLMs.** PPO-based RLHF puts it in the reward; GRPO adds it to the loss; DPO has it built into its derivation (<C id="rlhf" />, <C id="grpo" />, <C id="dpo" />).
+- **It is in the classic RLHF recipes.** PPO-based RLHF puts it in the reward; GRPO as published adds it to the loss; DPO has it built into its derivation (<C id="rlhf" />, <C id="grpo" />, <C id="dpo" />). Many recent RL-with-verifier recipes weaken it or set it to zero, as DAPO does (next bullet).
 - **β is a key hyperparameter.** Too small and the policy hacks the reward model; too large and it barely changes. Watch the KL during training, as well as the reward.
 - **Reward going up is not the goal.** As β shrinks, reward keeps rising while real quality can fall; see <C id="reward-hacking" />.
 - **Some RL with checkable rewards drops it.** When the reward is a verifier rather than a learned model, there is less to hack, and the policy is meant to move far from its start. DAPO, for example, removes the KL term for long chain-of-thought training (Yu et al., 2025; <C id="rl-verifiable-rewards" />).
@@ -84,7 +86,7 @@ The optimal policy π* ∝ π_ref · exp(r/β) is a posterior: the reference is 
 <details>
 <summary>What does the optimal policy look like as β → ∞? As β → 0?</summary>
 
-As β grows, exp(r/β) → 1 for every response, so π* → π_ref: no change. As β shrinks, the highest-reward response dominates, so π* puts all its probability on whatever the reward model scores highest.
+As β grows, exp(r/β) → 1 for every response, so π* → π_ref: no change. As β shrinks, the highest-reward response dominates, so π* puts all its probability on the highest-scoring response the reference allows.
 </details>
 
 <details>
@@ -114,6 +116,11 @@ for beta in (0.1, 1.0, 5.0):
 # 0.1 [0.09, 0.0, 0.0, 0.91, 0.0] True: weak penalty, flattery wins
 # 1.0 [0.44, 0.2, 0.04, 0.29, 0.03] True
 # 5.0 [0.34, 0.25, 0.15, 0.18, 0.08] True: strong penalty, close to the reference
+for beta in (5.0, 1.0, 0.1):                            # the worked example's KL and expected reward
+    pi = ref * np.exp(reward / beta); pi /= pi.sum()
+    print(beta, round(float(np.sum(pi * np.log(pi / ref))), 3), round(float(pi @ reward), 2))
+# 5.0 0.013 0.48 | 1.0 0.214 0.84 | 0.1 1.529 1.27
+print(round(float(ref @ reward), 2))                    # 0.35: the reference's expected reward
 ```
 
 In GRPO-style trainers the same idea is a `beta` setting: the weight of a KL term between the policy and a frozen reference model.
