@@ -1,0 +1,27 @@
+---
+page: compute-optimal-training
+kind: concept
+reviewed: 2026-12-22
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | imprecise | "{ tex: 'N_{\\text{opt}}, D_{\\text{opt}}', symbol: 'N'" | D_opt is a token count, but the term is registered to the symbol N (notation.yaml: in scaling-law formulas N is the parameter count; D is "the number of training tokens"). One term mixes two symbols with different meanings. | Split into two coloured terms: N_opt (N) and D_opt (D). |
+| 2 | imprecise | "Move the budget across seven orders of magnitude: ... barely moves under the refit" | Computed with src/lib/scaling.ts: under the refit the optimal ratio falls from 24.2 (1e19) to 16.1 (1e26), a factor of 1.5 (ratio ∝ C^((α−β)/(α+β)) = C^−0.026). Small next to the published fit (22.8 to 92.5), but not "barely". | Hint now gives the drift (about 24 to 16 under the refit; about 23 to over 90 under the published fit). |
+| 3 | imprecise | "The constant in front fixes the famous ratio of about 20" | True only for the refit. Under the published parametric fit (whose α ≈ 0.34, β ≈ 0.28 are not close to equal) the constant gives 59 at Chinchilla's budget (page's own code) and about 70 per Besiroglu et al.; the Deeper box says the rule rests on approaches 1 and 2. As written, the main text implies the fitted law of Hoffmann et al. yields 20. | Now scoped to Besiroglu et al.'s refit, where the constant gives about 20, the ratio of Hoffmann et al.'s first two methods. |
+| 4 | imprecise | "The ratio depends on the data and the tokenizer." | No cited source supports this. Hoffmann et al. App. C reports similar scaling on C4 and GitHub data (and conditions the result on not training more than one epoch); it says nothing about the tokenizer. The linked page epochs-and-data-repetition is a stub with no sources. | Rewritten: the constants are fitted for one dataset and tokenizer, and the result assumes no data is repeated. |
+| 5 | imprecise | "After Chinchilla, new models at a given budget became smaller" | Unsourced on this page (none of hoffmann-2022, besiroglu-2024, kaplan-2020 documents later practice). touvron-2023-llama, which says it follows Hoffmann et al. and trains past their recommendation, would support it. | Now "many models were trained on far more tokens per parameter", citing Touvron et al. (2023, added). |
+| 6 | nit | "Chinchilla's budget was 6 × 70B × 1.4T ≈ 5.9e23" | Hoffmann et al. state the Gopher/Chinchilla budget as 5.76e23 FLOPs, and the widget defaults to 5.76e23, so the widget shows 72.2B / 1.33T / 18.4 while the text says 73B / 1.34T / 18. Not wrong (6ND approximation), but the two numbers sit side by side. | Now notes the paper's 5.76e23 (used by the widget) beside the 6ND estimate. |
+| 7 | nit | "Before 2022 the field leaned toward big models" | kaplan-2020 is in the sources but never cited in the text; the claim it supports (its fit favoured large models trained briefly, per the scaling-laws page) is unattributed. | Now "following Kaplan et al. (2020)". |
+| 8 | nit | "Switch to the published fit: the optimum shifts to smaller models" | Holds at the default budget (72B to 40B) and above roughly 1e20 FLOPs, but at 1e19 the published fit's optimum is slightly larger (0.271B vs 0.262B). | Hint now "At most budgets". |
+| 9 | nit | "The published fit puts the optimum at 41B on 2.41T, 59 tokens" | The linked scaling-laws page says the published fit implies "about 70 tokens per parameter" (Besiroglu et al.'s figure). Both are right (the published fit's ratio grows with budget: 59 at 5.9e23, 76 at 1e25), but a reader moving between pages sees two numbers. | Added: the ratio grows with the budget, which is why Besiroglu et al. quote about 70. |
+| 10 | nit | Picture caption "For each budget (one curve), the best model sits..." | The figure is drawn from the Besiroglu refit, but the caption does not say so; the Figure kind defaults to "computed". | Caption names Besiroglu et al.'s refit. |
+
+Sources opened: hoffmann-2022: arXiv PDF (Table 1 model sizes and tokens, Gopher budget 5.76e23 FLOPs, Table 2 exponents for the three approaches, App. D.2 fit constants, Table 3 rows for 10B and 67B, approach 3's 40B projection, App. C on other datasets); besiroglu-2024: arXiv PDF (reported and precise constants including 0.3392/0.2849 from the TeX source, refit constants and SEs, ~70 vs ~20 tokens per parameter, abstract findings, consistency with approaches 1 and 2); kaplan-2020: not opened; the page makes no claim attributed to it (see #7)
+
+Checks run: Python block with python3 -I (both output lines match the comments exactly); src/lib/scaling.ts optimal() via npx tsx at 1e19, 1e21, 1e23, 5.76e23, 1e25 and 1e26 FLOPs for both fits (widget default 5.76e23 gives 72.2B / 1.33T / 18.4 per parameter under the refit, 40.3B / 2.38T / 59.1 under the published fit); IsoFlopCurves.astro read (refit, budgets 1e19 to 1e25, minima move to larger N and lower loss: caption holds); exponents of the equation re-derived from L = E + A/N^α + B/D^β with 6ND = C (correct); Check-yourself 1 against Hoffmann Table 3 (10B: 205.1B tokens, 1.23e22 FLOPs; matches); Check-yourself 2 re-derived (refit gives x10.6 params, x9.4 tokens; "about 10" holds)
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

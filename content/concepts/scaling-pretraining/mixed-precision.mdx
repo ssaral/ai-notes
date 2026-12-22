@@ -3,7 +3,7 @@ id: mixed-precision
 title: Mixed-precision training
 summary: Do most arithmetic in 16-bit formats (FP16, BF16) while keeping a 32-bit master copy of the weights.
 region: scaling-pretraining
-status: draft
+status: evolving
 requires: [floating-point, training-loop]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: []
 threads: [numerical-precision, compute-for-memory]
 aliases: [amp, bf16-training, fp16-training]
 sources: [micikevicius-2018, kalamkar-2019, micikevicius-2022-fp8, rajbhandari-2020, dubey-2024-llama3]
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-22
 ---
 
 import Eq from '@/components/Eq.astro';

@@ -1,0 +1,22 @@
+---
+page: knowledge-distillation
+kind: concept
+reviewed: 2026-12-22
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | misleading | "too high and they become uninformative noise" | With the τ² factor the page itself uses, high temperature does not make the targets uninformative: Hinton et al. show that in the high-temperature limit distillation becomes matching the logits, ½(z_i − v_i)², which still transfers knowledge. Their stated trade-off is different: high temperature gives weight to very negative logits that the teacher's training barely constrained and may be noisy (though they may also carry knowledge); intermediate temperatures worked best when the student was much smaller. | Rewritten per Hinton et al.: very high temperature approaches logit matching, including noisy negative logits; intermediate temperatures often work best. |
+| 2 | imprecise | "has the teacher score its tokens (Agarwal et al., 2024)" | In GKD the teacher supplies its full token-level distribution at each position of the student's own sequence, and a divergence (forward/reverse KL or JSD) is taken per token; it is not a scalar score, and it needs the teacher's log-probabilities. "Score" suggests a reward. Related: the "Two forms" bullet then lists only logit matching and sequence-level fine-tuning; on-policy distillation is a third form, and like logit matching it needs the teacher's logits (so a shared vocabulary). | On-policy distillation now has the teacher give its token distribution at every position; the forms bullet lists three forms. |
+| 3 | imprecise | "so the gradient keeps the same size at any temperature" | Hinton et al.'s stated purpose for T² is to keep the relative contributions of the soft and hard targets roughly unchanged when the temperature is changed; the 1/T² scaling of the soft-target gradients is exact only in the high-temperature limit. The page's own numbers show it is approximate: scaled sizes 0.87, 1.21, 1.40 (a 60% spread) against a 14-fold raw shrink, so "the same scale throughout" overstates. | Read text and worked example now say "roughly the same size", exact only at high τ. |
+| 4 | imprecise | "distillation is how strong small models are made" (also "usually beats training the small model from scratch") | Broad claims about all strong small LMs; the cited sources support MNIST/speech (Hinton) and DeepSeek's reasoning models (distillation beat RL on the same small bases). Nothing cited shows it is how small LMs in general are made, or that it usually beats training from scratch for LMs. | Now "a common way to make strong small models" and "In DeepSeek's experiments". |
+| 5 | nit | "about 800,000 samples from R1" | DeepSeek describes the set as 800,000 samples generated with DeepSeek-R1 in the main text, but Appendix B.3.3 says about 600k reasoning samples came by rejection sampling from the first-stage RL checkpoint and about 200k non-reasoning samples came from the DeepSeek-V3 pipeline (reusing V3's SFT data). | Now "600k reasoning traces from R1's pipeline, 200k general samples". |
+
+Sources opened: hinton-2015: arXiv PDF (T² scaling and its stated purpose, hard-label weight, high-temperature limit, low vs high temperature, MNIST numbers); kim-rush-2016: arXiv abstract and PDF (student trained with cross-entropy on teacher beam-search output); agarwal-2024-gkd: arXiv abstract and PDF (student-generated sequences, token-level teacher distributions, need for teacher logits); deepseek-2025-r1: arXiv v2 PDF (800k data composition in B.3.3, distilled base models, Table 16: Qwen2.5-32B-Zero 47.0 vs R1-Distill-Qwen-32B 72.6 AIME 2024 pass@1)
+
+Checks run: Python block with `python3 -I` from /tmp (probabilities 0.88/0.07/0.04/0.00/0.00 at τ=1, 0.37/0.22/0.20/0.12/0.09 at τ=5; raw gradient 0.87/0.3/0.06; scaled 0.87/1.21/1.4: all match text and comments); gradient formula (q−p)/τ verified as the derivative of KL(p‖q) with respect to the student logits; PyTorch one-liner checked (F.kl_div(log q, p) = KL(p‖q), batchmean correct); SoftTargets.astro uses the same logits and τ ∈ {1, 2, 5}, caption matches; Eq terms checked against notation.yaml (L, τ, p_teacher/p_student all registered with matching meanings)
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

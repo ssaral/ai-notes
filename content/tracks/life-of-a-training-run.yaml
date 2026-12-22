@@ -4,7 +4,7 @@ id: life-of-a-training-run
 title: Life of a training run
 goal: By the end you can walk through a modern LLM from its first pretraining step to its last post-training step.
 entry: [optimizers-from-scratch, regression-to-transformer, tokenization-and-data]
-status: draft
+status: evolving
 concepts:
 - next-token-pretraining
 - parameter-count-flops

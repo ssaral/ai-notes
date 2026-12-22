@@ -3,7 +3,7 @@ id: next-token-pretraining
 title: Pretraining with next-token prediction
 summary: Train a decoder-only transformer with cross-entropy on trillions of tokens of text.
 region: scaling-pretraining
-status: draft
+status: evolving
 requires: [decoder-only-transformer, cross-entropy-loss, adamw]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: [lower-loss-better-model]
 threads: [likelihood]
 aliases: [pretraining, llm-pretraining]
 sources: [radford-2019, dubey-2024-llama3, kaplan-2020, liu-2023-same-loss, besiroglu-2024]
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-22
 ---
 
 import Eq from '@/components/Eq.astro';

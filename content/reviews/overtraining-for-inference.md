@@ -1,0 +1,25 @@
+---
+page: overtraining-for-inference
+kind: concept
+reviewed: 2026-12-22
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | misleading | "Sardana et al. found quality kept improving up to 10,000 tokens per parameter" | In Sardana et al. (Table 4) only the 150M-parameter model was trained to 10,000 tokens per parameter; 370M went to 1,000, 750M and 2.5B to 500, 1.3B to 250, 6B only at 20. Under the heading "How far can you push it?", right after Llama 3 8B at 1,900, a reader will take 10,000 as shown for models in general. | Now: 10,000 tokens per parameter for a 150M model; larger ones, up to 2.5B, tested to 250–1,000. |
+| 2 | imprecise | "the number of tokens the model will generate over its lifetime" | In Sardana et al. D_inf is the sum of all tokens processed at inference, input and output together (Sec. 6 splits them into D_inp and D_out); prompt tokens also cost about 2N FLOPs. The same wording recurs in "each generated token costs about 2N" and in Check-yourself 1 ("will generate 10 trillion tokens"). | D_inf now counts tokens processed (prompts and outputs) in the terms, worked example, check-yourself, code comment and the Why paragraph. |
+| 3 | imprecise | "{ tex: 'D_{\\text{inf}}', symbol: 'D'" | notation.yaml defines D as "the number of training tokens"; D_inf is inference tokens, the opposite meaning, and has no registry entry. | D_inf registered in notation.yaml; the term points to it. |
+| 4 | imprecise | "Training runs get longer, not bigger." | The page's own worked example has the inference-aware run using 65% more training compute than the compute-optimal one; only the parameter count shrinks. "The same cluster spends more steps" also assumes a fixed batch size. | Now "Training runs get longer and costlier while the model gets smaller". |
+| 5 | imprecise | "Open models are heavily overtrained ... run by many people on modest hardware" | Sources on the page show this for one family (LLaMA, Llama 3). Meta's stated reason is that smaller models are much more efficient at inference; "modest hardware" is not in any cited source. | Now "Open models such as LLaMA and Llama 3 … Meta gives inference efficiency as the reason". |
+| 6 | imprecise | Picture caption "Smaller models keep improving with more tokens, far past 20" | The figure is the Besiroglu refit extrapolated to 10,000 tokens per parameter (1B at 10T), the regime where Sardana et al. found typical-ratio fits overestimate the gains; the caption states the prediction as fact and does not name the fit. "A loss a compute-optimal run would give a larger model" is true (7B at 10T matches a compute-optimal 28B) but the figure shows no compute-optimal run, so the reader cannot see it. | Caption names the refit, gives the 7B-on-10T ≈ compute-optimal 28B comparison, and warns that the fit likely overstates gains at extreme ratios. |
+| 7 | nit | "close to 1,900 tokens per parameter ... (25 per parameter)" | Correct arithmetic from the sourced numbers (15T / 8B = 1,875; 200B / 8B = 25), but CLAUDE.md asks that every number in the text be computed by code. | The code now prints 1,875 and 25. |
+| 8 | nit | "repeating data gives diminishing returns (epochs-and-data-repetition)" | The linked page is a stub with no sources, and no source on this page supports the claim. | Unsourced claim about repetition dropped; the link to epochs-and-data-repetition stays. |
+
+Sources opened: sardana-2024: arXiv PDF (objective 6N·D_tr + 2N·D_inf at fixed loss, D_inf counts input and output tokens, 2N per inference token, ~1B requests, 47 MPT models 150M–6B at 10–10,000 tokens per parameter with per-size ranges in Table 4, typical-ratio fits overestimate gains at extreme ratios, Sec. 6 cost caveats); touvron-2023-llama: arXiv abstract page and PDF (7B keeps improving after 1T tokens, inference-budget argument, tokens per size); meta-2024-llama3-blog: blog post (Chinchilla-optimal ~200B tokens for 8B, log-linear improvement of 8B and 70B up to 15T, smaller models preferred for inference efficiency); hoffmann-2022: arXiv PDF (as for compute-optimal-training)
+
+Checks run: Python block with python3 -I (both output lines match the comments); the worked example re-solved on a 200,000-point grid (11.36B, 2.43T, 214 per parameter, train 1.66e23, total 3.93e23 vs 6.89e23: matches); Check-yourself 1 recomputed (6e23 vs 1.08e23, ratio 5.6: matches); ComputeOptimal inference panel re-run via npx tsx on src/lib/scaling.ts at the default 5.76e23 FLOPs (refit: 18 per parameter at 1e9–1e11 tokens served, 128 at 1e13, 709 at 1e14, 2,622 at 1e15; the tryThis hint holds); LossVsTokens.astro read and recomputed (7B at 10T tokens: loss 2.035, equal to a compute-optimal 28B model on 0.55T); minimum size that can reach the worked example's target: 4.3B (Check-yourself 2 holds)
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

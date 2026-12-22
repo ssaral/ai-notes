@@ -1,0 +1,24 @@
+---
+page: zero-fsdp
+kind: concept
+reviewed: 2026-12-22
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | error | "Set 70B parameters and 8 GPUs: nothing fits without full sharding." | Wrong at the widget's default 80 GB per GPU. ZeRO-3 needs 16 × 70 / 8 = 140 GB per GPU; the widget shows 138 GB at its nearest setting (69.2B) and marks it ✗, so ZeRO-3 does not fit either. It first fits at 16 GPUs (69.2 GB). The slider also cannot be set to 70B: its log10 step of 0.02 gives 69.2B or 72.4B. The second half of the hint (ZeRO-1 and ZeRO-2 stay above the line, at floors of 4Ψ and 2Ψ) is correct at 80 GB. | Hint corrected: at 8 GPUs nothing fits, not even ZeRO-3 (about 140 GB); at 16 only ZeRO-3 fits. |
+| 2 | error | "{ tex: 'N_d', symbol: 'N', meaning: 'the number of data-parallel GPUs" | notation.yaml defines N as the number of training examples, or the parameter count in scaling-law formulas, which is Ψ on this page. CLAUDE.md rule 5 reserves n_dp for the data-parallel degree, and the linked data-parallelism page uses n_dp. The term links a registry entry whose meaning does not match. | N_d replaced by n_dp (the registered data-parallel degree) throughout, noting the paper writes N_d. |
+| 3 | misleading | "Activations are not sharded by ZeRO." | The cited ZeRO paper includes ZeRO-R, whose partitioned activation checkpointing (P_a) splits activation checkpoints across model-parallel GPUs and gathers them layer by layer (for 100B with MP 16, about 33 GB down to about 2 GB per GPU). What is true is that the three ZeRO-DP stages do not shard activations; across data-parallel GPUs each one's activations belong to its own micro-batch, so there is no copy to remove. | Now: ZeRO's three stages do not shard activations; ZeRO-R's partitioned checkpointing removes duplication across tensor-parallel GPUs. |
+| 4 | imprecise | "It is the default way to train models that do not" | A claim about current practice that no cited source supports; the FSDP paper makes no such claim (it calls FSDP a beta feature as of PyTorch 2.0). Real runs also often shard only partly: Llama 3 (Sec. 3.3.2) shards optimizer state and gradients but keeps the weights unsharded after the forward pass to avoid a second all-gather. | Now "widely used … often only partly", with Llama 3's ZeRO-2-like sharding (Dubey et al., added). |
+| 5 | imprecise | "120 GB for a 7.5-billion-parameter model, more than one GPU's" | True for the 32 GB V100s of the paper and for 80 GB GPUs, but 141 GB and 192 GB GPUs, both offered in the page's own TrainingMemory widget, hold 120 GB. | Now "more than an 80 GB GPU holds". |
+| 6 | nit | "PyTorch's implementation is FSDP (Zhao et al., 2023)." | Zhao et al. describe FSDP as motivated by ZeRO "but with a revised design and implementation" (flattened parameters, FSDP units, hybrid sharding), so it is PyTorch's version of the idea, not an implementation of ZeRO as such. | Now "PyTorch's version of the idea". |
+| 7 | nit | "gathers a layer's weights only while that layer is being computed" | In FSDP the gathered unit is an FSDP unit, one or more layers set by the wrap policy; the outermost unit stays unsharded, and prefetching keeps the next unit's weights present early. The same applies to Check yourself 2 ("each layer's weights are gathered"). | Caption now "a layer's (or a wrapped group of layers') weights". |
+
+Sources opened: rajbhandari-2020: full PDF, checked 2Ψ + 2Ψ + KΨ with K = 12 (fp32 copy, momentum, variance), Figure 1 / Table 1 values 120, 31.4, 16.6 and 1.88 GB (text rounds the last to 1.9) for Ψ = 7.5B and N_d = 64, communication 2Ψ for P_os and P_os+g and 3Ψ (1.5x) for P_os+g+p, ZeRO-R's partitioned activation checkpointing P_a across model-parallel GPUs; zhao-2023-fsdp: abstract and full PDF, checked "motivated by" ZeRO with a revised design, FSDP units of one or more layers, all-gather before forward and again before backward, freeing after, reduce-scatter of gradients, outermost unit kept unsharded, no claim that FSDP is the default; micikevicius-2018: full PDF (the FP32 master-copy recipe behind the 16 bytes)
+
+Checks run: Python block with python3 -I (0 120.0, 1 31.41, 2 16.64, 3 1.88, and 2.19 match the comments and the text); TrainingMemory widget re-computed for its slider values near 70B (69.2B and 72.4B; log10 step 0.02) and 8, 16, 64, 512 GPUs at the default 80 GB; ShardingDiagram checked against its caption (a quarter of each state on each of 4 GPUs); equation checked against the paper (4Ψ + 12Ψ/N_d, 2Ψ + 14Ψ/N_d, 16Ψ/N_d all correct) and term symbols against notation.yaml; no quotation of 15+ words found
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.
