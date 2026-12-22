@@ -24,7 +24,7 @@ import RewarmSchedule from '@/components/figures/RewarmSchedule.astro';
 
 ## Why it exists
 
-A pretrained model knows what was in its data. For a new domain (medicine, law, a company's code), a new language or simply newer text, training a new model from scratch wastes everything the old one learned. Continued pretraining picks up the finished model and keeps doing next-token prediction on new data. Gururangan et al. (2020) showed that a second phase of pretraining on in-domain text helps across domains, even for large models.
+A pretrained model knows what was in its data. For a new domain (medicine, law, a company's code), a new language or simply newer text, training a new model from scratch wastes everything the old one learned. Continued pretraining picks up the finished model and keeps doing next-token prediction on new data. Gururangan et al. (2020) showed that a second phase of pretraining on in-domain text helps across domains, for a broadly pretrained model (RoBERTa-base) in four domains and eight classification tasks; Ibrahim et al. (2024) show related results at 10B parameters.
 
 ## Plain-words intuition
 
@@ -34,7 +34,7 @@ Where the analogy breaks: the forgetting can be sudden and lopsided. A learning 
 
 ## Picture
 
-<Figure caption="The original run ends at a low learning rate. Continued pretraining warms it up again to a moderate peak, then decays it once more on the new data.">
+<Figure kind="sketch" caption="The original run ends at a low learning rate. Continued pretraining warms it up again, then decays it once more on the new data. How high to re-warm is a trade-off: Ibrahim et al. went back to the original peak.">
   <RewarmSchedule />
 </Figure>
 
@@ -43,19 +43,19 @@ Where the analogy breaks: the forgetting can be sudden and lopsided. A learning 
 The objective is the same next-token loss, on a mixture of new data and a little replayed old data:
 
 <Eq
-  tex="\ta{L} = (1 - \tb{r})\, \tc{L_{\text{new}}} + \tb{r}\, \td{L_{\text{old}}}"
-  read="mostly learn from the new data, but keep a share r of batches from the original data so old abilities are rehearsed."
+  tex="\ta{L} = (1 - \tb{\omega_{\text{old}}})\, \tc{L_{\text{new}}} + \tb{\omega_{\text{old}}}\, \td{L_{\text{old}}}"
+  read="mostly learn from the new data, but keep a share ω_old of batches from the original data so old abilities are rehearsed."
   terms={[
     { tex: 'L', symbol: 'L', meaning: 'the continued-pretraining loss' },
-    { tex: 'r', symbol: 'ω', meaning: 'the replay share: the fraction of batches taken from the original data' },
+    { tex: '\\omega_{\\text{old}}', symbol: 'ω', meaning: 'the replay share: the fraction of batches taken from the original data' },
     { tex: 'L_{\\text{new}}', symbol: 'L', meaning: 'next-token loss on the new domain or language' },
     { tex: 'L_{\\text{old}}', symbol: 'L', meaning: 'next-token loss on the original pretraining data' },
   ]}
 />
 
-Ibrahim et al. (2024) found that three simple measures, re-warming the learning rate, decaying it again, and replaying old data, together match retraining from scratch on all the data, at a fraction of the compute.
+Ibrahim et al. (2024) found that three simple measures, re-warming the learning rate, decaying it again, and replaying old data, together match retraining from scratch on all the data, at a fraction of the compute: at 405M parameters for both an English and a German shift, and at 10B for the English one.
 
-**Worked example.** In the toy below, the two domains want opposite weights. Continuing on new data alone drives the new-domain loss to 0.0 but the old-domain loss up to 1.5, complete forgetting; replaying 25% old data ends at 0.11 and 0.79. In a toy with one set of weights every bit of replay costs new-domain loss; a large network has room for both, which is why modest replay works well in practice.
+**Worked example.** In the toy below, the two domains want opposite weights. Continuing on new data alone drives the new-domain loss to 0.0 but the old-domain loss up to 1.5, complete forgetting; replaying 25% old data ends at 0.11 and 0.79. In a toy with one set of weights every bit of replay costs new-domain loss; a large network plausibly has room for both, and modest replay barely hurt adaptation in Ibrahim et al.'s mild shift.
 
 <Deeper title="CPT, fine-tuning and mid-training">
 
@@ -65,8 +65,8 @@ Continued pretraining is still unsupervised next-token prediction on documents, 
 
 ## What it does in training
 
-- **The learning rate matters most.** Restarting at the original peak disturbs too much; staying at the final, tiny rate learns too little. A moderate re-warm followed by a decay is the usual compromise.
-- **Replay is cheap insurance.** A few percent of original data in each batch reduces forgetting; with no access to the original data, similar general-purpose data can stand in.
+- **The learning rate matters most.** Staying at the final, tiny rate learns too little. Re-warming trades adaptation against forgetting: a higher peak learns the new data faster and forgets more. Ibrahim et al. re-warmed to the original peak and used replay to control forgetting.
+- **Replay is cheap insurance.** 5% replay sufficed for a mild shift between English corpora, 25% for a shift to German (Ibrahim et al., 2024); the right share depends on how far the new data is from the old. Without the original data, what can stand in is an open question.
 - **Tokenizers can be a bottleneck.** For a new language or script, the original tokenizer may split words into many pieces, making the new data expensive (<C id="tokenizer-fertility" />).
 - **It comes before post-training.** A domain-adapted base model is then fine-tuned and aligned like any other (<C id="supervised-fine-tuning" />).
 

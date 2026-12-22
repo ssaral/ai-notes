@@ -8,15 +8,15 @@ import { RUN_COLORS } from '../../lib/palette';
 const T1 = 1000;
 const T2 = 500;
 const first = Array.from({ length: T1 + 1 }, (_, t) => [t, t < 50 ? t / 50 : 0.1 + 0.45 * (1 + Math.cos((Math.PI * (t - 50)) / (T1 - 50)))] as [number, number]);
-const second = Array.from({ length: T2 + 1 }, (_, s) => {
+const rewarm = (peak: number) => Array.from({ length: T2 + 1 }, (_, s) => {
   const t = T1 + s;
   const warm = 50;
-  const peak = 0.5;
   return [t, s < warm ? 0.1 + ((peak - 0.1) * s) / warm : 0.1 + 0.5 * (peak - 0.1) * (1 + Math.cos((Math.PI * (s - warm)) / (T2 - warm)))] as [number, number];
 });
 const series = [
   { label: 'original pretraining', color: RUN_COLORS[0], points: first },
-  { label: 'continued pretraining: re-warm, then re-decay', color: RUN_COLORS[1], points: second },
+  { label: 're-warm to the original peak (Ibrahim et al.): more adaptation, more forgetting', color: RUN_COLORS[1], points: rewarm(1) },
+  { label: 're-warm to a lower peak: less of both', color: RUN_COLORS[2], dashed: true, points: rewarm(0.5) },
 ];
 ---
 
