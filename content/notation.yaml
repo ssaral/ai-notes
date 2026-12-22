@@ -294,7 +294,7 @@
   introduced_in: parameter-count-flops
 - symbol: E, A, B, α, β
   latex: E, A, B, \alpha, \beta
-  meaning: the constants of a fitted scaling law L = E + A/N^α + B/D^β; E is the irreducible loss. Used only inside scaling-law formulas
+  meaning: the constants of a fitted scaling law L = E + A/N^α + B/D^β (E is the irreducible loss), or, with subscripts (α_bon, β_RL), the fitted constants of Gao et al.'s overoptimization laws. Used only inside such fitted formulas
   shape: scalars
   introduced_in: scaling-laws
 - symbol: sign, exponent, mantissa
@@ -572,3 +572,13 @@
   meaning: the number of previous words a fixed-window language model reads
   shape: integer
   introduced_in: neural-language-models
+- symbol: π_old
+  latex: \pi_{\text{old}}
+  meaning: the policy snapshot that generated the current batch (PPO); refreshed every iteration, unlike the frozen reference π_ref
+  shape: distributions over sequences
+  introduced_in: ppo
+- symbol: R_gold
+  latex: R
+  meaning: in reward overoptimization, the gold (stand-in for human) score of the optimized policy, relative to the starting policy, so R = 0 at d_KL = 0
+  shape: scalar
+  introduced_in: reward-hacking

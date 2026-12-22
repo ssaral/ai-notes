@@ -590,7 +590,7 @@
   authors: DeepSeek-AI
   year: 2025
   venue: Nature 645, 633–638 (2025)
-  url: https://arxiv.org/abs/2501.12948
+  url: https://arxiv.org/abs/2501.12948v2
   note: R1-Zero trained with GRPO and rule-based accuracy and format rewards straight from the base model (AIME 2024 pass@1 15.6% to 77.9%); R1 adds cold-start SFT, rejection sampling and a second RL stage; distilled models beat RL on small bases.
 - id: liu-2025-drgrpo
   title: "Understanding R1-Zero-Like Training: A Critical Perspective"
@@ -1240,3 +1240,9 @@
   year: 2019
   url: https://github.com/openai/gpt-2
   note: Released hyperparameters (smallest model 12 layers, width 768, 12 heads, context 1,024), tied input and output embeddings, a final layer norm, and the README's note that the paper's parameter counts (117M, 345M) were wrong.
+- id: trl-v1-13
+  title: TRL v1.13.0 release notes
+  authors: Hugging Face
+  year: 2026
+  url: https://github.com/huggingface/trl/releases/tag/v1.13.0
+  note: Released 10 September 2026; PPOTrainer, PPOConfig and the value-head model were removed (the top-level import had stopped working in v1.10).
