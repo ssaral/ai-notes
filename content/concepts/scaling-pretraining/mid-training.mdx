@@ -32,11 +32,11 @@ The best data is scarce: carefully filtered web text, textbooks, code, math, wor
 
 Studying for an exam. Most of the term you read widely. In the final week you slow down and work through the best material for the subjects that matter most. What you study last, carefully, is what you remember best on the day.
 
-Where the analogy breaks: the model does not choose what to study. The data mix for this phase is decided by the people running training, usually by measuring the effect of candidate mixes with small annealing experiments.
+Where the analogy breaks: the model does not choose what to study. The data mix for this phase is decided by the people running training, for example, Llama 3 judged candidate datasets by short annealing runs.
 
 ## Picture
 
-<Figure kind="sketch" caption="Annealing is the last stage of pretraining: the learning rate falls to zero while the data mix shifts toward high-quality sources. In Llama 3 405B it covered the final 40 million tokens.">
+<Figure kind="sketch" caption="Annealing is the last stage of pretraining: the learning rate falls to zero while the data mix shifts toward high-quality sources. The Llama 3 paper reports annealing its 405B model over the final 40 million tokens (only a few steps at its 16M batch); its 8B data-quality anneals used 40 billion. Not to scale.">
   <RunTimeline />
 </Figure>
 
@@ -46,7 +46,7 @@ During annealing, both the learning rate and the data mixture change with the tr
 
 <Eq
   tex="\ta{\theta_{t+1}} = \ta{\theta_t} - \tb{\eta(t)}\, \tc{g_t}, \qquad \tc{g_t} \text{ from a batch drawn from } \td{\omega(t)}"
-  read="the update is the usual one, but the step size shrinks and the batches come from a mixture whose weights shift toward the best data."
+  read="the update (plain SGD shown; AdamW in practice) is the usual one, but the step size shrinks and the batches come from a mixture whose weights shift toward the best data."
   terms={[
     { tex: '\\theta', symbol: 'θ', meaning: 'the model\'s parameters' },
     { tex: '\\eta(t)', symbol: 'η', meaning: 'the learning rate, annealed toward zero' },
@@ -55,9 +55,9 @@ During annealing, both the learning rate and the data mixture change with the tr
   ]}
 />
 
-Because the learning rate is falling, the model converges toward the optimum of the annealing mix rather than the main mix, with little of the noise that a high learning rate would add.
+Because the learning rate is falling, the model is pulled toward the optimum of the annealing mix rather than the main mix, with little of the noise that a high learning rate would add.
 
-**Worked example.** In the toy below, a two-parameter model is pulled toward "web" or "math" depending on which data each step uses. Trained to the end on a 90/10 mix, it finishes at (0.86, 0.10), with a loss of 0.78 on math data. Switching to a 50/50 mix only for the last 10% of steps, while the learning rate falls, moves it to (0.48, 0.51) and the math loss to 0.24.
+**Worked example.** In the toy below, a two-parameter model is pulled toward "web" or "math" depending on which data each step uses. Trained to the end on a 90/10 mix, it finishes at (0.86, 0.10), with a loss of 0.78 on math data. Switching to a 50/50 mix only for the last 10% of steps, while the learning rate falls, moves it to (0.48, 0.51): the math loss falls from 0.78 to 0.24, but the web loss rises from 0.015 to 0.27. A two-parameter model cannot fit both, so the cooldown simply overwrites the main phase; real models have room to keep most of what they learned, which this toy cannot show.
 
 <Deeper title="What goes into the annealing mix">
 
@@ -69,14 +69,14 @@ Recipes publish the outline rather than the exact mix. Llama 3 annealed its 405B
 
 <WidgetFrame
   question="Why does the end of the schedule matter so much?"
-  tryThis="Compare cosine and warmup-stable-decay: most of the WSD run's visible improvement happens in its cooldown, which is exactly the window mid-training fills with the best data."
+  tryThis="Compare cosine and WSD: late in the run WSD's loss sits on the constant-rate floor, then the cooldown cuts it about eightfold. That window is the one mid-training fills with the best data."
   fidelity="model"
 >
   <ScheduleExplorer client:visible />
 </WidgetFrame>
 
 - **It sits between pretraining and post-training.** Mid-training is still next-token prediction on documents, but it often includes long-context data, code, math and instruction-like text that prepares the model for <C id="supervised-fine-tuning" />.
-- **It is where benchmark scores move.** A short anneal on targeted data can lift math or code scores noticeably, which is also why contaminated data in this phase is especially misleading (<C id="data-contamination" />).
+- **It is where benchmark scores move.** A short anneal on targeted data can lift math or code scores noticeably in smaller models (Llama 3 8B: +24% on GSM8k; Dubey et al., 2024), though Llama 3 found the effect negligible at 405B; which is also why contaminated data in this phase is especially misleading (<C id="data-contamination" />).
 - **WSD schedules make it flexible.** With a constant learning rate for most of training, you can branch several annealing runs with different mixes from the same checkpoint (<C id="wsd-schedule" />).
 
 ## Check yourself
@@ -108,10 +108,10 @@ def train(schedule, steps=4000):
         target = math_ if rng.uniform() < share else web
         grad = w - target + 0.3 * rng.normal(size=2) # noisy gradient of 0.5 |w - target|^2
         w -= lr * grad
-    return np.round(w, 2), round(float(0.5 * np.sum((w - math_) ** 2)), 3)
+    return np.round(w, 2), round(float(0.5 * np.sum((w - math_) ** 2)), 3), round(float(0.5 * np.sum((w - web) ** 2)), 3)
 
 flat = lambda f: (0.05 if f < 0.9 else 0.05 * (1 - f) / 0.1, 0.1)               # same mix throughout
 anneal = lambda f: (0.05, 0.1) if f < 0.9 else (0.05 * (1 - f) / 0.1, 0.5)      # shift mix in the cooldown
-print(train(flat))     # (array([0.86, 0.1 ]), 0.776): weights, loss on math data
-print(train(anneal))   # (array([0.48, 0.51]), 0.235)
+print(train(flat))     # (array([0.86, 0.1 ]), 0.776, 0.015): weights, loss on math data, loss on web data
+print(train(anneal))   # (array([0.48, 0.51]), 0.235, 0.265)
 ```

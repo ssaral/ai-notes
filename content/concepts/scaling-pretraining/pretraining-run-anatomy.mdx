@@ -34,7 +34,7 @@ Where the analogy breaks: unlike an expedition, a run is rehearsed in miniature.
 
 ## Picture
 
-<Figure kind="sketch" caption="The stages of a large pretraining run, with Llama 3 405B's settings: a short warmup, a long main phase with a growing batch size, an extension to long contexts, and a final annealing phase on high-quality data.">
+<Figure kind="sketch" caption="The stages of a large pretraining run, with Llama 3 405B's settings: a short warmup, a long main phase with a growing batch size, an extension to long contexts, and a final annealing phase on high-quality data. Not to scale.">
   <RunTimeline />
 </Figure>
 
@@ -54,7 +54,7 @@ The arithmetic that ties the plan together:
   ]}
 />
 
-**Worked example.** Llama 3 405B: 405 billion parameters, 15.6 trillion tokens, so about $3.8 \times 10^{25}$ FLOPs and 39 tokens per parameter, about twice the compute-optimal ratio. The batch started at 4 million tokens, doubled to 8 million after 252 million tokens and to 16 million after 2.87 trillion: about 1.15 million optimizer steps. AdamW peaked at a learning rate of $8 \times 10^{-5}$ after 8,000 warmup steps (under 1% of the run) and followed a cosine decay to $8 \times 10^{-7}$ over 1.2 million steps.
+**Worked example.** Llama 3 405B: 405 billion parameters, 15.6 trillion tokens, so about $3.8 \times 10^{25}$ FLOPs and 39 tokens per parameter: about twice Chinchilla's 20, but close to the optimum of Llama 3's own scaling law for this budget (402B parameters on 16.55T tokens). The batch started at 4 million tokens, doubled to 8 million after 252 million tokens and to 16 million after 2.87 trillion: about 1.15 million optimizer steps if the 16M batch is kept to the end (the paper's cosine schedule is set for 1.2 million). AdamW peaked at a learning rate of $8 \times 10^{-5}$ after 8,000 warmup steps (under 1% of the run) and followed a cosine decay to $8 \times 10^{-7}$ over 1.2 million steps.
 
 <Deeper title="The decisions, in the order they are made">
 
@@ -62,7 +62,7 @@ The arithmetic that ties the plan together:
 2. **Data**: sources, filtering, deduplication and mixture weights, plus a plan for changing the mix late in training (<C id="data-mixtures" />, <C id="mid-training" />).
 3. **Tokenizer and architecture**: vocabulary, width, depth, heads, context length (<C id="tokenization" />, <C id="decoder-only-transformer" />).
 4. **Optimizer and schedule**: AdamW settings, peak learning rate tuned on small proxies, warmup, decay shape (<C id="adamw" />, <C id="learning-rate-schedules" />).
-5. **Batch size**: below the critical batch size, often ramped up (<C id="critical-batch-size" />).
+5. **Batch size**: at or near the critical batch size, often ramped up (<C id="critical-batch-size" />).
 6. **Systems**: precision, sharding and parallelism to fit the model and keep GPUs busy (<C id="mixed-precision" />, <C id="zero-fsdp" />).
 7. **Operations**: checkpoints, evaluation, monitoring, and a plan for spikes (<C id="loss-spikes" />).
 
@@ -71,7 +71,7 @@ The arithmetic that ties the plan together:
 ## What it does in training
 
 - **The run has phases, not one setting.** Context length often starts short and is extended near the end, since long sequences are expensive; Llama 3 grew it from 8K to 128K tokens in six steps over about 800 billion tokens.
-- **The end of the run is special.** The learning rate is annealed toward zero and the data mix shifts to the highest-quality sources; Llama 3 annealed over its final 40 million tokens and averaged checkpoints from that phase. OLMo 2 calls its version late-stage curriculum training (OLMo Team, 2024).
+- **The end of the run is special.** The learning rate is annealed toward zero and the data mix shifts to the highest-quality sources; the Llama 3 paper reports annealing over the final 40 million tokens (with a 16M batch, only a few steps, so do not infer an anneal's length from it) and averaging checkpoints from that phase. OLMo 2 calls its version late-stage curriculum training (OLMo Team, 2024).
 - **Interruptions are normal.** Hardware fails over a months-long run on thousands of GPUs; frequent checkpoints and fast restarts are part of the recipe.
 - **The output is a base model,** the starting point for post-training (<C id="supervised-fine-tuning" />).
 
@@ -80,7 +80,7 @@ The arithmetic that ties the plan together:
 <details>
 <summary>If Llama 3 had kept a 16-million-token batch from the start, roughly how many steps would 15.6 trillion tokens take?</summary>
 
-15.6 × 10¹² / 1.6 × 10⁷ ≈ 975,000 steps, about 180,000 fewer. The smaller early batches spent more steps where they were most useful.
+15.6 × 10¹² / 1.6 × 10⁷ ≈ 975,000 steps, about 180,000 fewer (both computed in the code). Llama 3's stated reason for the small early batch is stability; the noise-scale argument (<C id="critical-batch-size" />) is a second, general one: small batches waste less data early, when the useful batch is small.
 </details>
 
 <details>
@@ -105,4 +105,5 @@ print(f"{steps:,.0f} optimizer steps")                  # 1,154,406 (the paper's
 print(f"{6 * params * tokens:.1e} FLOPs")               # 3.8e+25
 print(f"warmup: {8000 / steps:.1%} of the steps")        # 0.7%
 print(f"tokens per parameter: {tokens / params:.0f}")   # 39
+print(f"{tokens / 16e6:,.0f} steps at 16M throughout, {steps - tokens / 16e6:,.0f} fewer")   # 975,000 179,406
 ```
