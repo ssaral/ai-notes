@@ -36,7 +36,7 @@ Where the analogy breaks: with all rewards positive, every sampled response gets
 
 ## Picture
 
-<Figure caption="One policy-gradient step from a uniform policy over five responses, using a batch of 8 samples. Every sample's reward is positive, so every sampled response is pushed up, yet A and E end lower than they started: their pushes were smaller than the others', and probabilities must sum to one. C, sampled twice with the highest reward, gains most.">
+<Figure caption="One policy-gradient step from a uniform policy over five responses, using a batch of 8 samples. Every sample's reward is positive, so every sampled response is pushed up, yet A and E end lower than they started, and D, pushed up twice, ends essentially unchanged (0.199): their pushes were smaller than the others', and probabilities must sum to one. C, sampled twice with the highest reward, gains most. Rewards are noise-free, the 8 samples are fixed, and the learning rate is 2.">
   <PolicyGradientStep />
 </Figure>
 
@@ -48,14 +48,14 @@ Where the analogy breaks: with all rewards positive, every sampled response gets
   terms={[
     { tex: '\\pi_\\theta', symbol: 'π, π_ref', meaning: 'the policy; for an LLM, the probability of a whole response y given the prompt' },
     { tex: 'r', symbol: 'r', meaning: 'the reward for a response; only its value is needed, never its gradient' },
-    { tex: '\\nabla_\\theta \\log \\pi_\\theta(y)', symbol: '∇L', meaning: 'the gradient of the log-probability, the same quantity maximum likelihood uses' },
+    { tex: '\\nabla_\\theta \\log \\pi_\\theta(y)', symbol: 'π', meaning: 'the score: the gradient of the log-probability of y under the policy π, the same quantity maximum likelihood uses (for SFT, minus the gradient of its loss)' },
     { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over responses sampled from the current policy' },
   ]}
 />
 
 The trick is the identity ∇π = π ∇log π, which turns the gradient of an average into an average of gradients, and an average can be estimated by sampling (<C id="monte-carlo-estimation" />). For a response of many tokens, log π(y) is the sum of the tokens' log-probabilities, so each token's gradient is weighted by the response's reward.
 
-**Worked example.** Compare it with <C id="supervised-fine-tuning" />. SFT follows the gradient of log π(y) for demonstrations y with weight 1. The policy gradient follows the same gradient for the model's own samples, weighted by their rewards. SFT is a policy gradient where someone else chose the responses and every reward was 1; the policy gradient is maximum likelihood on your own samples, weighted by how well they did.
+**Worked example.** Compare it with <C id="supervised-fine-tuning" />. SFT follows the gradient of log π(y) for demonstrations y with weight 1. The policy gradient follows the same gradient for the model's own samples, weighted by their rewards. Both take the same per-sample step, ∇log π(y) times a weight. SFT uses weight 1 on someone else's responses; the policy gradient uses the reward on the model's own samples, and only that on-policy sampling makes it the gradient of the expected reward. (With a constant reward of 1 on its own samples, the expected policy gradient would be zero.)
 
 <Deeper title="Why sampling from the current policy matters">
 
@@ -74,9 +74,9 @@ The estimate is only correct for samples drawn from the policy whose gradient yo
 </WidgetFrame>
 
 - **It works with any reward.** Human preferences through a reward model (<C id="rlhf" />), unit tests or checked answers (<C id="rl-verifiable-rewards" />): anything that returns a number.
-- **It is noisy.** One sampled response says little about the gradient. In the widget, 20 runs with rewards shifted by +5 reach an expected reward of only about 0.68 after 200 steps on average, and the worst run gets stuck near 0.2.
-- **Subtracting a baseline fixes most of the noise** without biasing the gradient (<C id="advantage-baselines" />).
-- **It needs fresh samples.** Each update needs responses from the current model, which is why generation dominates the cost of RL training.
+- **It is noisy.** One sampled response says little about the gradient. In the widget (seeds 1 to 20), 20 runs with rewards shifted by +5 reach an expected reward of only about 0.68 after 200 steps on average, and the worst run gets stuck near 0.2; the code below, with its own random draws, gives 0.65 and 0.11.
+- **Subtracting a baseline fixes most of the noise**, with no bias if the baseline does not depend on the sample itself, such as a leave-one-out mean (<C id="advantage-baselines" />).
+- **It needs fresh samples.** Plain REINFORCE needs responses from the current model for every update (PPO relaxes this, see the Deeper section), so generation is a large share of the cost of RL training.
 
 ## Check yourself
 

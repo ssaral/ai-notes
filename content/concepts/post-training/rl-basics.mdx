@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [reinforcement-learning, rl, mdp, markov-decision-process, policy, return]
-sources: [sutton-barto-2018, ouyang-2022]
+sources: [sutton-barto-2018, ouyang-2022, deepseek-2025-r1]
 last_reviewed: 2026-12-14
 ---
 
@@ -30,7 +30,7 @@ Supervised learning needs the right answer for every input. Often we cannot writ
 
 Learning a game without a manual. You make a move, and the game tells you only the score, sometimes not until the end. Over many games you come to prefer moves that tend to lead to high scores, including moves whose payoff comes much later.
 
-Where the analogy breaks: language-model RL is a strange game. Each episode is a single response, the "moves" are tokens, and usually the only score comes once the response is complete.
+Where the analogy breaks: language-model RL is a strange game. In single-turn training, each episode is a single response, the "moves" are tokens, and usually the only score comes once the response is complete.
 
 ## Picture
 
@@ -39,6 +39,8 @@ Where the analogy breaks: language-model RL is a strange game. Each episode is a
 </Figure>
 
 ## The equation, decoded
+
+The standard setting is a Markov decision process: the next state and the reward depend only on the current state and action.
 
 The goal is a policy with the highest expected return:
 
@@ -49,7 +51,7 @@ The goal is a policy with the highest expected return:
     { tex: '\\pi_\\theta', symbol: 'π, π_ref', meaning: 'the policy: the probability of each action given the state; for an LLM, the model itself' },
     { tex: 'G_t', symbol: 'G_t', meaning: 'the return from step t: all rewards from then on, later ones discounted' },
     { tex: '\\gamma', symbol: 'γ', meaning: 'the discount factor between 0 and 1; LLM training usually uses 1' },
-    { tex: 'r', symbol: 'r', meaning: 'the reward at each step; for an LLM, typically zero until a score for the whole response' },
+    { tex: 'r', symbol: 'r', meaning: 'the reward at each step; for an LLM, the task reward is typically zero until the response is complete (a per-token KL penalty may be added at each token)' },
     { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over episodes sampled by running the policy' },
   ]}
 />
@@ -68,21 +70,21 @@ Three things make it hard. The data depends on the policy: what the learner sees
 
 - **The reward is the specification.** RL optimizes exactly what the reward measures, so gaps in the reward get exploited (<C id="reward-hacking" />).
 - **LLM RL is close to a bandit.** With one reward per complete response and γ = 1, much of the classical machinery for long-horizon credit assignment simplifies; methods like <C id="grpo" /> lean on this.
-- **Sampling dominates the cost.** Every update needs fresh responses from the current policy, so RL training is dominated by generation, not by gradient steps.
-- **It starts from a good policy.** RL for LLMs starts from an SFT model and stays close to it (<C id="kl-regularized-rl" />), because exploring from a random policy over 100,000 tokens is hopeless.
+- **Sampling is expensive.** Each batch of updates needs fresh responses from a recent policy (PPO reuses a batch for a few updates), so generation is a large share of the cost of RL training.
+- **It starts from a good policy.** RL for LLMs starts from a pretrained model, usually after SFT (Ouyang et al., 2022), though DeepSeek-R1-Zero started from the base model (DeepSeek-AI, 2025); it often keeps the model close with a KL penalty (<C id="kl-regularized-rl" />). Exploring from a random policy, choosing among tens of thousands of tokens at every step, would be hopeless.
 
 ## Check yourself
 
 <details>
 <summary>Why is a discount factor below 1 needed for tasks that never end?</summary>
 
-With γ = 1, a never-ending stream of rewards adds up to infinity, so returns cannot be compared. With γ = 0.9 and rewards of at most 1, the return is at most 1 / (1 − 0.9) = 10.
+With γ = 1, a never-ending stream of rewards can add up to infinity, so returns cannot be compared. With γ = 0.9 and rewards of at most 1, the return is at most 1 / (1 − 0.9) = 10.
 </details>
 
 <details>
 <summary>In RL for an LLM, what is the action at each step, and what is the episode?</summary>
 
-The action is the next token; the episode is one complete response to one prompt.
+The action is the next token; in single-turn training, the episode is one complete response to one prompt (agentic episodes span several turns: <C id="agentic-rl" />).
 </details>
 
 ## Minimal code
@@ -97,7 +99,7 @@ def returns(rewards, gamma):
 
 print(returns([0, 0, 0, 1], gamma=0.9))          # [0.729, 0.81, 0.9, 1.0]: later rewards count less
 print(returns([0, 0, 0, 1], gamma=1.0))          # [1.0, 1.0, 1.0, 1.0]: language-model style
-print(returns([1, 1, 1, 1, 1] * 20, gamma=0.9)[0])   # 10.0 at most: discounting keeps long sums finite
+print(returns([1, 1, 1, 1, 1] * 20, gamma=0.9)[0])   # 9.9997, approaching the bound of 10: discounting keeps long sums finite
 ```
 
 Gymnasium (`gymnasium.make("CartPole-v1")`) provides classic environments for trying RL algorithms.

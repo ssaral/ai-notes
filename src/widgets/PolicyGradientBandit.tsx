@@ -85,7 +85,7 @@ export default function PolicyGradientBandit(props: Props) {
             <path d={mean.map((v, t) => `${t ? 'L' : 'M'}${sx(t + 1).toFixed(1)} ${sy(v).toFixed(1)}`).join('')} fill="none" stroke={RUN_COLORS[0]} strokeWidth={2.6} />
           </svg>
           <p className="opt-note">
-            Dashed: the best response's reward ({best}). Worst run after {STEPS} steps: <strong>{worst.toFixed(2)}</strong>. Gradient variance: <strong>{gradVar.toFixed(3)}</strong>.
+            Dashed: the best response's reward ({best}). Worst run after {STEPS} steps: <strong>{worst.toFixed(2)}</strong>. Single-sample gradient variance: <strong>{gradVar.toFixed(3)}</strong>.
           </p>
         </figure>
         <figure className="bse-chart">

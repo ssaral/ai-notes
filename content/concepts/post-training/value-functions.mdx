@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [value-function, state-value, action-value, q-function, bellman-equation, value-iteration]
-sources: [sutton-barto-2018]
+sources: [sutton-barto-2018, ouyang-2022, shao-2024-deepseekmath]
 last_reviewed: 2026-12-14
 ---
 
@@ -24,7 +24,7 @@ import GridworldValues from '@/components/figures/GridworldValues.astro';
 
 ## Why it exists
 
-Rewards often come late: a game is won at the end, a response is scored once it is complete. To judge a single step, we need to know how good the situation is that the step led to. A value function answers that: the return you can expect from here on. It turns a delayed reward into an immediate signal for every step, and it is the baseline that makes policy gradients practical (<C id="advantage-baselines" />).
+Rewards often come late: a game is won at the end, a response is scored once it is complete. To judge a single step, we need to know how good the situation is that the step led to. A value function answers that: the return you can expect from here on. It turns a delayed reward into an immediate signal for every step, and it is one common baseline for policy gradients (<C id="advantage-baselines" />).
 
 ## Plain-words intuition
 
@@ -52,13 +52,13 @@ Where the analogy breaks: a value function belongs to a particular policy. The s
   ]}
 />
 
-This is the Bellman equation. It defines each state's value through its neighbours' values, so values can be computed by repeating the update until nothing changes (value iteration), or learned from experience one step at a time.
+This is the Bellman equation. It defines each state's value through its neighbours' values, so values can be computed by repeating the update until nothing changes (policy evaluation); replacing the average over actions by the best action gives the values of the best policy (value iteration), as in the figure. Values can also be learned from experience one step at a time.
 
-**Worked example.** In the gridworld, the cell next to the goal has value 1: one step, reward 1. The cell two steps away has 0.9 × 1 = 0.9, three steps away 0.81, and so on; each step of distance costs a factor of γ. The cell left of the pit is worth 0.9 and points away from it, because a safe path exists. Values depend on the policy: for a walker that moves at random, the cell next to the goal is worth only 0.27, and the cell beside the pit −0.31.
+**Worked example.** In the gridworld, the cell next to the goal has value 1: one step, reward 1. The cell two steps away has 0.9 × 1 = 0.9, three steps away 0.81, and so on; each step of distance costs a factor of γ. The cell left of the pit is worth 0.9 and points up, not into the pit, because a safe path exists. Values depend on the policy: for a walker that moves at random, the cell next to the goal is worth only 0.27, and the cell left of the pit −0.31.
 
 <Deeper title="Learned value functions in LLM training">
 
-For a language model, a state is the prompt plus the tokens so far, so V(s) must be a neural network: usually a copy of the language model with a single-number output head, trained to predict the final reward from each prefix. That critic is as large as the policy, which is why PPO for LLMs needs four models in memory (policy, reference, reward model, critic), and why methods like <C id="grpo" /> replace the learned critic with the average reward of several sampled responses.
+For a language model, a state is the prompt plus the tokens so far, so V(s) must be a neural network: usually a copy of the language model with a single-number output head, trained to predict the final reward from each prefix. That critic is typically about as large as the policy (Shao et al., 2024), though InstructGPT used one 6B critic for policies up to 175B (Ouyang et al., 2022); PPO for LLMs holds four models in memory (policy, reference, reward model, critic), and why methods like <C id="grpo" /> replace the learned critic with the average reward of several sampled responses.
 
 </Deeper>
 
@@ -67,12 +67,12 @@ For a language model, a state is the prompt plus the tokens so far, so V(s) must
 - **It is the critic in actor-critic methods** (<C id="actor-critic" />): the policy acts, the value function judges.
 - **It gives per-token credit.** With a reward only at the end of a response, the change in V between tokens says which tokens helped (<C id="ppo" />).
 - **It is hard to learn for text.** Predicting the final score of a half-written response is difficult, and a poor critic gives poor advantages; this is one motivation for critic-free methods.
-- **The same idea scores partial solutions.** A process reward model, which scores each step of a reasoning chain, is a learned value-like judgment (<C id="reasoning-models" />).
+- **The same idea scores partial solutions.** A process reward model, which scores each step of a reasoning chain, is a learned value-like judgment (<C id="process-reward-models" />, <C id="reasoning-models" />).
 
 ## Check yourself
 
 <details>
-<summary>In the gridworld, why is the value of a cell 0.9 times the value of the best neighbour?</summary>
+<summary>In the gridworld, why is the value of a cell not next to the goal or the pit 0.9 times the value of its best neighbour?</summary>
 
 There are no rewards except at the goal and the pit, so the value is just the discounted value of the next cell: γ × V(next) with γ = 0.9.
 </details>
