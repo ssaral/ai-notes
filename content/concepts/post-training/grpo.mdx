@@ -4,7 +4,7 @@ title: Group relative policy optimization (GRPO)
 summary: Score a group of sampled answers to the same prompt and use each one's standing within the group as its advantage, with no value network.
 region: post-training
 status: draft
-requires: [rl-verifiable-rewards, advantage-baselines, ppo]
+requires: [advantage-baselines, ppo]
 fixes:
   - node: ppo
     problem: PPO's value network costs memory and is hard to train on long generated text.
@@ -28,7 +28,7 @@ import GrpoGroup from '@/widgets/GrpoGroup';
 
 ## Why it exists
 
-PPO needs a critic to estimate advantages, and for language models the critic is a second network as large as the policy, trained to predict a reward that only arrives at the last token (<C id="actor-critic" />). Shao et al. (2024) replaced it with something simpler: sample several answers to the same prompt and compare each answer with the group's average. The group is the baseline. GRPO keeps PPO's clipped objective, drops the critic, and saves its memory; it trained DeepSeekMath and then DeepSeek-R1 (DeepSeek-AI, 2025).
+PPO needs a critic to estimate advantages, and for language models the critic is a second network as large as the policy, trained to predict a reward that only arrives at the last token (<C id="actor-critic" />). Shao et al. (2024) replaced it with something simpler: sample several answers to the same prompt and compare each answer with the group's average. The group is the baseline. GRPO keeps PPO's clipped objective, drops the critic, and saves its memory; it trained DeepSeekMath, against a learned reward model, and then DeepSeek-R1, against rule-based rewards (DeepSeek-AI, 2025; <C id="rl-verifiable-rewards" />).
 
 ## Plain-words intuition
 
@@ -38,29 +38,29 @@ Where the analogy breaks: if all eight answers get the same score, the curve is 
 
 ## Picture
 
-<Figure caption="The chance that every answer in a group gets the same 0-or-1 reward, so the prompt gives no gradient, against how often the model solves it. Bigger groups waste fewer prompts, but prompts that are almost always or almost never solved stay mostly silent.">
+<Figure caption="The chance that every answer in a group gets the same 0-or-1 reward, so the prompt gives no gradient, against how often the model solves it. Bigger groups waste fewer prompts, but prompts solved (or failed) nearly every time, say 99% of the time, stay silent in about half of even 64-answer groups.">
   <NoSignalCurves />
 </Figure>
 
 ## The equation, decoded
 
 <Eq
-  tex="\tb{\hat{A}_i} = \frac{\ta{r_i} - \operatorname{mean}(r_1, \dots, r_{\tc{G}})}{\operatorname{std}(r_1, \dots, r_{\tc{G}})}"
+  tex="\tb{\hat{A}_{i,t}} = \frac{\ta{r_i} - \operatorname{mean}(r_1, \dots, r_{\tc{G}})}{\operatorname{std}(r_1, \dots, r_{\tc{G}})}"
   read="an answer's advantage is how far its reward is above the group's average, measured in units of the group's spread."
   terms={[
     { tex: 'r_i', symbol: 'r', meaning: 'the reward of the i-th answer in the group, often 0 or 1 from a verifier' },
-    { tex: '\\hat{A}_i', symbol: 'Â_t', meaning: 'the advantage given to every token of answer i' },
+    { tex: '\\hat{A}_{i,t}', symbol: 'Â_t', meaning: 'the advantage given to every token t of answer i (the same for every t)' },
     { tex: 'G', symbol: 'G', meaning: 'the group size: answers sampled per prompt' },
   ]}
 />
 
 These advantages go into PPO's clipped objective (<C id="ppo" />), averaged over the tokens of each answer. Instead of folding a KL penalty into the reward, GRPO adds β times an estimate of the KL to the reference model directly to the loss, using the per-token estimate π_ref/π_θ − log(π_ref/π_θ) − 1, which is never negative (Shao et al., 2024).
 
-**Worked example.** A group of 8 with one right answer: it gets advantage +2.65, each wrong one −0.38. One wrong answer among 8: the wrong one gets −2.65, each right one +0.38. Without the division by the standard deviation (Dr. GRPO), the lone right answer would get +0.88. A prompt the model solves half the time leaves a group of 16 silent essentially never; one solved 95% of the time leaves it silent 44% of the time.
+**Worked example.** A group of 8 with one right answer: it gets advantage +2.65, each wrong one −0.38 (population standard deviation; with the sample estimator, the default of torch's std, +2.47 and −0.35). One wrong answer among 8: the wrong one gets −2.65, each right one +0.38. Without the division by the standard deviation (Dr. GRPO), the lone right answer would get +0.88. A prompt the model solves half the time leaves a group of 16 silent essentially never; one solved 95% of the time leaves it silent 44% of the time.
 
 <Deeper title="Biases, and the fixes that followed">
 
-Liu et al. (2025) found two biases in GRPO's normalizations. Dividing each answer's loss by its length gives short right answers bigger updates and long wrong answers smaller penalties, so wrong answers grow longer. Dividing by the group's standard deviation gives the most weight to prompts that are almost always or almost never solved. Dr. GRPO removes both. DAPO keeps the group baseline but samples extra prompts and drops groups that are all right or all wrong, averages the loss over all tokens in the batch, raises the upper clip limit to 0.28 to keep exploration alive, and drops the KL term (Yu et al., 2025).
+Liu et al. (2025) found two biases in GRPO's normalizations. Dividing each answer's loss by its length gives short right answers bigger updates and long wrong answers smaller penalties, so wrong answers grow longer. Dividing by the group's standard deviation gives the most weight to prompts that are almost always or almost never solved. Dr. GRPO removes both. DAPO keeps the group baseline but samples extra prompts and drops groups that are all right or all wrong, averages the loss over all tokens of a prompt's group, so long answers count in full, raises the upper clip limit to 0.28 to keep exploration alive, and drops the KL term (Yu et al., 2025).
 
 </Deeper>
 
@@ -84,13 +84,13 @@ Liu et al. (2025) found two biases in GRPO's normalizations. Dividing each answe
 <details>
 <summary>All 8 answers to a prompt are wrong. What does GRPO learn from that prompt?</summary>
 
-Nothing: every reward equals the mean, so every advantage is 0. Only the KL term acts. Such prompts waste their sampling cost unless they are filtered out.
+Nothing: every reward equals the mean, so every advantage is 0. Only the KL term acts, if there is one. Such prompts waste their sampling cost unless they are filtered out.
 </details>
 
 <details>
 <summary>What plays the role of PPO's critic in GRPO?</summary>
 
-The mean reward of the other answers to the same prompt. It is an estimate of the expected reward from that prompt, made fresh from samples rather than predicted by a network.
+The mean reward of the group of answers to the same prompt, this answer included (the mean of the others would be RLOO's baseline). It is an estimate of the expected reward from that prompt, made fresh from samples rather than predicted by a network.
 </details>
 
 ## Minimal code
@@ -118,6 +118,7 @@ p = np.array([0.05, 0.5, 0.95])                       # how often the model solv
 for G in (4, 16, 64):
     print(G, np.round(p ** G + (1 - p) ** G, 3))      # chance the whole group scores the same
 # G = 16: 0.44 at p = 0.05 or 0.95, 0.0 at p = 0.5
+print(round(0.99 ** 64, 2), round(0.95 ** 64 + 0.05 ** 64, 3))   # 0.53 0.038: chance a 64-answer group is silent
 ```
 
-With TRL: `GRPOTrainer(model="Qwen/Qwen2.5-0.5B-Instruct", reward_funcs=accuracy_reward, train_dataset=prompts)`. In `GRPOConfig`, `num_generations` is G (8 by default), `beta` is the KL weight (0 by default), and `scale_rewards=False` with `loss_type="dr_grpo"` gives Dr. GRPO; the default loss is DAPO's token-level average.
+With TRL: `GRPOTrainer(model="Qwen/Qwen2.5-0.5B-Instruct", reward_funcs=accuracy_reward, train_dataset=prompts)`. In `GRPOConfig`, `num_generations` is G, `beta` is the KL weight (0 by default in recent versions), and `loss_type` selects GRPO, Dr. GRPO or DAPO's token-level average; defaults have changed between releases, so check the version you use.

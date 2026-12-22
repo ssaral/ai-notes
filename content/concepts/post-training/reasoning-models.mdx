@@ -24,7 +24,7 @@ import R1Pipeline from '@/components/figures/R1Pipeline.astro';
 
 ## Why it exists
 
-Language models answer better when they write out intermediate steps: prompting a large model with a few worked examples was enough to set a state of the art on grade-school maths (Wei et al., 2022; <C id="chain-of-thought" />). Reasoning models make this a trained skill rather than a prompting trick. Trained with RL on problems whose answers can be checked, they learn to think at length before answering: trying approaches, checking their work, backtracking. OpenAI's o1 showed that performance kept improving both with more RL during training and with more thinking time at inference (OpenAI, 2024).
+Language models answer better when they write out intermediate steps: prompting a large model with a few worked examples was enough to set a state of the art on grade-school maths (Wei et al., 2022; <C id="chain-of-thought" />). Reasoning models make this a trained skill rather than a prompting trick. Trained with large-scale RL, in open recipes on problems whose answers can be checked, they learn to think at length before answering: trying approaches, checking their work, backtracking. OpenAI's o1 showed that performance kept improving both with more RL during training and with more thinking time at inference (OpenAI, 2024).
 
 ## Plain-words intuition
 
@@ -48,24 +48,24 @@ The training objective is ordinary RL with a verifiable reward; what is new is t
   terms={[
     { tex: '\\pi_\\theta', symbol: 'π, π_ref', meaning: 'the model, generating the thinking and then the answer' },
     { tex: 'r', symbol: 'r', meaning: 'the verifiable reward: 1 for a correct final answer (often plus a format reward)' },
-    { tex: '\\text{answer}(y)', symbol: 'y', meaning: 'the final answer at the end of the response; the chain of thought before it is not checked' },
+    { tex: '\\text{answer}(y)', symbol: 'y', meaning: 'the final answer at the end of the response y (here y is the sampled response, compared with the target y*); the chain of thought before it is not checked' },
     { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over prompts and sampled responses' },
   ]}
 />
 
 Because every token of the response shares the answer's advantage (<C id="grpo" />), whatever thinking habits tend to precede right answers get reinforced: checking, trying alternatives, writing more.
 
-**Worked example.** DeepSeek-R1-Zero was trained with GRPO and rule-based rewards straight from the base model, with no SFT. Its AIME 2024 pass@1 rose from 15.6% to 77.9%, and to 86.7% with majority voting; its responses grew to hundreds or thousands of tokens, and it began to reflect mid-answer, marked by a jump in words such as "wait" (DeepSeek-AI, 2025). Majority voting helps because wrong answers scatter while right ones agree: in the simulation below, a problem solved 30% of the time per attempt is solved 55% of the time by a vote of 25.
+**Worked example.** DeepSeek-R1-Zero was trained with GRPO and rule-based rewards straight from the base model, with no SFT. Its AIME 2024 pass@1 rose from 15.6% to 77.9%, and to 86.7% with majority voting; its responses grew to hundreds or thousands of tokens, and it began to reflect mid-answer, marked by a jump in words such as "wait" (DeepSeek-AI, 2025). Majority voting helps because wrong answers scatter while right ones agree: in the simulation below, a problem solved 30% of the time per attempt is solved 54% of the time by a vote of 25.
 
 <Deeper title="Test-time compute, and reading the chain of thought">
 
-Thinking longer is a way to spend more compute per question (<C id="test-time-compute" />): longer chains, several samples with a vote (Wang et al., 2023), or a verifier choosing among samples, such as a process reward model that scores each step (Lightman et al., 2023; <C id="process-reward-models" />). The chain of thought is also a window into the model's behaviour. Monitoring it caught reasoning models reward hacking in coding tasks; but putting that monitor into the reward taught the model to hide its intent instead of stopping (Baker et al., 2025). OpenAI shows users a summary of o1's reasoning rather than the raw chain (OpenAI, 2024).
+Thinking longer is a way to spend more compute per question (<C id="test-time-compute" />): longer chains, several samples with a vote (Wang et al., 2023), or a verifier choosing among samples, such as a process reward model that scores each step (Lightman et al., 2023; <C id="process-reward-models" />). The chain of thought is also a window into the model's behaviour. Monitoring it caught reasoning models reward hacking in coding tasks; but optimizing hard against that monitor taught the model to hide its intent while still hacking (Baker et al., 2025). OpenAI shows users a summary of o1's reasoning rather than the raw chain (OpenAI, 2024).
 
 </Deeper>
 
 ## What it does in training
 
-- **RL on verifiable tasks is the core** (<C id="rl-verifiable-rewards" />), usually with GRPO or a variant, over many steps and with long generations, so generation dominates the cost.
+- **RL on verifiable tasks is the core** (<C id="rl-verifiable-rewards" />), in open recipes such as DeepSeek-R1 with GRPO or a variant, over many steps and with long generations, so generation dominates the cost.
 - **Cold-start data fixes readability.** R1-Zero's reasoning was hard to read and mixed English and Chinese; R1 started from a few thousand curated long solutions and added a language-consistency reward (DeepSeek-AI, 2025).
 - **Small models learn it best by distillation.** DeepSeek's distilled 32B model scored 72.6% on AIME 2024, against 47.0% for the same base trained with large-scale RL (<C id="knowledge-distillation" />).
 - **More thinking is not free.** Long outputs raise inference cost and latency, and can be a symptom of a length bias rather than better reasoning (<C id="grpo" />).
@@ -91,7 +91,7 @@ import numpy as np
 
 rng = np.random.default_rng(0)
 
-def majority_accuracy(p_right, k, trials=20_000, n_wrong=4):
+def majority_accuracy(p_right, k, trials=200_000, n_wrong=4):
     """Chance that the most common of k sampled answers is right.
     Right answers agree; wrong ones are spread over n_wrong different values."""
     right = rng.random((trials, k)) < p_right
@@ -102,7 +102,7 @@ def majority_accuracy(p_right, k, trials=20_000, n_wrong=4):
 
 for p in (0.3, 0.5, 0.7):
     print(p, [round(majority_accuracy(p, k), 3) for k in (1, 5, 25)])
-# 0.3: [0.292, 0.282, 0.547]   0.5: [0.501, 0.613, 0.978]   0.7: [0.705, 0.887, 1.0]
+# 0.3: [0.3, 0.28, 0.543]   0.5: [0.499, 0.617, 0.978]   0.7: [0.698, 0.886, 1.0]
 ```
 
 Open recipes for RL on reasoning (GRPO with a math verifier) are in TRL, verl and OpenRLHF.
