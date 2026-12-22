@@ -184,9 +184,10 @@ the review cadence: `npm run review` and the weekly "Review queue" workflow
 date. Overdue pages are build warnings, never errors, so the calendar cannot block a deploy.
 All six phases are now drafted. The technical review has started: the Optimizers track
 (20 pages: 16 concepts and 4 reality checks) and the From regression to the transformer
-track (16 more concepts) were reviewed by independent agents on 2026-12-18, every finding
-was fixed, and the records are in `content/reviews/`. A track takes a reviewed status once
-every concept on it has one; both tracks are now `evolving`. Next: review the other tracks
+track (16 more concepts) were reviewed on 2026-12-18, and the Post-training track (19
+concepts and 3 reality checks) on 2026-12-22, all by independent agents; every finding was
+fixed, and the records are in `content/reviews/`. A track takes a reviewed status once
+every concept on it has one; all three tracks are now `evolving`. Next: review the other tracks
 the same way (drafts move to stable, evolving or frontier as they pass), write the
 remaining stubs, and the site redesign. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
