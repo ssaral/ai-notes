@@ -10,36 +10,43 @@ last_reviewed: 2026-12-16
 ---
 
 import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import DpoOfflineOnline from '@/components/figures/DpoOfflineOnline.astro';
 
 ## What actually happens
 
-DPO was derived from the RLHF objective, and with enough data covering every response, both reach the same policy (Rafailov et al., 2023). In practice they train differently and often end differently. During DPO, the probability of the preferred responses frequently falls, not only that of the rejected ones; Razin et al. (2024) showed that this likelihood displacement can move probability to responses with the opposite meaning, and in one experiment cut a model's refusal rate on unsafe prompts from 74.4% to 33.4%. In head-to-head studies, carefully tuned PPO beat DPO: across all testbeds in Xu et al. (2024), and by up to 2.5% in math and 1.2% in general domains in Ivison et al. (2024).
+DPO was derived from the RLHF objective (Rafailov et al., 2023), and when the preference data covers every response the policy could produce, both reach the same policy (Xu et al., 2024). In practice they train differently and often end differently. During DPO, the probability of the preferred responses frequently falls, not only that of the rejected ones; Razin et al. (2024) showed that this likelihood displacement can move probability to responses with the opposite meaning, and in one experiment cut Llama-3-8B-Instruct's refusal rate on unsafe prompts from 74.4% to 33.4%. In head-to-head studies, carefully tuned PPO beat DPO: across all testbeds in Xu et al. (2024), and by up to 2.5% in math and 1.2% in general domains in Ivison et al. (2024).
 
 ## Why
 
-The shared optimum is a statement about the infinite-data limit. Real DPO sees a fixed set of pairs, often written by other models, and its loss only constrains the gap between each preferred and rejected response. Responses outside the data are tied to nothing; Xu et al. (2024) show DPO can favour such responses, while PPO, which samples from the policy and pays a KL penalty on what it samples, cannot drift there unnoticed. Shared parameters mean that widening one gap moves probability everywhere, most strongly when the preferred and rejected responses are similar (<C id="dpo" />).
+The shared optimum assumes the data covers every response the policy could produce. Real DPO sees a fixed set of pairs, often written by other models, and its loss only constrains the gap between each preferred and rejected response. Responses outside the data are tied to nothing; Xu et al. (2024) show DPO can favour such responses, while PPO, which samples from the policy and pays a KL penalty on what it samples, cannot drift there unnoticed. Shared parameters mean that widening one gap moves probability everywhere, most strongly when the model represents the preferred and rejected responses similarly (<C id="dpo" />).
 
 ## The resolving picture
 
-The difference is mainly about data, not the loss. Tajwar et al. (2024) found that methods using on-policy samples, and methods that actively push down some responses, generally beat offline maximum-likelihood objectives. Sampling fresh pairs from the current policy and labelling them, as online or iterative DPO does, closes much of the gap; so does careful choice of pairs. Ivison et al. (2024) found the preference data mattered more than the choice between DPO and PPO.
+<Figure caption="The four-response toy from the DPO page (similarity 0.5, β = 0.1). The response that shares the chosen one's direction was never labelled, and is in truth the worst. Offline DPO on one fixed pair drains probability into it (0.10 to 0.84) while the chosen response falls (0.35 to 0.16). DPO on pairs sampled from the current policy and labelled by their true quality meets that response, so it stays near its start (0.13) and the chosen one rises (0.47). On-policy runs averaged over 20 seeds.">
+  <DpoOfflineOnline />
+</Figure>
+
+The difference is mainly about data, not the loss. Tajwar et al. (2024) found that methods using on-policy samples, and methods that actively push down some responses, generally beat offline maximum-likelihood objectives. Sampling fresh pairs from the current policy and labelling them, as online or iterative DPO does, narrows the gap, though in Xu et al. (2024) iterative DPO still trailed tuned PPO, especially on code. Careful choice of pairs (dropping those the model represents similarly) reduces displacement (Razin et al., 2024). Ivison et al. (2024) found the preference data mattered more than the choice between DPO and PPO.
 
 ## When the textbook claim still holds
 
-- **With on-policy data that covers what the policy generates,** DPO's optimum and RLHF's coincide closely, and DPO's simplicity is a real advantage.
-- **For light-touch preference tuning** after SFT, where the policy stays close to the reference, the two methods often give similar results.
+- **In principle, with data that covers what the policy generates,** DPO's optimum and RLHF's coincide, and DPO's simplicity is a real advantage.
+- **When the gap is small anyway:** Ivison et al. (2024) found PPO ahead by modest margins, and the choice of preference data mattered more than the choice of algorithm.
 
 ## Watch out for
 
 - **Falling log-probability of chosen responses** during DPO training; a large drop is a sign of displacement.
-- **Pairs whose two responses are nearly identical,** which drive displacement most strongly (Razin et al., 2024).
+- **Pairs whose two responses the model represents similarly** (high similarity of their hidden embeddings), which drive displacement most strongly; textual closeness alone does not predict it (Razin et al., 2024).
 - **Comparing an untuned PPO with a tuned DPO, or the reverse.** PPO's results depend heavily on details such as advantage normalization and batch size (Xu et al., 2024).
 
 ## Evidence
 
 - Rafailov et al. (2023): the derivation and the shared optimum.
+- Xu et al. (2024): the coverage condition, and iterative DPO narrowing but not closing the gap.
 - Xu et al. (2024), *Is DPO Superior to PPO for LLM Alignment?*: DPO's out-of-distribution solutions; tuned PPO best across their testbeds.
 - Ivison et al. (2024), *Unpacking DPO and PPO*: data first, then algorithm; PPO ahead by up to 2.5% in math and 1.2% in general domains.
 - Tajwar et al. (2024): on-policy sampling and negative gradients matter.
 - Razin et al. (2024): likelihood displacement and its link to similar pairs.
 
-**Confidence: likely.** The mechanisms are well documented; how large the gap is in a given setting depends on data and tuning, and online DPO variants narrow it.
+**Confidence: likely** that tuned online RLHF beats offline DPO in a given setting; the mechanisms (displacement, unconstrained responses outside the data) are well documented, and how large the gap is depends on data and tuning.

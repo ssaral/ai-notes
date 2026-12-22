@@ -1,0 +1,19 @@
+---
+// DPO on one fixed pair against DPO on pairs sampled from the current policy
+// (src/lib/preference.ts, dpoOfflineVsOnline). Offline, probability drains to a
+// response no one labelled, which is the worst one; on-policy pairs catch it.
+import LineChart from './LineChart.astro';
+import { dpoOfflineVsOnline } from '../../lib/preference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const r = dpoOfflineVsOnline();
+const pts = (rows: number[][], k: number) => rows.map((p, s) => [s, p[k]] as [number, number]).filter((_, s) => s % 4 === 0);
+const series = [
+  { label: 'offline: chosen', color: RUN_COLORS[0], dashed: true, points: pts(r.offline, 0) },
+  { label: 'offline: unlabelled (worst)', color: RUN_COLORS[2], dashed: true, points: pts(r.offline, 2) },
+  { label: 'on-policy pairs: chosen', color: RUN_COLORS[0], points: pts(r.online, 0) },
+  { label: 'on-policy pairs: unlabelled (worst)', color: RUN_COLORS[2], points: pts(r.online, 2) },
+];
+---
+
+<LineChart series={series} xLabel="training step" yLabel="probability of the response" xDomain={[0, 400]} yDomain={[0, 1]} xTicks={[0, 100, 200, 300, 400]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={520} height={280} />

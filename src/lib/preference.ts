@@ -150,3 +150,58 @@ export function passAtKExample(): { base: number[]; rl: number[] } {
 
 /** Expected pass@k over problems with the given per-problem success rates. */
 export const passAtK = (rates: number[], k: number) => rates.reduce((s, p) => s + 1 - (1 - p) ** k, 0) / rates.length;
+
+/** True utilities for the DPO toy: the never-labelled response that shares the chosen one's direction is the worst. */
+export const DPO_UTILITY = [1, 0, -1, 0.2];
+
+/**
+ * Offline DPO (one fixed pair, chosen ≻ rejected) against DPO on pairs sampled
+ * from the current policy and labelled by Bradley–Terry on DPO_UTILITY. The
+ * policy is π_k ∝ π_ref,k · exp(θ·e_k) with θ in 2-D (dpoEmbeddings). Returns
+ * the probability of each response along training, the online run averaged
+ * over seeds.
+ */
+export function dpoOfflineVsOnline(similarity = 0.5, beta = 0.1, steps = 400, lr = 0.5, seeds = 20, batch = 8) {
+  const e = dpoEmbeddings(similarity);
+  const probsOf = (t: [number, number]) => {
+    const z = e.map((v, k) => Math.log(DPO_REF[k]) + t[0] * v[0] + t[1] * v[1]);
+    const mx = Math.max(...z);
+    const ex = z.map((v) => Math.exp(v - mx));
+    const s = ex.reduce((a, b) => a + b, 0);
+    return ex.map((v) => v / s);
+  };
+  const push = (t: [number, number], w: number, l: number, scale: number) => {
+    const m = beta * (t[0] * (e[w][0] - e[l][0]) + t[1] * (e[w][1] - e[l][1]));
+    const g = scale * lr * beta * sigmoid(-m);
+    t[0] += g * (e[w][0] - e[l][0]);
+    t[1] += g * (e[w][1] - e[l][1]);
+  };
+  const offline: number[][] = [];
+  const t: [number, number] = [0, 0];
+  for (let s = 0; s <= steps; s++) {
+    offline.push(probsOf(t));
+    push(t, 0, 1, 1);
+  }
+  const online: number[][] = Array.from({ length: steps + 1 }, () => [0, 0, 0, 0]);
+  for (let seed = 1; seed <= seeds; seed++) {
+    const u = rng(seed);
+    const th: [number, number] = [0, 0];
+    for (let s = 0; s <= steps; s++) {
+      const p = probsOf(th);
+      p.forEach((v, k) => (online[s][k] += v / seeds));
+      const draw = () => {
+        let r = u();
+        for (let k = 0; k < p.length; k++) if ((r -= p[k]) < 0) return k;
+        return p.length - 1;
+      };
+      for (let b = 0; b < batch; b++) {
+        const a = draw();
+        let c = draw();
+        if (a === c) continue;
+        const aWins = u() < sigmoid(DPO_UTILITY[a] - DPO_UTILITY[c]);
+        push(th, aWins ? a : c, aWins ? c : a, 1 / batch);
+      }
+    }
+  }
+  return { offline, online };
+}
