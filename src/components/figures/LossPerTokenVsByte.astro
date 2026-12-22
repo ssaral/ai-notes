@@ -1,0 +1,29 @@
+---
+// The same text and the same kind of model, measured in two units. For each
+// BPE vocabulary (0 to 40 merges learned on the site's sample text), fit a
+// unigram model to the tokenized text and report its loss (entropy) per token
+// and per byte of text. More merges give longer tokens: the loss per token
+// rises while the loss per byte, the comparable unit, falls.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { learnBpe, tokenize, SAMPLE_CORPUS } from '../../lib/bpe';
+
+const bytes = new TextEncoder().encode(SAMPLE_CORPUS).length;
+const perToken: [number, number][] = [];
+const perByte: [number, number][] = [];
+for (let n = 0; n <= 40; n += 5) {
+  const toks = tokenize(SAMPLE_CORPUS, learnBpe(SAMPLE_CORPUS, n));
+  const counts = new Map<string, number>();
+  for (const t of toks) counts.set(t, (counts.get(t) ?? 0) + 1);
+  let bits = 0;
+  for (const c of counts.values()) bits -= c * Math.log2(c / toks.length);
+  perToken.push([n, bits / toks.length]);
+  perByte.push([n, bits / bytes]);
+}
+const series = [
+  { label: 'loss per token (bits)', color: RUN_COLORS[2], points: perToken },
+  { label: 'loss per byte of text (bits)', color: RUN_COLORS[0], points: perByte },
+];
+---
+
+<LineChart series={series} xLabel="BPE merges (bigger vocabulary →)" yLabel="unigram model loss, bits" xDomain={[0, 40]} yDomain={[0, 6]} xTicks={[0, 10, 20, 30, 40]} yTicks={[0, 2, 4, 6]} width={520} height={270} />

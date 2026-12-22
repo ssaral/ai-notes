@@ -5,38 +5,46 @@ summary: Lower pretraining loss usually means a stronger base model, but assista
 claim: Lower loss means a better model.
 confidence: established
 status: draft
-sources: [liu-2023-same-loss, kaplan-2020, hoffmann-2022]
+sources: [liu-2023-same-loss, kaplan-2020, hoffmann-2022, ouyang-2022, zhou-2023-lima]
 last_reviewed: 2026-12-10
 ---
 
 import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import LossPerTokenVsByte from '@/components/figures/LossPerTokenVsByte.astro';
 
 ## What actually happens
 
-Pretraining loss is the most reliable number in a training run: it falls smoothly and predictably with scale (<C id="scaling-laws" />), and across model families, lower loss does go with better base models on most benchmarks. But it is not the whole story. Liu et al. (2023) trained language models to the same minimal pretraining loss in different ways (longer training after convergence, larger models, different algorithms) and found that they transferred differently to downstream tasks. Two models can be equally good at predicting the next token and unequally useful.
+Pretraining loss is the most reliable number in a training run: within one recipe it falls smoothly and predictably with scale (<C id="scaling-laws" />), and lower pretraining loss usually goes with better base-model benchmarks. But it is not the whole story. On synthetic languages where the minimal loss is known and reachable, Liu et al. (2023) trained small transformers (up to about a billion parameters) to that same loss in different ways (training on after convergence, larger models, different algorithms) and found that they transferred differently to downstream tasks; they note that real large models are far from this saturated regime. In fine-tuning the divergence is easy to see: InstructGPT's and LIMA's held-out loss rose after about one epoch while human-judged quality kept improving (Ouyang et al., 2022; Zhou et al., 2023). And a loss measured per token changes meaning with the tokenizer.
 
 ## Why
 
-The loss averages over every token of the training distribution. Much of it is spent on text that matters little for a given use, such as boilerplate or the exact spelling of names, and a model can gain there while gaining nothing on reasoning, or the reverse. Liu et al. tie the difference between equal-loss models to the implicit bias of the optimizer: among solutions with the same loss, flatter ones transferred better in their experiments. On top of that, what users experience is shaped by post-training, which can make a base model far more or less useful (<C id="base-vs-assistant-models" />).
+The loss averages over every token of the training distribution, so it weighs what a given use needs and what it does not alike. A model can, in principle, gain on boilerplate or the exact spelling of names while gaining nothing on reasoning, or the reverse; that is the usual explanation, not a measured result. Liu et al. tie the difference between equal-loss models to the implicit bias of the optimizer: among solutions with the same loss, flatter ones transferred better in their experiments. On top of that, what users experience is shaped by post-training, which can make a base model far more or less useful (<C id="base-vs-assistant-models" />). And per-token loss depends on how long a token is: the same model of the same text scores a higher loss per token when its tokens are longer.
 
 ## The resolving picture
 
-Treat loss as a strong signal for comparing runs of the same recipe on the same data, and as a weak one across recipes, data mixes or tokenizers. A change of tokenizer, for example, changes what one "token" of loss even means. Downstream evaluations measure the thing you care about directly, but they are noisy and can be gamed; good practice tracks both.
+<Figure caption="One text, one kind of model, two units. A unigram model is fitted to the site's sample text under BPE vocabularies of growing size: with more merges the tokens get longer, so the loss per token rises (from 3.7 to 5.1 bits) while the loss per byte of text falls (from 3.7 to 1.7 bits). Judged per token, the worse tokenizer looks better.">
+  <LossPerTokenVsByte />
+</Figure>
+
+Treat loss as a strong signal for comparing runs of the same recipe on the same data and tokenizer, and as a weak one across recipes, data mixes or tokenizers. Downstream evaluations measure the thing you care about directly, but they are noisy and can be gamed; good practice tracks both.
 
 ## When the textbook claim still holds
 
-- **Within one model family and data mix,** lower loss reliably means a better model; this is what makes scaling laws useful for planning.
-- **For pure language modelling** tasks such as compression, perplexity is the target itself.
+- **Within one recipe, data mix and tokenizer,** lower pretraining loss usually goes with better base-model benchmarks; this is why scaling laws, which predict loss, are useful for planning.
+- **For pure language modelling** tasks such as compression, the loss (in bits per byte) is the target itself.
 
 ## Watch out for
 
-- **Comparing losses across tokenizers.** Per-token loss is not comparable when tokens differ; bits per character or per byte are.
+- **Comparing losses across tokenizers.** Per-token loss is not comparable when tokens differ; bits per character or per byte, on the same text, are.
+- **Stopping fine-tuning on held-out loss.** It can rise while quality improves; judge generations.
 - **Contaminated evaluations.** A model that has seen the test questions can look better without being better (<C id="data-contamination" />).
 - **Equating base-model loss with assistant quality.** Post-training can change behaviour far more than a small loss difference suggests.
 
 ## Evidence
 
-- Liu, Xie, Li and Ma (2023), *Same Pre-training Loss, Better Downstream*: equal-loss models that transfer differently, and the role of flatness.
+- Liu, Xie, Li and Ma (2023), *Same Pre-training Loss, Better Downstream*: equal-loss models that transfer differently, on synthetic languages, and the role of flatness.
+- Ouyang et al. (2022), *InstructGPT*, and Zhou et al. (2023), *LIMA*: held-out loss rising during fine-tuning while human-judged quality improved.
 - Kaplan et al. (2020) and Hoffmann et al. (2022): the smooth scaling of loss that makes it a good planning signal.
 
-**Confidence: established.** That loss and downstream quality can diverge is well documented; how much it matters depends on the comparison.
+**Confidence: established.** That loss and downstream quality can diverge is documented in controlled synthetic studies and in fine-tuning practice, and the tokenizer effect is arithmetic; how much it matters depends on the comparison.
