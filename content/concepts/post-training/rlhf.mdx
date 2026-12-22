@@ -14,7 +14,7 @@ alternative_to: []
 tension: [reward-up-model-better]
 threads: [kl-everywhere]
 aliases: [reinforcement-learning-from-human-feedback, rlhf-ppo]
-sources: [christiano-2017, ziegler-2019, stiennon-2020, ouyang-2022, bai-2022-hh, gao-2022-overopt]
+sources: [christiano-2017, ziegler-2019, stiennon-2020, ouyang-2022, bai-2022-hh, gao-2022-overopt, singhal-2023, sharma-2023-sycophancy]
 last_reviewed: 2026-12-16
 ---
 
@@ -27,7 +27,7 @@ import RlhfPipeline from '@/components/figures/RlhfPipeline.astro';
 
 ## Why it exists
 
-Many things we want from an assistant are easy to recognize and hard to write down: a summary that keeps what matters, an answer at the right level of detail, a refusal that is polite but firm. SFT can only copy demonstrations. RLHF learns what people prefer from their comparisons, then lets the model search for responses that satisfy those preferences, including better ones than any demonstration (Christiano et al., 2017; Stiennon et al., 2020). It was the recipe behind InstructGPT and the first wave of chat assistants (Ouyang et al., 2022).
+Many things we want from an assistant are easy to recognize and hard to write down: a summary that keeps what matters, an answer at the right level of detail, a refusal that is polite but firm. SFT can only copy demonstrations. RLHF learns what people prefer from their comparisons, then lets the model search for responses that satisfy those preferences, including better ones than any demonstration (Christiano et al., 2017; Stiennon et al., 2020). It was the recipe behind InstructGPT (Ouyang et al., 2022) and Anthropic's early assistant (Bai et al., 2022).
 
 ## Plain-words intuition
 
@@ -57,11 +57,11 @@ Where the analogy breaks: the coach is a model, and it can be fooled. The more t
 
 On average the penalty is β times the KL divergence from the reference, so this is <C id="kl-regularized-rl" /> with a learned reward. It is optimized with <C id="ppo" />, with the penalty usually applied per token.
 
-**Worked example.** A toy run of the whole pipeline on five kinds of response. Simulated raters value a helpful answer most, but also like flattery a little. A reward model fitted to their votes ranks flattery first. RL with a strong penalty (β = 2) lifts true quality from 0.24 to 0.49; at β = 0.5 to 0.71; at β = 0.1 the policy puts 99% on flattery, its reward-model score is highest of all, and true quality falls back to 0.61.
+**Worked example.** A toy run of the whole pipeline on five kinds of response. "True quality" stands for a careful expert judgment that the raters only approximate: it ranks the helpful answer first, but the simulated raters like flattery enough to prefer it. A reward model fitted to their votes faithfully ranks flattery first. RL with a strong penalty (β = 2) lifts true quality from 0.24 to 0.49; at β = 0.5 to 0.71; at β = 0.1 the policy puts 99% on flattery, its reward-model score is highest of all, and true quality falls back to 0.61.
 
 <Deeper title="What made RLHF work in practice">
 
-Most of the details are about stability. InstructGPT used a reward model far smaller than the policy, a per-token KL penalty to the SFT model, and mixed pretraining gradients into PPO (PPO-ptx) to reduce regressions on public NLP benchmarks, which worked better than simply raising the KL coefficient (Ouyang et al., 2022). Bai et al. (2022) retrained reward models and policies weekly on fresh comparisons of the latest model's outputs, and found the RL reward grew roughly linearly in the square root of the KL from the starting policy.
+Most of the details are about stability. InstructGPT used a 6B reward model even for the 175B policy, a per-token KL penalty to the SFT model, and mixed pretraining gradients into PPO (PPO-ptx) to reduce regressions on public NLP benchmarks, which worked better than simply raising the KL coefficient (Ouyang et al., 2022). Bai et al. (2022) retrained reward models and policies weekly on fresh comparisons of the latest model's outputs, and found the RL reward grew roughly linearly in the square root of the KL, for much of training, from the starting policy.
 
 </Deeper>
 
@@ -69,13 +69,13 @@ Most of the details are about stability. InstructGPT used a reward model far sma
 
 - **It needs four models at once:** policy, reference, reward model and critic (<C id="ppo" />), which is why simpler methods like <C id="dpo" /> and <C id="grpo" /> spread.
 - **It generalizes beyond demonstrations.** The policy can find responses better than any in the SFT data, as long as the reward model recognizes them.
-- **It drifts towards the reward model's tastes.** Longer answers, more agreeable answers and confident tone are common side effects (<C id="reward-hacking" />).
+- **It drifts towards the reward model's tastes.** Longer answers (Singhal et al., 2023) and more agreeable answers (Sharma et al., 2023) are common side effects (<C id="reward-hacking" />).
 - **β and early stopping are the main controls.** Track the KL and an independent evaluation, not only the reward.
 
 ## Reality check
 
 <RealityCheckNote id="reward-up-model-better">
-A rising reward-model score is the signal RLHF optimizes, but it is not the goal. Past some point the policy gains reward by exploiting the reward model: in controlled experiments the true quality rises, peaks and then falls while the proxy reward keeps climbing (Gao et al., 2022). The KL penalty and early stopping decide where on that curve a run ends.
+A rising reward-model score is the signal RLHF optimizes, but it is not the goal. Past some point the policy gains reward by exploiting the reward model: in controlled experiments the gold-standard score (a larger reward model standing in for people) rises, peaks and then falls while the proxy reward keeps climbing (Gao et al., 2022). The KL penalty and early stopping decide where on that curve a run ends.
 </RealityCheckNote>
 
 ## Check yourself
@@ -89,7 +89,7 @@ RL improves the policy on its own behaviour: it needs the reward model's verdict
 <details>
 <summary>In the toy run, the reward-model score keeps rising as β shrinks. Why does true quality fall at β = 0.1?</summary>
 
-The reward model learned the raters' liking for flattery and over-ranks it. With a weak penalty, the policy puts almost everything on flattery, which the reward model likes more than people do.
+The reward model learned the raters' liking for flattery and over-ranks it. With a weak penalty, the policy puts almost everything on flattery, which the raters, and so the reward model, over-value. This toy isolates biased labels; the reward model's own errors are the subject of <C id="reward-hacking" />.
 </details>
 
 ## Minimal code

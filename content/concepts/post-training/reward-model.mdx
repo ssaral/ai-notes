@@ -24,7 +24,7 @@ import RewardModelDiagram from '@/components/figures/RewardModelDiagram.astro';
 
 ## Why it exists
 
-Reinforcement learning needs a reward for every response the policy produces, millions of them, and people cannot judge that many. A reward model learns to imitate the judges: trained on a few tens of thousands of human comparisons, it can then score any response instantly. It turns a slow, expensive human judgment into a fast function that RL can optimize (<C id="rlhf" />), that can pick the best of several samples (<C id="best-of-n-sampling" />), or that can filter data.
+Reinforcement learning needs a reward for every response the policy produces, millions of them, and people cannot judge that many. A reward model learns to imitate the judges: trained on tens of thousands of ranked prompts or comparisons, it can then score any response instantly. It turns a slow, expensive human judgment into a fast function that RL can optimize (<C id="rlhf" />), that can pick the best of several samples (<C id="best-of-n-sampling" />), or that can filter data.
 
 ## Plain-words intuition
 
@@ -45,28 +45,28 @@ Where the analogy breaks: the trainee only learned from dishes the senior critic
   read="for every preference pair, make the score of the preferred response higher than the score of the rejected one, through the Bradley–Terry likelihood."
   terms={[
     { tex: 'L', symbol: 'L', meaning: 'the reward model\'s training loss' },
-    { tex: '\\sigma', symbol: 'σ(·)', meaning: 'the sigmoid: the Bradley–Terry probability that the first response wins' },
+    { tex: '\\sigma', symbol: 'σ(·)', meaning: 'the sigmoid, which turns the score difference into the Bradley–Terry probability that y_w wins' },
     { tex: 'r', symbol: 'r', meaning: 'the reward model\'s scalar score for a prompt and response' },
     { tex: 'y_w, y_l', symbol: 'y_w, y_l', meaning: 'the preferred and the rejected response' },
     { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over the preference dataset' },
   ]}
 />
 
-This is the <C id="bradley-terry-model" /> with the score computed by a network. The network is usually initialized from the SFT model with its next-token head replaced by a single output, read at the last token (Ouyang et al., 2022).
+This is the <C id="bradley-terry-model" /> with the score computed by a network. The network is usually initialized from the SFT model with its next-token head replaced by a single output (Ouyang et al., 2022); in common implementations the score is read at the last token.
 
 **Worked example.** Simulated labelers judge mostly on quality but lean slightly towards the longer of two answers. A reward model fitted to 4,000 of their votes learns weight 0.99 on quality and 0.41 on length: it has faithfully learned the labelers' taste for length along with their taste for quality. Its accuracy on the votes is 73.5%, the same as a model that knows the labelers' true preferences, because the votes themselves are noisy.
 
 <Deeper title="Outcome and process reward models">
 
-A reward model that scores the whole response is an outcome reward model. A process reward model scores each step of a solution, trained on labels for individual steps; on MATH, process supervision beat outcome supervision, and the process-supervised model solved 78% of a representative test subset (Lightman et al., 2023; <C id="process-reward-models" />). Reward models also inherit their data's biases: Singhal et al. (2023) found that reward models' preference for length explained most of RLHF's measured gains.
+A reward model that scores the whole response is an outcome reward model. A process reward model scores each step of a solution, trained on labels for individual steps; on MATH, process supervision beat outcome supervision, and the process-supervised model solved 78% of a representative test subset (Lightman et al., 2023; <C id="process-reward-models" />). Reward models also inherit their data's biases: Singhal et al. (2023) found that in three helpfulness settings most of RLHF's reward gains came from longer answers, and a reward for length alone reproduced most of the gains over SFT.
 
 </Deeper>
 
 ## What it does in training
 
 - **It is the target RLHF optimizes**, so its blind spots become the policy's habits (<C id="reward-hacking" />). A KL penalty keeps the policy where the model is still reliable (<C id="kl-regularized-rl" />).
-- **Size and stability matter.** InstructGPT used a 6B reward model for its 175B policy, finding 175B reward-model training unstable (Ouyang et al., 2022).
-- **Accuracy is capped by agreement.** When labelers agree with each other 73% of the time, no reward model can predict their votes much better (<C id="preference-data" />).
+- **Size and stability matter.** InstructGPT used one 6B reward model for every policy size up to 175B, to save compute and because 175B reward-model training could be unstable (Ouyang et al., 2022).
+- **Noisy labels cap accuracy, but not at the agreement rate.** The ceiling is the accuracy of the labelers' underlying preference, which is above their pairwise agreement: in the simulation below, two labelers agree 0.65 of the time and the ceiling is 0.74 (<C id="preference-data" />).
 - **Only differences mean anything.** InstructGPT added a constant to its reward model so that labelers' demonstrations scored 0 on average before RL (Ouyang et al., 2022).
 
 ## Check yourself
@@ -107,6 +107,8 @@ ceiling = np.mean((utility[:, 0] > utility[:, 1]) == prefer_first)   # knowing t
 print(np.round(w, 2), round(float(acc), 3), round(float(ceiling), 3))
 # [0.99 0.41]: the reward model learns the labelers' taste for length along with quality.
 # 0.735 accuracy, the same as the 0.736 ceiling: noisy votes cannot be predicted better.
+second = rng.random(n) < 1 / (1 + np.exp(-(utility[:, 0] - utility[:, 1])))   # a second labeler, same taste
+print(round(float(np.mean(second == prefer_first)), 3))   # 0.65: two labelers agree less often than the ceiling
 ```
 
 With TRL: `RewardTrainer(model="Qwen/Qwen3-0.6B", train_dataset=pairs)` loads the model with a one-number head and trains on `chosen` and `rejected` columns.

@@ -24,7 +24,7 @@ import RankingToPairs from '@/components/figures/RankingToPairs.astro';
 
 ## Why it exists
 
-Demonstrations (<C id="supervised-fine-tuning" />) show the model one good answer, but they cannot say which of two decent answers is better, and writing excellent answers is slow and expensive. Judging is cheaper than writing: a person can compare two responses in a fraction of the time it takes to write one, and can recognize quality they could not produce themselves. Preference data records those judgments. It is the raw material for reward models, RLHF and DPO.
+Demonstrations (<C id="supervised-fine-tuning" />) show the model one good answer, but they cannot say which of two decent answers is better, and writing excellent answers is slow and expensive. Judging is cheaper than writing: comparing two responses is usually much faster than writing one, and people can often recognize quality they could not produce themselves. Preference data records those judgments. It is the raw material for reward models, RLHF and DPO.
 
 ## Plain-words intuition
 
@@ -54,11 +54,11 @@ A preference dataset is a set of triples:
 
 The responses usually come from the model being trained (on-policy) or from a mix of models. The judgment can come from people, from another model (<C id="rlaif" />, <C id="llm-as-judge" />), or from a check such as running tests.
 
-**Worked example.** InstructGPT's labelers saw between 4 and 9 responses per prompt and ranked them; each ranking of K responses gives K(K − 1)/2 pairs. The authors put all pairs from one prompt in the same batch, because shuffling them separately made the reward model overfit (Ouyang et al., 2022). Agreement was far from perfect: training labelers agreed with each other 72.6% of the time.
+**Worked example.** InstructGPT's labelers saw between 4 and 9 responses per prompt and ranked them; each ranking of m responses gives m(m − 1)/2 pairs. The authors trained on all pairs from one prompt as a single batch element, because shuffling them separately made the reward model overfit (Ouyang et al., 2022). Agreement was far from perfect: training labelers agreed with each other 72.6% of the time.
 
 <Deeper title="Who judges, and on what">
 
-Human labels are expensive and inconsistent, so much preference data is now labeled by models. Constitutional AI has a model compare responses against a written list of principles, and uses those AI labels for RL (Bai et al., 2022b). Freshness matters too: Bai et al. (2022a) collected new comparisons each week on samples from the latest policy, because a reward model trained on old samples judges new behaviour poorly. And the judges' biases travel with the data: preference data that favours answers agreeing with the user teaches models to agree (Sharma et al., 2023).
+Human labels are expensive and inconsistent, so preference data can also be labeled by models. Constitutional AI has a model compare responses against a written list of principles, and uses those AI labels for RL (Bai et al., 2022b). Freshness matters too: Bai et al. (2022a) collected new comparisons each week on samples from recent policies, because their preference models were less reliable at the high scores a better policy reaches. And the judges' biases travel with the data: optimizing against preferences that favour agreeing with the user can sometimes increase sycophancy (Sharma et al., 2023).
 
 </Deeper>
 
@@ -67,7 +67,7 @@ Human labels are expensive and inconsistent, so much preference data is now labe
 - **Trains reward models.** Each pair is one Bradley–Terry example (<C id="bradley-terry-model" />, <C id="reward-model" />).
 - **Trains policies directly.** DPO and its variants learn from the pairs with no reward model (<C id="dpo" />, <C id="dpo-variants" />).
 - **Its distribution matters.** Pairs sampled from the current policy (on-policy) teach about the mistakes the policy actually makes; pairs from other models may not.
-- **Label noise sets a ceiling.** With 73% agreement between people, a reward model that predicts held-out votes about 70% of the time is close to the best possible.
+- **Label noise limits accuracy.** InstructGPT's reward models predicted 72.4% of training labelers' votes and 69.6% of held-out labelers', against agreement of 72.6% and 77.3% among those groups (Ouyang et al., 2022). Agreement measures the noise; it is not a ceiling: with independent noise, the best achievable accuracy is at least the agreement rate (<C id="reward-model" />).
 
 ## Check yourself
 
@@ -94,4 +94,4 @@ print(pairs)   # 6 pairs (y_w, y_l) from one ranking of 4 responses
 print([k * (k - 1) // 2 for k in range(4, 10)])     # [6, 10, 15, 21, 28, 36] for K = 4..9
 ```
 
-Hugging Face datasets for preference training use columns `prompt`, `chosen` and `rejected`.
+Hugging Face datasets for preference training use `chosen` and `rejected` columns, optionally with `prompt`.

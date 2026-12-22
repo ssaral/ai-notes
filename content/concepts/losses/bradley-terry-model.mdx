@@ -24,7 +24,7 @@ import BtCurve from '@/components/figures/BtCurve.astro';
 
 ## Why it exists
 
-People find it hard to give an answer a score out of 10, and their scores drift: one rater's 7 is another's 5. Saying which of two answers is better is easier and more consistent. The Bradley–Terry model (Bradley and Terry, 1952) turns such comparisons back into scores: each item gets a number, and the chance that one item beats another depends only on the difference of their numbers. Fit the numbers to many comparisons and you have a ranking, and a model that predicts comparisons it has never seen. Reward models (<C id="reward-model" />), <C id="dpo" /> and chatbot leaderboards (<C id="human-preference-arenas" />) all rest on it.
+People find it hard to give an answer a score out of 10, and their scores drift: one rater's 7 is another's 5. Saying which of two answers is better is easier and more consistent. The Bradley–Terry model (Bradley and Terry, 1952; they wrote it as a ratio of positive strengths, aᵢ/(aᵢ + aⱼ), which is the sigmoid form below with ξᵢ = log aᵢ) turns such comparisons back into scores: each item gets a number, and the chance that one item beats another depends only on the difference of their numbers. Fit the numbers to many comparisons and you have a ranking, and a model that predicts comparisons it has never seen. Reward models (<C id="reward-model" />), <C id="dpo" /> and chatbot leaderboards (<C id="human-preference-arenas" />) all rest on it.
 
 ## Plain-words intuition
 
@@ -52,7 +52,7 @@ Where the analogy breaks: the model assumes there is one strength per item. Real
 
 Fitting the scores is <C id="logistic-regression" />: each comparison is an example whose input is "+1 for i, −1 for j" and whose label is who won, and the scores are the weights. The loss is the familiar <C id="cross-entropy-loss" />, −log σ(ξ_winner − ξ_loser), summed over comparisons.
 
-**Worked example.** Six models with hidden strengths from 1.5 down to −1.2 play about 2,500 simulated head-to-head votes. Gradient ascent on the log-likelihood recovers scores within about 0.1 of the truth. The best model (1.5) beats the fourth (0.0) 82% of the time. Chess's Elo scale is the same curve with base 10 and a factor of 400, so one unit of score is about 174 Elo points.
+**Worked example.** Six models with hidden strengths from 1.5 down to −1.2 play about 2,500 simulated head-to-head votes. Gradient ascent on the log-likelihood recovers scores within about 0.1 of the truth (after matching the average, since only differences are identified). The best model (1.5) beats the fourth (0.0) 82% of the time. The logistic Elo formula used by arenas and many chess federations is the same curve with base 10 and a factor of 400, so one unit of score is about 174 Elo points.
 
 <Deeper title="From comparisons to reward models">
 
@@ -62,10 +62,10 @@ For language models, the "items" are responses and the score comes from a networ
 
 ## What it does in training
 
-- **It is the loss of every reward model.** −log σ(r(x, y_w) − r(x, y_l)) on preference pairs (<C id="reward-model" />).
+- **It is the standard loss for reward models trained on preference pairs.** −log σ(r(x, y_w) − r(x, y_l)) on preference pairs (<C id="reward-model" />).
 - **It is inside DPO.** DPO plugs the policy's implicit reward into exactly this formula (<C id="dpo" />).
 - **Only differences are identified.** A reward model's absolute value means nothing; RL methods subtract a baseline anyway (<C id="advantage-baselines" />), and reward models are often normalized before use.
-- **Noisy labels cap accuracy.** If raters agree only 73% of the time, no model can predict their votes much better (<C id="preference-data" />).
+- **Noisy labels limit accuracy.** InstructGPT's labelers agreed with each other about 73% of the time, and its reward models predicted held-out labelers' votes about 70% of the time (Ouyang et al., 2022; <C id="preference-data" />). Agreement is not a strict ceiling: a model that knew each rater's underlying preference could match a single rater more often than two raters match each other.
 
 ## Check yourself
 

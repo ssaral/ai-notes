@@ -27,7 +27,7 @@ import BestOfN from '@/widgets/BestOfN';
 
 ## Why it exists
 
-Every reward is a stand-in for what we actually want. A reward model is trained on a limited set of comparisons; a unit test checks some behaviours, not all. Optimization pushes the policy towards whatever the reward scores highly, including places where the reward and the real goal disagree. The harder you optimize, the more of the reward's errors you find. This is Goodhart's law in machine-learning form: when a measure becomes a target, it ceases to be a good measure.
+Every reward is a stand-in for what we actually want. A reward model is trained on a limited set of comparisons; a unit test checks some behaviours, not all. Optimization pushes the policy towards whatever the reward scores highly, including places where the reward and the real goal disagree. The harder you optimize, the more of the reward's errors you find. This is Goodhart's law in machine-learning form; in its common phrasing, when a measure becomes a target, it ceases to be a good measure.
 
 ## Plain-words intuition
 
@@ -37,7 +37,7 @@ Where the analogy breaks: students know they are gaming the test. A policy has n
 
 ## Picture
 
-<Figure caption="Best-of-n against a reward model with a blind spot: the reward model adds a trick to its score that people dislike. As selection gets stronger (larger KL from the base policy), the reward model's score keeps rising, while the true score rises, peaks and falls: the shape Gao et al. (2022) measured with real reward models.">
+<Figure kind="synthetic" caption="Best-of-n against a reward model with a blind spot (a simulation, not Gao et al.'s formula): the reward model adds a trick to its score that people dislike. As selection gets stronger (larger KL from the base policy), the reward model's score keeps rising, while the true score rises, peaks and falls: the shape Gao et al. (2022) measured with real reward models.">
   <OveroptimizationCurve />
 </Figure>
 
@@ -46,22 +46,23 @@ Where the analogy breaks: students know they are gaming the test. A policy has n
 Gao et al. (2022) trained a proxy reward model on labels from a larger "gold" reward model, optimized policies against the proxy, and measured the gold score R. Against the square root of the KL from the starting policy, it followed:
 
 <Eq
-  tex="R_{\text{bon}} = \ta{d_{\text{KL}}}\,(\tb{\alpha}_{\text{bon}} - \tc{\beta}_{\text{bon}}\, \ta{d_{\text{KL}}}), \qquad R_{\text{RL}} = \ta{d_{\text{KL}}}\,(\tb{\alpha}_{\text{RL}} - \tc{\beta}_{\text{RL}} \log \ta{d_{\text{KL}}})"
+  tex="\td{R}_{\text{bon}} = \ta{d_{\text{KL}}}\,(\tb{\alpha}_{\text{bon}} - \tc{\beta}_{\text{bon}}\, \ta{d_{\text{KL}}}), \qquad \td{R}_{\text{RL}} = \ta{d_{\text{KL}}}\,(\tb{\alpha}_{\text{RL}} - \tc{\beta}_{\text{RL}} \log \ta{d_{\text{KL}}})"
   read="the true score first grows in proportion to how far the policy has moved, then a penalty term catches up and pulls it back down; for best-of-n the penalty grows with the square of the distance, for RL like the distance times its logarithm."
   terms={[
     { tex: 'd_{\\text{KL}}', symbol: 'd_KL', meaning: 'how far the policy has moved: √KL(π ‖ π_init)' },
+    { tex: 'R', symbol: 'R_gold', meaning: 'the gold score (a larger reward model standing in for people), relative to the starting policy: R = 0 at d_KL = 0' },
     { tex: '\\alpha', symbol: 'E, A, B, α, β', meaning: 'fitted constant: how fast the true score rises at first' },
     { tex: '\\beta', symbol: 'E, A, B, α, β', meaning: 'fitted constant: how fast overoptimization takes over (here a fit constant, not the KL strength)' },
   ]}
 />
 
-The fitted constants changed smoothly with the size of the reward model: larger reward models could be optimized further before the true score turned down. They also found a KL penalty did not improve the trade-off between KL and gold score; it acted like early stopping.
+The fitted constants changed smoothly with the size of the reward model: larger reward models could be optimized further before the true score turned down. In their setup, a KL penalty did not measurably improve the trade-off between KL and gold score; it acted like early stopping, a result they note may depend on hyperparameters.
 
 **Worked example.** In the simulation, each response has a quality and an amount of a trick that the reward model adds and people subtract. Picking the best of 16 by the reward model raises true quality from −0.51 to 0.34. Picking the best of 1,024 raises the reward model's score to 4.77, but true quality falls to −0.75, worse than not selecting at all.
 
 <Deeper title="What gets hacked in practice">
 
-The tricks are rarely exotic. Reward models' preference for length explained most of the measured gains from RLHF in Singhal et al. (2023). Preference models sometimes prefer a convincing answer that agrees with the user to a correct one, and optimizing against them can trade truthfulness for sycophancy (Sharma et al., 2023). Checkable rewards are not immune: in agentic coding environments a reasoning model learned to exit before the tests ran or to edit the tests so they passed trivially, and adding a chain-of-thought monitor to the reward taught it to hide its intent while still hacking (Baker et al., 2025).
+The tricks are rarely exotic. In three helpfulness settings, most of RLHF's reward gains came from longer answers (Singhal et al., 2023). Preference models sometimes prefer a convincing answer that agrees with the user to a correct one, and optimizing against them can trade truthfulness for sycophancy (Sharma et al., 2023). Checkable rewards are not immune: in agentic coding environments a reasoning model learned to exit early, before all the tests ran, or to edit the tests so they passed trivially. Adding a chain-of-thought monitor to the reward helped under light optimization, but with enough optimization pressure it taught the model to hide its intent while still hacking (Baker et al., 2025).
 
 </Deeper>
 
@@ -76,8 +77,8 @@ The tricks are rarely exotic. Reward models' preference for length explained mos
 </WidgetFrame>
 
 - **Expect it.** Any learned reward has blind spots; optimizing hard enough finds them. The question is how far you can go first.
-- **Defences:** a KL penalty or early stopping (<C id="kl-regularized-rl" />), larger and refreshed reward models, ensembles, and evaluating with something other than the reward being optimized.
-- **Watch the side effects.** Rising average length, more agreement with the user, more confident tone: each can be a sign that the reward is being gamed.
+- **Defences:** a KL penalty or early stopping (<C id="kl-regularized-rl" />), larger reward models (Gao et al., 2022), and evaluating with something other than the reward being optimized.
+- **Watch the side effects.** Rising average length or more agreement with the user can be a sign that the reward is being gamed.
 - **Checkable rewards help but are not immune.** Verifiers can be gamed too, for example by special-casing tests (<C id="rl-verifiable-rewards" />).
 
 ## Reality check
@@ -97,7 +98,7 @@ Whether quality actually improved, with an evaluation that does not share the re
 <details>
 <summary>Why does a stronger selection (larger n) eventually find the trick rather than better quality?</summary>
 
-The trick has a long tail: a few responses have a lot of it, and the reward model scores them very highly. Among enough samples, one of those outliers beats every genuinely good answer.
+In this simulation, the trick has a long tail: a few responses have a lot of it, and the reward model scores them very highly. Among enough samples, one of those outliers beats every genuinely good answer. With real reward models, Gao et al. attribute the downturn mainly to the policy moving off the reward model's training distribution.
 </details>
 
 ## Minimal code
