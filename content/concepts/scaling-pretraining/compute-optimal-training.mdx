@@ -12,7 +12,7 @@ alternative_to: []
 tension: [compute-optimal-vs-inference]
 threads: []
 aliases: [chinchilla, chinchilla-optimal, chinchilla-scaling]
-sources: [hoffmann-2022, besiroglu-2024, kaplan-2020]
+sources: [hoffmann-2022, besiroglu-2024, kaplan-2020, touvron-2023-llama]
 last_reviewed: 2026-12-10
 ---
 
@@ -27,7 +27,7 @@ import ComputeOptimal from '@/widgets/ComputeOptimal';
 
 ## Why it exists
 
-A compute budget can buy a big model trained on few tokens or a small model trained on many, since $C \approx 6ND$. Before 2022 the field leaned toward big models: GPT-3 and Gopher had hundreds of billions of parameters but were trained on about 300 billion tokens. Hoffmann et al. (2022) asked directly which split minimizes the loss for a given budget, and found the large models were undertrained: parameters and tokens should grow in equal proportion.
+A compute budget can buy a big model trained on few tokens or a small model trained on many, since $C \approx 6ND$. Before 2022, following Kaplan et al. (2020), the field leaned toward big models: GPT-3 and Gopher had hundreds of billions of parameters but were trained on about 300 billion tokens. Hoffmann et al. (2022) asked directly which split minimizes the loss for a given budget, and found the large models were undertrained: parameters and tokens should grow in equal proportion.
 
 ## Plain-words intuition
 
@@ -37,7 +37,7 @@ Where the analogy breaks: "optimal" here means lowest pretraining loss for the t
 
 ## Picture
 
-<Figure caption="For each budget (one curve), the best model sits at the bottom of the valley. Moving to a bigger budget moves the bottom right and down: larger models, more tokens, lower loss.">
+<Figure caption="For each budget (one curve, Besiroglu et al.'s refit), the best model sits at the bottom of the valley. Moving to a bigger budget moves the bottom right and down: larger models, more tokens, lower loss.">
   <IsoFlopCurves />
 </Figure>
 
@@ -46,18 +46,19 @@ Where the analogy breaks: "optimal" here means lowest pretraining loss for the t
 Minimizing the fitted law $L = E + A/N^\alpha + B/D^\beta$ subject to $6ND = C$:
 
 <Eq
-  tex="\ta{N_{\text{opt}}} \propto \tb{C}^{\,\tc{\beta}/(\tc{\alpha}+\tc{\beta})}, \qquad \ta{D_{\text{opt}}} \propto \tb{C}^{\,\tc{\alpha}/(\tc{\alpha}+\tc{\beta})}"
+  tex="\ta{N_{\text{opt}}} \propto \tb{C}^{\,\tc{\beta}/(\tc{\alpha}+\tc{\beta})}, \qquad \td{D_{\text{opt}}} \propto \tb{C}^{\,\tc{\alpha}/(\tc{\alpha}+\tc{\beta})}"
   read="as the budget grows, parameters and tokens both grow as powers of it; when the two exponents are equal, each grows as the square root of the budget, so their ratio stays fixed."
   terms={[
-    { tex: 'N_{\\text{opt}}, D_{\\text{opt}}', symbol: 'N', meaning: 'the compute-optimal number of parameters and of training tokens' },
+    { tex: 'N_{\\text{opt}}', symbol: 'N', meaning: 'the compute-optimal number of parameters' },
     { tex: 'C', symbol: 'C', meaning: 'the training budget in FLOPs' },
     { tex: '\\alpha, \\beta', symbol: 'E, A, B, α, β', meaning: 'the scaling-law exponents for model size and data' },
+    { tex: 'D_{\\text{opt}}', symbol: 'D', meaning: 'the compute-optimal number of training tokens' },
   ]}
 />
 
-With $\alpha \approx \beta$, both exponents are about one half: double the budget, multiply parameters and tokens by $\sqrt{2}$ each. The constant in front fixes the famous ratio of about 20 tokens per parameter.
+With $\alpha \approx \beta$, both exponents are about one half: double the budget, multiply parameters and tokens by $\sqrt{2}$ each. Under Besiroglu et al.'s refit (α ≈ 0.35, β ≈ 0.37), the constant in front gives about 20 tokens per parameter, the ratio Hoffmann et al.'s first two methods found.
 
-**Worked example.** Chinchilla's budget was $6 \times 70\text{B} \times 1.4\text{T} \approx 5.9 \times 10^{23}$ FLOPs. With Besiroglu et al.'s refit, the optimum for that budget is 73B parameters on 1.34T tokens, 18 tokens per parameter, close to what Chinchilla did; the refit also predicts Chinchilla's loss (1.974) below Gopher's (2.000, 280B on 300B tokens). The published fit puts the optimum at 41B on 2.41T, 59 tokens per parameter.
+**Worked example.** Chinchilla's budget by the 6ND rule was $6 \times 70\text{B} \times 1.4\text{T} \approx 5.9 \times 10^{23}$ FLOPs (the paper reports $5.76 \times 10^{23}$, which the widget uses). With Besiroglu et al.'s refit, the optimum for that budget is 73B parameters on 1.34T tokens, 18 tokens per parameter, close to what Chinchilla did; the refit also predicts Chinchilla's loss (1.974) below Gopher's (2.000, 280B on 300B tokens). The published fit puts the optimum at 41B on 2.41T, 59 tokens per parameter (the ratio grows with the budget, which is why Besiroglu et al. quote about 70).
 
 <Deeper title="Three methods, one answer, one awkward fit">
 
@@ -69,15 +70,15 @@ Hoffmann et al. used three approaches: the lower envelope of many training curve
 
 <WidgetFrame
   question="How should a training budget be split between model size and data?"
-  tryThis="Move the budget across seven orders of magnitude: the optimal tokens per parameter barely moves under the refit. Switch to the published fit: the optimum shifts to smaller models on more data."
+  tryThis="Move the budget across seven orders of magnitude: the optimal tokens per parameter drifts only from about 24 to 16 under the refit; under the published fit it climbs from about 23 to over 90. At most budgets the published fit's optimum is a smaller model on more data."
   fidelity="model"
 >
   <ComputeOptimal client:visible />
 </WidgetFrame>
 
-- **It changed how models were sized.** After Chinchilla, new models at a given budget became smaller and were trained on far more tokens.
+- **It changed how models were sized.** After Chinchilla, many models were trained on far more tokens per parameter: LLaMA followed Hoffmann et al. and then trained past their recommendation (Touvron et al., 2023).
 - **It is optimal for one objective only.** Training loss per training FLOP. If the model will serve many requests, a smaller model trained longer is cheaper overall: see the reality check.
-- **The ratio depends on the data and the tokenizer.** Twenty is a property of one setup, not a law of nature; data quality and repetition shift it (<C id="epochs-and-data-repetition" />).
+- **Twenty is a property of one setup, not a law of nature.** The constants are fitted for one dataset and tokenizer, and Hoffmann et al.'s result assumes no data is repeated (<C id="epochs-and-data-repetition" />).
 
 ## Reality check
 
