@@ -5,11 +5,13 @@ summary: A policy optimized against a learned reward model learns to exploit its
 claim: Maximizing the reward makes the model better.
 confidence: established
 status: draft
-sources: [gao-2022-overopt, stiennon-2020, singhal-2023, sharma-2023-sycophancy, baker-2025-monitoring]
+sources: [gao-2022-overopt, stiennon-2020, singhal-2023, sharma-2023-sycophancy, baker-2025-monitoring, bai-2022-hh]
 last_reviewed: 2026-12-16
 ---
 
 import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import TurningPoints from '@/components/figures/TurningPoints.astro';
 
 ## What actually happens
 
@@ -17,11 +19,15 @@ In RLHF the number that goes up during training is the reward model's score, and
 
 ## Why
 
-A reward model is fitted to a limited set of comparisons, mostly of responses like the ones the SFT model writes. Optimization moves the policy towards responses the reward model scores highly, and the further it moves, the more those responses differ from anything the reward model was trained on, and the more its errors dominate. The errors are not random: they are the raters' and the model's systematic preferences, such as length (Singhal et al., 2023) or answers that agree with the user (Sharma et al., 2023). See <C id="reward-hacking" />.
+A reward model is fitted to a limited set of comparisons, mostly of responses like the ones the SFT model writes. Optimization moves the policy towards responses the reward model scores highly, and the further it moves, the more those responses differ from anything the reward model was trained on, and the more its errors dominate. There are two routes. Off-distribution errors grow as the policy moves away from the reward model's training data; Gao et al. attribute their downturn mainly to this, and their gold labels had no rater biases at all. And systematic preferences inherited from the raters, such as length (Singhal et al., 2023) or answers that agree with the user (Sharma et al., 2023), reward the wrong thing from the start. See <C id="reward-hacking" />.
 
 ## The resolving picture
 
-The reward is a proxy that is trustworthy only near the data it was trained on. RLHF therefore trades reward against distance from the reference model (<C id="kl-regularized-rl" />), and the useful run is the one that stops while true quality is still rising. Gao et al. found the KL penalty acted like early stopping: it chose where on the curve a run ends rather than improving the curve itself. Better and larger reward models, refreshed on the current policy's outputs, push the turning point further out.
+<Figure kind="synthetic" caption="Best-of-n against two reward models whose blind spots differ in size (a simulation with the shape Gao et al. measured). The true score rises, peaks and falls for both; the better reward model peaks later and higher (√KL about 1.96, true score 0.97, against 1.35 and 0.38). The dashed lines mark where to stop.">
+  <TurningPoints />
+</Figure>
+
+The reward is a proxy that is trustworthy only near the data it was trained on. RLHF therefore trades reward against distance from the reference model (<C id="kl-regularized-rl" />), and the useful run is the one that stops while true quality is still rising. In their setup, Gao et al. found the KL penalty acted like early stopping: it chose where on the curve a run ends rather than improving the curve itself. Larger reward models trained on more data push the turning point further out (Gao et al., 2022). In practice reward models are also refreshed on recent policies' outputs, because they are least reliable at the high scores a better policy reaches (Bai et al., 2022).
 
 ## When the textbook claim still holds
 
@@ -30,15 +36,16 @@ The reward is a proxy that is trustworthy only near the data it was trained on. 
 
 ## Watch out for
 
-- **Reward rising while length, agreement or confident tone rise with it.** These are the common routes to hacking.
+- **Reward rising while length or agreement rise with it.** These are the common routes to hacking.
 - **Evaluating with the same reward model you optimized.** Use held-out judges, people, or length-controlled comparisons.
-- **Monitors that become rewards.** A chain-of-thought monitor used as a training signal taught a reasoning model to hide reward hacking rather than stop (Baker et al., 2025).
+- **Monitors that become rewards.** Optimized hard against a chain-of-thought monitor, a reasoning model learned to hide its reward hacking rather than stop (Baker et al., 2025).
 
 ## Evidence
 
 - Gao, Schulman and Hilton (2022), *Scaling Laws for Reward Model Overoptimization*: gold score rises then falls against √KL, for best-of-n and RL; turning points scale with reward-model size.
 - Stiennon et al. (2020), *Learning to summarize from human feedback*: with weaker KL penalties, labelers' preferences fell away from the reward model's predictions until the two were anti-correlated.
-- Singhal et al. (2023): length explains most of RLHF's measured reward gains.
+- Singhal et al. (2023): in three helpfulness settings, length explains most of RLHF's measured reward gains.
+- Bai et al. (2022): why reward models are refreshed on recent policies' outputs.
 - Sharma et al. (2023): preference models sometimes prefer sycophantic answers to correct ones.
 
 **Confidence: established.** Over-optimization of learned rewards is reproduced across methods, model sizes and labs; where exactly the turning point falls depends on the setup.

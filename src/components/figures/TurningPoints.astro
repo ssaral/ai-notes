@@ -1,0 +1,25 @@
+---
+// True score of best-of-n against two reward models with blind spots of
+// different sizes (src/lib/preference.ts). The better reward model (a smaller
+// blind spot) lets selection go further before the true score turns down.
+// Each peak is marked: the place to stop.
+import LineChart from './LineChart.astro';
+import { bestOfN } from '../../lib/preference';
+import { RUN_COLORS } from '../../lib/palette';
+
+const models = [
+  { label: 'worse reward model (blind spot 0.5): true score', color: RUN_COLORS[2], over: 0.5 },
+  { label: 'better reward model (blind spot 0.35): true score', color: RUN_COLORS[0], over: 0.35 },
+];
+const series = [];
+const marks: string[] = [];
+for (const m of models) {
+  const pts = bestOfN({ overReward: m.over, harm: 0.5 }).map((p) => [Math.sqrt(p.kl), p.truth] as [number, number]);
+  series.push({ label: m.label, color: m.color, points: pts });
+  const peak = pts.reduce((a, b) => (b[1] > a[1] ? b : a));
+  series.push({ label: `stop here (√KL ${peak[0].toFixed(2)})`, color: m.color, dashed: true, points: [[peak[0], -1], [peak[0], peak[1]]] as [number, number][] });
+  marks.push(peak[0].toFixed(2));
+}
+---
+
+<LineChart series={series} xLabel="√KL from the base policy (best-of-n, n = 1 to 1024)" yLabel="true score of the chosen response" xDomain={[0, 2.5]} yDomain={[-1, 1.5]} xTicks={[0, 0.5, 1, 1.5, 2, 2.5]} yTicks={[-1, -0.5, 0, 0.5, 1, 1.5]} width={520} height={280} />
