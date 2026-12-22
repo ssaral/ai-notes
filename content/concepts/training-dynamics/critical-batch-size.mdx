@@ -33,7 +33,7 @@ Large runs want large batches: more examples per step means fewer sequential ste
 
 Asking for directions in a foggy town. If everyone you ask gives a different rough answer, asking more people per decision gets you a much better direction. Once you have asked enough people that the average is clear, asking more adds nothing; you would do better walking on and asking again further along.
 
-Where the analogy breaks: the fog thins as you get closer. Near a good solution the true gradient shrinks while the noise does not, so the number of people worth asking grows as training goes on.
+Where the analogy breaks: near the goal the signposts fade. The true direction gets fainter much faster than people's disagreement shrinks, so the number of people worth asking grows as training goes on.
 
 ## Picture
 
@@ -44,22 +44,22 @@ Where the analogy breaks: the fog thins as you get closer. Near a good solution 
 ## The equation, decoded
 
 <Eq
-  tex="\ta{B_{\text{noise}}} = \frac{\operatorname{tr}(\tb{\Sigma})}{|\tc{\nabla L}|^2}, \qquad \Big(\frac{S}{S_{\min}} - 1\Big)\Big(\frac{E}{E_{\min}} - 1\Big) = 1"
+  tex="\ta{B_{\text{simple}}} = \frac{\operatorname{tr}(\tb{\Sigma})}{|\tc{\nabla L}|^2}, \qquad \Big(\frac{S}{S_{\min}} - 1\Big)\Big(\frac{E}{E_{\min}} - 1\Big) = 1"
   read="the noise scale is the total variance of single-example gradients divided by the squared size of the true gradient; steps and examples then trade off along a hyperbola."
   terms={[
-    { tex: 'B_{\\text{noise}}', symbol: 'B_noise', meaning: 'the gradient noise scale: roughly the batch size at which noise and signal in the averaged gradient are equal' },
+    { tex: 'B_{\\text{simple}}', symbol: 'B_simple', meaning: 'the simple noise scale: roughly the batch size at which noise and signal in the averaged gradient are equal. The full B_noise weights both by the Hessian (batch-size page); the two differ by a task-dependent factor' },
     { tex: '\\Sigma', symbol: 'Σ', meaning: 'the covariance of per-example gradients; its trace adds up their variances' },
     { tex: '\\nabla L', symbol: '∇L', meaning: 'the true gradient over all the data' },
   ]}
 />
 
-$S$ and $E$ are the steps and examples needed to reach a target loss; $S_{\min}$ and $E_{\min}$ their minimum possible values (very large and very small batches). The critical batch size is $B_{\text{crit}} = E_{\min}/S_{\min}$, and the simple noise scale above approximates it.
+$S$ and $E$ are the steps and examples needed to reach a target loss; $S_{\min}$ and $E_{\min}$ their minimum possible values (very large and very small batches). The critical batch size is $B_{\text{crit}} = E_{\min}/S_{\min}$, and the simple noise scale above approximates it, up to that task-dependent factor (McCandlish et al., 2018).
 
-**Worked example.** In the code below, a linear regression starts far from its solution, with a noise scale of 11: batches beyond a few dozen examples are wasted. As training gets closer, the true gradient shrinks while the per-example noise stays, and the noise scale rises to 14, then 35, then 262.
+**Worked example.** In the code below, a linear regression starts far from its solution, with a noise scale of 11: batches beyond a few dozen examples are wasted. As training gets closer, the per-example noise falls toward a floor set by the label noise, but the true gradient falls much faster, so the noise scale rises to 14, then 35, then 262.
 
 <Deeper title="Why runs ramp up the batch size">
 
-Because the noise scale grows as the loss falls, the useful batch size grows during training. Large runs therefore often start with a smaller batch and increase it: Llama 3's 405B model started at 4 million tokens per batch, doubled to 8 million after 252 million tokens and to 16 million after 2.87 trillion (Llama Team, 2024). Zhang et al. (2025) found that in language-model pretraining the critical batch size grows mainly with the amount of data, not with model size.
+Because the noise scale grows as the loss falls, the useful batch size grows during training. Some large runs start with a smaller batch and increase it. Llama 3's 405B model, citing stability early and efficiency later, started at 4 million tokens per batch, doubled to 8 million after 252 million tokens and to 16 million after 2.87 trillion (Llama Team, 2024). Zhang et al. (2025) found that in language-model pretraining, in models from 85M to 1.2B parameters, the critical batch size grows mainly with the amount of data, not with model size.
 
 </Deeper>
 
@@ -73,14 +73,14 @@ Because the noise scale grows as the loss falls, the useful batch size grows dur
   <BatchSizeExplorer client:visible />
 </WidgetFrame>
 
-- **Below the critical batch size, double the batch and roughly halve the steps,** usually with a proportionally higher learning rate. Above it, the extra hardware mostly buys nothing (Shallue et al., 2018).
+- **Below the critical batch size, double the batch and roughly halve the steps,** provided the learning rate is re-tuned: it rises with the batch (about proportionally for SGD, more slowly for Adam), and no simple rule holds everywhere (Shallue et al., 2018). Above it, each doubling saves a shrinking fraction of the steps while the data cost nearly doubles; far above it, extra GPUs no longer shorten the run.
 - **It is measurable during training.** The noise scale can be estimated from gradients computed on two batch sizes, which lets a run check whether its batch is too big.
-- **It sets how far data parallelism can usefully go.** The number of GPUs times the per-GPU batch is the global batch; past the critical batch size, adding GPUs stops shortening the run (<C id="data-parallelism" />).
+- **It sets how far data parallelism can usefully go.** The number of GPUs times the per-GPU micro-batch times the accumulation steps is the global batch; well past the critical batch size, adding GPUs barely shortens the run (<C id="data-parallelism" />).
 
 ## Reality check
 
 <RealityCheckNote id="batch-size-steps-vs-tokens">
-Bigger batches make each step better but do not make the model better per token: past the critical batch size they cost more data for the same loss. Batch size is a speed knob, not a quality knob.
+Bigger batches make each step better but do not make the model better per token: past the critical batch size they cost more data for the same loss. At a fixed loss target, batch size trades steps for data; at a fixed token budget, too large a batch gives a worse model.
 </RealityCheckNote>
 
 ## Check yourself
@@ -94,7 +94,7 @@ Nearly twice as fast: with B well below B_noise, steps scale about as 1 + B_nois
 <details>
 <summary>Why does the noise scale usually grow as training progresses?</summary>
 
-The true gradient shrinks as the model approaches a good solution, while the disagreement between individual examples does not. The ratio of noise to signal rises.
+The true gradient shrinks as the model approaches a good solution much faster than the disagreement between individual examples, which levels off at a floor. The ratio of noise to signal rises.
 </details>
 
 ## Minimal code

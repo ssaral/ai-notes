@@ -14,7 +14,7 @@ alternative_to: [tensor-parallelism]
 tension: []
 threads: [compute-for-memory]
 aliases: [zero, fsdp, fully-sharded-data-parallel, zero-redundancy-optimizer]
-sources: [rajbhandari-2020, zhao-2023-fsdp, micikevicius-2018]
+sources: [rajbhandari-2020, zhao-2023-fsdp, micikevicius-2018, dubey-2024-llama3]
 last_reviewed: 2026-12-10
 ---
 
@@ -28,7 +28,7 @@ import TrainingMemory from '@/widgets/TrainingMemory';
 
 ## Why it exists
 
-In plain <C id="data-parallelism" />, every GPU holds a complete copy of the model, its gradients and its optimizer state, and they all hold exactly the same numbers. With mixed-precision Adam that is 16 bytes per parameter: 120 GB for a 7.5-billion-parameter model, more than one GPU's memory before a single activation is stored. ZeRO (Rajbhandari et al., 2020) removes the duplication: each GPU keeps only its share and fetches the rest when needed. PyTorch's implementation is FSDP (Zhao et al., 2023).
+In plain <C id="data-parallelism" />, every GPU holds a complete copy of the model, its gradients and its optimizer state, and they all hold exactly the same numbers. With mixed-precision Adam that is 16 bytes per parameter: 120 GB for a 7.5-billion-parameter model, more than an 80 GB GPU holds before a single activation is stored. ZeRO (Rajbhandari et al., 2020) removes the duplication: each GPU keeps only its share and fetches the rest when needed. PyTorch's version of the idea is FSDP (Zhao et al., 2023).
 
 ## Plain-words intuition
 
@@ -38,20 +38,20 @@ Where the analogy breaks: reading the chapter aloud is not free. Every layer's w
 
 ## Picture
 
-<Figure kind="sketch" caption="Plain data parallelism stores everything on every GPU. ZeRO-3 / FSDP stores a quarter on each of four GPUs and gathers a layer's weights only while that layer is being computed.">
+<Figure kind="sketch" caption="Plain data parallelism stores everything on every GPU. ZeRO-3 / FSDP stores a quarter on each of four GPUs and gathers a layer's (or a wrapped group of layers') weights only while it is being computed.">
   <ShardingDiagram />
 </Figure>
 
 ## The equation, decoded
 
-Memory per GPU for the model states of $\Psi$ parameters across $N_d$ GPUs, with mixed-precision Adam:
+Memory per GPU for the model states of $\Psi$ parameters across $n_{\text{dp}}$ GPUs (the ZeRO paper writes $n_{\text{dp}}$), with mixed-precision Adam:
 
 <Eq
-  tex="\underbrace{16\,\ta{\Psi}}_{\text{plain DP}} \;\to\; \underbrace{4\,\ta{\Psi} + \tfrac{12\,\ta{\Psi}}{\tb{N_d}}}_{\text{ZeRO-1}} \;\to\; \underbrace{2\,\ta{\Psi} + \tfrac{14\,\ta{\Psi}}{\tb{N_d}}}_{\text{ZeRO-2}} \;\to\; \underbrace{\tfrac{16\,\ta{\Psi}}{\tb{N_d}}}_{\text{ZeRO-3}}"
+  tex="\underbrace{16\,\ta{\Psi}}_{\text{plain DP}} \;\to\; \underbrace{4\,\ta{\Psi} + \tfrac{12\,\ta{\Psi}}{\tb{n_{\text{dp}}}}}_{\text{ZeRO-1}} \;\to\; \underbrace{2\,\ta{\Psi} + \tfrac{14\,\ta{\Psi}}{\tb{n_{\text{dp}}}}}_{\text{ZeRO-2}} \;\to\; \underbrace{\tfrac{16\,\ta{\Psi}}{\tb{n_{\text{dp}}}}}_{\text{ZeRO-3}}"
   read="shard the optimizer state, then also the gradients, then also the weights; with all three sharded, memory per GPU falls in proportion to the number of GPUs."
   terms={[
     { tex: '\\Psi', symbol: 'Ψ', meaning: 'the number of parameters (written Ψ in the ZeRO paper)' },
-    { tex: 'N_d', symbol: 'N', meaning: 'the number of data-parallel GPUs sharing the model states' },
+    { tex: 'n_{\\text{dp}}', symbol: 'n_dp, n_tp, n_pp, n_cp, n_ep', meaning: 'the number of data-parallel GPUs sharing the model states' },
   ]}
 />
 
@@ -69,14 +69,14 @@ Plain data parallelism averages gradients with an all-reduce, which can be split
 
 <WidgetFrame
   question="How much memory do the model states take per GPU, and what does sharding buy?"
-  tryThis="Set 70B parameters and 8 GPUs: nothing fits without full sharding. Then add GPUs and watch ZeRO-3's bar shrink in proportion while the others stay stuck above the line."
+  tryThis="Set about 70B parameters and 8 GPUs: nothing fits, not even ZeRO-3 (about 140 GB per GPU). Double the GPUs: at 16 only ZeRO-3 fits, and as you add more, its bar keeps shrinking while the others stay stuck above the line."
   fidelity="real"
 >
   <TrainingMemory client:visible />
 </WidgetFrame>
 
-- **It is the default way to train models that do not fit on one GPU,** often combined with <C id="tensor-parallelism" /> and <C id="pipeline-parallelism" /> for the largest models.
-- **Activations are not sharded by ZeRO.** They grow with batch size and sequence length and are handled separately, by <C id="activation-checkpointing" /> or by splitting the sequence (<C id="context-parallelism" />).
+- **It is widely used for models that do not fit on one GPU,** often only partly: Llama 3 shards optimizer state and gradients but keeps weights unsharded after the forward pass, to avoid a second all-gather (Dubey et al., 2024). It is often combined with <C id="tensor-parallelism" /> and <C id="pipeline-parallelism" /> for the largest models.
+- **ZeRO's three stages do not shard activations:** each data-parallel GPU's activations come from its own data. (ZeRO-R's partitioned activation checkpointing removes their duplication across tensor-parallel GPUs.) They grow with batch size and sequence length and are handled separately, by <C id="activation-checkpointing" /> or by splitting the sequence (<C id="context-parallelism" />).
 - **More GPUs mean smaller shards but more messages.** Past some point the all-gathers dominate the step time, especially across slow links between machines.
 
 ## Check yourself

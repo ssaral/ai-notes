@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: [numerical-precision, compute-for-memory]
 aliases: [amp, bf16-training, fp16-training]
-sources: [micikevicius-2018, kalamkar-2019, micikevicius-2022-fp8, rajbhandari-2020]
+sources: [micikevicius-2018, kalamkar-2019, micikevicius-2022-fp8, rajbhandari-2020, dubey-2024-llama3]
 last_reviewed: 2026-12-10
 ---
 
@@ -26,7 +26,7 @@ import NumberFormats from '@/widgets/NumberFormats';
 
 ## Why it exists
 
-Storing and multiplying numbers in 16 bits instead of 32 halves the memory for weights, activations and gradients, and GPUs run 16-bit matrix multiplications many times faster than 32-bit ones. But naively training everything in 16 bits fails: small weight updates vanish when added to large weights, and small gradients underflow to zero. Mixed precision keeps the fast 16-bit arithmetic where it is safe and 32 bits where it is not (Micikevicius et al., 2018).
+Storing numbers in 16 bits instead of 32 halves their memory (in mixed precision the saving lands mainly on activations and 16-bit gradients, while the FP32 master weights add to weight memory), and GPUs run 16-bit matrix multiplications many times faster than 32-bit ones. But naively training everything in 16 bits fails: small weight updates vanish when added to large weights, and small gradients underflow to zero. Mixed precision keeps the fast 16-bit arithmetic where it is safe and 32 bits where it is not (Micikevicius et al., 2018).
 
 ## Plain-words intuition
 
@@ -54,13 +54,15 @@ A floating-point number stores a sign, an exponent and a mantissa:
   ]}
 />
 
+Here bias = 2^(e−1) − 1 for e exponent bits, and the formula covers normal numbers. When the exponent field is 0 the leading 1 becomes 0: these subnormal numbers extend the range down to 2⁻²⁴ ≈ 6 × 10⁻⁸ in FP16, at reduced precision.
+
 The recipe: keep an FP32 master copy of the weights and apply updates to it; cast to 16 bits for the forward and backward passes; accumulate matrix products in FP32 inside the hardware. With FP16, also multiply the loss by a large factor before the backward pass so small gradients stay above the underflow threshold, and divide the gradients by it afterwards (<C id="loss-scaling" />).
 
 **Worked example.** Adding an update of 0.001 to a weight of 1.0 in BF16 gives exactly 1.0: the gap after 1 in BF16 is $2^{-7} \approx 0.0078$, so the update is rounded away, and a thousand such steps change nothing. In FP32 it is kept. A gradient of $10^{-8}$ becomes 0 in FP16; scaled by 1,024 first, it survives. And an activation of 70,000 overflows FP16 to infinity, while BF16 stores it as 70,144.
 
 <Deeper title="FP16, BF16 and FP8">
 
-FP16 has 10 mantissa bits but only 5 exponent bits, so training with it needs loss scaling and care with large activations. BF16 keeps FP32's 8 exponent bits with 7 mantissa bits; Kalamkar et al. (2019) found it matches FP32 results with the same hyperparameters, which is why it is now the default for training. FP8 goes further, with two encodings, E4M3 and E5M2, and per-tensor scaling; Micikevicius et al. (2022) report it matching 16-bit quality up to 175B parameters (<C id="fp8-training" />).
+FP16 has 10 mantissa bits but only 5 exponent bits, so training with it needs loss scaling and care with large activations. BF16 keeps FP32's 8 exponent bits with 7 mantissa bits; Kalamkar et al. (2019) found it matches FP32 results with the same hyperparameters, and it is now widely used for large-model training (Llama 3 trained in BF16: Dubey et al., 2024). FP8 goes further, with two encodings, E4M3 and E5M2, and per-tensor scaling; Micikevicius et al. (2022) report it matching 16-bit quality up to 175B parameters (the largest compared partway through training) (<C id="fp8-training" />).
 
 </Deeper>
 
@@ -76,7 +78,7 @@ FP16 has 10 mantissa bits but only 5 exponent bits, so training with it needs lo
 
 - **Memory per parameter is still 16 bytes with Adam.** 16-bit weights and gradients take 2 bytes each, but the FP32 master weights and Adam's two moments add 12 (Rajbhandari et al., 2020). Mixed precision mainly saves activation memory and buys speed.
 - **Some operations stay in FP32.** Softmax, layer norm statistics and the loss are usually computed in higher precision, because they sum many numbers or exponentiate.
-- **Loss suddenly becomes NaN:** an overflow somewhere, often in attention scores or the output logits. With FP16, dynamic loss scaling skips the step and lowers the scale; with BF16, look for values growing during training (<C id="loss-spikes" />).
+- **Loss suddenly becomes NaN:** an overflow somewhere, often in attention scores or the output logits. With FP16, an occasional gradient overflow is handled by dynamic loss scaling (skip the step, lower the scale); a NaN in the forward pass, or many skips in a row, means values are overflowing and need fixing at the source, in either format (<C id="loss-spikes" />).
 
 ## Check yourself
 
@@ -89,7 +91,7 @@ BF16 has the same 8 exponent bits as FP32, so tiny gradients that would underflo
 <details>
 <summary>If the weights are kept in BF16 only, without an FP32 master copy, what goes wrong late in training?</summary>
 
-Updates become small relative to the weights. Anything below about half of the gap between neighbouring BF16 values (about 0.4% of the weight) is rounded away, so learning silently stops.
+Updates become small relative to the weights. Anything below about half of the gap between neighbouring BF16 values (between about 0.2% and 0.4% of the weight) is rounded away, so learning silently stops.
 </details>
 
 ## Minimal code
@@ -114,4 +116,4 @@ with np.errstate(over="ignore"):
     print(float(np.float16(70000.0)), float(bf16(70000.0)))   # inf 70144.0: FP16 overflows
 ```
 
-In PyTorch: `with torch.autocast("cuda", dtype=torch.bfloat16):` around the forward pass; for FP16, add `torch.amp.GradScaler()`.
+In PyTorch: `with torch.autocast("cuda", dtype=torch.bfloat16):` around the forward pass (autocast keeps the FP32 weights as the master copy and casts on the fly); for FP16, add `torch.amp.GradScaler()`.
