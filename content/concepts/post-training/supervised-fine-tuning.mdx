@@ -14,7 +14,7 @@ alternative_to: []
 tension: []
 threads: [likelihood]
 aliases: [sft, instruction-tuning]
-sources: [ouyang-2022, wei-2022-flan, zhou-2023-lima]
+sources: [ouyang-2022, wei-2022-flan, zhou-2023-lima, deepseek-2025-r1, shi-2024-im]
 last_reviewed: 2026-12-14
 ---
 
@@ -26,13 +26,13 @@ import ChatTemplateMask from '@/components/figures/ChatTemplateMask.astro';
 
 ## Why it exists
 
-The quickest way to show a model how an assistant should behave is to give it examples: a prompt, and the reply we want. Supervised fine-tuning trains the pretrained model on such demonstrations with the same next-token loss it was pretrained with, restricted to the replies. It is the first post-training step in nearly every recipe (Ouyang et al., 2022), and on its own it already turns a base model into a usable assistant (<C id="base-vs-assistant-models" />).
+The quickest way to show a model how an assistant should behave is to give it examples: a prompt, and the reply we want. Supervised fine-tuning trains the pretrained model on such demonstrations with the same next-token loss it was pretrained with, usually restricted to the replies. It is usually the first post-training step, as in InstructGPT (Ouyang et al., 2022); RL straight from the base model is the exception (<C id="reasoning-models" />), and on its own it already turns a base model into a usable assistant (<C id="base-vs-assistant-models" />).
 
 ## Plain-words intuition
 
-An apprenticeship by imitation. The model watches thousands of worked examples of a good assistant at work and learns to produce the same kind of reply when it sees the same kind of request. Nothing new about the world is being taught; it is learning the role, the format and the standards.
+An apprenticeship by imitation. The model watches thousands of worked examples of a good assistant at work and learns to produce the same kind of reply when it sees the same kind of request. Little new about the world is being taught; it is learning the role, the format and the standards.
 
-Where the analogy breaks: imitation copies whatever is in the examples, flaws included. If demonstrations confidently state things the model does not actually know, SFT can teach it to sound confident regardless.
+Where the analogy breaks: imitation copies whatever is in the examples, flaws included. If demonstrations confidently state things the model does not actually know, SFT can teach it to sound confident regardless. And imitation can teach skills, not only manners: SFT on worked solutions from a stronger model is how reasoning is distilled (<C id="knowledge-distillation" />).
 
 ## Picture
 
@@ -53,29 +53,29 @@ Where the analogy breaks: imitation copies whatever is in the examples, flaws in
   ]}
 />
 
-This is <C id="maximum-likelihood" /> on demonstrations: the same cross-entropy as pretraining, on a much smaller, curated dataset, with the prompt tokens masked (<C id="loss-masking" />). Typical runs use a small learning rate and a few epochs.
+This is <C id="maximum-likelihood" /> on demonstrations: the same cross-entropy as pretraining, on a much smaller, curated dataset, usually with the prompt tokens masked (<C id="loss-masking" />; training on prompts too can help, Shi et al., 2024). Settings vary: InstructGPT's SFT model trained for 16 epochs, LIMA for 15 with a learning rate decaying from 1e-5 to 1e-6.
 
 **Worked example.** InstructGPT's first step was exactly this: GPT-3 fine-tuned on demonstrations that labelers wrote for prompts (Ouyang et al., 2022). LIMA fine-tuned a 65B model on just 1,000 carefully chosen examples and no other post-training (Zhou et al., 2023). In the picture, 8 of the 18 tokens carry loss.
 
 <Deeper title="Quality, diversity, quantity">
 
-Instruction tuning on many tasks phrased as instructions improves zero-shot behaviour on tasks the model never saw (Wei et al., 2022), so variety of tasks matters. LIMA showed quality and diversity can matter more than volume once the base model is strong. In practice, SFT data mixes human-written demonstrations, filtered model outputs (<C id="synthetic-data" />) and, for reasoning models, long worked solutions (<C id="knowledge-distillation" />).
+Instruction tuning on many tasks phrased as instructions improves zero-shot behaviour on tasks the model never saw, for models of 68B parameters and up (Wei et al., 2022), so variety of tasks matters. LIMA's ablations (on a 7B model) found diversity and quality mattered more than quantity. SFT data can mix human-written demonstrations, filtered model outputs (<C id="synthetic-data" />) and, for reasoning models, long worked solutions; DeepSeek-R1's SFT stage used rejection-sampled reasoning traces plus non-reasoning data (DeepSeek-AI, 2025; <C id="knowledge-distillation" />).
 
 </Deeper>
 
 ## What it does in training
 
 - **It teaches format and behaviour fast.** A few thousand good examples are enough to make a base model follow a chat template and answer in a consistent style.
-- **It imitates, so it inherits the data's flaws.** SFT cannot make the model better than its demonstrations, and it cannot tell it which of two plausible answers people prefer; that is the job of <C id="rlhf" /> and <C id="dpo" />.
-- **Too many epochs overfit.** The loss on held-out demonstrations rises while the model starts reciting training replies; quality is judged on generations, not only the loss.
-- **It is a starting point for RL.** Methods like PPO and GRPO start from the SFT model and use it as the reference (<C id="kl-regularized-rl" />).
+- **It imitates, so it inherits the data's flaws.** SFT has no signal that pushes it beyond its demonstrations, and it cannot tell it which of two plausible answers people prefer; that is the job of <C id="rlhf" /> and <C id="dpo" />.
+- **Held-out loss is a poor guide to when to stop.** In InstructGPT and LIMA it rose after about one epoch while human-judged quality kept improving, so checkpoints are chosen by judging generations.
+- **It is usually the starting point for RL.** PPO-based RLHF starts from the SFT model and uses it as the reference (<C id="kl-regularized-rl" />); some GRPO runs, such as DeepSeek-R1-Zero, start from the base model, and some drop the reference.
 
 ## Check yourself
 
 <details>
 <summary>How is the SFT loss different from the pretraining loss?</summary>
 
-The formula is the same next-token cross-entropy. The data is different (curated prompt–response pairs in a chat template), and only the response tokens are counted.
+The formula is the same next-token cross-entropy. The data is different (curated prompt–response pairs in a chat template), and usually only the response tokens are counted (summed here, averaged in practice: <C id="loss-masking" />).
 </details>
 
 <details>
@@ -103,4 +103,4 @@ print(int(in_loss.sum()), round(float(token_loss[in_loss].mean()), 3))
 # 8 tokens trained; the prompt's 12 tokens are read but not learned
 ```
 
-With Hugging Face TRL: `SFTTrainer(model, train_dataset=chats, args=SFTConfig(assistant_only_loss=True))` trains only on the assistant's turns of a conversational dataset.
+With Hugging Face TRL: `SFTTrainer(model, train_dataset=chats, args=SFTConfig(assistant_only_loss=True))` trains only on the assistant's turns of a conversational dataset (the chat template must mark assistant turns with generation tags).
