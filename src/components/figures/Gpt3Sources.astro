@@ -1,0 +1,22 @@
+---
+// GPT-3's training data (Brown et al., 2020, Table 2.2): tokens available in
+// each source, and how many times each was seen in 300B training tokens.
+// Most tokens came from filtered Common Crawl, seen less than once; small,
+// trusted sources were repeated.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { GPT3_SOURCES } from '../../lib/datapipe';
+---
+
+<div class="chart-fig">
+  <HBars
+    ariaLabel="Tokens available per source in GPT-3's training data, log scale, with epochs seen"
+    max={5000}
+    log={[1, 5000]}
+    left={180}
+    ticks={[1, 10, 100, 500]}
+    tickText={(v) => `${v}B`}
+    label="tokens available (billions, log scale)"
+    rows={GPT3_SOURCES.map((s) => ({ name: s.name, bars: [{ v: s.tokensB, color: RUN_COLORS[0], text: `${s.tokensB}B · weight ${s.weight}% · ${s.epochs} epochs` }] }))}
+  />
+</div>
