@@ -63,9 +63,10 @@ is a complete example. The components, imported with the `@/` alias:
   list them in `terms` in the same order. Every term's `symbol` must exist in
   `content/notation.yaml` or the build fails.
 - `<C id="..." />`: a link to another concept (or alias) with a hover preview. Unknown ids fail the build.
-- `<Figure caption="takeaway" kind="computed|synthetic|data|sketch">`: wraps build-time figures
+- `<Figure caption="takeaway" kind="computed|synthetic|data|corpus|sketch">`: wraps build-time figures
   from `src/components/figures/` (`ContourRuns`, `LineChart`, ...). Use `data` for published
-  specifications or measurements, with the sources named in the caption. `LineChart` takes
+  specifications or measurements, with the sources named in the caption, and `corpus` for
+  numbers the site's own code measures on a bundled text, named in the caption. `LineChart` takes
   `xTickLabels` and `yTickLabels` for readable ticks ('4K' for 4096, '10K' for 10000). Values
   outside its `yDomain` are drawn where they are and clipped at the plot's edge, so a run that
   diverges is seen leaving the chart.
@@ -177,7 +178,7 @@ checkpointing, data/tensor/pipeline/context/expert parallelism, gradient accumul
 FlashAttention, FP8, μP: 12 pages, widgets Roofline, LossScale, PipelineSchedule), is
 written; 3b, the capstone page type and the "Life of a training run" capstone (64 concepts,
 49 of them written, following Llama 3 405B), is written, so the Phase 4 gate is met in draft.
-The Tokenization and data track is written in draft (16 pages: Unicode and UTF-8 through BPE,
+The Tokenization and data track is written and reviewed (16 pages: Unicode and UTF-8 through BPE,
 WordPiece and unigram, vocabulary size, token counts across languages and chat templates, then
 data sources, filtering, deduplication, mixtures and synthetic data).
 Phase 5 (regions 11 to 13 and the review cadence) is written in draft, in three parts:
@@ -196,8 +197,8 @@ reality check and the capstone) on 2026-12-22; the Training at scale track (12 m
 concepts) and the reality check "The most likely text is not the best text" on 2026-12-23,
 all by independent agents; every finding was fixed, and the records are in
 `content/reviews/`. A track takes a reviewed status once every concept on it has one; all
-five of those tracks are now `evolving`. The Tokenization and data track was written on
-2026-12-23. Next: review it the same way (drafts move to stable, evolving or frontier as they
-pass), then the site redesign. The site redesign comes last and is mostly the landing page; the
+five of those tracks are now `evolving`. The Tokenization and data track (16 concepts) was
+written and reviewed on 2026-12-23 and is `evolving` too, so every track has now passed
+review. Next: the site redesign. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
