@@ -3,7 +3,7 @@ id: mutual-information
 title: Mutual information
 summary: How much knowing one variable tells you about another; the quantity contrastive learning bounds.
 region: math-toolkit
-status: stub
+status: draft
 requires: [kl-divergence]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,106 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [oord-2018-cpc, goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import GaussianMI from '@/components/figures/GaussianMI.astro';
+
+## Why it exists
+
+Correlation measures whether two quantities rise and fall together in a straight line. Mutual information measures something broader: how much knowing one tells you about the other, in any form. It is zero exactly when the two are independent. It is the quantity contrastive learning maximizes a bound on (<C id="contrastive-learning" />), a standard way to probe what a representation contains, and the natural measure of how much a noisy channel, or a compressed code, preserves.
+
+## Plain-words intuition
+
+Two friends describe the same film. If their descriptions are written independently from the same plot, reading one tells you a lot about the other: their mutual information is high. If one friend describes the film and the other describes the weather, reading one tells you nothing about the other: zero.
+
+Where the analogy breaks: mutual information counts any dependence, even ones no simple rule can exploit. A variable and its square can have zero correlation but plenty of mutual information; whether a model can extract that information is a separate question.
+
+## Picture
+
+<Figure kind="computed" caption="Mutual information between two jointly Gaussian variables with correlation ρ, in bits. It is zero for independent variables and grows without bound as ρ approaches ±1, but slowly: even ρ = 0.9 shares only about 1.2 bits.">
+  <GaussianMI />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{I(X; Y)} = \tb{D_{\mathrm{KL}}}\big(P(x, y) \,\|\, P(x)\,P(y)\big) = H(X) - H(X \mid Y)"
+  read="mutual information is how far the joint distribution is from what it would be if X and Y were independent; equivalently, how much knowing Y reduces the uncertainty about X."
+  terms={[
+    { tex: 'I(X; Y)', symbol: 'I(X; Y)', meaning: 'the mutual information, symmetric in X and Y, never negative' },
+    { tex: 'D_{\\mathrm{KL}}', symbol: 'D_KL(P ‖ Q)', meaning: 'the KL divergence' },
+  ]}
+/>
+
+Since $P(x)P(y)$ is the joint distribution of independent variables, the divergence is zero exactly when $X$ and $Y$ are independent (<C id="kl-divergence" />). The second form reads it as uncertainty removed: the entropy of $X$ minus what is left once $Y$ is known (<C id="entropy" />). For jointly Gaussian variables with correlation $\rho$ it is $-\tfrac{1}{2}\log(1 - \rho^2)$. Mutual information is hard to estimate in high dimensions; InfoNCE gives a lower bound, $\log N$ minus its loss, that a contrastive model can maximize (van den Oord et al., 2018).
+
+**Worked example.** In the code below, independent coins share 0 bits, a fair coin and an exact copy share 1 bit, and two coins that agree 90% of the time share 0.5310 bits, by both formulas. Gaussian pairs with correlation 0.5, 0.9 and 0.99 share 0.208, 1.198 and 2.826 bits, and a Monte Carlo estimate at 0.9 from a million samples gives 1.200.
+
+## What it does in training
+
+- **Contrastive learning maximizes a bound on it.** Pulling matching pairs together and pushing others apart raises InfoNCE's lower bound on the information shared by two views (<C id="contrastive-learning" />).
+- **Probing measures it, roughly.** Training a small classifier to read a property off a model's activations asks how much information about it they contain in an accessible form (<C id="probing" />).
+- **It explains what a bottleneck keeps.** An encoder-decoder's summary vector can carry at most as much information about the input as its capacity allows (<C id="seq2seq" />).
+
+## Check yourself
+
+<details>
+<summary>X is a fair coin and Y = X. What is I(X; Y), and what is it if Y is a second, independent fair coin?</summary>
+
+1 bit and 0 bits.
+</details>
+
+<details>
+<summary>Why can't mutual information exceed the entropy of either variable?</summary>
+
+I(X; Y) = H(X) − H(X | Y), and H(X | Y) is never negative: knowing Y can remove at most all of X's uncertainty.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def mi_from_joint(P):
+    """I(X; Y) = KL(joint || product of marginals), in bits."""
+    px, py = P.sum(1, keepdims=True), P.sum(0, keepdims=True)
+    m = P > 0
+    return float(np.sum(P[m] * np.log2(P[m] / (px @ py)[m])))
+
+independent = np.outer([0.5, 0.5], [0.3, 0.7])
+copy = np.array([[0.5, 0.0], [0.0, 0.5]])            # Y is an exact copy of a fair coin X
+noisy = np.array([[0.45, 0.05], [0.05, 0.45]])       # Y equals X 90% of the time
+for name, P in (('independent', independent), ('exact copy', copy), ('90% agreement', noisy)):
+    print(f'{name:14s}: I(X; Y) = {mi_from_joint(P):.4f} bits')
+
+# Equivalent form: I = H(X) - H(X | Y), the uncertainty about X that Y removes
+Hx = 1.0
+Hx_given_y = -(0.9 * np.log2(0.9) + 0.1 * np.log2(0.1))
+print(f'H(X) - H(X|Y) = {Hx - Hx_given_y:.4f} bits')
+
+# Jointly Gaussian with correlation rho: I = -0.5 log2(1 - rho^2)
+for rho in (0.5, 0.9, 0.99):
+    print(f'rho = {rho}: {-0.5 * np.log2(1 - rho ** 2):.3f} bits')
+
+# Check the Gaussian formula by Monte Carlo: I = E[log p(x, y) - log p(x) - log p(y)]
+rho = 0.9
+rng = np.random.default_rng(0)
+x = rng.normal(size=1_000_000)
+y = rho * x + np.sqrt(1 - rho ** 2) * rng.normal(size=1_000_000)
+log_joint = -(x ** 2 - 2 * rho * x * y + y ** 2) / (2 * (1 - rho ** 2)) - np.log(2 * np.pi * np.sqrt(1 - rho ** 2))
+log_px, log_py = -x ** 2 / 2 - 0.5 * np.log(2 * np.pi), -y ** 2 / 2 - 0.5 * np.log(2 * np.pi)
+print(f'Monte Carlo check at rho = 0.9: {np.mean(log_joint - log_px - log_py) / np.log(2):.3f} bits')
+# independent   : I(X; Y) = 0.0000 bits
+# exact copy    : I(X; Y) = 1.0000 bits
+# 90% agreement : I(X; Y) = 0.5310 bits
+# H(X) - H(X|Y) = 0.5310 bits
+# rho = 0.5: 0.208 bits
+# rho = 0.9: 1.198 bits
+# rho = 0.99: 2.826 bits
+# Monte Carlo check at rho = 0.9: 1.200 bits
+```

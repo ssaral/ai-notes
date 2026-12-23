@@ -1,0 +1,15 @@
+---
+// Mutual information between two jointly Gaussian variables with correlation
+// ρ: −½ log₂(1 − ρ²) bits. Zero when independent, unbounded as ρ → ±1. Exact.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const I = (r: number) => -0.5 * Math.log2(1 - r * r);
+const rs = Array.from({ length: 199 }, (_, i) => -0.99 + i * 0.01);
+const series = [{ label: 'I(X; Y) in bits', color: RUN_COLORS[0], points: rs.map((r) => [r, I(r)] as [number, number]) }];
+---
+
+<div>
+  <LineChart series={series} xLabel="correlation ρ" yLabel="mutual information (bits)" xDomain={[-1, 1]} yDomain={[0, 3]} xTicks={[-1, -0.5, 0, 0.5, 1]} yTicks={[0, 1, 2, 3]} width={560} height={240} markers={[0.5, 0.9, 0.99].map((r) => ({ x: r, y: I(r), color: RUN_COLORS[2] }))} />
+  <p class="fig-note">ρ = 0.5 gives {I(0.5).toFixed(3)} bits, ρ = 0.9 gives {I(0.9).toFixed(3)}, ρ = 0.99 gives {I(0.99).toFixed(3)}: a strong correlation is still only a few bits.</p>
+</div>
