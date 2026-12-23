@@ -3,7 +3,7 @@ id: query-key-value
 title: Queries, keys and values
 summary: 'Attention as a soft lookup: a query is matched against keys, and the matching values are blended.'
 region: attention
-status: stub
+status: draft
 requires: [attention-mechanism]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,107 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [qkv]
+sources: [vaswani-2017, elhage-2021-framework]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import SoftLookup from '@/components/figures/SoftLookup.astro';
+import AttentionExplorer from '@/widgets/AttentionExplorer';
+
+## Why it exists
+
+In the first <C id="attention-mechanism" />, a decoder compared its state with every encoder state and blended those same states by how well they matched. One vector did two jobs: describing what a position offers for matching, and carrying what gets passed on. Splitting it into three learned views of each token, a query (what am I looking for?), a key (what do I offer to a search?) and a value (what do I hand over if chosen?), lets a model match on one aspect of a token and pass on another. The transformer is built on this three-way split (Vaswani et al., 2017).
+
+## Plain-words intuition
+
+A library lookup, made soft. You bring a question (the query). Every book has a catalogue card (its key) and contents (its value). Instead of fetching the one book whose card matches best, you take a little from every book, more from those whose cards fit your question better, and blend what you took.
+
+Where the analogy breaks: nothing here is a fixed catalogue. The cards, the questions and the contents are all computed from the same token vectors by matrices learned in training, so the model decides what counts as a match.
+
+## Picture
+
+<Figure kind="synthetic" caption="One query scored against four keys. The best-matching key takes most of the weight, the others a little, and the output is mostly the first value with some of the second: a lookup that never quite commits to one answer.">
+  <SoftLookup />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\mathbf{Q}} = X\tb{W_Q}, \qquad \ta{\mathbf{K}} = X\tb{W_K}, \qquad \ta{\mathbf{V}} = X\tb{W_V}, \qquad \text{output}_i = \sum_j \tc{\alpha_{ij}}\, \ta{\mathbf{v}}_j"
+  read="three learned projections turn each token's vector into a query, a key and a value; each token's output is a weighted sum of all the values, weighted by how well its query matches each key."
+  terms={[
+    { tex: '\\mathbf{Q}, \\mathbf{K}, \\mathbf{V}', symbol: '𝐐, 𝐊, 𝐕', meaning: 'queries, keys and values, one row per token (rows 𝐪ᵢ, 𝐤ⱼ, 𝐯ⱼ)' },
+    { tex: 'W_Q, W_K, W_V', symbol: 'W', meaning: 'the three learned projection matrices, each [d × d_k] (values [d × d_v])' },
+    { tex: '\\alpha_{ij}', symbol: 'αⱼ', meaning: 'αⱼ for query i: how much token i takes from token j, the softmax over j of 𝐪ᵢ · 𝐤ⱼ / √d_k' },
+  ]}
+/>
+
+$X$ holds the token vectors as rows. How the weights come from the scores, and why the scores are divided by $\sqrt{d_k}$, is the next step (<C id="scaled-dot-product-attention" />).
+
+**Worked example.** In the picture the query is (2, 0, 1). Its dot products with the four keys are 3, 2, 0 and −2; the softmax turns them into weights 0.702, 0.258, 0.035 and 0.005, and the output is 0.702 × (1, 0) + 0.258 × (0, 1) + 0.035 × (−1, 0) + 0.005 × (0, −1) = (0.667, 0.254). The Minimal code below computes the same numbers.
+
+<Deeper title="Two separate questions: where to look, and what to move">
+
+The scores depend only on $W_Q$ and $W_K$, through the product $W_Q W_K^\top$; what is moved depends only on $W_V$ (and the output projection after it). Elhage et al. (2021) call these the QK circuit, which decides where a head looks, and the OV circuit, which decides what it moves from there. Because the two are separate, one can in principle be right while the other is not: a head could attend to the right token and move the wrong information from there, or the reverse (<C id="mechanistic-interpretability" />).
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="What does a query pick out of the sentence?"
+  tryThis="Click a word to make it the query and see which keys it matches. Switch heads: the same word asks a different question in each."
+  fidelity="illustration"
+>
+  <AttentionExplorer client:visible heads />
+</WidgetFrame>
+
+- **All three projections are learned together** from the loss; nothing tells a key what to advertise or a query what to ask. Whatever lowers the next-token loss is what they come to mean.
+- **Keys and values come from the same tokens but need not agree.** A token can be found by one feature (its key says "I am a noun") and pass on another (its value carries what the noun means).
+- **At generation time, keys and values are what gets cached.** Each new token needs its own query, but in a causal model the keys and values of earlier tokens never change (<C id="causal-masking" />), so they are stored rather than recomputed (<C id="kv-cache" />).
+- **Width:** queries and keys must have the same width $d_k$ to be compared; values can have their own, $d_v$. In practice both are $d / h$ for $h$ heads (<C id="multi-head-attention" />).
+
+## Check yourself
+
+<details>
+<summary>If every key were the same vector, what would the output be?</summary>
+
+Every score would be equal, so every weight would be 1/T, and the output would be the plain average of the values, whatever the query.
+</details>
+
+<details>
+<summary>Why not use the token vector itself as its own key and value?</summary>
+
+Then a token would be found by exactly what it passes on, and its score with itself would be its squared length, always large, so tokens would tend to attend to themselves and to longer vectors pointing their way. Separate projections let a token be found by one aspect and pass on another, and let each head choose different aspects.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+q = np.array([2.0, 0, 1])                                # one query
+K = np.array([[1.0, 0, 1], [1, 0, 0], [0, 1, 0], [-1, 0, 0]])   # four keys
+V = np.array([[1.0, 0], [0, 1], [-1, 0], [0, -1]])      # their values
+
+scores = K @ q                                           # [3, 2, 0, -2]
+w = np.exp(scores - scores.max()); w /= w.sum()          # softmax
+print(scores, np.round(w, 3))                            # [ 3.  2.  0. -2.] [0.702 0.258 0.035 0.005]
+print(np.round(w @ V, 3))                                # [0.667 0.254]
+
+# For a whole sequence: three projections of the same token vectors X.
+rng = np.random.default_rng(0)
+T, d, d_k = 4, 6, 3
+X = rng.normal(size=(T, d))
+W_Q, W_K, W_V = (rng.normal(size=(d, d_k)) for _ in range(3))
+Q, K, V = X @ W_Q, X @ W_K, X @ W_V
+print(Q.shape, K.shape, V.shape)                         # (4, 3) (4, 3) (4, 3)
+```
+
+In PyTorch the three projections are usually one `nn.Linear(d, 3 * d)` whose output is split into Q, K and V.

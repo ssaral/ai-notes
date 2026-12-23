@@ -1,0 +1,25 @@
+---
+// Attention as a soft lookup: one query scored against four keys by dot
+// product, softmax turns the scores into weights, and the output is the
+// weighted blend of the values. Hand-picked 3-number vectors; exact arithmetic.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { softmax } from '../../lib/transformer';
+
+const q = [2, 0, 1];
+const items = [
+  { name: 'key 1 (close match)', k: [1, 0, 1], v: [1, 0] },
+  { name: 'key 2 (partial)', k: [1, 0, 0], v: [0, 1] },
+  { name: 'key 3 (unrelated)', k: [0, 1, 0], v: [-1, 0] },
+  { name: 'key 4 (opposite)', k: [-1, 0, 0], v: [0, -1] },
+];
+const scores = items.map((it) => it.k.reduce((s, ki, i) => s + ki * q[i], 0));
+const w = softmax(scores);
+const out = [0, 1].map((j) => items.reduce((s, it, i) => s + w[i] * it.v[j], 0));
+const rows = items.map((it, i) => ({ name: it.name, bars: [{ v: w[i], color: RUN_COLORS[0], text: `score ${scores[i]} → weight ${w[i].toFixed(3)}` }] }));
+---
+
+<div>
+  <HBars rows={rows} max={1} left={160} width={600} label="attention weight (softmax of the scores)" ticks={[0, 0.25, 0.5, 0.75, 1]} ariaLabel="One query's scores against four keys and the resulting attention weights" />
+  <p class="fig-note">Query (2, 0, 1). Values: (1, 0), (0, 1), (−1, 0), (0, −1). Output = Σ weight × value = ({out[0].toFixed(3)}, {out[1].toFixed(3)}): mostly the first value, with some of the second.</p>
+</div>
