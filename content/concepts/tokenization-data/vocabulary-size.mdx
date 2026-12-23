@@ -3,14 +3,103 @@ id: vocabulary-size
 title: Vocabulary size
 summary: The trade-off between shorter sequences and a bigger embedding table and output layer.
 region: tokenization-data
-status: stub
+status: draft
 requires: [bpe, embedding-layer]
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
-threads: []
-aliases: []
-sources: []
+threads: [compute-for-memory]
+aliases: [vocab-size]
+sources: [tao-2024-vocab, dubey-2024-llama3, openai-gpt2-code, radford-2019, devlin-2019-bert, conneau-2020-xlmr, touvron-2023-llama2, nltk-data]
+last_reviewed: 2026-12-23
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import VocabTradeoff from '@/components/figures/VocabTradeoff.astro';
+
+## Why it exists
+
+The number of merges, and so the vocabulary size V, is the one setting a subword tokenizer has (<C id="bpe" />). A larger vocabulary makes text shorter in tokens: more of the context window, more text per training step, fewer steps to generate an answer. But every token needs a row in the embedding table and a row in the output layer (<C id="embedding-layer" />), and the rarer tokens of a huge vocabulary are seen too seldom to learn well. Real choices span a wide range: BERT 30,000, Llama 2 32,000, GPT-2 50,257, Llama 3 128,000, XLM-R 250,000 (Devlin et al., 2019; Touvron et al., 2023; Radford et al., 2019; Dubey et al., 2024; Conneau et al., 2020).
+
+## Plain-words intuition
+
+A vocabulary is like a set of keyboard shortcuts. A few dozen shortcuts for your most common actions save a lot of typing. Each extra shortcut saves less than the one before, takes space to keep, and the obscure ones you rarely use you never quite learn.
+
+Where the analogy breaks: the cost of a shortcut depends on the model's size. One row of the embedding table is d numbers, and the rest of the model grows faster than V × d does as models get wider and deeper, so a large model can afford a much larger vocabulary.
+
+## Picture
+
+<Figure kind="data" caption="Top: bytes per token on held-out text for a byte-level BPE trained on chapters I–XI of Alice's Adventures in Wonderland, as its vocabulary grows: 1 at 256 tokens, 3.30 at 3,256, each merge buying less than the last. Bottom: one V × d embedding table is 31% of GPT-2 small's 124M parameters, 6.6% of Llama 3 8B, and half a percent of Llama 3 405B; an untied output layer of the same size doubles these.">
+  <VocabTradeoff />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{embedding parameters} = \ta{V} \times \tb{d} \quad (\times 2 \text{ if the output layer is a separate } \ta{V} \times \tb{d} \text{ matrix})"
+  read="each of the V tokens has a vector of d numbers going in; the output layer that scores every token has another V by d matrix unless it shares the input table."
+  terms={[
+    { tex: 'V', symbol: 'V', meaning: 'the vocabulary size' },
+    { tex: 'd', symbol: 'd', meaning: 'the model width, the length of each token vector' },
+  ]}
+/>
+
+The output layer also costs compute at every position: scoring all V tokens takes about 2 × V × d multiply-adds per token. Against that, a larger V shortens every sequence, and the cost of every other layer falls in proportion to the length.
+
+**Worked example.** GPT-2 small (V = 50,257, d = 768, tied input and output tables) has 124.4M parameters, 38.6M of them, 31%, in the embedding table. Llama 3 8B (V = 128,000, d = 4,096) has 524M per table, about 6.6% of 8B; Llama 3 405B (d = 16,384) has 2.1B per table, about 0.5%.
+
+## What it does in training
+
+- **Larger models deserve larger vocabularies.** Tao et al. (2024) fit scaling laws that include V and find the compute-optimal vocabulary grows with compute, and that most models use too small a one: for Llama 2 70B they predict at least 216K instead of 32K. In their experiments raising 32K to 43K at the same compute lifted ARC-Challenge from 29.1 to 32.0.
+- **Llama 3 quadrupled Llama 2's vocabulary.** Its 128K tokens (100K from tiktoken plus 28K for other languages) raised English compression from 3.17 to 3.94 characters per token, about 20% fewer tokens for the same English text (Dubey et al., 2024).
+- **Multilingual models need more room.** A vocabulary shared by many languages and scripts spreads its tokens thin; XLM-R uses 250K (Conneau et al., 2020; <C id="tokenizer-fertility" />).
+- **Rare tokens are undertrained.** A token that occurs a handful of times in training gets a handful of gradient updates for its embedding row, so a very large vocabulary can carry many poorly learned rows.
+
+<Deeper title="Tied and untied tables">
+
+The input embedding table and the output layer are both V × d. GPT-2 ties them, using one matrix for both (its released code; <C id="embedding-layer" />), which halves the vocabulary's parameter cost. Untied tables cost twice as much but let the model use different vectors for reading a token and for predicting it. Either way the output layer's compute, about 2 × V × d per position, is paid at every position, and for small models with large vocabularies it is a noticeable share of each step.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Doubling V from 64K to 128K costs a 1B-parameter model with d = 2,048 how many extra parameters, counting separate input and output tables?</summary>
+
+2 × 64,000 × 2,048 ≈ 262M parameters, about a quarter of the model. For a 400B model with d = 16,384 the same doubling costs about 2.1B, half a percent.
+</details>
+
+<details>
+<summary>Why does each extra merge shorten text less than the one before?</summary>
+
+Merges are learned in order of frequency, so the first ones join the most common pairs in the text and the later ones join rarer pairs that occur in fewer places.
+</details>
+
+## Minimal code
+
+```python
+def gpt2_params(V=50257, d=768, layers=12, ctx=1024):
+    per_layer = 12 * d * d + 13 * d               # attention, MLP, biases, two layer norms
+    return V * d + ctx * d + layers * per_layer + 2 * d
+
+n = gpt2_params()
+print(n, 50257 * 768, round(100 * 50257 * 768 / n, 1))   # 124439808 38597376 31.0
+
+for name, V, d, N in [("Llama 3 8B", 128_000, 4096, 8e9),
+                      ("Llama 3 70B", 128_000, 8192, 70e9),
+                      ("Llama 3 405B", 128_000, 16384, 405e9)]:
+    print(name, f"{V * d / 1e6:.0f}M per table, {100 * V * d / N:.2f}%")
+# Llama 3 8B 524M per table, 6.55%
+# Llama 3 70B 1049M per table, 1.50%
+# Llama 3 405B 2097M per table, 0.52%
+
+print(f"{1 - 3.17 / 3.94:.3f}")     # 0.195: share of tokens saved at 3.94 vs 3.17 characters per token
+print(2 * 64_000 * 2048 / 1e6)      # 262.144: extra parameters (M) from 64K more tokens, two tables
+```
+
+In practice: the vocabulary size is fixed when the tokenizer is trained (`vocab_size` in Hugging Face `tokenizers` or SentencePiece) and cannot be changed later without retraining the embedding and output layers.

@@ -1,0 +1,52 @@
+---
+// Two sides of vocabulary size. Left: bytes per token on held-out text
+// (chapter XII of Alice's Adventures in Wonderland) for a byte-level BPE
+// trained on chapters I–XI, as merges are added; each extra token buys less.
+// Right: the share of a model's parameters in one embedding table (V × d),
+// for GPT-2 small and the three Llama 3 sizes.
+import LineChart from './LineChart.astro';
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { ALICE_TEST, aliceByteBpe } from '../../lib/tokcache';
+import { encodeByteBpe, utf8Bytes } from '../../lib/tokenizers';
+
+const merges = aliceByteBpe();
+const bytes = utf8Bytes(ALICE_TEST).length;
+const pts: [number, number][] = [];
+for (let k = 0; k <= merges.length; k += 100) pts.push([256 + k, bytes / encodeByteBpe(ALICE_TEST, merges, k).length]);
+// GPT-2 small, from its released configuration (openai/gpt-2): 12 layers, width 768,
+// vocabulary 50,257, context 1,024, biases and layer norms included, embeddings tied.
+const d = 768;
+const gpt2 = 50257 * d + 1024 * d + 12 * (4 * d * d + 4 * d + 8 * d * d + 5 * d + 4 * d) + 2 * d;
+const models = [
+  { name: 'GPT-2 small', V: 50257, d, N: gpt2 },
+  { name: 'Llama 3 8B', V: 128000, d: 4096, N: 8e9 },
+  { name: 'Llama 3 70B', V: 128000, d: 8192, N: 70e9 },
+  { name: 'Llama 3 405B', V: 128000, d: 16384, N: 405e9 },
+];
+---
+
+<div class="chart-fig">
+  <LineChart
+    series={[{ label: 'bytes per token', points: pts, color: RUN_COLORS[0] }]}
+    xLabel="vocabulary size V (256 bytes + merges)"
+    yLabel="bytes per token"
+    xTicks={[256, 1000, 2000, 3256]}
+    xTickLabels={['256', '1,000', '2,000', '3,256']}
+    yDomain={[1, 3.5]}
+    yTicks={[1, 2, 3]}
+    height={240}
+  />
+  <HBars
+    ariaLabel="Share of parameters in one embedding table for GPT-2 small and Llama 3 models"
+    max={35}
+    left={120}
+    ticks={[0, 10, 20, 30]}
+    tickText={(v) => `${v}%`}
+    label="share of all parameters in one V × d table"
+    rows={models.map((m) => {
+      const s = (100 * m.V * m.d) / m.N;
+      return { name: m.name, bars: [{ v: s, color: RUN_COLORS[1], text: `${s.toFixed(s < 1 ? 2 : 1)}% (${(m.V * m.d / 1e6).toFixed(0)}M of ${m.N >= 1e9 ? (m.N / 1e9).toFixed(0) + 'B' : (m.N / 1e6).toFixed(0) + 'M'})` }] };
+    })}
+  />
+</div>
