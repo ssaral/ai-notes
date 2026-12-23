@@ -30,9 +30,9 @@ Sampling from a language model's full distribution gives every one of its tens o
 
 ## Plain-words intuition
 
-A panel judging a talent show by audience vote, where a handful of people always vote for something absurd. Top-k says: only the k acts with the most votes are eligible. Top-p says: keep adding acts from the top until they hold 90% of the votes, then stop. When one act is a runaway favourite, top-p keeps only it; when the vote is split, top-p keeps many.
+A panel judging a talent show by audience vote, where a handful of people always vote for something absurd. Top-k says: only the k acts with the most votes are eligible. Top-p says: keep adding acts from the top until they hold 90% of the votes, then stop. When one act has at least 90% of the votes, top-p keeps only it; when the vote is split, top-p keeps many.
 
-Where the analogy breaks: after truncation the remaining probabilities are scaled back up to sum to one, so the kept tokens all become a little more likely than the model said.
+Where the analogy breaks: after truncation the remaining probabilities are scaled back up to sum to one, so the kept tokens become more likely than the model said, by the factor 1 / (kept probability), which is large when the kept tokens hold little of the probability.
 
 ## Picture
 
@@ -45,12 +45,11 @@ Where the analogy breaks: after truncation the remaining probabilities are scale
 Top-p keeps the nucleus, the smallest set of tokens whose total probability reaches the cutoff, and renormalizes:
 
 <Eq
-  tex="\tc{V}^{(p)} = \text{smallest top-ranked set with} \sum_{x \in \tc{V}^{(p)}} \ta{P}(x) \ge \tb{p_{\text{top}}}, \qquad \ta{P}'(x) = \begin{cases} \dfrac{\ta{P}(x)}{\sum_{x' \in \tc{V}^{(p)}} \ta{P}(x')} & x \in \tc{V}^{(p)} \\[4pt] 0 & \text{otherwise} \end{cases}"
-  read="rank tokens by probability, add them from the top until the total reaches p_top, drop the rest, and divide the kept probabilities by their total. Top-k is the same with the set fixed at the k_top most likely tokens."
+  tex="\mathcal{S} = \text{smallest top-ranked set with} \sum_{x \in \mathcal{S}} \ta{P}(x) \ge \tb{p_{\text{top}}}, \qquad \ta{P}'(x) = \begin{cases} \dfrac{\ta{P}(x)}{\sum_{x' \in \mathcal{S}} \ta{P}(x')} & x \in \mathcal{S} \\[4pt] 0 & \text{otherwise} \end{cases}"
+  read="rank tokens by probability, add them from the top until the total reaches p_top (the kept set S), drop the rest, and divide the kept probabilities by their total. Top-k is the same with the set fixed at the k_top most likely tokens."
   terms={[
     { tex: 'P', symbol: 'P(·)', meaning: "the model's next-token probability (after temperature)" },
     { tex: 'p_{\\text{top}}', symbol: 'k_top, p_top', meaning: 'the probability mass to keep, usually 0.9 to just under 1' },
-    { tex: 'V^{(p)}', symbol: 'V', meaning: 'the kept part of the vocabulary' },
   ]}
 />
 
@@ -60,7 +59,7 @@ Holtzman et al. (2020) note that p is usually set between 0.9 and 1, and used 0.
 
 ## What it does at inference
 
-- **Removes the absurd tail** while keeping variety among plausible tokens. Holtzman et al. (2020) found nucleus sampling closest to human text among the methods they compared.
+- **Removes the absurd tail** while keeping variety among plausible tokens. Holtzman et al. (2020) found nucleus sampling closest to human text in perplexity, with the best human-judged quality score (HUSE), among the methods they compared.
 - **Top-p adapts; top-k does not.** A fixed k is too many when the model is sure (admitting junk) and too few when many continuations are fine.
 - **Combined with temperature.** Implementations usually apply temperature first, then the cutoffs, so a high temperature spreads probability and top-p trims what that spreading drags into the tail.
 - **Defaults are product choices,** tuned for what each use wants: factual answers tolerate less tail than brainstorming.
@@ -76,7 +75,7 @@ Temperature changes the probabilities, so the same p keeps more tokens at high t
 <details>
 <summary>The model puts 97% on one token. What do top-p = 0.9 and top-k = 40 each do?</summary>
 
-Top-p keeps only that token, since it alone reaches 0.9: the step becomes greedy. Top-k keeps 40 tokens, so 3% of the time it still samples from 39 alternatives, some of them likely to be junk.
+Top-p keeps only that token, since it alone reaches 0.9: the step becomes greedy. Top-k keeps 40 tokens, so up to 3% of the time it still samples from 39 alternatives, some of them likely to be junk.
 </details>
 
 <details>

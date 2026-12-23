@@ -12,7 +12,7 @@ alternative_to: [sampling-temperature]
 tension: [most-likely-text]
 threads: []
 aliases: [greedy-decoding, beam-search, argmax-decoding, length-penalty]
-sources: [holtzman-2020, fan-2018, kwon-2023-vllm, welleck-2019-unlikelihood]
+sources: [holtzman-2020, fan-2018, kwon-2023-vllm, welleck-2019-unlikelihood, stahlberg-byrne-2019, hf-how-to-generate]
 last_reviewed: 2026-12-17
 ---
 
@@ -25,7 +25,7 @@ import BeamTree from '@/components/figures/BeamTree.astro';
 
 ## Why it exists
 
-The simplest way to turn next-token probabilities into text is to take the most likely token every time: **greedy decoding**. It is deterministic and cheap, but short-sighted: the best first word can lead into a poor sentence, while a slightly worse first word opens a much better one. Finding the single most probable whole sequence exactly is hopeless, since the number of sequences grows exponentially with length. **Beam search** is the standard compromise: at every step keep the few most probable partial sequences, extend each by every token, and keep the best few again.
+The simplest way to turn next-token probabilities into text is to take the most likely token every time: **greedy decoding**. It is deterministic and cheap, but short-sighted: the best first word can lead into a poor sentence, while a slightly worse first word opens a much better one. Listing every sequence to find the most probable one is infeasible, since their number grows exponentially with length; exact search needs special algorithms, and where it has been run it found that the model's single best output is often degenerate, the empty translation for over half of the sentences in one study (Stahlberg and Byrne, 2019). **Beam search** is the standard practical method: at every step keep the few most probable partial sequences, extend each by every token, and keep the best few again.
 
 ## Plain-words intuition
 
@@ -35,7 +35,7 @@ Where the analogy breaks: the "highest summit" here is the most probable text, a
 
 ## Picture
 
-<Figure caption="A two-step toy. Greedy takes 'nice' (0.5) and ends with probability 0.20. A beam of width 2 also keeps 'dog' (0.4), whose continuation 'has' is very likely, and finds 'The dog has' at 0.36." kind="synthetic">
+<Figure caption="A two-step toy. Greedy takes 'nice' (0.5) and ends with probability 0.20. A beam of width 2 also keeps 'dog' (0.4), whose continuation 'has' is very likely, and finds 'The dog has' at 0.36. (The toy tree follows Hugging Face's 2020 blog post on decoding.)" kind="synthetic">
   <BeamTree />
 </Figure>
 
@@ -59,7 +59,7 @@ Summing log-probabilities means every extra token lowers the score, so beam sear
 
 - **Greedy: deterministic and cheap.** A reasonable default when there is one right answer, such as extraction or a short factual reply.
 - **Beam search: the default for tightly scoped tasks.** In translation and summarization the input pins down the output, and beam search is the usual decoder (Holtzman et al., 2020).
-- **Bad for open-ended text.** Maximizing probability produces bland, repetitive text; beam search falls into loops, and the model rates each further repetition as more likely (Holtzman et al., 2020; Fan et al., 2018). Chat models sample instead (<C id="sampling-temperature" />, <C id="top-k-top-p" />).
+- **Bad for open-ended text.** Maximizing probability produces bland, repetitive text; beam search falls into loops, and the model rates each further repetition as more likely (Holtzman et al., 2020); Fan et al. (2018) reported that beam search gives short, generic stories. Holtzman et al. recommend sampling instead (<C id="sampling-temperature" />, <C id="top-k-top-p" />).
 - **Cost grows with the beam:** n_beam sequences decode in parallel, each with its own KV cache, though beams share their common prefix, and PagedAttention stores that prefix once (<C id="paged-attention" />; Kwon et al., 2023).
 
 <RealityCheckNote id="most-likely-text">

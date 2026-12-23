@@ -12,7 +12,7 @@ alternative_to: [greedy-and-beam-search]
 tension: []
 threads: [softmax-temperature]
 aliases: [temperature, sampling, ancestral-sampling, pure-sampling]
-sources: [holtzman-2020]
+sources: [holtzman-2020, he-2025-nondeterminism]
 last_reviewed: 2026-12-17
 ---
 
@@ -36,7 +36,7 @@ Where the analogy breaks: temperature never reorders the list. The favourite sta
 
 ## Picture
 
-<Figure caption="The same eight candidate next tokens at three temperatures. At τ = 0.5 the top token takes 67% of the probability; at τ = 2 only 23%, with the tail much fatter. The order never changes." kind="synthetic">
+<Figure caption="Eight of the twelve candidate next tokens at three temperatures. At τ = 0.5 the top token takes 67% of the probability; at τ = 2 only 23%, with the tail much fatter. The order never changes." kind="synthetic">
   <TemperatureBars />
 </Figure>
 
@@ -67,7 +67,7 @@ Two limits: as τ goes to 0 all probability goes to the largest logit, which is 
   <SamplingLab client:visible />
 </WidgetFrame>
 
-- **A dial between reliable and varied.** Low temperature for answers with one right form (facts, code, extraction); higher for brainstorming and creative writing.
+- **A dial between reliable and varied.** Low temperature (or greedy) for short answers with one right form; higher for brainstorming and creative writing. Long reasoning traces are an exception, since greedy decoding can loop (see the reality check on the greedy-and-beam-search page).
 - **The tail is the risk.** Each unlikely token is improbable, but together they can carry much probability, so pure sampling regularly picks one, and one bad token derails the text after it. Holtzman et al. (2020) found sampling from the full distribution produced incoherent text; cutting the tail is the usual fix (<C id="top-k-top-p" />).
 - **Diversity is the point when sampling many answers.** Methods that draw several candidates and keep the best or the most common need them to differ (<C id="pass-at-k" />, <C id="test-time-compute" />).
 - **The same knob appears elsewhere:** softening a teacher's outputs in <C id="knowledge-distillation" />, and scaling similarities in <C id="contrastive-learning" />.
@@ -89,7 +89,7 @@ No. Dividing every logit by the same positive number keeps their order, and the 
 <details>
 <summary>An API documents "temperature 0" as deterministic. Mathematically, what is it doing?</summary>
 
-The limit τ → 0 puts all probability on the largest logit, so "temperature 0" is implemented as greedy decoding: take the argmax rather than dividing by zero.
+The limit τ → 0 puts all probability on the largest logit, so "temperature 0" is implemented as greedy decoding: take the argmax rather than dividing by zero. In practice served models can still vary from run to run at temperature 0, mainly because their kernels' numerics change with batch size, which varies with server load (He, 2025).
 </details>
 
 ## Minimal code
