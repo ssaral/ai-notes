@@ -96,7 +96,8 @@ embeddings, so its fidelity is `illustration`) and `GrpoGroup`; and on `src/lib/
 `CalibrationLab`; and on `src/lib/interp.ts`: `SuperpositionToy` (trains in the browser) and
 `InductionCopy`; and on `src/lib/tokenizers.ts`: `Utf8Inspector`, `TokenizerPlayground` (prop
 `packed`, byte-level BPE merges from `packMerges`), `UnigramLattice` (prop `vocab`) and
-`ChatTemplate`; and on `src/lib/datapipe.ts`: `LshCurve` and `MixTemperature`. Tokenizers are
+`ChatTemplate`; and on `src/lib/datapipe.ts`: `LshCurve` and `MixTemperature`; and on `src/lib/transformer.ts` (positions, norms, activations,
+published configurations, routing): `RopeDial`, `GqaGroups` and `MoeRouter`. Tokenizers are
 trained at build time on bundled corpora (`src/data/corpora/`: Alice's Adventures in Wonderland
 and Article 1 of the UDHR in 16 languages, both from NLTK's data) through `src/lib/tokcache.ts`,
 which memoizes them for the figures and widget props; never import it from a widget.
@@ -204,7 +205,10 @@ interpretability and the frontier) were reviewed the same way on 2026-12-23: 6 a
 24 `evolving` and 4 `frontier`, so every written page now has a review record. The four reality-check stubs (bigger models
 and double descent, data repetition, dropout in pretraining, learning rate and batch size)
 were written and reviewed the same day, each with a figure computed at build time from
-`src/lib/toys.ts`; no reality check is a stub now. Still to do: the stub concepts, then the
-site redesign. The site redesign comes last and is mostly the landing page; the
+`src/lib/toys.ts`; no reality check is a stub now. The "Inside the transformer" track (18 former
+stubs: queries, keys and values through positions, RoPE, normalization, feed-forward blocks,
+SwiGLU, the residual stream, the output layer, attention's cost, MQA, GQA and mixture of experts)
+was written and reviewed on 2026-12-24: 11 `stable`, 7 `evolving`, track `evolving`. Still to
+do: the remaining stub concepts (133), then the site redesign. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
