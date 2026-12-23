@@ -3,7 +3,7 @@ id: floating-point
 title: Floating-point numbers
 summary: How computers store real numbers with limited precision and range, and what goes wrong at the edges.
 region: math-toolkit
-status: stub
+status: draft
 requires: []
 fixes: []
 same_idea_as: []
@@ -12,5 +12,104 @@ alternative_to: []
 tension: []
 threads: [numerical-precision]
 aliases: []
-sources: []
+sources: [goldberg-1991, kalamkar-2019, micikevicius-2018, goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import FloatSpacing from '@/components/figures/FloatSpacing.astro';
+
+## Why it exists
+
+A computer stores a real number in a fixed number of bits, so it can only hold a finite set of them; everything else gets rounded to the nearest one it has. For most code that never matters. For training it matters constantly: models are trained in 16-bit formats to save memory and time, losses and logits can overflow, tiny gradients can underflow to zero, and sums of millions of terms accumulate rounding error. Knowing how floating point works explains mixed precision, loss scaling, bfloat16, and why some operations are kept in 32 bits (<C id="mixed-precision" />).
+
+## Plain-words intuition
+
+Scientific notation with a fixed number of digits: 6.02 × 10²³ or 1.60 × 10⁻¹⁹. You can write enormous and tiny numbers, but always with the same three significant digits. Between 1 and 10 the steps are 0.01; between 1,000 and 10,000 they are 10. The relative precision stays the same while the absolute gap grows with the number.
+
+Where the analogy breaks: computers use base 2, so familiar decimals such as 0.1 have no exact representation and are already rounded when stored. That is why 0.1 + 0.2 does not print as exactly 0.3.
+
+## Picture
+
+<Figure kind="computed" caption="The gap between a number and the next representable one, for float32, bfloat16 and float16, over each format's normal range. The gap grows in proportion to the number, so the relative precision is roughly constant: float32's gaps are 65,536 times finer than bfloat16's at every size. float16 covers a much shorter range.">
+  <FloatSpacing />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="x = \pm\, 1.b_1 b_2 \dots b_{\tb{p}-1} \times 2^{e}, \qquad \frac{|\,\mathrm{round}(x) - x\,|}{|x|} \le \ta{\varepsilon_{\text{mach}}} = 2^{-\tb{p}}"
+  read="a floating-point number is a sign, p significant binary digits and a power of two; rounding to the nearest one changes a number by at most a relative error of two to the minus p."
+  terms={[
+    { tex: '\\varepsilon_{\\text{mach}}', symbol: 'ε_mach, p_sig', meaning: 'machine epsilon: the largest relative rounding error' },
+    { tex: 'p', symbol: 'ε_mach, p_sig', meaning: 'significand bits, counting the hidden leading 1' },
+  ]}
+/>
+
+The exponent's bits set the range, the significand's bits the precision. IEEE float32 has 1 sign bit, 8 exponent bits and 23 stored significand bits, 24 with the hidden bit (Goldberg, 1991). float16 has 5 exponent bits and 11 significand bits, so it reaches only 65,504 and needs loss scaling to keep small gradients from underflowing (Micikevicius et al., 2018; <C id="loss-scaling" />). bfloat16 keeps float32's 8 exponent bits, and so its range, with only 8 significand bits; that range is why it matches float32 results without float16's tuning (Kalamkar et al., 2019). Rounding makes addition order-dependent, and subtracting two nearly equal rounded numbers can wipe out most of the correct digits, catastrophic cancellation.
+
+**Worked example.** In the code below, float32's gap after 1 is $1.19 \times 10^{-7}$, so its largest rounding error is $5.96 \times 10^{-8}$; float16's are $9.77 \times 10^{-4}$ and $4.88 \times 10^{-4}$, with a largest value of 65,504 and smallest normal value $6.10 \times 10^{-5}$. 0.1 + 0.2 is 0.30000000000000004. float16 stores 2049 as 2048, and 2048 + 1 is still 2048. 70,000 overflows to infinity in float16 and $10^{-8}$ underflows to 0. Adding a thousand ones to $10^8$ one at a time in float32 loses them all; adding them up first keeps them. π truncated to bfloat16 is 3.140625.
+
+## What it does in training
+
+- **Mixed precision trains in 16 bits.** Matrix multiplies run in bfloat16 or float16 with float32 accumulation, while a float32 master copy of the weights receives the updates, which would otherwise be rounded away (<C id="mixed-precision" />).
+- **Some steps stay in float32.** Softmaxes, normalizations, losses and optimizer states are commonly kept in higher precision because they involve exponentials, small differences or long sums (<C id="log-sum-exp" />).
+- **FP8 pushes further.** Eight-bit formats need per-block scaling to fit values into their tiny range (<C id="fp8-training" />).
+- **Results are not exactly reproducible.** Because addition order changes the rounding, the same model can give slightly different outputs with different batch sizes or hardware.
+
+## Check yourself
+
+<details>
+<summary>Why can a float32 weight of 1.0 fail to change when an update of 10⁻⁸ is added?</summary>
+
+The gap between 1.0 and the next float32 is about 1.2×10⁻⁷, so 1.0 + 10⁻⁸ rounds back to 1.0. Small updates to large weights need higher precision or must accumulate first.
+</details>
+
+<details>
+<summary>Why does bfloat16 rarely need loss scaling while float16 often does?</summary>
+
+bfloat16 has float32's exponent range, down to about 10⁻³⁸, so small gradients do not underflow. float16's smallest normal number is about 6×10⁻⁵, so small gradients vanish unless the loss is scaled up first.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+for dt in (np.float32, np.float16):
+    info = np.finfo(dt)                      # eps here is the gap from 1 to the next number, 2^-(p-1)
+    print(f'{info.dtype}: gap after 1 {info.eps:.3e}, max rounding error {info.eps / 2:.3e},'
+          f' largest {float(info.max):.6g}, smallest normal {info.tiny:.3e}')
+
+# Rounding: 0.1 has no exact binary representation, and the error depends on the format
+print('0.1 + 0.2 == 0.3?', 0.1 + 0.2 == 0.3, '  0.1 + 0.2 =', repr(0.1 + 0.2))
+
+# Above 2048, float16 can only store even integers
+print('float16(2049) =', int(np.float16(2049)), '  float16(2048) + float16(1) =', int(np.float16(2048) + np.float16(1)))
+
+# Overflow and underflow
+with np.errstate(over='ignore'):
+    print('float16(70000) =', np.float16(70000), '  float16(1e-8) =', np.float16(1e-8))
+
+# Adding many small numbers to a big one loses them; the order of addition matters
+big = np.float32(1e8)
+ones = np.ones(1000, dtype=np.float32)
+s = big
+for o in ones:
+    s = np.float32(s + o)
+print('1e8 + 1000 ones, one at a time, in float32:', s, '  summing the ones first:', np.float32(big + ones.sum()))
+
+# bfloat16 keeps float32's 8 exponent bits but only 8 significand bits: emulate by truncating
+x = np.float32(3.14159265)
+bf = np.frombuffer((np.frombuffer(x.tobytes(), np.uint32) & np.uint32(0xFFFF0000)).tobytes(), np.float32)[0]
+print('pi in float32', x, ' truncated to bfloat16', bf)
+# float32: gap after 1 1.192e-07, max rounding error 5.960e-08, largest 3.40282e+38, smallest normal 1.175e-38
+# float16: gap after 1 9.766e-04, max rounding error 4.883e-04, largest 65504, smallest normal 6.104e-05
+# 0.1 + 0.2 == 0.3? False   0.1 + 0.2 = 0.30000000000000004
+# float16(2049) = 2048   float16(2048) + float16(1) = 2048
+# float16(70000) = inf   float16(1e-8) = 0.0
+# 1e8 + 1000 ones, one at a time, in float32: 1e+08   summing the ones first: 1.00001e+08
+# pi in float32 3.1415927  truncated to bfloat16 3.140625
+```
