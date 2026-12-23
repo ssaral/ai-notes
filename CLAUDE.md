@@ -218,3 +218,18 @@ walks the last group and is `evolving`. Still to
 do: the remaining stub concepts (112), then the site redesign. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
+
+## Known gaps to revisit
+
+Items a review left open because a source could not be read or a prerequisite is not written yet.
+Close each one when it is fixed.
+
+- **Adam's ε under the square-root scaling rule** (`lr-batch-scaling`). Malladi et al. (2022),
+  Definition 5.2, also changes ε when the batch grows, but the formula did not extract cleanly
+  from the arXiv PDF text. The page says ε is adjusted and points to Definition 5.2 without
+  restating it. Read the definition in the rendered PDF and add the formula.
+- **Truncated BPTT has no source** (`backprop-through-time`). Standard practice, stated without a
+  citation; add one (for example Williams and Peng, 1990) once opened.
+- **Prerequisites that are still stubs.** Several written pages link to basics not yet written
+  (softmax, dot product, maximum likelihood, vanishing and exploding gradients); the Before the
+  transformer track stays `evolving` until they are.
