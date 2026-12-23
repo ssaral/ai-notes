@@ -4,6 +4,52 @@ title: The best learning rate moves with batch size
 summary: Comparing batch sizes at one fixed learning rate mixes two effects, because the best learning rate changes with the batch.
 claim: You can compare batch sizes at the same learning rate.
 confidence: established
-status: stub
-sources: []
+status: draft
+sources: [shallue-2018, goyal-2017, krizhevsky-2014-weird-trick, malladi-2022-sde-scaling, mccandlish-2018, zhang-2019-nqm, deepseek-2024-llm]
+last_reviewed: 2026-12-23
 ---
+
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import LrBatchCurves from '@/components/figures/LrBatchCurves.astro';
+
+## What actually happens
+
+A natural experiment is to change the batch size and keep everything else fixed, learning rate included. It answers the wrong question. A bigger batch gives a less noisy gradient, and a less noisy gradient can take a bigger step, so the learning rate that is best at one batch size is usually wrong at another (<C id="lr-batch-scaling" />). Shallue et al. (2018) measured this across many models and datasets: the best effective learning rate (with momentum tuned alongside it) tended to rise with the batch, though not always by a simple rule, and they argued that much of the earlier disagreement about how batch size affects quality came from differences in how the learning rate and other settings were tuned at each batch size, and in the compute budgets assumed.
+
+## Why
+
+With plain SGD, a step's useful part is the learning rate times the true gradient; its noise is the learning rate times the gradient noise, whose size shrinks like one over the square root of the batch. Doubling the batch halves the noise variance, which leaves room to raise the learning rate before the noise does harm. Below the critical batch size, where noise is what limits progress, the best learning rate grows roughly in proportion to the batch, and two steps at batch B do about what one step at 2B does with twice the learning rate, the argument behind the linear scaling rule (Goyal et al., 2017); above it, curvature limits the step instead, and the best learning rate stops rising (McCandlish et al., 2018; <C id="critical-batch-size" />). Theory and practice have disagreed on the exact rule: Krizhevsky (2014) noted that theory suggests scaling the learning rate by the square root of the batch increase, while multiplying it by the increase worked best in his runs; Goyal et al. made the linear rule, with warmup, work up to batches of 8,192 images (<C id="learning-rate-warmup" />). For Adam, Malladi et al. (2022) derived a square-root rule instead, which also adjusts β₁, β₂ and ε.
+
+## The resolving picture
+
+<Figure kind="synthetic" caption="SGD on a noisy quadratic model (after Zhang et al., 2019), exact expected loss after a fixed budget of 65,536 examples, against the learning rate, for three batch sizes (computed on this site). Each batch has its own best learning rate (dots). At the smallest batch's best learning rate (dashed line), the larger batches look far worse than they are: tuned on its own, batch 64 nearly matches batch 4, at a much larger learning rate.">
+  <LrBatchCurves />
+</Figure>
+
+A fair comparison of batch sizes tunes the learning rate for each one, or at least scales it by a rule and checks around it. Only the tuned minima say what the batch size itself does; here, that batch 64 costs almost nothing and batch 1024 about four times the loss, because its best learning rate runs into the curvature limit (the ratios are in the note under the chart).
+
+## When the textbook claim still holds
+
+- **Small changes in batch size.** The scaling rules move the best learning rate by at most the same factor as the batch, and the loss is flat near its minimum, so a small change at a fixed learning rate costs far less than the mismatches above: in the figure's model, batch 80 kept at batch 64's best learning rate ends 15% above batch 80 retuned (see the note under the chart).
+- **When a scaling rule is applied.** Scaling the learning rate with the batch (linearly for SGD up to a point; by the square root for Adam, with β₁, β₂ and ε adjusted too, per Malladi et al.) keeps the comparison roughly fair; what fails is holding it fixed.
+- **Far above the critical batch size,** where the best learning rate has stopped rising because of curvature. There, holding it fixed costs little, though such batches waste data anyway (<C id="batch-size" />).
+
+## Watch out for
+
+- **Batch-size ablations at a fixed learning rate.** They report the combined effect of the batch and of a mistuned learning rate, and usually make large batches look worse than they are.
+- **Rules applied beyond their range.** Krizhevsky expected the linear rule to break down at larger batches than he tried, Goyal et al. saw accuracy fall beyond about 8K images per batch, and Shallue et al. found the best learning rate sometimes fell at very large batches.
+- **Forgetting the schedule.** Warmup and decay interact with batch size too; Goyal et al. needed a gradual warmup to use the large learning rates that large batches call for.
+- **Tuning at small scale and transferring both settings.** At scale the best batch and learning rate move with the compute budget too: DeepSeek fitted the best batch size as rising and the best learning rate as falling with compute (DeepSeek-AI, 2024), and width-dependent rules such as μP change the picture again (<C id="mup" />).
+
+## Evidence
+
+- Shallue et al. (2018), *Measuring the Effects of Data Parallelism on Neural Network Training*: the best effective learning rate across batch sizes, measured on many workloads; disagreement in earlier work traced largely to tuning and compute budgets.
+- McCandlish et al. (2018), *An Empirical Model of Large-Batch Training*: the critical batch size, and why the best learning rate saturates above it.
+- Krizhevsky (2014), *One weird trick for parallelizing convolutional neural networks*: square-root theory versus a linear rule in practice.
+- Goyal et al. (2017), *Accurate, Large Minibatch SGD*: the linear scaling rule with warmup, up to batches of 8,192, and the accuracy drop beyond them.
+- Malladi, Lyu, Panigrahi and Arora (2022), *On the SDEs and Scaling Rules for Adaptive Gradient Algorithms*: a square-root rule for Adam and RMSprop.
+- Zhang et al. (2019), *Which Algorithmic Choices Matter at Which Batch Sizes?*: the noisy quadratic model used in the figure.
+- DeepSeek-AI (2024), *DeepSeek LLM*: best batch size and learning rate fitted as power laws of compute.
+
+**Confidence: established.** That the best learning rate depends on the batch size is measured across many settings; the exact scaling rule depends on the optimizer and the regime.

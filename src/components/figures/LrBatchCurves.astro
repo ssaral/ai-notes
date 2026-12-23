@@ -1,0 +1,41 @@
+---
+// SGD on the noisy quadratic model (src/lib/toys.ts) with a fixed budget of
+// examples: final expected loss against the learning rate for three batch
+// sizes. Each batch has its own best learning rate (dots); the dashed line is
+// the best one for the smallest batch. Exact, not sampled.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { nqmLoss } from '../../lib/toys';
+
+const budget = 2 ** 16;
+const batches = [4, 64, 1024];
+const etas = Array.from({ length: 160 }, (_, k) => 10 ** (-3 + (k * Math.log10(1.99 / 1e-3)) / 159));
+const curves = batches.map((B) => etas.map((eta) => [eta, nqmLoss(budget / B, eta, B)] as [number, number]));
+// Best learning rate: the grid's minimum, refined on a fine grid between its neighbours.
+const bestFor = (B: number): [number, number] => {
+  let b = etas.map((eta) => [eta, nqmLoss(budget / B, eta, B)] as [number, number]).reduce((x, y) => (y[1] < x[1] ? y : x));
+  const [lo, hi] = [b[0] / 1.06, b[0] * 1.06];
+  for (let i = 0; i <= 400; i++) {
+    const eta = lo * (hi / lo) ** (i / 400);
+    const v = nqmLoss(budget / B, eta, B);
+    if (v < b[1]) b = [eta, v];
+  }
+  return b;
+};
+const best = batches.map(bestFor);
+// A small change: batch 80 kept at batch 64's best learning rate, against batch 80 retuned.
+const small = nqmLoss(budget / 80, best[1][0], 80) / bestFor(80)[1];
+const fixedEta = best[0][0];
+const atFixed = batches.map((B) => nqmLoss(budget / B, fixedEta, B));
+const series = [
+  ...batches.map((B, i) => ({ label: `batch ${B} (${(budget / B).toLocaleString('en-US')} steps)`, color: RUN_COLORS[i], points: curves[i] })),
+  { label: `best learning rate for batch ${batches[0]}`, color: '#8a867d', dashed: true, points: [[fixedEta, 1e-3], [fixedEta, 10]] as [number, number][] },
+];
+const g = (v: number) => (v < 0.1 ? v.toFixed(4) : v.toFixed(2));
+---
+
+<div>
+<LineChart series={series} xLabel="learning rate (log scale)" yLabel="loss after 65,536 examples" xLog yLog xDomain={[1e-3, 2]} yDomain={[1e-3, 10]} yTicks={[0.001, 0.01, 0.1, 1, 10]} width={560} height={300}
+  markers={best.map(([x, y], i) => ({ x, y, color: RUN_COLORS[i] }))} />
+<p class="fig-note">Each batch at its own best learning rate: {batches.map((B, i) => `batch ${B} ${g(best[i][1])} at ${best[i][0].toPrecision(2)}`).join('; ')}. Batch {batches[1]}’s best learning rate is {(best[1][0] / fixedEta).toFixed(1)} times batch {batches[0]}’s; batch {batches[2]}’s best loss is {(best[2][1] / best[0][1]).toFixed(1)} times batch {batches[0]}’s. Batch 80 at batch 64’s best learning rate ends {Math.round(100 * (small - 1))}% above batch 80 retuned. All three at batch {batches[0]}’s best ({fixedEta.toPrecision(2)}): {batches.map((B, i) => `${g(atFixed[i])}`).join(', ')}.</p>
+</div>
