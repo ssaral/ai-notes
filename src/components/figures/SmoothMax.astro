@@ -1,0 +1,18 @@
+---
+// Log-sum-exp of (x, 0) against max(x, 0): a smooth version of the maximum
+// that is never below it and at most log 2 above it. Exact.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const xs = Array.from({ length: 161 }, (_, i) => -4 + i * 0.05);
+const lse = (x: number) => Math.max(x, 0) + Math.log(1 + Math.exp(-Math.abs(x)));
+const series = [
+  { label: 'LSE(x, 0) = log(eˣ + 1)', color: RUN_COLORS[0], points: xs.map((x) => [x, lse(x)] as [number, number]) },
+  { label: 'max(x, 0)', color: RUN_COLORS[2], dashed: true, points: xs.map((x) => [x, Math.max(x, 0)] as [number, number]) },
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="x" yLabel="value" xDomain={[-4, 4]} yDomain={[0, 4.2]} xTicks={[-4, -2, 0, 2, 4]} yTicks={[0, 1, 2, 3, 4]} width={560} height={230} />
+  <p class="fig-note">The gap is largest at x = 0, where the two entries tie: log 2 = {Math.log(2).toFixed(3)}. At x = 4 it is {(lse(4) - 4).toFixed(4)}.</p>
+</div>
