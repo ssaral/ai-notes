@@ -3,7 +3,7 @@ id: lr-batch-scaling
 title: Scaling the learning rate with batch size
 summary: Why a bigger batch usually needs a bigger learning rate, and the linear and square-root rules of thumb.
 region: training-dynamics
-status: stub
+status: draft
 requires: [batch-size, learning-rate]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,111 @@ alternative_to: []
 tension: [lr-batch-coupling]
 threads: []
 aliases: []
-sources: []
+sources: [goyal-2017, krizhevsky-2014-weird-trick, malladi-2022-sde-scaling, shallue-2018, mccandlish-2018, zhang-2019-nqm]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import LrBatchCurves from '@/components/figures/LrBatchCurves.astro';
+
+## Why it exists
+
+Changing the batch size is one of the most common changes to a training recipe: more GPUs arrive, memory runs out, a run is scaled up. Every time, the learning rate tuned for the old batch is probably wrong for the new one, because a bigger batch gives a less noisy gradient and a less noisy gradient can take a bigger step (<C id="batch-size" />). Rather than search again from scratch, practitioners use rules of thumb that say how far to move the learning rate: in proportion to the batch for SGD (Krizhevsky, 2014; Goyal et al., 2017), and by its square root for Adam (Malladi et al., 2022). Both hold only up to a point.
+
+## Plain-words intuition
+
+Walking with a noisy compass. With a cheap compass you take small steps, so that a wrong reading does not take you far off course. Upgrade to a compass that is twice as reliable and you can stride further between readings. Past a certain point the compass is no longer the problem: the ground itself is uneven, and longer strides make you stumble whatever the compass says.
+
+Where the analogy breaks: for SGD the gain is more than the compass's accuracy alone suggests. Taking one step with a batch of 2B covers about the same ground as two steps at B, so the linear rule roughly keeps the progress per example unchanged.
+
+## Picture
+
+<Figure kind="synthetic" caption="SGD on a noisy quadratic model (after Zhang et al., 2019), exact expected loss after a fixed budget of 65,536 examples, against the learning rate, for three batch sizes (computed on this site; its curvatures and noise differ from the toy in the Minimal code, so its best learning rates differ too). Each batch has its own best learning rate (dots), further right for larger batches. At the smallest batch's best learning rate (dashed line), the larger batches look far worse than they are.">
+  <LrBatchCurves />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{SGD:}\;\; \ta{\eta'} = \ta{\eta}\cdot\frac{\tb{B'}}{\tb{B}}, \qquad \text{Adam:}\;\; \ta{\eta'} = \ta{\eta}\sqrt{\frac{\tb{B'}}{\tb{B}}},\;\; 1-\tc{\beta_i'} = (1-\tc{\beta_i})\,\frac{\tb{B'}}{\tb{B}}"
+  read="when the batch grows from B to B′, multiply SGD's learning rate by the same factor; for Adam, multiply the learning rate by its square root and move β₁ and β₂ further from 1 by the factor."
+  terms={[
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate tuned at the old batch size; η′ is the new one' },
+    { tex: 'B', symbol: 'B', meaning: 'the old batch size; B′ is the new one' },
+    { tex: '\\beta_i', symbol: 'β₁, β₂', meaning: "Adam's decay rates for its moment estimates (i = 1, 2), each adjusted the same way" },
+  ]}
+/>
+
+The linear rule's argument (Goyal et al., 2017): $k$ SGD steps at batch $B$ with learning rate $\eta$ move the parameters by $\eta$ times the sum of $k$ batch gradients. If the gradient changes little over those steps, one step at batch $kB$ with learning rate $k\eta$ moves them by the same amount. The square-root rule for Adam comes from matching the noise of the two runs in a continuous-time model of the optimizer (Malladi et al., 2022), which also adjusts $\epsilon$. Krizhevsky (2014) noted that theory suggested the square root even for SGD, yet multiplying by the batch factor worked best in his runs.
+
+**Worked example.** The code below finds the best learning rate for each batch size on a noisy quadratic, with the same budget of examples. From batch 1 to 4 it rises 4.01 times, from 4 to 16 3.94 times, from 16 to 64 3.79 times: close to linear. Then the curvature limit takes over: 3.13 times from 64 to 256 and only 1.84 times from 256 to 1,024, where the best loss is also 2.24 times that of batch 1.
+
+## What it does in training
+
+- **It turns a retune into a starting point.** After a batch change, scale the learning rate by the rule and search a little around it (<C id="hyperparameter-search" />), rather than starting a full search.
+- **Large jumps need warmup.** Goyal et al. trained ResNet-50 on ImageNet at batches of up to 8,192 images with the linear rule, but only with a gradual warmup from a small learning rate over the first epochs (<C id="learning-rate-warmup" />). Beyond about 8K images, accuracy fell.
+- **Every rule stops at the critical batch size.** There the step size is limited by the curvature of the loss rather than gradient noise, and the best learning rate levels off (<C id="critical-batch-size" />). Shallue et al. (2018) found across many models and datasets that the best learning rate tended to rise with the batch, but did not always follow a linear or square-root rule, and sometimes even fell at very large batches.
+- **Batch-size ramps need it too.** When a run grows its batch mid-way (<C id="batch-size-ramp" />), the same reasoning says whether the learning rate should change at the switch.
+
+## Reality check
+
+<RealityCheckNote id="lr-batch-coupling">
+Comparing batch sizes at one fixed learning rate mixes two effects: the batch itself and a learning rate tuned for a different batch. Retune for each batch, or at least scale by a rule, before drawing conclusions.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>A run with SGD at batch 256 used a learning rate of 0.1. What does the linear rule suggest at batch 2,048, and what else should change?</summary>
+
+0.8, eight times larger. Add or lengthen warmup so the run reaches that rate gradually, and check a few nearby values, since the rule may already be breaking down.
+</details>
+
+<details>
+<summary>An Adam run doubles its batch from 1M to 2M tokens with β₂ = 0.95. What does the square-root rule suggest?</summary>
+
+Multiply the learning rate by √2 ≈ 1.41, and double 1 − β₂ from 0.05 to 0.1, so β₂ = 0.9; likewise for β₁. ε is adjusted too, as Malladi et al.'s Definition 5.2 specifies.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+lam = np.logspace(-3, 0, 50)                     # curvatures of a noisy quadratic
+noise, budget = 0.5, 2 ** 16                    # gradient noise per example; examples seen
+
+def final_loss(eta, B):
+    a = (1 - eta * lam) ** 2                     # per-step shrink of the squared distance
+    c = eta ** 2 * noise * lam / B               # per-step noise added
+    n = budget // B                              # steps: a fixed budget of examples
+    x2 = a ** n * 1.0 + c * (1 - a ** n) / (1 - a)   # the recurrence, summed in closed form
+    return 0.5 * float(lam @ x2)
+
+etas = np.logspace(-3, np.log10(1.99), 400)     # above 2 the stiffest direction diverges
+best = {}
+for B in (1, 4, 16, 64, 256, 1024):
+    losses = [final_loss(e, B) for e in etas]
+    i = int(np.argmin(losses))
+    best[B] = etas[i]
+    print(B, 'best lr', round(etas[i], 3), 'loss', round(losses[i], 4))
+
+for a, b in ((1, 4), (4, 16), (16, 64), (64, 256), (256, 1024)):
+    print(f'batch x4 from {a}: best lr x{best[b] / best[a]:.2f}')
+print('best loss, batch 1024 / batch 1:', round(final_loss(best[1024], 1024) / final_loss(best[1], 1), 2))
+# 1 best lr 0.005 loss 0.0077
+# 4 best lr 0.02 loss 0.0077
+# 16 best lr 0.078 loss 0.0078
+# 64 best lr 0.297 loss 0.0081
+# 256 best lr 0.929 loss 0.0095
+# 1024 best lr 1.709 loss 0.0173
+# batch x4 from 1: best lr x4.01
+# batch x4 from 4: best lr x3.94
+# batch x4 from 16: best lr x3.79
+# batch x4 from 64: best lr x3.13
+# batch x4 from 256: best lr x1.84
+# best loss, batch 1024 / batch 1: 2.24
+```
