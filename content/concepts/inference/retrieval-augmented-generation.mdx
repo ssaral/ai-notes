@@ -4,7 +4,7 @@ title: Retrieval-augmented generation (RAG)
 summary: Fetch relevant documents and put them in the prompt so the model can draw on them.
 region: inference
 status: draft
-requires: [in-context-learning, contrastive-learning]
+requires: [in-context-learning]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -43,7 +43,7 @@ Where the analogy breaks: the "student" reads only the few pages the retriever h
 Lewis et al. (2020) treat the retrieved passage as a hidden choice and sum over the top few:
 
 <Eq
-  tex="\tc{P}(\ta{y} \mid \tb{x}) \approx \sum_{d\, \in\, \text{top-}\td{k_{\text{ret}}}(\tb{x})} \tc{P}(d \mid \tb{x})\; \tc{P}(\ta{y} \mid \tb{x}, d), \qquad \tc{P}(d \mid \tb{x}) \propto \exp\big(E(\tb{x}) \cdot E(d)\big)"
+  tex="\tc{P}(\ta{y} \mid \tb{x}) \approx \sum_{\text{doc}\, \in\, \text{top-}\td{k_{\text{ret}}}(\tb{x})} \tc{P}(\text{doc} \mid \tb{x})\; \tc{P}(\ta{y} \mid \tb{x}, \text{doc}), \qquad \tc{P}(\text{doc} \mid \tb{x}) \propto \exp\big(\text{enc}_q(\tb{x}) \cdot \text{enc}_p(\text{doc})\big)"
   read="the answer's probability mixes what the model would say given each retrieved passage, weighted by how relevant the retriever finds that passage; relevance is a dot product of embeddings."
   terms={[
     { tex: 'y', symbol: 'y', meaning: 'the answer' },
@@ -53,15 +53,15 @@ Lewis et al. (2020) treat the retrieved passage as a hidden choice and sum over 
   ]}
 />
 
-Here d is a passage and E an encoder that maps text to a vector, trained so that questions land near the passages that answer them (<C id="contrastive-learning" />). In many systems the sum is replaced by simply putting all k_ret passages into one prompt.
+Here doc is a passage, and enc_q and enc_p are two encoders, one for questions and one for passages, that map text to vectors, trained so that questions land near the passages that answer them (<C id="contrastive-learning" />). In Lewis et al. (2020) the passage encoder and its index stay fixed while the question encoder is fine-tuned, so the index never has to be rebuilt. In many systems the sum is replaced by simply putting all k_ret passages into one prompt.
 
 **Worked example.** In the code below, five passages are indexed with a toy encoder. For "When was the Eiffel Tower completed?" the two closest are the passage giving the year (similarity 0.65) and another passage about the tower (0.35); both go into the prompt.
 
 ## What it does at inference
 
 - **Fresh, private and citable knowledge** without retraining: the index can be updated daily, restricted per user, and the passages shown as sources.
-- **Retrieval quality caps answer quality.** Dense retrievers trained on question-passage pairs beat the classic keyword method BM25 by 9 to 19 points in top-20 retrieval accuracy (Karpukhin et al., 2020); many systems combine both and rerank.
-- **Position in the prompt matters.** Liu et al. (2023) found models use information best when it is at the start or end of a long context and worst in the middle, even for long-context models (<C id="long-context" />).
+- **Retrieval quality caps answer quality.** Dense retrievers trained on question-passage pairs beat the classic keyword method BM25 by 9 to 19 points in top-20 retrieval accuracy on four of five open-domain QA datasets (Karpukhin et al., 2020); on SQuAD, whose questions were written while looking at the passage and so share its words, BM25 won; many systems combine both and rerank.
+- **Position in the prompt matters.** Liu et al. (2023) found that the models they tested often used information best when it was at the start or end of a long context and worst in the middle, even long-context models (<C id="long-context" />).
 - **Not a cure for hallucination.** The model can ignore a passage, mix it with what it remembers, or answer confidently when nothing relevant was retrieved. Asking it to cite passages and checking the citations helps.
 - **Retrieval as a tool.** Agents decide for themselves when to search and what to search for, rather than retrieving once per question (<C id="tool-use" />).
 

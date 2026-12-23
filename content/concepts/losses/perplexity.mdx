@@ -55,7 +55,7 @@ Where the analogy breaks: the average is geometric, taken over probabilities, so
 
 A model that spreads probability evenly over a vocabulary of V tokens has perplexity exactly V; a perfect model has 1. To compare models with different tokenizers, divide the total loss by the number of bytes instead of tokens: bits per byte = (tokens ÷ bytes) × L ÷ ln 2. The Pile paper reports this as its preferred metric because it does not depend on the tokenizer (Gao et al., 2020).
 
-**Worked example.** A loss of 2.0 nats per token is a perplexity of 7.39. With the Pile's 0.29335 GPT-2 tokens per byte, it is 0.846 bits per byte. For comparison, Shannon (1951) estimated that people predicting English letter by letter reach about one bit per letter once long-range context is used.
+**Worked example.** A loss of 2.0 nats per token is a perplexity of 7.39. For a model using GPT-2's tokenizer and evaluated on the Pile (0.29335 tokens per byte), it is 0.846 bits per byte. Shannon (1951) estimated that people predicting English letter by letter, on a 27-symbol alphabet (letters and space), reach between about 0.6 and 1.3 bits per letter with 100 letters of context; that is a different alphabet and text, so the two numbers are not directly comparable.
 
 ## What it does in training
 
@@ -73,7 +73,7 @@ Within one recipe, lower loss reliably means a better model. Across tokenizers, 
 <details>
 <summary>Model A has perplexity 12 on a test set and model B 15. Can you conclude A is better?</summary>
 
-Only if they use the same tokenizer and the same text. If B's tokenizer packs more bytes into each token, B could be the better predictor of the text. Compare bits per byte, then check the tasks you care about.
+Only if they use the same tokenizer, the same text and the same context length. If B's tokenizer packs more bytes into each token, B could be the better predictor of the text. Compare bits per byte, then check the tasks you care about.
 </details>
 
 <details>
