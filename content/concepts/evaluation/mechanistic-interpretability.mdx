@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: [residual-stream]
 aliases: [mech-interp, circuits, activation-patching, causal-tracing, interpretability]
-sources: [elhage-2021-framework, wang-2022-ioi, meng-2022-rome, elhage-2022-superposition]
+sources: [elhage-2021-framework, wang-2022-ioi, meng-2022-rome, elhage-2022-superposition, olsson-2022-induction]
 last_reviewed: 2026-12-18
 ---
 
@@ -34,7 +34,7 @@ Where the analogy breaks: a compiled program stores one variable per memory loca
 
 ## Picture
 
-<Figure caption="The residual-stream view (Elhage et al., 2021): one vector per position runs from the embedding to the unembedding; each attention head and MLP reads it through a linear map and adds its output back. Because the contributions add, the effect of one component can be isolated." kind="sketch">
+<Figure caption="The residual-stream view (Elhage et al., 2021): one vector per position runs from the embedding to the unembedding; each attention head and MLP reads it through a linear map and adds its output back. Because the contributions add (setting layer norm aside), each component's direct contribution to the output can be isolated; its total effect, which passes through later components, needs patching." kind="sketch">
   <ResidualStreamSketch />
 </Figure>
 
@@ -43,24 +43,24 @@ Where the analogy breaks: a compiled program stores one variable per memory loca
 The main test of a claim is causal: run the model on a clean input and on a corrupted one, then copy one component's clean output into the corrupted run.
 
 <Eq
-  tex="\text{effect of component } c = \frac{\tb{F}\big(\text{corrupted run with } c \text{ patched to its clean value}\big) - \tb{F}(\text{corrupted})}{\tb{F}(\text{clean}) - \tb{F}(\text{corrupted})}"
+  tex="\text{effect of component } c = \frac{\ta{F}\big(\text{corrupted run with } c \text{ patched to its clean value}\big) - \ta{F}(\text{corrupted})}{\ta{F}(\text{clean}) - \ta{F}(\text{corrupted})}"
   read="the share of the clean behaviour that comes back when only this component's output is restored. Near 1: the component carries the information; near 0: it does not."
   terms={[
     { tex: 'F', symbol: 'F(·), x′', meaning: 'the output being explained, such as the logit of the correct answer' },
   ]}
 />
 
-This is activation patching. Meng et al. (2022) used a version of it, restoring clean activations in a run with a corrupted subject, to locate where GPT models recall facts: in middle-layer feed-forward modules at the subject's tokens.
+This is activation patching. Meng et al. (2022) used a version of it, restoring clean activations in a run with a corrupted subject, to locate where GPT-2 XL recalls facts (with checks on GPT-J): in middle-layer feed-forward (MLP) modules at the last token of the subject.
 
 **Worked example.** In the code below, a toy model adds the outputs of two heads and an MLP. Patching head A's clean output into the corrupted run restores 71.7% of the difference, the MLP 28.3%, head B nothing: the behaviour runs through head A and the MLP.
 
 ## What it is used for
 
-- **Circuits for specific behaviours.** Wang et al. (2022) explained how GPT-2 small completes sentences like "When Mary and John went to the store, John gave a drink to" with "Mary": a circuit of 26 attention heads in 7 classes, checked for faithfulness, completeness and minimality.
-- **Known mechanisms.** Induction heads, which copy what followed an earlier occurrence of the current token, are the best-understood circuit and a mechanism behind in-context learning (<C id="induction-heads" />).
+- **Circuits for specific behaviours.** Wang et al. (2022) explained how GPT-2 small completes sentences like "When Mary and John went to the store, John gave a drink to" with "Mary": a circuit of 26 attention heads in 7 classes, checked for faithfulness, with some gaps remaining, completeness and minimality.
+- **Known mechanisms.** Induction heads, which copy what followed an earlier occurrence of the current token, are among the most studied circuits, and Olsson et al. (2022) argue they are a mechanism behind much of in-context learning (<C id="induction-heads" />).
 - **Features at scale.** Sparse autoencoders split activations into many interpretable features, which can then be traced, ablated or amplified (<C id="sparse-autoencoders" />).
 - **Cheaper relatives.** Probes and the logit lens ask what is represented where, without a full mechanism (<C id="probing" />, <C id="logit-lens" />); gradient-based attribution assigns credit approximately (<C id="attribution-methods" />).
-- **Safety and debugging.** The hope is to detect undesirable reasoning or memorized shortcuts from the inside, not only from outputs; the methods are still far from covering a whole frontier model.
+- **Safety and debugging.** The hope is to detect undesirable reasoning or memorized shortcuts from the inside, not only from outputs; as of the papers cited here (2021–2024), the methods explain only parts of large models.
 
 <Deeper title="Why superposition makes this hard">
 
@@ -73,7 +73,7 @@ If each neuron meant one thing, reading a model would be a matter of labelling n
 <details>
 <summary>Why patch from the clean run into the corrupted run, rather than just switching a component off?</summary>
 
-Switching a component off (setting its output to zero) puts the model in a state it never saw in training, so the result may reflect that oddity rather than the component's role. Patching replaces the output with a realistic value from another input and changes only the information it carries.
+Switching a component off (setting its output to zero) puts the model in a state it never saw in training, so the result may reflect that oddity rather than the component's role. Patching replaces the output with a realistic value from another input and changes only the information it carries. A middle ground, used by Wang et al., is mean ablation: replacing the output with its average over a reference set of inputs.
 </details>
 
 <details>
@@ -100,7 +100,7 @@ cache = {}
 y_clean, y_bad = model(clean, cache=cache), model(corrupted)
 for name, value in cache.items():                       # patch the clean value into the corrupted run
     recovered = (model(corrupted, patch=(name, value)) - y_bad) / (y_clean - y_bad)
-    print(name, round(float(recovered), 3))            # head A 0.717 / head B 0.0 / MLP 0.283
+    print(name, round(float(recovered), 3))            # head A 0.717 / head B 0.0 / MLP 0.283 (shares add to 1 only because these toy parts don't interact)
 ```
 
 Libraries such as TransformerLens and nnsight expose hooks on every head and MLP, which is what activation patching needs.

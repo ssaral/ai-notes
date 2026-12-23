@@ -8,11 +8,10 @@ requires: [backpropagation, gradient]
 fixes: []
 same_idea_as: []
 generalizes: []
-alternative_to: [mechanistic-interpretability]
 tension: []
 threads: []
 aliases: [saliency-maps, integrated-gradients, gradient-times-input, feature-attribution, attribution-patching]
-sources: [simonyan-2013-saliency, sundararajan-2017-ig, adebayo-2018-sanity, meng-2022-rome]
+sources: [simonyan-2013-saliency, sundararajan-2017-ig, adebayo-2018-sanity, meng-2022-rome, syed-2023-attribution-patching]
 last_reviewed: 2026-12-18
 ---
 
@@ -24,7 +23,7 @@ import AttributionBars from '@/components/figures/AttributionBars.astro';
 
 ## Why it exists
 
-"Which words in the prompt made the model say that?" is the most common question asked of a model's internals, and the cheapest answers use the gradient. Backpropagation already computes how sensitive the output is to every input and every internal activation (<C id="backpropagation" />). Simonyan et al. (2013) turned this into saliency maps, from the gradient of a class score with respect to the input image. The same idea, with refinements, assigns credit to tokens, neurons, heads or features, and is the fast approximation that more careful causal methods are checked against (<C id="mechanistic-interpretability" />).
+"Which words in the prompt made the model say that?" is the most common question asked of a model's internals, and the cheapest answers use the gradient. Backpropagation already computes how sensitive the output is to every input and every internal activation (<C id="backpropagation" />). Simonyan et al. (2013) turned this into saliency maps, from the gradient of a class score with respect to the input image. The same idea, with refinements, assigns credit to tokens, neurons, heads or features, and is the fast approximation that is then checked with more careful causal methods (<C id="mechanistic-interpretability" />).
 
 ## Plain-words intuition
 
@@ -44,7 +43,7 @@ Integrated gradients (Sundararajan et al., 2017) averages the gradient along the
 
 <Eq
   tex="\mathrm{IG}_i(\tb{x}) = (\tb{x}_i - \tc{x'_i}) \int_0^1 \frac{\partial \ta{F}\big(\tc{x'} + u\,(\tb{x} - \tc{x'})\big)}{\partial \tb{x}_i}\, du"
-  read="the credit for input i is how far it moved from the baseline, times its average sensitivity along the way. The credits always add up to F(x) − F(x′)."
+  read="the credit for input i is how far it moved from the baseline, times its average sensitivity along the way. The credits add up to F(x) − F(x′) (exactly for the integral, approximately with finite steps)."
   terms={[
     { tex: 'F', symbol: 'F(·), x′', meaning: 'the output being explained, such as one logit' },
     { tex: 'x', symbol: 'x', meaning: 'the input, for example token embeddings' },
@@ -52,15 +51,15 @@ Integrated gradients (Sundararajan et al., 2017) averages the gradient along the
   ]}
 />
 
-Sundararajan et al. derived it from two axioms that plain gradients break: sensitivity (an input that changes the output must get some credit) and implementation invariance (two networks computing the same function get the same attributions). It needs no change to the network, only repeated gradient calls.
+Sundararajan et al. derived it from two axioms: sensitivity (if an input and the baseline differ in one feature and give different outputs, that feature gets some credit), which plain gradients break, and implementation invariance (two networks computing the same function get the same attributions), which gradients satisfy but some other methods, such as DeepLift and LRP, do not. It needs no change to the network, only repeated gradient calls.
 
 **Worked example.** In the code below, gradient × input at (1, 1) gives credits of 0 and 0 though the output is 1. Integrated gradients with 1,000 steps gives 0.5 and 0.5, which sum to F(x) − F(0) = 1.
 
 ## What it is used for
 
 - **Token attributions.** Highlighting which prompt tokens most affect an answer, for debugging prompts and spotting shortcuts.
-- **Approximating patching.** Gradients give a first-order estimate of what activation patching would show for every component at once, at the cost of one backward pass. The most important components can then be checked by actually patching them, the causal approach Meng et al. (2022) used to locate factual recall.
-- **Sanity checks first.** Adebayo et al. (2018) found that some saliency methods are independent of both the model and the data: their maps barely change when the weights are randomized. A method that fails that test cannot be explaining the model.
+- **Approximating patching.** Gradients give a first-order estimate of what activation patching would show for every component at once (attribution patching), at the cost of two forward passes and one backward pass (Syed et al., 2023); the estimate can be poor where activations change a lot. The most important components can then be checked by actually patching them, the causal approach Meng et al. (2022) used to locate factual recall.
+- **Sanity checks first.** Adebayo et al. (2018) found that some saliency methods, such as guided backpropagation, barely change when the weights are randomized or the model is retrained on shuffled labels, while plain gradients pass these tests. A method that fails that test cannot be explaining the model.
 - **Choosing the baseline matters.** Integrated gradients credits differences from the baseline; a zero embedding, a padding token or a neutral sentence answer slightly different questions.
 
 <Deeper title="Attribution is not explanation">
