@@ -3,7 +3,7 @@ id: positional-information
 title: Why attention needs positions
 summary: Self-attention alone ignores word order, so position must be added somehow.
 region: attention
-status: stub
+status: draft
 requires: [self-attention]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,105 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [positional-encoding, position-embeddings]
+sources: [vaswani-2017, shaw-2018-relative, haviv-2022, raffel-2020-t5, press-2022-alibi, su-2021-roformer, touvron-2023-llama, openai-gpt2-code]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import PermutationOutputs from '@/components/figures/PermutationOutputs.astro';
+
+## Why it exists
+
+An <C id="rnn" /> knows word order for free, because it reads one token after another. <C id="self-attention" /> does not read in order at all: every token scores every other by comparing their vectors, and nothing in that comparison says which came first. In self-attention without a mask, "dog bites man" and "man bites dog" give "dog" exactly the same output. Almost every transformer therefore adds information about position, and how to add it has become a design choice of its own (Vaswani et al., 2017).
+
+## Plain-words intuition
+
+A meeting where people speak by passing notes into a bowl. Everyone reads every note and weighs each by how relevant it seems, but the notes carry no time stamps, so nobody can tell which was written first. To recover the order, each note needs something written on it: a time stamp (an absolute position), or, on every pair of notes, how far apart they were written (a relative position).
+
+Where the analogy breaks: in a causal language model the bowl is not quite orderless. Each token sees only the notes written before it, so how many notes it can see already hints at its position (<C id="causal-masking" />).
+
+## Picture
+
+<Figure kind="synthetic" caption="The output of one attention layer for “dog”, in two sentences with the same words in a different order. Without positions the two outputs are the same up to rounding error; with sinusoidal positions added to the embeddings, they differ.">
+  <PermutationOutputs />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\mathrm{Attn}(\ta{\Pi} X) = \ta{\Pi}\, \mathrm{Attn}(X)"
+  read="reorder the input tokens, and self-attention without a mask or positions returns exactly the same outputs, reordered the same way."
+  terms={[
+    { tex: '\\Pi', symbol: 'Π', meaning: 'a permutation matrix: it reorders the rows (tokens) of whatever it multiplies' },
+  ]}
+/>
+
+This holds because every step treats tokens alike: the projections act on each row separately, the scores compare every pair the same way, and the softmax and weighted sum do not care which row is which. Self-attention is a function of a *set* of tokens. (With the causal mask the equation no longer holds exactly, because the mask itself depends on position.)
+
+There are three families of fixes, each a page of its own:
+
+- **Absolute positions added to the input:** a vector for each position, added to the token embedding, either fixed sinusoids (<C id="sinusoidal-positional-encoding" />) or learned, one per position (GPT-2's choice, in OpenAI's released code).
+- **Relative positions inside attention:** a term in each score that depends on the distance between query and key (<C id="relative-position" />), such as T5's learned biases (Raffel et al., 2020) and ALiBi's fixed penalties (Press et al., 2021).
+- **Rotations:** RoPE rotates queries and keys by angles proportional to their positions, so their dot product depends on position only through the distance between them (<C id="rope" />; Su et al., 2021). Llama uses it (Touvron et al., 2023), as do many open models since.
+
+**Worked example.** In the picture, the output for "dog" differs between the two orders by about 10⁻¹⁶ without positions, which is rounding error, and by up to 0.69 with sinusoids added (the note under the figure). The Minimal code shows the same with np.allclose checks.
+
+<Deeper title="Can a causal model do without any positions?">
+
+Haviv et al. (2022) trained causal language models with no positional encoding at all and found them competitive with models that had one; probes recovered absolute position from their hidden states. The likely source is the mask: position $i$ averages over $i$ tokens, and that count leaves a trace. Bidirectional models such as BERT have no such cue and do need positions.
+
+</Deeper>
+
+## What it does in training
+
+- **The choice matters most for long inputs.** A learned absolute position table has no entry beyond the longest position seen in training. ALiBi was designed to run on longer inputs than it was trained on (Press et al., 2021), and RoPE models are commonly extended to longer contexts with some further training (<C id="long-context" />).
+- **Absolute schemes put position into the token vector itself,** so every later layer carries it along; T5's biases, ALiBi and RoPE touch only the attention scores. (Shaw et al. also added a distance term to the values, but found it could be dropped without loss.)
+- **Translation quality was an early test.** Shaw et al. (2018) found relative positions improved BLEU over absolute ones by 1.3 on English–German and 0.3 on English–French for their big model (0.3 and 0.5 for the base model), and that adding both gave no further gain.
+
+## Check yourself
+
+<details>
+<summary>Without positions or a mask, does the output for "man" change between "dog bites man" and "man bites dog"?</summary>
+
+No. Each output depends only on the set of tokens, and the two sentences have the same set. Only the row where it appears moves.
+</details>
+
+<details>
+<summary>Does a feed-forward block need position information?</summary>
+
+No. It acts on each token's vector separately, so it is blind to order by design. Only attention mixes tokens, so only attention needs to know where they are.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+d = 8
+emb = {w: rng.normal(size=d) for w in ["dog", "bites", "man"]}
+W_Q, W_K, W_V = (rng.normal(size=(d, d)) / np.sqrt(d) for _ in range(3))
+
+def attn(X):                                       # one self-attention layer, no mask
+    S = (X @ W_Q) @ (X @ W_K).T / np.sqrt(d)
+    A = np.exp(S - S.max(1, keepdims=True)); A /= A.sum(1, keepdims=True)
+    return A @ (X @ W_V)
+
+def pos(p):                                        # sinusoidal encoding of position p
+    i = np.arange(d) // 2
+    a = p / 10000 ** (2 * i / d)
+    return np.where(np.arange(d) % 2 == 0, np.sin(a), np.cos(a))
+
+for add_pos in [False, True]:
+    outs = []
+    for order in (["dog", "bites", "man"], ["man", "bites", "dog"]):
+        X = np.stack([emb[w] + (pos(p) if add_pos else 0) for p, w in enumerate(order)])
+        outs.append(attn(X)[order.index("dog")])
+    print(add_pos, np.allclose(outs[0], outs[1]))  # False True, then True False
+```
+
+Positions are usually added in the model's embedding step: `h = tok_emb(ids) + pos_emb(positions)` for learned absolute positions.

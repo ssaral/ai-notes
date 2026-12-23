@@ -1,0 +1,66 @@
+---
+// Self-attention ignores order: the output for "dog" is identical in "dog
+// bites man" and "man bites dog" until positions are added. Random 8-number
+// embeddings and projections (seeded), one attention layer, no mask.
+import { RUN_COLORS } from '../../lib/palette';
+import { gaussian, mulberry32 } from '../../lib/datapipe';
+import { softmax, sinusoid } from '../../lib/transformer';
+
+const d = 8;
+const r = mulberry32(11);
+const emb: Record<string, number[]> = Object.fromEntries(['dog', 'bites', 'man'].map((w) => [w, Array.from({ length: d }, () => gaussian(r))]));
+const mat = () => Array.from({ length: d }, () => Array.from({ length: d }, () => gaussian(r) / Math.sqrt(d)));
+const [Wq, Wk, Wv] = [mat(), mat(), mat()];
+const mul = (x: number[], W: number[][]) => W[0].map((_, j) => x.reduce((s, xi, i) => s + xi * W[i][j], 0));
+function attend(X: number[][]) {
+  const Q = X.map((x) => mul(x, Wq));
+  const K = X.map((x) => mul(x, Wk));
+  const V = X.map((x) => mul(x, Wv));
+  return Q.map((q) => {
+    const w = softmax(K.map((k) => k.reduce((s, ki, i) => s + ki * q[i], 0) / Math.sqrt(d)));
+    return V[0].map((_, j) => V.reduce((s, v, t) => s + w[t] * v[j], 0));
+  });
+}
+const orders = [['dog', 'bites', 'man'], ['man', 'bites', 'dog']];
+const out = (withPos: boolean) =>
+  orders.map((o) => {
+    const X = o.map((w, p) => (withPos ? emb[w].map((v, j) => v + sinusoid(p, d)[j]) : emb[w]));
+    return attend(X)[o.indexOf('dog')];
+  });
+const panels = [
+  { title: 'No positions: identical up to rounding', vals: out(false) },
+  { title: 'Sinusoidal positions added: different', vals: out(true) },
+];
+const maxDiff = (v: number[][]) => Math.max(...v[0].map((x, j) => Math.abs(x - v[1][j])));
+const W = 560;
+const H = 120;
+const bw = 11;
+const y0 = 60;
+const sc = 22;
+---
+
+<div>
+  <svg viewBox={`0 0 ${W} ${2 * H + 10}`} width="100%" role="img" aria-label="The output vector for dog in two word orders, without and with positional information">
+    {panels.map((p, k) => (
+      <g transform={`translate(0 ${k * (H + 10)})`}>
+        <text x="8" y="16" class="fig-panel-title">{p.title}</text>
+        <line x1="40" x2={W - 10} y1={y0} y2={y0} class="fig-grid" />
+        {p.vals[0].map((_, j) => (
+          <g>
+            {[0, 1].map((o) => {
+              const v = p.vals[o][j];
+              const h = Math.min(45, Math.abs(v) * sc);
+              return <rect x={50 + j * 62 + o * (bw + 2)} y={v >= 0 ? y0 - h : y0} width={bw} height={Math.max(1, h)} fill={RUN_COLORS[o]} />;
+            })}
+            <text x={50 + j * 62 + bw} y={H - 8} text-anchor="middle" class="fig-tick">{`f${j + 1}`}</text>
+          </g>
+        ))}
+      </g>
+    ))}
+  </svg>
+  <ul class="fig-legend">
+    <li><span class="swatch" style={`background:${RUN_COLORS[0]}`}></span>“dog bites man”</li>
+    <li><span class="swatch" style={`background:${RUN_COLORS[1]}`}></span>“man bites dog”</li>
+  </ul>
+  <p class="fig-note">Largest difference between the two outputs for “dog”, over its 8 features: {maxDiff(panels[0].vals).toExponential(1)} without positions, {maxDiff(panels[1].vals).toFixed(2)} with them.</p>
+</div>
