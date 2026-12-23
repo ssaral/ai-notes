@@ -3,7 +3,7 @@ id: scaled-dot-product-attention
 title: Scaled dot-product attention
 summary: Compare queries and keys by dot product, divide by the square root of their width, then softmax.
 region: attention
-status: stub
+status: draft
 requires: [query-key-value, expectation-variance]
 fixes:
 - node: attention-mechanism
@@ -13,6 +13,107 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [softmax-temperature]
-aliases: []
-sources: []
+aliases: [sdpa]
+sources: [vaswani-2017, dao-2022-flashattention]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import SoftmaxSaturation from '@/components/figures/SoftmaxSaturation.astro';
+import AttentionExplorer from '@/widgets/AttentionExplorer';
+
+## Why it exists
+
+Comparing a query with a key by dot product is cheap: all the scores for a sequence come out of one matrix product. But the size of a dot product grows with the width of the vectors. With wide heads, a few scores end up far larger than the rest, the softmax puts nearly all the weight on one key, and much less gradient flows back through it, so attention learns slowly. Vaswani et al. (2017) suspected this and fixed it with one division: by $\sqrt{d_k}$, the square root of the query and key width.
+
+## Plain-words intuition
+
+Adding up more numbers makes bigger totals. A score built from 1,024 matching products swings far more than one built from 4, so the same softmax that gives a gentle preference on narrow vectors gives a hard winner-takes-all choice on wide ones. Dividing by the square root of the width undoes exactly that growth, so the scores have the same spread at any width.
+
+Where the analogy breaks: the division only fixes the scale at the start of training, when queries and keys are close to random. Training is free to make scores larger again where a sharp choice helps, by growing the projection weights.
+
+## Picture
+
+<Figure kind="synthetic" caption="How strongly the attention weights respond to a change in the scores, for random queries and keys. Unscaled, the response collapses as heads get wider, because the softmax saturates; divided by √d_k it stays the same at every width.">
+  <SoftmaxSaturation />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\mathrm{Attention}(\ta{\mathbf{Q}}, \ta{\mathbf{K}}, \ta{\mathbf{V}}) = \mathrm{softmax}\!\left(\frac{\ta{\mathbf{Q}}\ta{\mathbf{K}}^{\top}}{\sqrt{\tb{d_k}}}\right)\ta{\mathbf{V}}, \qquad \mathrm{Var}(\mathbf{q}\cdot\mathbf{k}) = \tb{d_k}"
+  read="score every query against every key by dot product, divide by the square root of their width, turn each row into weights with a softmax, and blend the values."
+  terms={[
+    { tex: '\\mathbf{Q}, \\mathbf{K}, \\mathbf{V}', symbol: '𝐐, 𝐊, 𝐕', meaning: 'queries, keys and values, one row per token' },
+    { tex: 'd_k', symbol: 'd', meaning: 'the width of each query and key; a dot product of d_k independent unit-variance products has variance d_k' },
+  ]}
+/>
+
+The second equation is the reason for the first. If a query and a key have independent entries with mean 0 and variance 1, each product $q_m k_m$ has variance 1, and the sum of $d_k$ of them has variance $d_k$, so its typical size is $\sqrt{d_k}$ (Vaswani et al., 2017, footnote 4; <C id="expectation-variance" />). Dividing by $\sqrt{d_k}$ brings the variance back to 1 at any width.
+
+**Worked example.** At $d_k = 128$, typical in today's large models, raw scores between random vectors have a standard deviation of about 11.3; after the division, about 1. The Minimal code below measures 11.3 and 1.00 over 10,000 random pairs.
+
+<Deeper title="It is a temperature, and a fixed one">
+
+Dividing scores by $\sqrt{d_k}$ is the same as a softmax temperature $\tau = \sqrt{d_k}$ (<C id="softmax" />). It is fixed by the width, not learned, because its job is only to make the starting scale independent of width. Production kernels compute exactly this formula, just in blocks that never store the full score matrix (<C id="flash-attention" />; Dao et al., 2022).
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="What happens to the attention weights without the division?"
+  tryThis="With random vectors, turn 'divide by √dₖ' off and raise the width: every row snaps onto one key. Turn it back on and the rows stay spread out."
+  fidelity="real"
+>
+  <AttentionExplorer client:visible random />
+</WidgetFrame>
+
+- **Saturated attention trains slowly or not at all.** Once one weight is near 1 and the rest near 0, small changes to the scores barely change the weights, so the queries and keys get almost no gradient. Unscaled dot products made this worse the wider the head.
+- **Vaswani et al. suspected exactly this** as the reason unscaled dot-product attention fell behind additive attention for large $d_k$ (as Britz et al. had found), while the two matched for small $d_k$.
+- **The division sets the scale only at the start.** As training grows the projection weights, scores can become large again; the division does not prevent that, it only stops the width alone from causing it.
+
+## Check yourself
+
+<details>
+<summary>A model doubles its head width from 64 to 128. By how much does the typical size of an unscaled score grow?</summary>
+
+By √2, about 1.41: the standard deviation goes from √64 = 8 to √128 ≈ 11.3. Dividing by √d_k cancels that growth.
+</details>
+
+<details>
+<summary>Why the square root of d_k, and not d_k itself?</summary>
+
+The spread of a sum of d_k independent terms grows like √d_k, not d_k. Dividing by d_k would overcorrect: wide heads would get ever flatter scores, and attention would drift toward a plain average.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+for d_k in [4, 64, 128, 1024]:
+    q = rng.normal(size=(10_000, d_k))
+    k = rng.normal(size=(10_000, d_k))
+    s = (q * k).sum(1)                                     # 10,000 raw dot products
+    print(d_k, round(s.std(), 1), round((s / np.sqrt(d_k)).std(), 2))
+# 4 2.0 1.0
+# 64 8.1 1.01
+# 128 11.3 1.0
+# 1024 32.0 1.0
+
+def attention(Q, K, V):
+    S = Q @ K.T / np.sqrt(Q.shape[-1])                     # scaled scores, [T, T]
+    W = np.exp(S - S.max(-1, keepdims=True)); W /= W.sum(-1, keepdims=True)
+    return W @ V
+
+Q, K, V = (rng.normal(size=(5, 128)) for _ in range(3))
+print(attention(Q, K, V).shape)                            # (5, 128)
+```
+
+In PyTorch: `torch.nn.functional.scaled_dot_product_attention(Q, K, V)`, which picks a fused kernel such as FlashAttention when it can.

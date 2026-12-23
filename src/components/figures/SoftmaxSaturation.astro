@@ -1,0 +1,25 @@
+---
+// Why scores are divided by √d_k, seen through the gradient: for random
+// unit-variance queries and keys and 16 keys per query, the mean size of the
+// softmax's Jacobian ‖diag(p) − p pᵀ‖ (how strongly the attention weights
+// respond to a change in the scores) against head width, with and without the
+// division. Monte Carlo, 400 seeded trials per width.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { saturation, softmaxGradNorm } from '../../lib/transformer';
+
+const widths = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
+const pts = saturation(widths);
+const even = softmaxGradNorm(Array(16).fill(1 / 16));
+const series = [
+  { label: 'scores q·k (unscaled)', color: RUN_COLORS[2], points: pts.map((p) => [p.dk, p.unscaled] as [number, number]) },
+  { label: 'scores q·k / √d_k', color: RUN_COLORS[0], points: pts.map((p) => [p.dk, p.scaled] as [number, number]) },
+  { label: 'all 16 weights equal', color: '#8a867d', dashed: true, points: [[2, even], [1024, even]] as [number, number][] },
+];
+const at = (dk: number) => pts.find((p) => p.dk === dk)!;
+---
+
+<div>
+  <LineChart series={series} xLabel="head width d_k" yLabel="gradient size through the softmax" xLog xDomain={[2, 1024]} yDomain={[0, 0.4]} xTicks={[2, 8, 32, 128, 512]} yTicks={[0, 0.1, 0.2, 0.3, 0.4]} width={560} height={280} />
+  <p class="fig-note">Unscaled: {at(2).unscaled.toFixed(2)} at d_k = 2, {at(128).unscaled.toFixed(2)} at 128, {at(1024).unscaled.toFixed(3)} at 1,024. Scaled: {at(2).scaled.toFixed(2)} to {at(1024).scaled.toFixed(2)} at every width. With all weights equal it would be {even.toFixed(2)}.</p>
+</div>
