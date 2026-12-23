@@ -1,0 +1,31 @@
+---
+// Sinusoidal positional encodings (Vaswani et al., 2017) for 64 positions and
+// d = 64: a heatmap of the encoding matrix, and the dot product between the
+// encodings of two positions against their distance.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { sinusoid, sinusoidSimilarity } from '../../lib/transformer';
+
+const d = 64;
+const P = 64;
+const M = Array.from({ length: P }, (_, p) => sinusoid(p, d));
+const cell = 6;
+const left = 36;
+const top = 10;
+const color = (v: number) => (v >= 0 ? `rgba(78,121,167,${v.toFixed(3)})` : `rgba(225,87,89,${(-v).toFixed(3)})`);
+const ks = Array.from({ length: 129 }, (_, k) => k);
+const series = [{ label: 'PE(p) · PE(p + k), d = 64', color: RUN_COLORS[0], points: ks.map((k) => [k, sinusoidSimilarity(k, d)] as [number, number]) }];
+const s = (k: number) => sinusoidSimilarity(k, d);
+---
+
+<div>
+  <p class="fig-panel-title">The encoding matrix: one row per position, one column per dimension (blue +1, red −1)</p>
+  <svg viewBox={`0 0 ${left + d * cell + 10} ${top + P * cell + 30}`} width="100%" style={`max-width:${left + d * cell + 60}px`} role="img" aria-label="Heatmap of sinusoidal positional encodings for 64 positions and 64 dimensions">
+    {M.map((row, p) => row.map((v, j) => <rect x={left + j * cell} y={top + p * cell} width={cell} height={cell} fill={color(v)} />))}
+    {[0, 16, 32, 48, 63].map((p) => <text x={left - 4} y={top + p * cell + cell} text-anchor="end" class="fig-tick">{p}</text>)}
+    {[0, 16, 32, 48, 63].map((j) => <text x={left + j * cell + cell / 2} y={top + P * cell + 14} text-anchor="middle" class="fig-tick">{j}</text>)}
+    <text x={left + (d * cell) / 2} y={top + P * cell + 28} text-anchor="middle" class="fig-label">dimension (fast waves on the left, slow on the right)</text>
+  </svg>
+  <LineChart series={series} xLabel="distance k between two positions" yLabel="dot product" xDomain={[0, 128]} yDomain={[0, 32]} xTicks={[0, 32, 64, 96, 128]} yTicks={[0, 8, 16, 24, 32]} width={560} height={240} />
+  <p class="fig-note">The dot product depends only on the distance: {s(0).toFixed(1)} at k = 0, {s(1).toFixed(1)} at 1, {s(8).toFixed(1)} at 8, {s(64).toFixed(1)} at 64. It falls with distance, but not smoothly.</p>
+</div>
