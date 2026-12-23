@@ -3,7 +3,7 @@ id: mae-loss
 title: Mean absolute error
 summary: Average the absolute errors instead of squares, so outliers count less.
 region: losses
-status: stub
+status: draft
 requires: [mse-loss]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,87 @@ alternative_to: [mse-loss]
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, huber-1964]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import RobustFits from '@/components/figures/RobustFits.astro';
+
+## Why it exists
+
+Mean squared error squares each mistake, so a point that is off by 10 counts a hundred times as much as one off by 1 (<C id="mse-loss" />). When the data has outliers (a typo, a broken sensor, a mislabelled example), those few points can dominate the fit and drag it away from everything else. The mean absolute error counts each mistake by its size, not its square. A point off by 10 counts only ten times as much, so outliers still matter but cannot take over.
+
+## Plain-words intuition
+
+Choosing where to put a single bus stop on a street with seven houses. If the cost is each walk's length squared, a lone house far down the road pulls the stop toward it, because its long walk counts enormously. If the cost is simply each walk's length, the best spot is the middle house: moving toward the far house shortens three walks but lengthens four.
+
+Where the analogy breaks: the bus stop is one number for the whole street. A model predicts a different value for each input, and minimizing absolute error then aims at the median of the targets *for that input*, not one middle point for all the data.
+
+## Picture
+
+<Figure kind="synthetic" caption="Lines fitted to 30 points that follow a slope of 0.5, plus 4 outliers far below the trend (red), by three losses. Least squares tilts toward the outliers; absolute error stays close to the true slope; Huber, which is squared for small errors and absolute for large ones, lands between them. Data generated on this site with a fixed seed; Huber and absolute error fitted by iteratively reweighted least squares.">
+  <RobustFits />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{MAE} = \frac{1}{\ta{N}}\sum_{i=1}^{\ta{N}} \big|\tb{y_i} - \tc{\hat y_i}\big|"
+  read="the average distance between the targets and the predictions, without squaring."
+  terms={[
+    { tex: 'N', symbol: 'N', meaning: 'the number of examples' },
+    { tex: 'y_i', symbol: 'y', meaning: 'the target for example i' },
+    { tex: '\\hat y_i', symbol: 'ŷ', meaning: "the model's prediction for it" },
+  ]}
+/>
+
+Its gradient with respect to a prediction is $-\operatorname{sign}(y_i - \hat y_i)$: always size 1, whatever the error. Every example pulls with the same strength, only in its own direction. That is why the best single constant under MAE is the median of the targets, where as many pull up as pull down, while under MSE it is the mean. With an even number of targets any value between the two middle ones is equally good, so the best answer need not be unique. Minimizing MAE is also maximum likelihood when the noise has a Laplace distribution, whose density is proportional to $e^{-|y - \hat y|/b}$: its negative log is $|y - \hat y|/b$ plus a constant (<C id="maximum-likelihood" />). The Laplace distribution has heavier tails than the Gaussian behind MSE.
+
+**Worked example.** In the code below, six prices from 2.1 to 3.2 come with one typo of 41.0. The best constant under MSE is their mean, 8.129, higher than every real price; under MAE it is the median, 2.7. At a prediction of 2.7, the typo's squared error has a gradient of 76.6, against 1.2 or less for each other point; under absolute error every point's gradient has size 1 (or 0 for the point exactly at 2.7).
+
+## What it does in training
+
+- **Robust to outliers in the targets.** It is a common choice when the labels are noisy in heavy-tailed ways, and when the median is the quantity you want to predict.
+- **The gradient does not shrink near the answer.** With MSE the pull fades as the error goes to zero, so steps naturally get smaller near a good fit. With MAE they do not, so gradient descent keeps overshooting back and forth unless the learning rate decays (<C id="learning-rate-schedules" />).
+- **Not differentiable at zero.** In practice frameworks use a subgradient of 0 there; it rarely matters, but it is one reason the smooth compromise, the <C id="huber-loss" />, is often preferred.
+- **It measures something different.** Evaluating with MAE reports a typical error in the target's own units, which is easy to read; MSE is dominated by the worst errors.
+
+## Check yourself
+
+<details>
+<summary>The targets are 1, 2, 3 and 100. What constant minimizes MSE, and what minimizes MAE?</summary>
+
+MSE: the mean, 26.5. MAE: any value between 2 and 3, the two middle targets, gives the same total distance.
+</details>
+
+<details>
+<summary>Why does gradient descent on MAE tend to bounce around the answer with a fixed learning rate?</summary>
+
+The gradient's size stays 1 however small the error, so every step has the same length: it overshoots, turns around, and overshoots again, never settling closer than about one step.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+y = np.array([2.1, 2.4, 2.5, 2.7, 3.0, 3.2, 41.0])     # house prices; one typo'd extra zero
+
+cs = np.linspace(0, 45, 450_001)                        # try every constant prediction c
+mse = ((y[None, :] - cs[:, None]) ** 2).mean(1)
+mae = np.abs(y[None, :] - cs[:, None]).mean(1)
+print('best constant under MSE', round(cs[mse.argmin()], 3), ' mean  ', round(y.mean(), 3))
+print('best constant under MAE', round(cs[mae.argmin()], 3), ' median', np.median(y))
+
+# How hard each example pulls on the prediction c = 2.7 (the gradient of its loss)
+c = 2.7
+print('MSE pulls', np.round(2 * (c - y), 1))
+print('MAE pulls', np.sign(c - y))
+# best constant under MSE 8.129  mean   8.129
+# best constant under MAE 2.7  median 2.7
+# MSE pulls [  1.2   0.6   0.4   0.   -0.6  -1.  -76.6]
+# MAE pulls [ 1.  1.  1.  0. -1. -1. -1.]
+```

@@ -1,0 +1,37 @@
+---
+// Fitting a line to 30 well-behaved points plus 4 outliers (src/lib/dynamics.ts,
+// seeded): least squares (MSE), least absolute error (MAE) and Huber (threshold
+// 1), the last two fitted by iteratively reweighted least squares.
+import { RUN_COLORS } from '../../lib/palette';
+import { outlierData, fitLine } from '../../lib/dynamics';
+
+const pts = outlierData();
+const fits = [
+  { name: 'MSE', ab: fitLine(pts, 'mse'), color: RUN_COLORS[2] },
+  { name: 'MAE', ab: fitLine(pts, 'mae'), color: RUN_COLORS[0] },
+  { name: 'Huber (δ_H = 1)', ab: fitLine(pts, 'huber'), color: RUN_COLORS[3] },
+];
+const W = 560;
+const H = 280;
+const L = 40;
+const sx = (x: number) => L + (x / 10) * (W - L - 10);
+const sy = (y: number) => 20 + ((7 - y) / 11) * (H - 50);
+---
+
+<div>
+  <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Three lines fitted to data with four outliers below the trend">
+    {[-4, -2, 0, 2, 4, 6].map((y) => (
+      <g>
+        <line x1={L} x2={W - 10} y1={sy(y)} y2={sy(y)} class="fig-grid" />
+        <text x={L - 6} y={sy(y) + 4} text-anchor="end" class="fig-tick">{y}</text>
+      </g>
+    ))}
+    {pts.map((p, i) => <circle cx={sx(p.x)} cy={sy(p.y)} r="3.5" fill={i >= 30 ? RUN_COLORS[2] : '#8a867d'} opacity={i >= 30 ? 1 : 0.8} />)}
+    {fits.map((f) => <line x1={sx(0)} y1={sy(f.ab[0])} x2={sx(10)} y2={sy(f.ab[0] + 10 * f.ab[1])} stroke={f.color} stroke-width="2.4" />)}
+    <text x={(L + W) / 2} y={H - 6} text-anchor="middle" class="fig-label">x</text>
+  </svg>
+  <ul class="fig-legend">
+    {fits.map((f) => <li><span class="swatch" style={`background:${f.color}`}></span>{f.name}: slope {f.ab[1].toFixed(2)}</li>)}
+  </ul>
+  <p class="fig-note">The 30 ordinary points follow slope 0.5; the 4 red points lie 6 below the trend. Least squares is dragged down to slope {fits[0].ab[1].toFixed(2)}; the absolute error keeps {fits[1].ab[1].toFixed(2)}.</p>
+</div>
