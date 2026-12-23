@@ -159,13 +159,13 @@
   authors: Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Łukasz Kaiser, Illia Polosukhin
   year: 2017
   url: https://arxiv.org/abs/1706.03762
-  note: The transformer, trained with Adam and a linear-warmup, inverse-square-root learning-rate schedule.
+  note: The transformer, trained with Adam and a linear-warmup, inverse-square-root learning-rate schedule. Section 3.2.1 — scores are divided by √d_k because, for large d_k, dot products grow large and push the softmax into regions with tiny gradients (footnote — with independent unit-variance components, q·k has variance d_k). The decoder masks later positions by setting their scores to −∞. Section 3.5 — sinusoidal encodings with wavelengths from 2π to 10000·2π, chosen in the hope that relative offsets are easy to learn and that they extrapolate; learned positions gave nearly identical results (Table 3, row E). FFN(x) = max(0, xW₁ + b₁)W₂ + b₂ with d_ff = 2,048 at d_model = 512; each sub-layer outputs LayerNorm(x + Sublayer(x)); self-attention costs O(n²·d) per layer (Table 1); the embeddings share weights with the pre-softmax layer, scaled by √d_model.
 - id: touvron-2023-llama
   title: "LLaMA: Open and Efficient Foundation Language Models"
   authors: Hugo Touvron et al.
   year: 2023
   url: https://arxiv.org/abs/2302.13971
-  note: Section 2.3 lists AdamW with β₁ = 0.9, β₂ = 0.95, weight decay 0.1, gradient clipping 1.0, 2,000 warmup steps, and cosine decay to 10% of the peak.
+  note: Section 2.3 lists AdamW with β₁ = 0.9, β₂ = 0.95, weight decay 0.1, gradient clipping 1.0, 2,000 warmup steps, and cosine decay to 10% of the peak. Section 2.2 — pre-normalization with RMSNorm (from GPT-3), SwiGLU with hidden size 2/3·4d (from PaLM), and rotary embeddings at each layer instead of absolute positions (from GPT-Neo).
 - id: dangelo-2024-wd
   title: Why Do We Need Weight Decay in Modern Deep Learning?
   authors: Francesco D'Angelo, Maksym Andriushchenko, Aditya Varre, Nicolas Flammarion
@@ -426,7 +426,7 @@
   authors: Colin Raffel, Noam Shazeer, Adam Roberts, et al.
   year: 2020
   url: https://arxiv.org/abs/1910.10683
-  note: Section 2.2 builds C4 (about 750 GB) from Common Crawl — keep lines ending in terminal punctuation with at least 5 words; drop pages under 3 sentences, with a word from a bad-words list, "lorem ipsum" or a curly bracket; drop lines mentioning Javascript or policy notices; keep one copy of any repeated three-sentence span; keep pages langdetect calls English with probability ≥ 0.99.
+  note: Section 2.2 builds C4 (about 750 GB) from Common Crawl — keep lines ending in terminal punctuation with at least 5 words; drop pages under 3 sentences, with a word from a bad-words list, "lorem ipsum" or a curly bracket; drop lines mentioning Javascript or policy notices; keep one copy of any repeated three-sentence span; keep pages langdetect calls English with probability ≥ 0.99. Section 2.1 — relative position "embeddings" are scalars added to the attention logits, shared across layers and different per head; 32 of them, covering offsets in ranges that grow logarithmically up to 128, beyond which all offsets share one; layer norm only rescales, with no additive bias; later layers can become sensitive to larger offsets by combining local information from earlier layers.
 - id: rae-2021-gopher
   title: "Scaling Language Models: Methods, Analysis & Insights from Training Gopher"
   authors: Jack W. Rae, et al.
@@ -613,6 +613,86 @@
   year: 2024
   url: https://arxiv.org/abs/2401.02954
   note: Fits the best batch size and learning rate as power laws of compute (B_opt = 0.2920·C^0.3271, η_opt = 0.3118·C^−0.1250, on budgets 1e17 to 2e19 FLOPs); near-optimal settings form a broad band.
+- id: su-2021-roformer
+  title: "RoFormer: Enhanced Transformer with Rotary Position Embedding"
+  authors: Jianlin Su, Yu Lu, Shengfeng Pan, Ahmed Murtadha, Bo Wen, Yunfeng Liu
+  year: 2021
+  url: https://arxiv.org/abs/2104.09864
+  note: Rotary position embedding encodes absolute position with a rotation matrix and makes self-attention depend explicitly on relative position; properties include flexible sequence length and inter-token dependency that decays with relative distance (Section 3.4.3 bounds the score from above by a quantity that decays with distance).
+- id: press-2022-alibi
+  title: "Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation"
+  authors: Ofir Press, Noah A. Smith, Mike Lewis
+  year: 2021
+  url: https://arxiv.org/abs/2108.12409
+  note: ALiBi adds no positional embeddings; it subtracts from each query-key score a penalty proportional to their distance. A 1.3B model trained on 1,024 tokens extrapolates to 2,048 with the perplexity of a sinusoidal model trained on 2,048, training 11% faster with 11% less memory. The sinusoidal model it is compared with cannot extrapolate more than a few dozen tokens beyond its training length; the paper calls ALiBi's penalty an inductive bias toward recency.
+- id: shaw-2018-relative
+  title: Self-Attention with Relative Position Representations
+  authors: Peter Shaw, Jakob Uszkoreit, Ashish Vaswani
+  year: 2018
+  venue: NAACL 2018
+  url: https://arxiv.org/abs/1803.02155
+  note: Self-attention that represents relative positions (distances between elements); +1.3 BLEU on WMT 2014 English-German and +0.3 on English-French over absolute positions; combining relative and absolute gave no further improvement. Section 3 — learned vectors per relative distance, clipped at k (16 in the base model, 8 in the big one), are added to the keys in the score and to the values in the output; BLEU varied little for k ≥ 2. Table 1 — the +1.3 (English–German) and +0.3 (English–French) gains are for the big model; the base model gained +0.3 and +0.5. Table 3 — dropping the value term made no difference.
+- id: zhang-2019-rmsnorm
+  title: Root Mean Square Layer Normalization
+  authors: Biao Zhang, Rico Sennrich
+  year: 2019
+  url: https://arxiv.org/abs/1910.07467
+  note: Drops LayerNorm's re-centering (hypothesized dispensable) and keeps re-scaling, normalizing by the root mean square; comparable performance across tasks and architectures, with running time reduced by 7% to 64%. The tables show full RMSNorm saving 6.9% (Transformer, Table 4) to 40.8% (order-embedding, Table 8); the 63.9% is the partial variant pRMSNorm. Eq. 4 normalizes with a gain only; the general layer form (Eq. 5) keeps a bias.
+- id: hendrycks-2016-gelu
+  title: Gaussian Error Linear Units (GELUs)
+  authors: Dan Hendrycks, Kevin Gimpel
+  year: 2016
+  url: https://arxiv.org/abs/1606.08415
+  note: GELU(x) = x·Φ(x), with Φ the standard Gaussian CDF; it weights inputs by their value where ReLU gates them by sign; reported better than ReLU and ELU across vision, language and speech tasks. Section 2 motivates it as the expected value of a stochastic regularizer that multiplies the input by 0 or 1 (combining ideas from dropout, zoneout and ReLU), and gives the approximations 0.5x(1 + tanh(√(2/π)(x + 0.044715x³))), used in all their experiments, and x·σ(1.702x). The paper also names x·σ(x) the Sigmoid Linear Unit (SiLU), finding it worse than GELU but usually better than ReLU and ELU.
+- id: elfwing-2017-silu
+  title: Sigmoid-Weighted Linear Units for Neural Network Function Approximation in Reinforcement Learning
+  authors: Stefan Elfwing, Eiji Uchibe, Kenji Doya
+  year: 2017
+  url: https://arxiv.org/abs/1702.03118
+  note: Proposes the SiLU, the sigmoid multiplied by its input (x·σ(x)), for function approximation in reinforcement learning.
+- id: shazeer-2020-glu
+  title: GLU Variants Improve Transformer
+  authors: Noam Shazeer
+  year: 2020
+  url: https://arxiv.org/abs/2002.05202
+  note: Gated feed-forward variants (GLU, Bilinear, ReGLU, GEGLU, SwiGLU) in the T5 setup; FFN_SwiGLU(x) = (Swish(xW) ⊗ xV)W₂ (Eq. 6), with d_ff cut from 3,072 to 2,048 to match parameters and compute. Table 1 held-out log-perplexity after 524,288 steps — ReLU 1.677, GELU 1.679, Swish 1.683, GLU 1.663, Bilinear 1.648, GEGLU 1.633, SwiGLU 1.636, ReGLU 1.645. Offers no explanation of why they work, attributing it to divine benevolence.
+- id: shazeer-2017-moe
+  title: "Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer"
+  authors: Noam Shazeer, Azalia Mirhoseini, Krzysztof Maziarz, Andy Davis, Quoc Le, Geoffrey Hinton, Jeff Dean
+  year: 2017
+  url: https://arxiv.org/abs/1701.06538
+  note: A sparsely gated mixture-of-experts layer with up to thousands of feed-forward experts and a trainable gate choosing a sparse combination per example; more than 1000x capacity at minor loss of computational efficiency; up to 137B parameters between stacked LSTM layers.
+- id: jiang-2024-mixtral
+  title: Mixtral of Experts
+  authors: Albert Q. Jiang et al. (Mistral AI)
+  year: 2024
+  url: https://arxiv.org/abs/2401.04088
+  note: Mixtral 8x7B has 8 feed-forward experts per layer with 2 chosen per token by a router; 47B parameters in total, 13B active per token; 32K context; matches or beats Llama 2 70B and GPT-3.5 on the benchmarks evaluated.
+- id: geva-2021-ffn-memories
+  title: Transformer Feed-Forward Layers Are Key-Value Memories
+  authors: Mor Geva, Roei Schuster, Jonathan Berant, Omer Levy
+  year: 2021
+  url: https://arxiv.org/abs/2012.14913
+  note: Feed-forward layers hold about two-thirds of a transformer's parameters and act as key-value memories; keys match human-interpretable textual patterns (shallow in lower layers, more semantic in upper ones), values induce distributions over the output vocabulary. Figure 4 — agreement between a value's top token and the next token after its key's trigger examples is near zero in layers 1–10 and rises to about 3.5% from layer 11.
+- id: press-wolf-2017-tied
+  title: Using the Output Embedding to Improve Language Models
+  authors: Ofir Press, Lior Wolf
+  year: 2016
+  venue: EACL 2017
+  url: https://arxiv.org/abs/1608.05859
+  note: The output (pre-softmax) matrix of a language model is a valid word embedding; tying input and output embeddings reduces perplexity across several models and cuts neural translation models to under half their size without hurting performance.
+- id: llama3-8b-config
+  title: Meta-Llama-3-8B config.json (public mirror of Meta's release)
+  authors: Meta (mirrored by NousResearch on Hugging Face)
+  year: 2024
+  url: https://huggingface.co/NousResearch/Meta-Llama-3-8B/blob/main/config.json
+  note: The released configuration — hidden size 4,096, intermediate size 14,336, 32 layers, 32 attention heads, 8 key-value heads, SiLU activation, RMSNorm epsilon 1e-5, rope_theta 500,000, vocab_size 128,256, tie_word_embeddings false (separate input and output matrices).
+- id: he-2016-identity
+  title: Identity Mappings in Deep Residual Networks
+  authors: Kaiming He, Xiangyu Zhang, Shaoqing Ren, Jian Sun
+  year: 2016
+  url: https://arxiv.org/abs/1603.05027
+  note: With identity skip connections (and the activation moved out of the skip path), forward and backward signals propagate directly from any block to any other; ablations support it, and a pre-activation residual unit eases training.
 - id: sennrich-2016
   title: Neural Machine Translation of Rare Words with Subword Units
   authors: Rico Sennrich, Barry Haddow, Alexandra Birch
@@ -639,7 +719,7 @@
   authors: Jimmy Lei Ba, Jamie Ryan Kiros, Geoffrey E. Hinton
   year: 2016
   url: https://arxiv.org/abs/1607.06450
-  note: Normalize each example's activations across its features.
+  note: Normalize each example's activations across its features. Statistics come from all the summed inputs of a layer for a single training case, so training and test compute exactly the same thing, and it applies to RNNs at each time step; batch normalization depends on the mini-batch size.
 - id: xiong-2020
   title: On Layer Normalization in the Transformer Architecture
   authors: Ruibin Xiong et al.
@@ -659,7 +739,7 @@
   authors: Jared Kaplan, Sam McCandlish, Tom Henighan, Tom B. Brown, et al.
   year: 2020
   url: https://arxiv.org/abs/2001.08361
-  note: Loss is a power law in model size, data and compute over more than seven orders of magnitude; width and depth matter little; their fit favoured very large models stopped early.
+  note: Loss is a power law in model size, data and compute over more than seven orders of magnitude; width and depth matter little; their fit favoured very large models stopped early. Table 1 — non-embedding parameters N ≈ 2·d_model·n_layer·(2·d_attn + d_ff), and forward compute per token C_forward ≈ 2N + 2·n_layer·n_ctx·d_attn, leaving out nonlinearities, biases and layer norm.
 - id: hoffmann-2022
   title: Training Compute-Optimal Large Language Models
   authors: Jordan Hoffmann, Sebastian Borgeaud, Arthur Mensch, et al.
@@ -727,7 +807,7 @@
   authors: Llama Team, AI @ Meta
   year: 2024
   url: https://arxiv.org/abs/2407.21783
-  note: 405B trained on 15.6T tokens in three stages (initial, long-context, annealing); AdamW peak LR 8e-5, 8,000 warmup steps, cosine to 8e-7; batch 4M → 8M → 16M tokens; annealing to 0 over the last 40M tokens on high-quality data. Table 3 — 8B/70B/405B have 32/80/126 layers, model dimension 4,096/8,192/16,384 and a 128,000-token vocabulary. Section 3.1 — deduplication at URL level, document level (global MinHash) and line level (lines seen more than 6 times in a bucket of 30M documents); heuristic filters (duplicated n-gram coverage, dirty-word counts, token-distribution KL divergence); model-based quality filters (a fastText classifier for text Wikipedia would cite, and RoBERTa-based classifiers trained on Llama 2 predictions); final mix about 50% general knowledge, 25% mathematical and reasoning, 17% code, 8% multilingual tokens. Section 3.2 — 128K tokenizer = 100K tokens from tiktoken plus 28K for non-English languages; English compression rose from 3.17 to 3.94 characters per token over Llama 2's. Section 4.3.1 — training the 405B on its own generated code was not helpful and could degrade performance; execution feedback (static analysis, generated unit tests, self-correction) produced about one million synthetic coding dialogues, over 2.7M synthetic code examples in all.
+  note: 405B trained on 15.6T tokens in three stages (initial, long-context, annealing); AdamW peak LR 8e-5, 8,000 warmup steps, cosine to 8e-7; batch 4M → 8M → 16M tokens; annealing to 0 over the last 40M tokens on high-quality data. Table 3 — 8B/70B/405B have 32/80/126 layers, model dimension 4,096/8,192/16,384 and a 128,000-token vocabulary. Section 3.1 — deduplication at URL level, document level (global MinHash) and line level (lines seen more than 6 times in a bucket of 30M documents); heuristic filters (duplicated n-gram coverage, dirty-word counts, token-distribution KL divergence); model-based quality filters (a fastText classifier for text Wikipedia would cite, and RoBERTa-based classifiers trained on Llama 2 predictions); final mix about 50% general knowledge, 25% mathematical and reasoning, 17% code, 8% multilingual tokens. Section 3.2 — 128K tokenizer = 100K tokens from tiktoken plus 28K for non-English languages; English compression rose from 3.17 to 3.94 characters per token over Llama 2's. Section 4.3.1 — training the 405B on its own generated code was not helpful and could degrade performance; execution feedback (static analysis, generated unit tests, self-correction) produced about one million synthetic coding dialogues, over 2.7M synthetic code examples in all. Table 3 also lists FFN dimension 14,336 / 28,672 / 53,248, attention heads 32 / 64 / 128 with 8 key-value heads at every size, SwiGLU, and RoPE with θ = 500,000; grouped-query attention with 8 key-value heads is used to improve inference speed and shrink the key-value cache; the larger RoPE base better supports longer contexts.
 - id: olmo-2024
   title: 2 OLMo 2 Furious
   authors: Team OLMo, Pete Walsh, et al.
@@ -1107,13 +1187,13 @@
   year: 2021
   venue: JMLR 23 (2022)
   url: https://arxiv.org/abs/2101.03961
-  note: Top-1 routing; expert capacity = tokens per batch / experts × capacity factor (1.0–1.25 work well); overflow tokens skip the expert through the residual; tokens reach experts on other devices by all-to-all.
+  note: Top-1 routing; expert capacity = tokens per batch / experts × capacity factor (1.0–1.25 work well); overflow tokens skip the expert through the residual; tokens reach experts on other devices by all-to-all. Equation 4 — auxiliary load-balancing loss α·N·Σ fᵢPᵢ, with fᵢ the fraction of tokens sent to expert i and Pᵢ its mean router probability, α = 10⁻²; minimized under uniform routing.
 - id: deepseek-2024-v3
   title: DeepSeek-V3 Technical Report
   authors: DeepSeek-AI
   year: 2024
   url: https://arxiv.org/abs/2412.19437
-  note: 671B-parameter MoE (37B active) trained on 14.8T tokens in 2.788M H800 GPU hours; FP8 GEMMs with 1×128 activation tiles and 128×128 weight blocks, loss within 0.25% of BF16; 64-way expert parallelism, 16-way pipeline, ZeRO-1, no tensor parallelism.
+  note: 671B-parameter MoE (37B active) trained on 14.8T tokens in 2.788M H800 GPU hours; FP8 GEMMs with 1×128 activation tiles and 128×128 weight blocks, loss within 0.25% of BF16; 64-way expert parallelism, 16-way pipeline, ZeRO-1, no tensor parallelism. Each MoE layer has 1 shared and 256 routed experts (intermediate width 2,048), 8 routed experts active per token; auxiliary-loss-free balancing adds a per-expert bias to the affinity scores, used only to choose experts and nudged down for overloaded experts and up for underloaded ones after each step.
 - id: yang-hu-2021
   title: Feature Learning in Infinite-Width Neural Networks
   authors: Greg Yang, Edward J. Hu
@@ -1169,13 +1249,13 @@
   authors: Joshua Ainslie et al.
   year: 2023
   url: https://arxiv.org/abs/2305.13245
-  note: Grouped-query attention uses more than one but fewer key-value heads than query heads; quality close to multi-head attention at speed close to multi-query.
+  note: Grouped-query attention uses more than one but fewer key-value heads than query heads; quality close to multi-head attention at speed close to multi-query. Existing multi-head checkpoints can be uptrained into multi-query or grouped-query models with about 5% of the original pre-training compute.
 - id: pope-2022
   title: Efficiently Scaling Transformer Inference
   authors: Reiner Pope et al.
   year: 2022
   url: https://arxiv.org/abs/2211.05102
-  note: Analytical model of inference partitioning; latency vs utilization trade-off; multi-query attention allows 32x longer contexts; 29 ms per token (int8 weights) and 76% MFU for large-batch prompt processing on PaLM 540B.
+  note: Analytical model of inference partitioning; latency vs utilization trade-off; multi-query attention, with appropriate partitioning of the cache, allows up to 32x longer contexts; 29 ms per token (int8 weights) and 76% MFU for large-batch prompt processing on PaLM 540B.
 - id: yu-2022-orca
   title: "Orca: A Distributed Serving System for Transformer-Based Generative Models"
   authors: Gyeong-In Yu, Joo Seong Jeong, Geon-Woo Kim, Soojeong Kim, Byung-Gon Chun
@@ -1614,7 +1694,7 @@
   authors: OpenAI
   year: 2019
   url: https://github.com/openai/gpt-2
-  note: Released hyperparameters (smallest model 12 layers, width 768, 12 heads, context 1,024), tied input and output embeddings, a final layer norm, and the README's note that the paper's parameter counts (117M, 345M) were wrong. src/encoder.py pre-splits text with the pattern 's|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+ and maps bytes to printable characters (bytes_to_unicode) so the BPE code never sees whitespace or control characters.
+  note: Released hyperparameters (smallest model 12 layers, width 768, 12 heads, context 1,024), tied input and output embeddings, a final layer norm, and the README's note that the paper's parameter counts (117M, 345M) were wrong. src/encoder.py pre-splits text with the pattern 's|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+ and maps bytes to printable characters (bytes_to_unicode) so the BPE code never sees whitespace or control characters. src/model.py — learned positional embeddings wpe [n_ctx × n_embd] added to the token embeddings wte; logits computed with the transpose of wte (tied); the MLP is 4 × n_embd wide with GELU, computed with the tanh approximation; mask_attn_weights keeps the lower triangle of the scores and sets later positions to −1e10 before the softmax.
 - id: trl-v1-13
   title: TRL v1.13.0 release notes
   authors: Hugging Face

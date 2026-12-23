@@ -657,3 +657,83 @@
   meaning: a quality classifier's score for a document (0 to 1), and the Pareto shape that sets how sharply GPT-3's filter favoured high scores
   shape: scalar
   introduced_in: data-filtering
+- symbol: Π
+  latex: \Pi
+  meaning: a permutation matrix, which reorders the rows (tokens) it multiplies
+  shape: matrix, [T × T]
+  introduced_in: positional-information
+- symbol: PE(pos)
+  latex: \mathrm{PE}(pos)
+  meaning: the sinusoidal positional encoding of position pos, added to that token's embedding
+  shape: vector, [d]
+  introduced_in: sinusoidal-positional-encoding
+- symbol: b_rel, m_h
+  latex: b_{\text{rel}}, m_h
+  meaning: a learned bias added to an attention score for a given offset between query and key (T5); and ALiBi's fixed slope for head h, which scales a distance penalty
+  shape: scalars
+  introduced_in: relative-position
+- symbol: R_m, θ_i
+  latex: R_m, \theta_i
+  meaning: RoPE's rotation for position m, which turns each pair of coordinates i by the angle m·θ_i; θ_i is that pair's frequency (not the model parameters θ)
+  shape: matrix [d_k × d_k], block-diagonal in 2 × 2 rotations; scalar
+  introduced_in: rope
+- symbol: o_ℓ
+  latex: o_\ell
+  meaning: what layer ℓ's attention or feed-forward block adds to the residual stream
+  shape: vector, [d] per token
+  introduced_in: residual-stream
+- symbol: μ_x, σ_x
+  latex: \mu_x, \sigma_x
+  meaning: the mean and standard deviation of one token's d features, as used by layer normalization
+  shape: scalars per token
+  introduced_in: layer-normalization
+- symbol: w_ln, b_ln
+  latex: w_{\text{ln}}, b_{\text{ln}}
+  meaning: layer normalization's learned per-feature gain and shift
+  shape: vectors, [d]
+  introduced_in: layer-normalization
+- symbol: RMS(·)
+  latex: \mathrm{RMS}(\cdot)
+  meaning: the root mean square of a vector's entries, the square root of their mean square
+  shape: scalar
+  introduced_in: rmsnorm
+- symbol: d_ff
+  latex: d_{\text{ff}}
+  meaning: the hidden width of the feed-forward block
+  shape: integer
+  introduced_in: feed-forward-block
+- symbol: Φ(·)
+  latex: \Phi(\cdot)
+  meaning: the standard normal cumulative distribution function, the chance that a standard normal draw falls below its argument
+  shape: function, values in (0, 1)
+  introduced_in: gelu-silu
+- symbol: GELU(·), SiLU(·)
+  latex: \mathrm{GELU}(\cdot), \mathrm{SiLU}(\cdot)
+  meaning: smooth activation functions, x·Φ(x) and x·σ(x)
+  shape: functions, applied to each entry
+  introduced_in: gelu-silu
+- symbol: C_fwd
+  latex: C_{\text{fwd}}
+  meaning: forward-pass compute per token, in FLOPs
+  shape: scalar
+  introduced_in: attention-cost
+- symbol: g_e(x), E_e(·)
+  latex: g_e(x), E_e(\cdot)
+  meaning: the router's weight for expert e on token x, and expert e itself (a feed-forward block)
+  shape: scalar; function [d] → [d]
+  introduced_in: mixture-of-experts
+- symbol: n_exp, k_act
+  latex: n_{\text{exp}}, k_{\text{act}}
+  meaning: the number of experts in a mixture-of-experts layer, and how many each token is sent to
+  shape: integers
+  introduced_in: mixture-of-experts
+- symbol: f_e, P_e
+  latex: f_e, P_e
+  meaning: the share of a batch's tokens whose first choice is expert e, and the router's mean probability for expert e over the batch
+  shape: scalars in [0, 1]
+  introduced_in: mixture-of-experts
+- symbol: α_bal
+  latex: \alpha_{\text{bal}}
+  meaning: the weight of the load-balancing loss in a mixture-of-experts model (10⁻² in Switch)
+  shape: scalar
+  introduced_in: mixture-of-experts
