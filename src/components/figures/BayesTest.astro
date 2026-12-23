@@ -1,0 +1,22 @@
+---
+// A screening test, as counts in 10,000 people: 1% have the condition; the
+// test catches 90% of them and wrongly flags 9% of everyone else. Most
+// positive results come from the large healthy group. Exact.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const n = 10000, prev = 0.01, sens = 0.9, fpr = 0.09;
+const sick = n * prev, well = n - sick;
+const tp = sick * sens, fp = well * fpr;
+const rows = [
+  { name: 'have it', bars: [{ v: sick, color: RUN_COLORS[2], text: `${sick}` }] },
+  { name: 'have it, test +', bars: [{ v: tp, color: RUN_COLORS[2], text: `${tp}` }] },
+  { name: "don't, test +", bars: [{ v: fp, color: RUN_COLORS[0], text: `${fp}` }] },
+  { name: 'all who test +', bars: [{ v: tp + fp, color: '#8a867d', text: `${tp + fp}` }] },
+];
+---
+
+<div>
+  <HBars rows={rows} max={1100} left={120} width={600} label="people, out of 10,000" ticks={[0, 250, 500, 750, 1000]} ariaLabel="Counts of people with the condition, true positives, false positives and all positives" />
+  <p class="fig-note">P(condition | positive test) = {tp} / {tp + fp} = {(tp / (tp + fp)).toFixed(3)}, although the test is right 90% of the time for those who have it.</p>
+</div>
