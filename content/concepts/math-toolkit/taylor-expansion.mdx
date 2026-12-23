@@ -3,7 +3,7 @@ id: taylor-expansion
 title: Taylor expansion
 summary: Approximate a function near a point by its value, slope and curvature; the basis of most optimizer analysis.
 region: math-toolkit
-status: stub
+status: draft
 requires: [jacobian-hessian]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,99 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, mml-book-2020]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import TaylorApprox from '@/components/figures/TaylorApprox.astro';
+
+## Why it exists
+
+A loss surface in a billion dimensions cannot be pictured or solved. But near any one point, every smooth function looks simple: a constant, plus a slope, plus a curvature, plus terms too small to matter. The Taylor expansion writes that down. It is the reason optimizers work at all: gradient descent trusts the slope term, Newton's method trusts the curvature term too, and the analysis of learning rates, warmup and batch size on this site is built on the second-order version.
+
+## Plain-words intuition
+
+Predicting where a ball will be a moment from now. Knowing only where it is, you guess it stays put. Knowing its speed too, you guess a straight line. Knowing also how it is accelerating, you guess a curve. Each extra piece of information makes the short-term prediction much better, and none of them helps much for the distant future.
+
+Where the analogy breaks: the ball's future is one curve. A loss surface curves differently in every direction, so the second-order term is a matrix, the Hessian, not a number (<C id="jacobian-hessian" />).
+
+## Picture
+
+<Figure kind="computed" caption="cos x near x₀ = 0.5 with its first-order (tangent line) and second-order approximations. Close to x₀ both are good and the second is much better; far away both fail.">
+  <TaylorApprox />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{f}(x) \approx \ta{f}(\tb{x_0}) + (x - \tb{x_0})^{\top}\tc{\nabla f}(\tb{x_0}) + \tfrac{1}{2}(x - \tb{x_0})^{\top} \td{H}(\tb{x_0})\,(x - \tb{x_0})"
+  read="near a point, a function is roughly its value there, plus the slope times the step, plus half the step times the curvature times the step."
+  terms={[
+    { tex: 'f', symbol: 'f_fn, g_fn, f′', meaning: 'the function being approximated, such as the loss' },
+    { tex: 'x_0', symbol: 'x_0', meaning: 'the point the expansion is taken around' },
+    { tex: '\\nabla f', symbol: '∇f', meaning: 'the gradient at x₀' },
+    { tex: 'H', symbol: 'J, H_f', meaning: 'the Hessian at x₀' },
+  ]}
+/>
+
+Each extra term makes the error shrink faster as the step shrinks: the first-order error falls like the square of the step, the second-order error like its cube. Put the step $-\eta g$ into the second-order expansion and the predicted change in the loss is $-\eta\, g^{\top}g + \tfrac{1}{2}\eta^2\, g^{\top}Hg$: the first term is the gain from the slope, the second the penalty from curvature, which wins for large steps (Goodfellow et al., 2016, chapter 4). Minimizing the second-order expansion directly gives Newton's step, $-H^{-1}g$.
+
+**Worked example.** In the code below, around $x_0 = 0.5$ the first-order error of cos x falls from $9.76 \times 10^{-2}$ to $1.09 \times 10^{-3}$ to $1.10 \times 10^{-5}$ as the step shrinks tenfold each time: a hundredfold per tenfold, like the square of the step. The second-order error falls from $1.21 \times 10^{-2}$ to $1.02 \times 10^{-5}$ to $1.00 \times 10^{-8}$, a thousandfold, like the cube. For a quadratic loss the expansion is exact: one Newton step lands on the minimum, and the predicted change from a gradient step (−54.7067) equals the actual one.
+
+## What it does in training
+
+- **It is why learning rates have a ceiling.** The curvature penalty grows with the square of the step: past $2/\lambda_{\max}$ it outweighs the gain and the loss goes up (<C id="learning-rate" />).
+- **It is the model behind optimizer analysis.** The noisy quadratic model used throughout this site's training-dynamics pages is a second-order Taylor expansion with gradient noise added (<C id="learning-rate-schedules" />, <C id="batch-size" />).
+- **Newton-type methods use the second term.** Second-order optimizers and their approximations step as if the expansion were exact (<C id="second-order-methods" />).
+- **It only holds nearby.** A step large enough to leave the region where the expansion is accurate can land anywhere, one reason warmup and clipping exist (<C id="learning-rate-warmup" />).
+
+## Check yourself
+
+<details>
+<summary>What is the first-order Taylor approximation of e^x around 0, and what does it predict for e^0.1?</summary>
+
+1 + x, predicting 1.1 against the true 1.10517.
+</details>
+
+<details>
+<summary>The gradient is g and the curvature along it is g^T H g > 0. Which step size along −g minimizes the second-order expansion?</summary>
+
+η* = gᵀg / gᵀHg: setting the derivative of −η gᵀg + ½η² gᵀHg to zero.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+f, df, d2f = np.cos, lambda x: -np.sin(x), lambda x: -np.cos(x)
+x0 = 0.5
+for h in (0.5, 0.05, 0.005):
+    x = x0 + h
+    first = f(x0) + df(x0) * h
+    second = first + 0.5 * d2f(x0) * h ** 2
+    print(f'h = {h}: first-order error {abs(f(x) - first):.2e}, second-order error {abs(f(x) - second):.2e}')
+
+# For a quadratic, the second-order expansion is exact, so one Newton step lands on the minimum
+H = np.array([[10.0, 1.0], [1.0, 1.0]])
+b = np.array([1.0, -2.0])
+loss = lambda w: 0.5 * w @ H @ w - b @ w
+w = np.array([3.0, 3.0])
+g = H @ w - b
+w_newton = w - np.linalg.solve(H, g)              # minimize the expansion around w
+print('Newton step lands at', w_newton.round(4), ' true minimum', np.linalg.solve(H, b).round(4))
+
+# Gradient descent with step 1/lambda_max: the expansion predicts the drop
+lam_max = np.linalg.eigvalsh(H).max()
+eta = 1 / lam_max
+predicted = -eta * g @ g + 0.5 * eta ** 2 * g @ H @ g
+print(f'one gradient step: predicted change {predicted:.4f}, actual {loss(w - eta * g) - loss(w):.4f}')
+# h = 0.5: first-order error 9.76e-02, second-order error 1.21e-02
+# h = 0.05: first-order error 1.09e-03, second-order error 1.02e-05
+# h = 0.005: first-order error 1.10e-05, second-order error 1.00e-08
+# Newton step lands at [ 0.3333 -2.3333]  true minimum [ 0.3333 -2.3333]
+# one gradient step: predicted change -54.7067, actual -54.7067
+```

@@ -1,0 +1,23 @@
+---
+// cos x near x₀ = 0.5 and its first- and second-order Taylor approximations.
+// Exact.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const x0 = 0.5;
+const f = Math.cos;
+const t1 = (x: number) => Math.cos(x0) - Math.sin(x0) * (x - x0);
+const t2 = (x: number) => t1(x) - 0.5 * Math.cos(x0) * (x - x0) ** 2;
+const xs = Array.from({ length: 161 }, (_, i) => -2 + i * 0.03125);
+const series = [
+  { label: 'f(x) = cos x', color: RUN_COLORS[0], points: xs.map((x) => [x, f(x)] as [number, number]) },
+  { label: 'first order (the tangent line)', color: RUN_COLORS[2], dashed: true, points: xs.map((x) => [x, t1(x)] as [number, number]) },
+  { label: 'second order (adds the curvature)', color: RUN_COLORS[1], points: xs.map((x) => [x, t2(x)] as [number, number]) },
+];
+const err = (h: number) => [Math.abs(f(x0 + h) - t1(x0 + h)), Math.abs(f(x0 + h) - t2(x0 + h))];
+---
+
+<div>
+  <LineChart series={series} xLabel="x" yLabel="value" xDomain={[-2, 3]} yDomain={[-1.5, 1.5]} xTicks={[-2, -1, 0, 0.5, 1, 2, 3]} yTicks={[-1, 0, 1]} width={560} height={250} markers={[{ x: x0, y: f(x0), color: '#333' }]} />
+  <p class="fig-note">Error at x₀ + 0.5: first order {err(0.5)[0].toFixed(4)}, second order {err(0.5)[1].toFixed(4)}; at x₀ + 0.05: {err(0.05)[0].toFixed(6)} and {err(0.05)[1].toFixed(6)}.</p>
+</div>
