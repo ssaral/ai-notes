@@ -3,7 +3,7 @@ id: subword-tokenization
 title: Subword tokenization
 summary: 'Split text into frequent word pieces: short sequences without an unbounded vocabulary.'
 region: tokenization-data
-status: stub
+status: draft
 requires: [character-and-word-tokenization]
 fixes:
 - node: character-and-word-tokenization
@@ -12,7 +12,121 @@ same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
-threads: []
-aliases: []
-sources: []
+threads: [compute-for-memory]
+aliases: [subwords]
+sources: [sennrich-2016, wu-2016-gnmt, kudo-2018, kudo-richardson-2018, radford-2019, devlin-2019-bert, hf-course-unigram, touvron-2023-llama2, nltk-data]
+last_reviewed: 2026-12-23
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import SubwordCurve from '@/components/figures/SubwordCurve.astro';
+import TokenizerPlayground from '@/widgets/TokenizerPlayground';
+import { aliceByteBpePacked, UDHR_ARTICLE1 } from '@/lib/tokcache';
+
+## Why it exists
+
+Whole-word vocabularies fail on words they have never seen; characters never fail but make sequences several times longer (<C id="character-and-word-tokenization" />). Subword tokenization takes the middle path. It keeps a fixed vocabulary of a few tens of thousands of pieces: frequent words whole, and frequent parts of words for the rest, with single characters or bytes as a last resort. Any word can then be written as a sequence of known pieces, so nothing is unknown and common text stays short. Sennrich et al. (2016) showed this for translation, where it beat a dictionary fallback for rare words by about one BLEU point, and the same idea is behind the tokenizers of GPT-2 (byte-level BPE; Radford et al., 2019), BERT (WordPiece; Devlin et al., 2019), T5 (unigram; Hugging Face LLM course) and Llama 2 (BPE; Touvron et al., 2023).
+
+## Plain-words intuition
+
+Think of a set of Lego bricks. Common shapes come pre-built (a whole wall, a whole window), and there are always single small bricks, so any model can be built. A new word is a new model: if a pre-built part fits, use it; otherwise fall back to smaller bricks. "Unhappiness" may not be a brick, but "un", "happi" and "ness" are.
+
+Where the analogy breaks: the bricks are not chosen by meaning. Algorithms pick them by frequency or likelihood, so a piece may be a meaningful part like "ness" or an arbitrary chunk like "ff" that happens to be common.
+
+## Picture
+
+<Figure kind="data" caption="How the length of held-out text falls as a byte-level BPE vocabulary grows. With only the 256 bytes, chapter XII of Alice's Adventures in Wonderland takes 5.55 tokens per word; at 3,256 tokens it takes 1.68, and the first few hundred merges do most of the work. A whole-word vocabulary would need exactly one token per word but leave some words unknown.">
+  <SubwordCurve />
+</Figure>
+
+## The equation, decoded
+
+The quantity a subword vocabulary is trading for is the length of text in tokens. Per word:
+
+<Eq
+  tex="\text{tokens per word} = \frac{\ta{n_{\text{tok}}}}{\tb{n_{\text{words}}}} \ \ \text{falls as } \tc{V} \text{ grows, from characters' length towards 1}"
+  read="divide the number of tokens a text becomes by its number of words; more vocabulary means fewer pieces per word, down to one when every word is a single token."
+  terms={[
+    { tex: 'n_{\\text{tok}}', symbol: 'n_tok, n_words', meaning: 'the number of tokens the text becomes' },
+    { tex: 'n_{\\text{words}}', symbol: 'n_tok, n_words', meaning: 'the number of words in the text' },
+    { tex: 'V', symbol: 'V', meaning: 'the vocabulary size' },
+  ]}
+/>
+
+Three algorithms dominate, and they differ in how they choose the pieces. BPE starts from characters or bytes and keeps gluing the most frequent adjacent pair (<C id="bpe" />). WordPiece glues the pair that most increases the likelihood of the training text (<C id="wordpiece" />). The unigram method starts from many candidate pieces and removes those the text needs least (<C id="unigram-tokenizer" />).
+
+**Worked example.** With a vocabulary that holds "un", "happi", "ness", "happy", "cat" and "s" (plus single letters), taking the longest known piece first splits "cats" into cat + s, "unhappiness" into un + happi + ness, and "unhappy" into un + happy.
+
+## What it does in training
+
+<WidgetFrame
+  question="How does a subword vocabulary trade size for length?"
+  tryThis="Slide the merges from 0 (single bytes) up to 3,000 and watch common words become single tokens while rare and made-up words stay split. Then type a word of your own."
+  fidelity="model"
+>
+  <TokenizerPlayground
+    client:visible
+    packed={aliceByteBpePacked()}
+    samples={{
+      English: UDHR_ARTICLE1.English,
+      'Made-up words': "'Twas brillig, and the slithy toves did gyre and gimble in the wabe; an unbirthday present.",
+      Numbers: 'In 1865, 2 + 2 = 4, and 3.14159 is close to pi.',
+      Code: 'def tokenize(text):\n    return text.split()',
+    }}
+  />
+</WidgetFrame>
+
+- **No unknown tokens, short sequences.** Frequent words cost one token; rare words cost a few; nothing is lost.
+- **Related words share pieces.** "grin", "grins" and "grinning" can share "grin", so what the model learns about one helps the others.
+- **The split is not always the linguist's split.** Pieces follow frequency, not morphology, so "tortoise" may split into fragments that mean nothing on their own.
+- **One text, one split, usually.** A tokenizer normally returns a single segmentation. Kudo (2018) showed that sampling different segmentations of the same text during training makes translation models more robust (<C id="unigram-tokenizer" />).
+
+<Deeper title="Where the word boundaries go">
+
+Subword pieces must remember where words start, or "the rapist" and "therapist" become the same pieces. Sennrich et al. (2016) added an end-of-word marker. SentencePiece instead trains on raw sentences, spaces included, so no language-specific word splitter is needed (Kudo and Richardson, 2018). Byte-level tokenizers attach the space to the start of the next word (<C id="byte-level-bpe" />).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Why can a subword tokenizer never meet an unknown word, as long as its vocabulary contains every single character (or byte)?</summary>
+
+Because in the worst case it spells the word out one character or byte at a time, and every one of those is in the vocabulary.
+</details>
+
+<details>
+<summary>The first few hundred merges shorten text much more than the last few hundred. Why?</summary>
+
+The first merges join the most frequent pairs in the text (like "th" or a space before "t"), so each one shortens a lot of places at once. Later merges join pairs that occur less often, so each one saves fewer tokens.
+</details>
+
+## Minimal code
+
+```python
+vocab = {"un", "happi", "ness", "happy", "the", "cat", "s",
+         "u", "n", "h", "a", "p", "i", "e"}                 # pieces plus single letters
+
+def split(word):
+    out, i = [], 0
+    while i < len(word):
+        for j in range(len(word), i, -1):                  # longest known piece first
+            if word[i:j] in vocab:
+                out.append(word[i:j]); i = j; break
+        else:
+            return ["<unk>"]                               # a letter missing from the vocabulary
+    return out
+
+for w in ["cats", "unhappiness", "happy", "unhappy"]:
+    print(w, split(w))
+# cats ['cat', 's']
+# unhappiness ['un', 'happi', 'ness']
+# happy ['happy']
+# unhappy ['un', 'happy']
+```
+
+In practice: Hugging Face `tokenizers` or SentencePiece train BPE, WordPiece or unigram vocabularies from raw text in minutes.
