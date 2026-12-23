@@ -3,18 +3,19 @@
 // Adventures in Wonderland to 1,000 tokens, splitting the same words.
 // WordPiece's score favours pairs of rare pieces, so on this small corpus it
 // spends its merges on rare words; BPE spends them on frequent pieces.
-// WordPiece also turns a whole word with an unseen character into [UNK].
+// WordPiece turns a whole word with an unseen character into [UNK]; BPE loses
+// only the unseen character. Pairs seen only once are skipped (minPair = 2).
 import { aliceWordPiece, aliceWordBpe, ALICE_TEST } from '../../lib/tokcache';
 import { encodeWordPiece, encodeWordBpe } from '../../lib/tokenizers';
 
 const words = ['curiouser', 'grinning', 'wonderland', 'jurymen', 'accidentally', 'café'];
 const wp = aliceWordPiece();
 const bpe = aliceWordBpe();
-const rows = words.map((w) => ({ w, a: encodeWordPiece(w, wp.vocab), b: encodeWordBpe(w, bpe.merges) }));
+const rows = words.map((w) => ({ w, a: encodeWordPiece(w, wp.vocab), b: encodeWordBpe(w, bpe.merges, bpe.vocab) }));
 const test = ALICE_TEST.toLowerCase().match(/\p{L}+(?:'\p{L}+)*/gu) ?? [];
 const perWord = (f: (w: string) => string[]) => test.reduce((a, w) => a + f(w).length, 0) / test.length;
 const wpPer = perWord((w) => encodeWordPiece(w, wp.vocab));
-const bpePer = perWord((w) => encodeWordBpe(w, bpe.merges));
+const bpePer = perWord((w) => encodeWordBpe(w, bpe.merges, bpe.vocab));
 const firstWp = wp.merges.slice(0, 6).map((m) => `${m.a} + ${m.b}`);
 const firstBpe = bpe.merges.slice(0, 6).map(([a, b]) => `${a} + ${b}`);
 ---

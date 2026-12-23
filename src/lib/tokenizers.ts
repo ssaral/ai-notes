@@ -278,7 +278,8 @@ export function trainWordBpe(counts: Map<string, number>, vocabSize: number): { 
   return { merges, vocab };
 }
 
-export function encodeWordBpe(word: string, merges: [string, string][]): string[] {
+/** Replay merges on one word; with a vocabulary, pieces outside it (unseen characters) become [UNK]. */
+export function encodeWordBpe(word: string, merges: [string, string][], vocab?: Set<string>): string[] {
   const rank = new Map(merges.map(([a, b], i) => [a + '\u0001' + b, i]));
   let sym = [...word].map((ch, i) => (i ? '##' + ch : ch));
   for (;;) {
@@ -288,7 +289,7 @@ export function encodeWordBpe(word: string, merges: [string, string][]): string[
       const r = rank.get(sym[i] + '\u0001' + sym[i + 1]);
       if (r !== undefined && r < br) { br = r; bi = i; }
     }
-    if (bi < 0) return sym;
+    if (bi < 0) return vocab ? sym.map((s) => (vocab.has(s) ? s : '[UNK]')) : sym;
     sym = [...sym.slice(0, bi), sym[bi] + sym[bi + 1].replace(/^##/, ''), ...sym.slice(bi + 2)];
   }
 }
