@@ -1,0 +1,60 @@
+---
+// What the causal mask guarantees: change only the last of 8 tokens and
+// measure how much each position's attention output moves, with and without
+// the mask. Random vectors and projections (seeded), one attention layer.
+import { RUN_COLORS } from '../../lib/palette';
+import { gaussian, mulberry32 } from '../../lib/datapipe';
+import { softmax } from '../../lib/transformer';
+
+const T = 8;
+const d = 16;
+const r = mulberry32(5);
+const X = Array.from({ length: T }, () => Array.from({ length: d }, () => gaussian(r)));
+const mat = () => Array.from({ length: d }, () => Array.from({ length: d }, () => gaussian(r) / Math.sqrt(d)));
+const [Wq, Wk, Wv] = [mat(), mat(), mat()];
+const mul = (x: number[], W: number[][]) => W[0].map((_, j) => x.reduce((s, xi, i) => s + xi * W[i][j], 0));
+function attend(X: number[][], causal: boolean) {
+  const Q = X.map((x) => mul(x, Wq));
+  const K = X.map((x) => mul(x, Wk));
+  const V = X.map((x) => mul(x, Wv));
+  return Q.map((q, i) => {
+    const w = softmax(K.map((k, j) => (causal && j > i ? -Infinity : k.reduce((s, ki, t) => s + ki * q[t], 0) / Math.sqrt(d))));
+    return V[0].map((_, c) => V.reduce((s, v, j) => s + w[j] * v[c], 0));
+  });
+}
+const X2 = X.map((x, i) => (i === T - 1 ? x.map(() => gaussian(r)) : x));
+const change = (causal: boolean) => {
+  const a = attend(X, causal);
+  const b = attend(X2, causal);
+  return a.map((row, i) => Math.sqrt(row.reduce((s, v, c) => s + (v - b[i][c]) ** 2, 0)));
+};
+const sets = [
+  { name: 'no mask', v: change(false), color: RUN_COLORS[2] },
+  { name: 'causal mask', v: change(true), color: RUN_COLORS[0] },
+];
+const max = Math.max(...sets.flatMap((s) => s.v));
+const W = 600;
+const y0 = 130;
+const sc = 110 / max;
+const bw = 22;
+const before = sets[1].v.slice(0, T - 1);
+---
+
+<div>
+  <svg viewBox={`0 0 ${W} 160`} width="100%" role="img" aria-label="Change in each position's output when only the last token changes, with and without the causal mask">
+    <line x1="40" x2={W - 10} y1={y0} y2={y0} class="fig-grid" />
+    {Array.from({ length: T }, (_, i) => (
+      <g>
+        {sets.map((s, k) => {
+          const h = s.v[i] * sc;
+          return <rect x={50 + i * 68 + k * (bw + 2)} y={y0 - h} width={bw} height={Math.max(1, h)} fill={s.color} />;
+        })}
+        <text x={50 + i * 68 + bw} y={y0 + 16} text-anchor="middle" class="fig-tick">{i + 1 === T ? `${i + 1} (changed)` : i + 1}</text>
+      </g>
+    ))}
+  </svg>
+  <ul class="fig-legend">
+    {sets.map((s) => <li><span class="swatch" style={`background:${s.color}`}></span>{s.name}</li>)}
+  </ul>
+  <p class="fig-note">Size of the change in each position's output when only token {T} is replaced. With the mask, positions 1 to {T - 1} change by {Math.max(...before) === 0 ? 'exactly 0' : `at most ${Math.max(...before).toExponential(0)}`}; without it, by up to {Math.max(...sets[0].v.slice(0, T - 1)).toFixed(2)}.</p>
+</div>

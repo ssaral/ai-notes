@@ -3,7 +3,7 @@ id: causal-masking
 title: Causal masking
 summary: Hide future tokens from each position so the model can be trained to predict the next one.
 region: attention
-status: stub
+status: draft
 requires: [self-attention, language-modeling]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,106 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [causal-mask, attention-mask, look-ahead-mask]
+sources: [vaswani-2017, openai-gpt2-code, radford-2019, haviv-2022]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import CausalLeak from '@/components/figures/CausalLeak.astro';
+import AttentionExplorer from '@/widgets/AttentionExplorer';
+
+## Why it exists
+
+A language model is trained to predict each next token from the ones before it (<C id="language-modeling" />). <C id="self-attention" /> lets every token look at every other, including the ones after it, so a model trained that way could simply read off the answer it is meant to predict. The causal mask removes those connections: each position may attend only to itself and to earlier positions (Vaswani et al., 2017, for the decoder; GPT-2's released code applies the same mask in a decoder-only language model).
+
+## Plain-words intuition
+
+Reading a story with a sheet of paper that slides down the page: at each line you may look at everything above the paper, never below. Because the sheet covers exactly the future at every line, a whole page can be used as practice at once, one guess per line.
+
+Where the analogy breaks: the model does not read line by line in training. All positions are computed at the same time, in one pass, each with its own sheet; the mask is what makes that one pass equal to many separate guesses.
+
+## Picture
+
+<Figure kind="synthetic" caption="Change only the last of 8 tokens and see which outputs move. With the causal mask, no earlier position is affected at all, so every position's prediction depends only on itself and what came before it. Without the mask, the change leaks into every position.">
+  <CausalLeak />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\mathrm{softmax}\!\left(\frac{\mathbf{Q}\mathbf{K}^{\top}}{\sqrt{d_k}} + \ta{M}\right)\mathbf{V}, \qquad \ta{M}_{ij} = \begin{cases} 0 & j \le i \\ -\infty & j > i \end{cases}"
+  read="add a mask to the scores before the softmax: nothing on and below the diagonal, minus infinity above it, so every later key gets weight exactly zero."
+  terms={[
+    { tex: 'M', symbol: 'M', meaning: 'the causal mask, [T × T]: 0 where query i may see key j (j ≤ i), −∞ where it may not' },
+  ]}
+/>
+
+After the softmax, $e^{-\infty} = 0$, so the masked keys get no weight and the remaining weights still sum to 1. Row $i$ of the output is a blend of the values at positions $1$ to $i$ only. Because this holds in every layer, position $i$'s final vector, and so its prediction of token $i + 1$, never depends on tokens after $i$.
+
+**Worked example.** A sequence of 1,024 tokens, as in GPT-2's training, gives 1,023 next-token predictions from a single forward pass, each scored by <C id="cross-entropy-loss" />. The mask hides 523,776 of the 1,048,576 score entries: everything strictly above the diagonal.
+
+<Deeper title="Masks that are not triangles">
+
+In code, the masked scores are usually set to a large negative number rather than −∞ (GPT-2's released code uses −10¹⁰), which gives the same zero weights in floating point. The same mechanism hides anything a position should not see. Padding tokens in a batch of uneven sequences get a −∞ column. When several documents are packed into one sequence, a block-diagonal mask stops tokens from attending across document boundaries (<C id="sequence-packing" />). Encoders such as BERT use no causal mask at all, because they are trained to fill in blanks rather than continue text. In chat fine-tuning the causal mask is usually left as it is; the prompt tokens are left out of the loss instead (<C id="loss-masking" />).
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="What does the mask hide?"
+  tryThis="Untick the causal mask and look at the upper triangle fill in: those are the connections to the future. Tick it again and click a word: it can only gather from itself and the words before it."
+  fidelity="illustration"
+>
+  <AttentionExplorer client:visible />
+</WidgetFrame>
+
+- **It is what makes parallel training valid.** An RNN must step through the sequence; a transformer computes every position at once, and the mask makes each of those positions an honest next-token prediction, one per position that has a next token: T − 1 training signals from one pass (<C id="teacher-forcing" />).
+- **The same mask works at generation time,** where it hides nothing new: the newest token is always last. That is why keys and values of earlier tokens never change and can be cached (<C id="kv-cache" />).
+- **A mask bug is a silent leak.** If the future is visible in training, the loss falls fast and looks excellent, but the model has learned to copy rather than predict, and generation is poor. A training loss far below what similar models reach is a reason to check the mask.
+- **It also carries position.** Causal models with no positional encoding at all still learn word order, apparently from the mask itself, since each position sees a different number of tokens (Haviv et al., 2022; <C id="positional-information" />).
+
+## Check yourself
+
+<details>
+<summary>In a 4-token sequence, which keys can the third token attend to?</summary>
+
+The first, second and third: positions j ≤ 3. Only the fourth is masked.
+</details>
+
+<details>
+<summary>Why use −∞ rather than simply setting the masked weights to zero after the softmax?</summary>
+
+Setting weights to zero after the softmax would leave each row summing to less than 1, and the masked scores would still have taken part in the normalization. Adding −∞ before the softmax removes them from the normalization, so the visible weights still sum to 1.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+T, d = 6, 8
+Q, K, V = (rng.normal(size=(T, d)) for _ in range(3))
+M = np.triu(np.full((T, T), -np.inf), k=1)          # -inf above the diagonal
+
+def attend(Q, K, V, M):
+    S = Q @ K.T / np.sqrt(d) + M
+    W = np.exp(S - S.max(-1, keepdims=True)); W /= W.sum(-1, keepdims=True)
+    return W @ V, W
+
+out, W = attend(Q, K, V, M)
+print(np.round(W[2], 2))                            # only the first 3 weights are nonzero
+K2, V2 = K.copy(), V.copy()
+K2[-1], V2[-1] = rng.normal(size=d), rng.normal(size=d)   # change the last token's key and value
+out2, _ = attend(Q, K2, V2, M)
+print(np.abs(out2[:-1] - out[:-1]).max())           # 0.0: earlier outputs do not move
+print(T * (T - 1) // 2, 1024 * 1023 // 2, 1024**2)   # 15 523776 1048576: masked entries, all entries
+```
+
+In PyTorch: `scaled_dot_product_attention(Q, K, V, is_causal=True)`.
