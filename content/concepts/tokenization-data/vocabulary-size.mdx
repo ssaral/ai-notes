@@ -24,7 +24,7 @@ import VocabTradeoff from '@/components/figures/VocabTradeoff.astro';
 
 ## Why it exists
 
-The number of merges, and so the vocabulary size V, is the one setting a subword tokenizer has (<C id="bpe" />). A larger vocabulary makes text shorter in tokens: more of the context window, more text per training step, fewer steps to generate an answer. But every token needs a row in the embedding table and a row in the output layer (<C id="embedding-layer" />), and the rarer tokens of a huge vocabulary are seen too seldom to learn well. Real choices span a wide range: BERT 30,000, Llama 2 32,000, GPT-2 50,257, Llama 3 128,000, XLM-R 250,000 (Devlin et al., 2019; Touvron et al., 2023; Radford et al., 2019; Dubey et al., 2024; Conneau et al., 2020).
+The vocabulary size V (for BPE, the number of merges) is the main size setting of a subword tokenizer (<C id="bpe" />). A larger vocabulary makes text shorter in tokens: more of the context window, more text per training step, fewer steps to generate an answer. But every token needs a row in the embedding table and a row in the output layer (<C id="embedding-layer" />), and the rarer tokens of a huge vocabulary are seen too seldom to learn well. Real choices span a wide range: BERT 30,000, Llama 2 32,000, GPT-2 50,257, Llama 3 128,000, XLM-R 250,000 (Devlin et al., 2019; Touvron et al., 2023; Radford et al., 2019; Dubey et al., 2024; Conneau et al., 2020).
 
 ## Plain-words intuition
 
@@ -34,7 +34,7 @@ Where the analogy breaks: the cost of a shortcut depends on the model's size. On
 
 ## Picture
 
-<Figure kind="data" caption="Top: bytes per token on held-out text for a byte-level BPE trained on chapters I–XI of Alice's Adventures in Wonderland, as its vocabulary grows: 1 at 256 tokens, 3.30 at 3,256, each merge buying less than the last. Bottom: one V × d embedding table is 31% of GPT-2 small's 124M parameters, 6.6% of Llama 3 8B, and half a percent of Llama 3 405B; an untied output layer of the same size doubles these.">
+<Figure kind="corpus" caption="Top: bytes per token on held-out text for a byte-level BPE trained on chapters I–XI of Alice's Adventures in Wonderland, as its vocabulary grows: 1 at 256 tokens, 3.30 at 3,256, with diminishing returns. Bottom: one V × d embedding table is 31% of GPT-2 small's 124M parameters (tied: the output layer shares it), 6.6% of Llama 3 8B, and half a percent of Llama 3 405B; where the output layer is a separate table of the same size, the two together are twice these shares. (Alice text from NLTK's copy of Project Gutenberg; GPT-2's released configuration; Llama 3 paper, Table 3.)">
   <VocabTradeoff />
 </Figure>
 
@@ -49,7 +49,7 @@ Where the analogy breaks: the cost of a shortcut depends on the model's size. On
   ]}
 />
 
-The output layer also costs compute at every position: scoring all V tokens takes about 2 × V × d multiply-adds per token. Against that, a larger V shortens every sequence, and the cost of every other layer falls in proportion to the length.
+The output layer also costs compute at every position: scoring all V tokens takes about V × d multiply-adds, 2 × V × d FLOPs, per token. Against that, a larger V shortens every sequence: the other layers' weight products cost less in proportion to the length, and attention's cost falls slightly faster.
 
 **Worked example.** GPT-2 small (V = 50,257, d = 768, tied input and output tables) has 124.4M parameters, 38.6M of them, 31%, in the embedding table. Llama 3 8B (V = 128,000, d = 4,096) has 524M per table, about 6.6% of 8B; Llama 3 405B (d = 16,384) has 2.1B per table, about 0.5%.
 
@@ -58,26 +58,26 @@ The output layer also costs compute at every position: scoring all V tokens take
 - **Larger models deserve larger vocabularies.** Tao et al. (2024) fit scaling laws that include V and find the compute-optimal vocabulary grows with compute, and that most models use too small a one: for Llama 2 70B they predict at least 216K instead of 32K. In their experiments raising 32K to 43K at the same compute lifted ARC-Challenge from 29.1 to 32.0.
 - **Llama 3 quadrupled Llama 2's vocabulary.** Its 128K tokens (100K from tiktoken plus 28K for other languages) raised English compression from 3.17 to 3.94 characters per token, about 20% fewer tokens for the same English text (Dubey et al., 2024).
 - **Multilingual models need more room.** A vocabulary shared by many languages and scripts spreads its tokens thin; XLM-R uses 250K (Conneau et al., 2020; <C id="tokenizer-fertility" />).
-- **Rare tokens are undertrained.** A token that occurs a handful of times in training gets a handful of gradient updates for its embedding row, so a very large vocabulary can carry many poorly learned rows.
+- **Rare tokens are undertrained.** A token that occurs a handful of times in training gets a handful of updates to its input embedding, and in the output layer is otherwise only ever pushed down, so a very large vocabulary can carry many poorly learned rows.
 
 <Deeper title="Tied and untied tables">
 
-The input embedding table and the output layer are both V × d. GPT-2 ties them, using one matrix for both (its released code; <C id="embedding-layer" />), which halves the vocabulary's parameter cost. Untied tables cost twice as much but let the model use different vectors for reading a token and for predicting it. Either way the output layer's compute, about 2 × V × d per position, is paid at every position, and for small models with large vocabularies it is a noticeable share of each step.
+The input embedding table and the output layer are both V × d. GPT-2 ties them, using one matrix for both (its released code; <C id="embedding-layer" />), which halves the vocabulary's parameter cost. Untied tables cost twice as much but let the model use different vectors for reading a token and for predicting it. Either way the output layer's compute, about 2 × V × d FLOPs per position, is paid at every position, and for small models with large vocabularies it is a noticeable share of each step.
 
 </Deeper>
 
 ## Check yourself
 
 <details>
-<summary>Doubling V from 64K to 128K costs a 1B-parameter model with d = 2,048 how many extra parameters, counting separate input and output tables?</summary>
+<summary>Doubling V from 64,000 to 128,000 costs a 1B-parameter model with d = 2,048 how many extra parameters, counting separate input and output tables?</summary>
 
 2 × 64,000 × 2,048 ≈ 262M parameters, about a quarter of the model. For a 400B model with d = 16,384 the same doubling costs about 2.1B, half a percent.
 </details>
 
 <details>
-<summary>Why does each extra merge shorten text less than the one before?</summary>
+<summary>Why does each extra merge shorten the training text by no more than the one before?</summary>
 
-Merges are learned in order of frequency, so the first ones join the most common pairs in the text and the later ones join rarer pairs that occur in fewer places.
+Merges are learned in order of frequency, so the first ones join the most common pairs in the text and the later ones join rarer pairs that occur in fewer places. On held-out text the savings are only roughly decreasing.
 </details>
 
 ## Minimal code

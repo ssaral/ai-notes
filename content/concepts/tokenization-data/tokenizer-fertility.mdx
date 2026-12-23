@@ -4,7 +4,7 @@ title: Token counts across languages
 summary: The same sentence can cost several times more tokens in some languages, which affects cost, context and quality.
 region: tokenization-data
 status: draft
-requires: [byte-level-bpe, vocabulary-size]
+requires: [byte-level-bpe]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -27,7 +27,7 @@ import { aliceByteBpePacked, UDHR_ARTICLE1 } from '@/lib/tokcache';
 
 ## Why it exists
 
-Everything about a language model is counted in tokens: the context window, the training budget, the time to generate an answer, and often the price. A tokenizer's merges go to whatever its training text contained most (<C id="bpe" />), so languages that were rare in that text get split into many more pieces. Petrov et al. (2023) translated the same sentences into 200 languages and found token counts up to 15 times higher than English for some languages, even with tokenizers built for multilingual use. That gap is invisible in a single prompt and large across a product: more cost, less context and slower answers for the same content.
+Everything about a language model is counted in tokens: the context window, the training budget, the time to generate an answer, and often the price. A tokenizer's merges go to whatever its training text contained most (<C id="bpe" />), so languages that were rare in that text get split into many more pieces. Petrov et al. (2023) compared the same sentences in 200 languages (the FLORES-200 parallel corpus) and found token counts up to 15 times higher than English with GPT-4's tokenizer, and up to about 13 times even with tokenizers built for multilingual use. That gap is invisible in a single prompt and large across a product: more cost, less context and slower answers for the same content.
 
 ## Plain-words intuition
 
@@ -37,7 +37,7 @@ Where the analogy breaks: some of the gap comes from writing itself, not from th
 
 ## Picture
 
-<Figure kind="data" caption="Article 1 of the Universal Declaration of Human Rights in 16 languages, tokenized by a byte-level BPE trained only on English (Alice's Adventures in Wonderland, 3,000 merges). Tokens relative to the English version (blue) against bytes relative to English (grey). Most Latin-script languages cost 1.4 to 2.1 times English (Vietnamese, with its many accented letters, 3.7×); scripts the tokenizer never saw get no merges and pay one token per byte: Russian 5.5×, Hindi 9.4×, Tamil 12.5×. Chinese is smaller than English in bytes but 2.4 times larger in tokens. An extreme tokenizer, but real ones show the same pattern, milder.">
+<Figure kind="corpus" caption="Article 1 of the Universal Declaration of Human Rights in 16 languages, tokenized by a byte-level BPE trained only on English (Alice's Adventures in Wonderland, 3,000 merges). Tokens relative to the English version (blue) against bytes relative to English (grey). Most Latin-script languages cost 1.4 to 2.1 times English (Vietnamese, with its many accented letters, 3.7×); scripts the tokenizer never saw get no merges and pay one token per byte: Russian 5.5×, Hindi 9.4×, Tamil 12.5×. Chinese is smaller than English in bytes but 2.4 times larger in tokens. An extreme tokenizer, but real ones show the same pattern, milder (Petrov et al., 2023). (UDHR texts from NLTK's udhr corpus, lightly cleaned; Alice from NLTK's Project Gutenberg copy.)">
   <FertilityBars />
 </Figure>
 
@@ -62,20 +62,20 @@ The premium is the fairer comparison: words are not comparable units across lang
 
 <WidgetFrame
   question="How many tokens does the same sentence cost in different languages?"
-  tryThis="Step through the languages and read the ratio to English. Then drag the merges down to 0 and watch the ratios fall back to the byte ratios: the English-only merges are what open the gap."
+  tryThis="Step through the languages and read the ratio to English. Then drag the merges down to 0 and watch the ratios fall back to the byte ratios: the English-only merges widen the gap beyond the bytes."
   fidelity="model"
 >
   <TokenizerPlayground client:visible packed={aliceByteBpePacked()} samples={UDHR_ARTICLE1} />
 </WidgetFrame>
 
 - **Cost.** Under per-token pricing the premium is the price ratio: Petrov et al. estimate German or Italian at about 50% more than English on ChatGPT and GPT-4, and some languages at more than 12 times.
-- **Context.** A fixed window holds less content: speakers of Burmese or Dzongkha can fit less than a tenth of what English speakers can (Petrov et al., 2023; <C id="long-context" />).
-- **Quality.** Swapping a multilingual model's tokenizer for a monolingual one improved results on almost every task and language Rust et al. (2021) tested; for them tokenizer quality mattered about as much as the amount of pretraining data.
+- **Context.** A fixed window holds less content: with ChatGPT's and GPT-4's tokenizer, speakers of Burmese or Dzongkha can fit less than a tenth of what English speakers can (Petrov et al., 2023; <C id="long-context" />).
+- **Quality.** Replacing a multilingual model's tokenizer with a monolingual one, and retraining its embedding layer, improved results on almost every task and language Rust et al. (2021) tested; for them tokenizer quality mattered about as much as the amount of pretraining data.
 - **Fixes narrow the gap without closing it.** Llama 3 added 28K tokens for non-English languages to a 100K vocabulary (Dubey et al., 2024; <C id="vocabulary-size" />). Tokenizers trained for multilingual use and byte-level models still leave large premiums (Petrov et al., 2023; <C id="tokenizer-free-models" />).
 
 <Deeper title="Why byte-level models do not remove the gap">
 
-A model that reads raw UTF-8 bytes has no learned merges to be unfair with, but UTF-8 itself is not neutral: Latin letters take one byte, most Indic scripts three. Petrov et al. found ByT5's premiums ranging from 0.87 (Yue Chinese) to 3.94 (Shan). The premium shrinks from up to 15× to about 4×, but does not vanish (Xue et al., 2022).
+A model that reads raw UTF-8 bytes, such as ByT5 (Xue et al., 2022), has no learned merges to be unfair with, but UTF-8 itself is not neutral: ASCII letters take one byte, accented Latin letters two, most Indic scripts three. Petrov et al. found ByT5's premiums ranging from 0.87 (Yue Chinese) to 3.94 (Shan): the worst premium falls from about 15× for GPT-4's tokenizer to about 4×, but does not vanish (Petrov et al., 2023).
 
 </Deeper>
 
