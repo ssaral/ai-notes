@@ -3,7 +3,7 @@ id: hyperparameter-search
 title: Hyperparameter search
 summary: Choose learning rates, batch sizes and the rest by grid, random or guided search on validation data.
 region: training-dynamics
-status: stub
+status: draft
 requires: [train-validation-test-split, learning-rate]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,101 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [bergstra-bengio-2012, yang-2022-mup]
+last_reviewed: 2026-12-24
 ---
+
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import GridVsRandom from '@/components/figures/GridVsRandom.astro';
+
+## Why it exists
+
+Gradient descent learns the weights, but not the settings around it: the learning rate, batch size, warmup length, weight decay, dropout, the size of the model. These hyperparameters have to be chosen from outside, and a bad choice can cost as much as a worse architecture. The only reliable way to choose them is to try several and compare them on held-out validation data (<C id="train-validation-test-split" />). Since each try is a training run, the question is how to spend a small number of runs well. Bergstra and Bengio (2012) showed that random trials are more efficient than a grid, finding models as good or better with a fraction of the runs, especially when only a few hyperparameters matter, and argued that random search should be the baseline any cleverer method has to beat.
+
+## Plain-words intuition
+
+Tuning a radio with two knobs, one for the station and one for a tone control that barely matters. If you try three positions of each knob in every combination, nine tries, you have heard only three stations. If you spin both knobs to random positions nine times, you have heard nine different stations, and the tone setting was never going to matter much anyway.
+
+Where the analogy breaks: you know which radio knob matters. For a new model and dataset you usually do not, and Bergstra and Bengio found that which hyperparameters matter changes from one dataset to the next. Random search works without knowing.
+
+## Picture
+
+<Figure kind="synthetic" caption="Nine trials of two hyperparameters, where the validation score depends strongly on x and much less on y (the orange curve is its dependence on x). A 3 × 3 grid tests only three values of x, and all three miss the peak; nine random trials test nine values of x. After Bergstra and Bengio (2012), Figure 1.">
+  <GridVsRandom />
+</Figure>
+
+## The equation, decoded
+
+There is no single equation; the logic is about counting. A grid of 16 trials over 4 hyperparameters gives each one only 2 distinct values, the fourth root of 16; in general each gets the root of the number of trials, taken to the number of hyperparameters. Sixteen random trials give every hyperparameter 16 distinct values. If only one or two of them matter, which Bergstra and Bengio found is usual, random search explores the ones that matter far more densely for the same budget.
+
+**Worked example.** In the code below, the score is the figure's. The 3 × 3 grid's best is 0.363. Over 10,000 repeats of nine random trials, the median best is 0.802, and random search beats the grid in 90% of repeats. That is close to the grid's worst case, because the peak (x = 0.62) sits between grid values; averaged over where the peak could be, random search wins about 61% of the time, and when the peak lands on a grid value the grid nearly always wins. What matters is the number of distinct values of x: three random values come within 0.05 of the best x 28% of the time, nine 61%, twenty-seven 94%.
+
+## What it does in training
+
+- **Search learning rates on a log scale.** A learning rate of 10⁻⁴ and one of 10⁻³ differ as much as 10⁻³ and 10⁻². Sample the exponent uniformly, not the value; the same goes for weight decay and other scale-like settings.
+- **Coarse first, then narrow.** A first round over wide ranges finds the region; a second, narrower round refines it. Guided methods automate this by choosing each new trial from the results so far, and random search is the baseline they must beat.
+- **Compare against seed noise.** Two runs with different random seeds differ too. A setting that wins by less than that spread has not been shown to be better; repeat the top few with several seeds.
+- **For large models, tune small and transfer.** Nobody runs a grid on a frontier model. Settings are tuned on small proxies and carried over, with rules for how they change with size (<C id="lr-batch-scaling" />, <C id="scaling-laws" />), or with a parametrization such as <C id="mup" /> designed so the best learning rate stays put as the width grows.
+- **Never tune on the test set.** Every choice made by looking at a dataset fits that dataset a little; the test set is only trustworthy if it was not used to choose anything.
+
+## Check yourself
+
+<details>
+<summary>You have budget for 16 runs over four hyperparameters. How many distinct values of each does a grid try, and how many does random search try?</summary>
+
+A grid of 2 × 2 × 2 × 2 tries 2 values of each. Random search tries 16 values of each.
+</details>
+
+<details>
+<summary>Why sample the learning rate as 10 to a uniform random exponent instead of uniformly between 0.0001 and 0.01?</summary>
+
+Uniform sampling puts about 91% of the trials in the top decade, 0.001 to 0.01, leaving the decade from 0.0001 to 0.001 almost unexplored. Sampling the exponent splits them evenly, about 50% each (last lines of the code below).
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+# The score depends strongly on x (a learning rate, say) and much less on y.
+score = lambda x, y: np.exp(-((x - 0.62) / 0.12) ** 2) * (0.9 + 0.1 * np.cos(3 * y))
+
+g = np.array([1, 3, 5]) / 6                       # a 3 x 3 grid at the centres of thirds
+grid_best = max(score(x, y) for x in g for y in g)
+print('grid, 9 trials:', round(grid_best, 3))
+
+rng = np.random.default_rng(0)
+trials = rng.random((10_000, 9, 2))               # 10,000 repeats of 9 random trials
+rand_best = score(trials[..., 0], trials[..., 1]).max(axis=1)
+print('random, 9 trials: median', round(np.median(rand_best), 3),
+      'beats the grid in', f'{np.mean(rand_best > grid_best):.0%}', 'of repeats')
+
+# The 90% depends on where the peak is: average over peak positions from 0 to 1.
+wins = []
+for x0 in np.linspace(0, 1, 101):
+    s = lambda x, y: np.exp(-((x - x0) / 0.12) ** 2) * (0.9 + 0.1 * np.cos(3 * y))
+    gb = max(s(x, y) for x in g for y in g)
+    wins.append(np.mean(s(trials[:2000, :, 0], trials[:2000, :, 1]).max(1) > gb))
+print(f'random beats the grid, averaged over peak positions: {np.mean(wins):.0%} (from {min(wins):.0%} to {max(wins):.0%})')
+
+# What matters is how many distinct values of the important hyperparameter get tried.
+for n in (3, 9, 27):
+    xs = rng.random((10_000, n))
+    print(n, 'distinct x values: chance one lands within 0.05 of the best x:',
+          f'{np.mean((np.abs(xs - 0.62) < 0.05).any(axis=1)):.0%}')
+
+# Sampling a learning rate uniformly between 1e-4 and 1e-2 crowds the top decade.
+lr = rng.uniform(1e-4, 1e-2, 100_000)
+print('uniform: share in [1e-3, 1e-2]', f'{np.mean(lr >= 1e-3):.0%}')
+lr = 10 ** rng.uniform(-4, -2, 100_000)
+print('log-uniform: share in [1e-3, 1e-2]', f'{np.mean(lr >= 1e-3):.0%}')
+# grid, 9 trials: 0.363
+# random, 9 trials: median 0.802 beats the grid in 90% of repeats
+# random beats the grid, averaged over peak positions: 61% (from 3% to 96%)
+# 3 distinct x values: chance one lands within 0.05 of the best x: 28%
+# 9 distinct x values: chance one lands within 0.05 of the best x: 61%
+# 27 distinct x values: chance one lands within 0.05 of the best x: 94%
+# uniform: share in [1e-3, 1e-2] 91%
+# log-uniform: share in [1e-3, 1e-2] 50%
+```

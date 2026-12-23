@@ -1,0 +1,34 @@
+---
+// Bergstra and Bengio's (2012) argument: nine trials on two hyperparameters,
+// where the score depends strongly on one (x) and barely on the other (y). A
+// 3 × 3 grid tries only three values of x; nine random trials try nine.
+import { RUN_COLORS } from '../../lib/palette';
+import { gridAndRandom, searchScore } from '../../lib/dynamics';
+
+const { grid, random } = gridAndRandom();
+const S = 200;
+const best = (pts: [number, number][]) => Math.max(...pts.map(([x, y]) => searchScore(x, y)));
+const distinct = (pts: [number, number][]) => new Set(pts.map(([x]) => x.toFixed(3))).size;
+const panels = [
+  { title: 'Grid: 3 values of x', pts: grid, x0: 30 },
+  { title: 'Random: 9 values of x', pts: random, x0: 320 },
+];
+const curve = Array.from({ length: 101 }, (_, i) => i / 100);
+---
+
+<div>
+  <svg viewBox="0 0 600 290" width="100%" role="img" aria-label="Nine grid trials against nine random trials on two hyperparameters, with the score's dependence on the important one drawn below each">
+    {panels.map((p) => (
+      <g>
+        <text x={p.x0} y="14" class="fig-panel-title">{p.title}</text>
+        <rect x={p.x0} y="24" width={S} height={S} fill="none" stroke="var(--muted)" stroke-width="1" />
+        {p.pts.map(([x, y]) => <circle cx={p.x0 + x * S} cy={24 + (1 - y) * S} r="5" fill={RUN_COLORS[0]} />)}
+        <path d={curve.map((x, i) => `${i ? 'L' : 'M'}${p.x0 + x * S} ${280 - 40 * searchScore(x, 0)}`).join(' ')} fill="none" stroke={RUN_COLORS[1]} stroke-width="2" />
+        {p.pts.map(([x]) => <line x1={p.x0 + x * S} x2={p.x0 + x * S} y1="236" y2="282" stroke={RUN_COLORS[0]} stroke-opacity="0.5" />)}
+        <text x={p.x0 + S + 6} y="130" class="fig-tick">y</text>
+        <text x={p.x0 + S / 2} y="234" text-anchor="middle" class="fig-tick">x (important) →</text>
+      </g>
+    ))}
+  </svg>
+  <p class="fig-note">Orange curve: how the score depends on x. Best score found: grid {best(grid).toFixed(2)} (with {distinct(grid)} distinct values of x), random {best(random).toFixed(2)} (with {distinct(random)}). One seeded draw; the advantage is typical, not guaranteed.</p>
+</div>
