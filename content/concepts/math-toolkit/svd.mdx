@@ -3,7 +3,7 @@ id: svd
 title: Singular value decomposition
 summary: Any matrix written as a rotation, a scaling and another rotation; reveals its most important directions.
 region: math-toolkit
-status: stub
+status: draft
 requires: [eigendecomposition]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,98 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [low-rank]
-aliases: []
-sources: []
+aliases: [singular-value-decomposition]
+sources: [goodfellow-2016, mml-book-2020]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import SingularValues from '@/components/figures/SingularValues.astro';
+
+## Why it exists
+
+Eigenvectors make a square, symmetric matrix easy to understand, but most matrices in a model are neither: a layer that maps 768 features to 3,072 is a rectangle. The singular value decomposition does the same job for any matrix. It finds the input directions the matrix stretches most, where each one lands, and by how much, so it reveals how much of a matrix is real structure and how much is negligible. It is the tool behind low-rank compression, PCA and the spectral norm.
+
+## Plain-words intuition
+
+Any linear map, however tangled it looks, is three simple moves in a row: turn the input, stretch it along the axes (some axes a lot, some hardly at all), and turn the result into place. The stretch factors, sorted from largest to smallest, are the singular values. A matrix whose stretch factors fall off quickly is mostly doing a few big things.
+
+Where the analogy breaks: "turn" can also include a reflection, and when input and output sizes differ the stretch step also adds or drops dimensions. A 3,072 × 768 matrix can stretch at most 768 directions; the rest of its output space is never reached.
+
+## Picture
+
+<Figure kind="computed" caption="Singular values of a 60 × 40 matrix made of a 5-dimensional structure plus small noise (seeded), and of the noise on its own. Five values stand far above the rest; after them the curve joins the noise's. The singular values show how many directions carry real structure.">
+  <SingularValues />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tb{A} = \tc{U}\,\td{D}\,\te{V}^{\top} = \sum_{k} \td{\sigma_k}\, \mathbf{u}_k \mathbf{v}_k^{\top}"
+  read="any matrix is a rotation, a scaling along the axes and another rotation; equivalently, a sum of rank-one pieces, each weighted by its singular value."
+  terms={[
+    { tex: 'A', symbol: 'A_mat', meaning: 'any real matrix, m × n' },
+    { tex: 'U', symbol: 'U_svd, D_svd, V_svd, σ_k', meaning: 'orthogonal; its columns u_k are where the stretched directions land' },
+    { tex: 'D', symbol: 'U_svd, D_svd, V_svd, σ_k', meaning: 'diagonal, holding the singular values, largest first, all ≥ 0' },
+    { tex: 'V', symbol: 'U_svd, D_svd, V_svd, σ_k', meaning: 'orthogonal; its columns v_k are the input directions' },
+    { tex: '\\sigma_k', symbol: 'U_svd, D_svd, V_svd, σ_k', meaning: 'the k-th singular value: how much A stretches v_k' },
+  ]}
+/>
+
+Every real matrix has a singular value decomposition, unlike the eigendecomposition, which needs special structure (Goodfellow et al., 2016, chapter 2). The singular values are the square roots of the eigenvalues of $A^{\top}A$ (<C id="eigendecomposition" />). The largest, $\sigma_1$, is the most $A$ can stretch any unit vector, its spectral norm (<C id="norms" />); the number of nonzero singular values is the matrix's rank.
+
+**Worked example.** In the code below, a 2 × 3 matrix has singular values 3.4641 and 3.1623 and is rebuilt exactly from its three factors. Its first input direction is stretched to length 3.4641, while a random unit vector reaches only 1.3417. A matrix built as one column times one row has a single nonzero singular value: it has rank 1.
+
+## What it does in training
+
+- **It measures how much structure a matrix has.** Weight matrices, gradient updates and activation sets often have singular values that fall off fast, which means they can be approximated with a few directions (<C id="low-rank-approximation" />).
+- **The spectral norm controls stretching.** The largest singular value bounds how much a layer can amplify its input, which is what stability analyses and some optimizers track (<C id="muon" />).
+- **PCA is an SVD of the data.** The top right singular vectors of a centred data matrix are its principal directions (<C id="pca" />).
+- **Pseudoinverses come from it.** Least-squares solutions to systems with no exact answer use the SVD with each nonzero singular value inverted (<C id="normal-equations" />).
+
+## Check yourself
+
+<details>
+<summary>A 1,000 × 50 matrix has how many singular values at most, and what does it mean if only 3 are far from zero?</summary>
+
+At most 50, the smaller dimension. If only 3 are large, the matrix is close to rank 3: nearly everything it does happens along 3 input directions.
+</details>
+
+<details>
+<summary>How are the singular values of an orthogonal (rotation) matrix distributed?</summary>
+
+All equal to 1: a rotation stretches nothing.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+A = np.array([[3.0, 1.0, 1.0], [-1.0, 3.0, 1.0]])     # 2 x 3: not square, still has an SVD
+U, s, Vt = np.linalg.svd(A, full_matrices=False)
+print('singular values', s.round(4))
+print('A rebuilt from U diag(s) V^T:', np.allclose(U @ np.diag(s) @ Vt, A))
+print('U and V have orthonormal columns:', np.allclose(U.T @ U, np.eye(2)), np.allclose(Vt @ Vt.T, np.eye(2)))
+
+# Singular values are the square roots of the eigenvalues of A^T A
+print('sqrt(eig(A^T A))', np.sqrt(np.clip(np.linalg.eigvalsh(A.T @ A)[::-1], 0, None)).round(4))
+
+# The first right singular vector is the direction A stretches most; the stretch is s[0]
+v1 = Vt[0]
+v = np.random.default_rng(0).normal(size=3)
+v /= np.linalg.norm(v)
+print('|A v1| =', round(np.linalg.norm(A @ v1), 4), ' = s[0];  a random unit vector gets', round(np.linalg.norm(A @ v), 4))
+
+# Rank = number of nonzero singular values
+B = np.outer([1.0, 2.0, 3.0], [1.0, -1.0])            # a rank-1 3 x 2 matrix
+print('singular values of a rank-1 matrix', np.linalg.svd(B, compute_uv=False).round(4))
+# singular values [3.4641 3.1623]
+# A rebuilt from U diag(s) V^T: True
+# U and V have orthonormal columns: True True
+# sqrt(eig(A^T A)) [3.4641 3.1623 0.    ]
+# |A v1| = 3.4641  = s[0];  a random unit vector gets 1.3417
+# singular values of a rank-1 matrix [5.2915 0.    ]
+```

@@ -1,0 +1,19 @@
+---
+// Singular values of a 60 × 40 matrix built as a rank-5 signal plus small
+// noise (src/lib/mathkit.ts, seeded), against those of the noise alone.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { lowRankPlusNoise, singularValues, randn } from '../../lib/mathkit';
+
+const sv = singularValues(lowRankPlusNoise());
+const noise = singularValues(randn(60, 40, 5).map((r) => r.map((v) => 0.5 * v)));
+const series = [
+  { label: 'signal + noise', color: RUN_COLORS[0], points: sv.map((v, i) => [i + 1, v] as [number, number]) },
+  { label: 'the noise alone', color: '#8a867d', dashed: true, points: noise.map((v, i) => [i + 1, v] as [number, number]) },
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="index k (largest first)" yLabel="singular value σₖ (log scale)" yLog xDomain={[1, 40]} yDomain={[0.5, 400]} xTicks={[1, 5, 10, 20, 30, 40]} yTicks={[1, 10, 100]} width={560} height={250} />
+  <p class="fig-note">The first five singular values are {sv.slice(0, 5).map((v) => v.toFixed(0)).join(', ')}; the sixth is {sv[5].toFixed(1)}, about the size of the noise's largest ({noise[0].toFixed(1)}).</p>
+</div>
