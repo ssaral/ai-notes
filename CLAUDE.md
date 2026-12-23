@@ -93,7 +93,12 @@ embeddings, so its fidelity is `illustration`) and `GrpoGroup`; and on `src/lib/
 `Roofline`, `LossScale` and `PipelineSchedule`; and on `src/lib/inference.ts`: `SamplingLab`,
 `KvCache` and `Speculative`; and on `src/lib/evaluation.ts`: `PassAtK`, `Arena` and
 `CalibrationLab`; and on `src/lib/interp.ts`: `SuperpositionToy` (trains in the browser) and
-`InductionCopy`.
+`InductionCopy`; and on `src/lib/tokenizers.ts`: `Utf8Inspector`, `TokenizerPlayground` (prop
+`packed`, byte-level BPE merges from `packMerges`), `UnigramLattice` (prop `vocab`) and
+`ChatTemplate`; and on `src/lib/datapipe.ts`: `LshCurve` and `MixTemperature`. Tokenizers are
+trained at build time on bundled corpora (`src/data/corpora/`: Alice's Adventures in Wonderland
+and Article 1 of the UDHR in 16 languages, both from NLTK's data) through `src/lib/tokcache.ts`,
+which memoizes them for the figures and widget props; never import it from a widget.
 Widgets go in a section the Intuition depth shows (usually "What it does in training"), never in
 "The equation, decoded", which that depth hides; the build fails if one is placed there.
 Every number quoted in a page's text is computed by code (the page's own
@@ -172,7 +177,9 @@ checkpointing, data/tensor/pipeline/context/expert parallelism, gradient accumul
 FlashAttention, FP8, μP: 12 pages, widgets Roofline, LossScale, PipelineSchedule), is
 written; 3b, the capstone page type and the "Life of a training run" capstone (64 concepts,
 49 of them written, following Llama 3 405B), is written, so the Phase 4 gate is met in draft.
-The Tokenization and data track is still a stub (only its tokenization page is written).
+The Tokenization and data track is written in draft (16 pages: Unicode and UTF-8 through BPE,
+WordPiece and unigram, vocabulary size, token counts across languages and chat templates, then
+data sources, filtering, deduplication, mixtures and synthetic data).
 Phase 5 (regions 11 to 13 and the review cadence) is written in draft, in three parts:
 5a, decoding and serving (13 inference pages, widgets SamplingLab, KvCache, Speculative,
 and the reality check "The most likely text is not the best text"); 5b, prompting and
@@ -189,8 +196,8 @@ reality check and the capstone) on 2026-12-22; the Training at scale track (12 m
 concepts) and the reality check "The most likely text is not the best text" on 2026-12-23,
 all by independent agents; every finding was fixed, and the records are in
 `content/reviews/`. A track takes a reviewed status once every concept on it has one; all
-five written tracks are now `evolving`. Next: write the Tokenization and data track's
-stubs and review them the same way (drafts move to stable, evolving or frontier as they
+five of those tracks are now `evolving`. The Tokenization and data track was written on
+2026-12-23. Next: review it the same way (drafts move to stable, evolving or frontier as they
 pass), then the site redesign. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
