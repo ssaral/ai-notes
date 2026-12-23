@@ -1,0 +1,20 @@
+---
+// The spread of the dot product (cosine) between two independent random unit
+// vectors, against the dimension: sampled (4,000 pairs per dimension, seeded)
+// and the prediction 1/√d.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { unitDotStd } from '../../lib/mathkit';
+
+const dims = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
+const measured = dims.map((d) => [d, unitDotStd(d)] as [number, number]);
+const series = [
+  { label: 'measured spread of the cosine', color: RUN_COLORS[0], points: measured },
+  { label: '1 / √d', color: '#8a867d', dashed: true, points: dims.map((d) => [d, 1 / Math.sqrt(d)] as [number, number]) },
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="dimension d (log scale)" yLabel="typical |cosine| (log scale)" xLog yLog xDomain={[2, 1024]} yDomain={[0.02, 1]} yTicks={[0.03, 0.1, 0.3, 1]} width={560} height={250} />
+  <p class="fig-note">At d = 2 the typical cosine is {measured[0][1].toFixed(2)}; at d = 1,024 it is {measured[9][1].toFixed(3)}: random directions in high dimension are almost always nearly perpendicular.</p>
+</div>

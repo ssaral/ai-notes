@@ -3,7 +3,7 @@ id: dot-product
 title: Dot product
 summary: 'Multiply two vectors element by element and add up: a single number that measures how aligned they are.'
 region: math-toolkit
-status: stub
+status: draft
 requires: [vectors-and-matrices]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,90 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, mml-book-2020, vaswani-2017]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import RandomDotProducts from '@/components/figures/RandomDotProducts.astro';
+
+## Why it exists
+
+Models constantly need to ask how well two things match: does this query fit that key, does this hidden state point toward this word, are these two embeddings about the same thing? The dot product answers with one number. It is the cheapest possible comparison between two vectors, and because it is also the building block of matrix multiplication, it is most of what a neural network computes (<C id="matrix-multiplication" />).
+
+## Plain-words intuition
+
+Scoring a candidate against a wish list. For each feature, multiply how much you care about it by how much the candidate has it, then add up. Features you care about that the candidate has push the score up; features where one is positive and the other negative pull it down; features either side ignores contribute nothing.
+
+Where the analogy breaks: the score also grows with sheer size. A candidate with every feature doubled scores twice as high, even though it points the same way. Dividing by both lengths removes that and leaves only the direction, the cosine similarity.
+
+## Picture
+
+<Figure kind="computed" caption="The typical size of the cosine between two random directions, against the dimension (4,000 random pairs per dimension, seeded). It falls like 1/√d: in two dimensions random directions are often well aligned, in a thousand they are almost always nearly perpendicular. That is why a large cosine between two embeddings is meaningful.">
+  <RandomDotProducts />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\mathbf{u}} \cdot \tb{\mathbf{v}} = \sum_{i=1}^{n} u_i v_i = \tc{\|\mathbf{u}\|}\,\tc{\|\mathbf{v}\|}\cos \td{\theta}"
+  read="multiply the vectors entry by entry and add up; the result equals the product of their lengths times the cosine of the angle between them."
+  terms={[
+    { tex: '\\mathbf{u}', symbol: 'u_vec', meaning: 'the first vector, entries u_i' },
+    { tex: '\\mathbf{v}', symbol: 'v_vec', meaning: 'the second vector, the same length n' },
+    { tex: '\\|\\mathbf{u}\\|', symbol: '‖·‖_p', meaning: 'the length (L2 norm) of a vector' },
+    { tex: '\\theta', symbol: 'θ_ang', meaning: 'the angle between the two vectors' },
+  ]}
+/>
+
+The two forms say the same thing from two sides (Goodfellow et al., 2016, chapter 2): the sum is how it is computed, the cosine form is what it means. The dot product is positive when the vectors point roughly the same way, zero when they are perpendicular, negative when they point apart. In matrix notation it is $\mathbf{u}^{\top}\mathbf{v}$, a row times a column.
+
+**Worked example.** In the code below, $\mathbf{u} = (1, 2, 2)$ and $\mathbf{v} = (2, 0, 1)$ have a dot product of 4, lengths 3 and 2.236, and a cosine of 0.596, an angle of 53.4°. For random vectors whose entries have variance 1, the dot product's spread grows like $\sqrt{d}$: 3.94 at $d = 16$, 15.82 at 256 and 65.24 at 4,096 (against 4, 16 and 64), while the cosine's spread shrinks like $1/\sqrt{d}$: 0.247, 0.062 and 0.016.
+
+## What it does in training
+
+- **Attention scores are dot products.** Each query is compared with every key by a dot product, and the scores are divided by $\sqrt{d_k}$ precisely because their spread grows like the square root of the width (<C id="scaled-dot-product-attention" />).
+- **Logits are dot products.** The output layer scores every word in the vocabulary by the dot product of the final hidden state with that word's row of the unembedding matrix (<C id="output-logits" />).
+- **Similarity search uses the cosine.** Embedding models are compared by cosine similarity, which ignores length, and contrastive training is built on it (<C id="contrastive-learning" />, <C id="word-embeddings" />).
+- **A neuron is a dot product.** A unit's pre-activation is the dot product of its weights with its input, plus a bias (<C id="artificial-neuron" />).
+
+## Check yourself
+
+<details>
+<summary>What is the dot product of (3, −1, 0) and (1, 3, 5), and what does it say about their directions?</summary>
+
+3 − 3 + 0 = 0: they are perpendicular.
+</details>
+
+<details>
+<summary>Two embeddings have a cosine similarity of 0.3 in 1,024 dimensions. Is that a strong match?</summary>
+
+Far above chance: random directions in 1,024 dimensions typically have a cosine of about 0.03 (the figure's note), so 0.3 is about ten times that. What counts as high for a particular model depends on how it spreads its embeddings, so compare with typical values for that model.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+u = np.array([1.0, 2.0, 2.0])
+v = np.array([2.0, 0.0, 1.0])
+dot = np.sum(u * v)                                   # multiply entry by entry, then add
+cos = dot / (np.linalg.norm(u) * np.linalg.norm(v))
+print('u.v =', dot, ' |u| =', np.linalg.norm(u), ' |v| =', round(np.linalg.norm(v), 3),
+      ' cos =', round(cos, 3), ' angle =', round(np.degrees(np.arccos(cos)), 1), 'degrees')
+
+# Random vectors with unit-variance entries: the dot product's spread grows like sqrt(d)
+rng = np.random.default_rng(0)
+for d in (16, 256, 4096):
+    q, k = rng.normal(size=(2, 2_000, d))
+    dots = np.sum(q * k, axis=1)
+    print(f'd = {d:4d}: std of q.k = {dots.std():6.2f}  (sqrt(d) = {np.sqrt(d):5.1f});'
+          f' std of the cosine = {(dots / (np.linalg.norm(q, axis=1) * np.linalg.norm(k, axis=1))).std():.3f}')
+# u.v = 4.0  |u| = 3.0  |v| = 2.236  cos = 0.596  angle = 53.4 degrees
+# d =   16: std of q.k =   3.94  (sqrt(d) =   4.0); std of the cosine = 0.247
+# d =  256: std of q.k =  15.82  (sqrt(d) =  16.0); std of the cosine = 0.062
+# d = 4096: std of q.k =  65.24  (sqrt(d) =  64.0); std of the cosine = 0.016
+```
