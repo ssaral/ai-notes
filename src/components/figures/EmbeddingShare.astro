@@ -1,0 +1,18 @@
+---
+// Share of all weights in the token embedding and output (unembedding)
+// matrices, from published configurations. GPT-2 ties the two matrices (one
+// copy); Llama 3 keeps them separate.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { CONFIGS, paramBreakdown } from '../../lib/transformer';
+
+const rows = CONFIGS.map((c) => {
+  const p = paramBreakdown(c);
+  const s = p.embed / p.total;
+  return { name: c.name, bars: [{ v: s, color: RUN_COLORS[c.tied ? 1 : 0], text: `${(100 * s).toFixed(1)}% (${(p.embed / 1e6).toFixed(0)}M of ${p.total >= 1e9 ? (p.total / 1e9).toFixed(1) + 'B' : (p.total / 1e6).toFixed(0) + 'M'}${c.tied ? ', tied' : ''})` }] };
+});
+---
+
+<div>
+  <HBars rows={rows} max={0.4} left={110} width={600} label="share of all weights in the embedding and output matrices" ticks={[0, 0.1, 0.2, 0.3, 0.4]} tickText={(v) => `${Math.round(v * 100)}%`} ariaLabel="Share of weights in the embedding and output matrices for four models" />
+</div>

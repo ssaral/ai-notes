@@ -3,7 +3,7 @@ id: output-logits
 title: Logits and the output layer
 summary: The final layer that scores every token in the vocabulary; softmax regression on top of the residual stream.
 region: attention
-status: stub
+status: draft
 requires: [decoder-only-transformer, softmax-regression]
 fixes: []
 same_idea_as: [softmax-regression]
@@ -11,6 +11,97 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [unembedding, lm-head, output-layer, tied-embeddings]
+sources: [openai-gpt2-code, press-wolf-2017-tied, vaswani-2017, dubey-2024-llama3, llama3-8b-config]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import EmbeddingShare from '@/components/figures/EmbeddingShare.astro';
+
+## Why it exists
+
+After the last block, each token's position holds one d-dimensional vector, the residual stream (<C id="residual-stream" />). A language model has to turn that vector into a probability for every token in its vocabulary, the next-token prediction it is trained on. The output layer does this with one matrix product and a softmax: exactly <C id="softmax-regression" />, with the vocabulary as the classes and the transformer's final vector as the input features.
+
+## Plain-words intuition
+
+Every token in the vocabulary has a fingerprint, a direction in the model's vector space. The output layer compares the final vector with every fingerprint at once; the closer the match, the higher that token's score. The softmax turns the scores into probabilities.
+
+Where the analogy breaks: the fingerprints are learned, not given, and in many models they are the same vectors used to embed the tokens at the input. Then "what this token means when you read it" and "what it means to predict it" share one vector.
+
+## Picture
+
+<Figure kind="data" caption="Share of all weights in the input embedding and the output matrix, from published configurations (OpenAI's GPT-2 release; Dubey et al., 2024, Table 3, with separate matrices as in the released Llama 3 8B configuration). In a small model with a large vocabulary it is a large slice, even when GPT-2 shares one matrix for both; in Llama 3, with separate matrices and a 128,000-token vocabulary, it shrinks from 13% at 8B to 1% at 405B.">
+  <EmbeddingShare />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{z} = \tb{W_U}\, \mathrm{LN}(\tc{h_L}), \qquad p(\text{next} = v) = \mathrm{softmax}(\ta{z})_v"
+  read="normalize the final residual stream, multiply by the output matrix to get one score per vocabulary token, and softmax the scores into next-token probabilities."
+  terms={[
+    { tex: 'z', symbol: 'z', meaning: 'the logits: one unnormalized score per vocabulary token, [V]' },
+    { tex: 'W_U', symbol: 'W_U', meaning: 'the output (unembedding) matrix, [V × d]: one row, a token\'s output vector, per vocabulary entry' },
+    { tex: 'h_L', symbol: 'h_ℓ', meaning: 'the residual stream after the last of the n_layers layers (L = n_layers here), one d-dimensional vector per position' },
+  ]}
+/>
+
+The final norm is the last normalization in a pre-norm model: a LayerNorm in GPT-2, which added it (OpenAI's released code), an RMSNorm in Llama (<C id="rmsnorm" />). Training compares $p$ with the actual next token through <C id="cross-entropy-loss" />, at every position at once. At generation time only the last position's logits are used, and the next token is chosen from them (<C id="autoregressive-decoding" />).
+
+**Worked example.** GPT-2 small's output matrix is $50{,}257 \times 768 = 38{,}597{,}376$ weights, 31% of its 124 million, and it is the same matrix as its input embedding (tied). Llama 3 8B keeps two separate matrices (its released configuration does not tie them); at the 128,000-token vocabulary of the paper's Table 3 they hold $2 \times 128{,}000 \times 4{,}096 = 1.05$ billion weights, 13% of the model. (The released configuration lists 128,256 entries.) Producing one position's logits costs about $2 \times V \times d$ FLOPs: 77 million for GPT-2 small, 1.05 billion for Llama 3 8B. The Minimal code computes these.
+
+<Deeper title="Tied embeddings">
+
+Press and Wolf (2016) showed that a language model's output matrix is itself a good word embedding, and that tying it to the input embedding, $W_U = W_E$, lowered perplexity and cut translation models to under half their size. The original transformer shared one matrix between both embeddings and the pre-softmax layer, scaling it by $\sqrt{d}$ on the input side (Vaswani et al., 2017), and GPT-2 ties them too. Llama 3 8B's released configuration does not tie them. When the matrix is a small share of the model the saving from tying matters less, and separate matrices let a token's input and output vectors differ (<C id="embedding-layer" />).
+
+</Deeper>
+
+## What it does in training
+
+- **The softmax over the whole vocabulary is the last big cost:** a $V \times d$ product per position, plus a softmax over $V$ entries. With a large vocabulary the logits for a whole batch are big too: V numbers for every position.
+- **Logits are the model's raw opinions.** At generation time temperature and top-k act on the logits; top-p uses their softmax probabilities to decide which tokens to keep (<C id="sampling-temperature" />).
+- **The same matrix can read the stream early.** Applying the final norm and $W_U$ to an intermediate layer's stream shows what the model would predict at that depth (<C id="logit-lens" />).
+- **A bigger vocabulary grows this layer directly:** V × d weights for each untied matrix, which is one reason vocabulary size is a trade-off (<C id="vocabulary-size" />).
+
+## Check yourself
+
+<details>
+<summary>Adding the same constant to every logit changes the probabilities how?</summary>
+
+Not at all: softmax is unchanged by a shared shift, since it cancels between the numerator and the denominator. Only differences between logits matter.
+</details>
+
+<details>
+<summary>With tied embeddings, what is a token's logit in terms of its embedding?</summary>
+
+The dot product of the normalized final vector with that token's own input embedding: the model scores a token by how much the final vector points along that token's embedding.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+V, d = 1000, 64
+W_E = rng.normal(size=(V, d)) / np.sqrt(d)            # tied: W_U = W_E
+h_L = rng.normal(size=d)
+x = (h_L - h_L.mean()) / h_L.std()                    # final layer norm (no gain or shift)
+z = W_E @ x                                           # logits, one per vocabulary token
+p = np.exp(z - z.max()); p /= p.sum()
+print(z.shape, round(p.sum(), 6), np.allclose(p, np.exp(z + 5 - (z + 5).max()) / np.exp(z + 5 - (z + 5).max()).sum()))  # (1000,) 1.0 True
+
+gpt2 = 50257 * 768
+l3 = 2 * 128000 * 4096
+gpt2_total = gpt2 + 12 * (4 * 768**2 + 2 * 768 * 3072)                 # weight matrices only
+l3_total = l3 + 32 * (2 * 4096**2 + 2 * 4096 * 1024 + 3 * 4096 * 14336)
+print(gpt2, round(gpt2 / gpt2_total, 2), l3, round(l3 / l3_total, 2))  # 38597376 0.31 1048576000 0.13
+print(round(gpt2_total / 1e6, 1), round(l3_total / 1e9, 2))            # 123.5 8.03 (million, billion)
+print(2 * 50257 * 768, 2 * 128000 * 4096)                          # FLOPs per position for the logits
+```
+
+In PyTorch: `logits = lm_head(final_norm(h))` with `lm_head = nn.Linear(d, V, bias=False)`; tying sets `lm_head.weight = embed.weight`.
