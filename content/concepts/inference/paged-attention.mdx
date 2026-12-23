@@ -46,7 +46,7 @@ Where the analogy breaks: the attention kernel has to follow that card on every 
   tex="\text{used fraction} = \frac{\sum_i \ta{T}_i}{\sum_i \text{reserved}_i}, \qquad \text{reserved}_i = \begin{cases} T_{\max} & \text{contiguous} \\ 16 \left\lceil \ta{T}_i / 16 \right\rceil & \text{paged, blocks of 16} \end{cases}"
   read="the share of reserved cache memory that holds real tokens. Contiguous allocation reserves the maximum length; paging rounds each request up to the next block, wasting at most 15 slots per request."
   terms={[
-    { tex: 'T_i', symbol: 'T', meaning: 'tokens in request i so far: prompt plus output' },
+    { tex: 'T_i', symbol: 'T', meaning: 'tokens in request i so far: prompt plus output (the continuous-batching page counts output only)' },
   ]}
 />
 
@@ -54,9 +54,9 @@ Where the analogy breaks: the attention kernel has to follow that card on every 
 
 ## What it does at inference
 
-- **Bigger batches in the same memory.** vLLM reported 2 to 4 times the throughput of FasterTransformer and Orca at the same latency, with the largest gains for long sequences, large models and complex decoding (Kwon et al., 2023).
-- **Sharing.** Blocks can be shared between sequences: parallel samples from one prompt, or beams in beam search, point at the same prompt blocks and copy a block only when they diverge (<C id="greedy-and-beam-search" />). The same idea lets requests with a common prefix, such as a long system prompt, share its cache.
-- **A small cost per step:** the kernel looks up the block table, and the last block of each request is partly empty. vLLM uses 16 tokens per block by default.
+- **Bigger batches in the same memory.** vLLM reported 2 to 4 times the throughput of FasterTransformer and Orca (the authors' reimplementations) at the same latency, with the largest gains for long sequences, large models and complex decoding (Kwon et al., 2023).
+- **Sharing.** Blocks can be shared between sequences: parallel samples from one prompt share the prompt's blocks, and beams in beam search share every block they have in common, prompt or generated, copying a block only when they diverge (<C id="greedy-and-beam-search" />). The same idea lets requests with a common prefix, such as a long system prompt, share its cache.
+- **A cost per step:** the kernel looks up the block table, and the last block of each request is partly empty. The indirection made vLLM's attention kernel 20 to 26% slower than FasterTransformer's, a price repaid by the larger batches (Kwon et al., 2023). The vLLM paper used 16 tokens per block by default.
 - **It needs continuous batching to pay off:** memory freed by a finished request is reused at the next step (<C id="continuous-batching" />).
 
 <Deeper title="When memory still runs out">
@@ -70,7 +70,7 @@ Paging makes memory use efficient, not unlimited. If running requests keep growi
 <details>
 <summary>Why not use blocks of 1 token, which would waste nothing?</summary>
 
-Each block needs a table entry and the kernel reads blocks one at a time. Very small blocks make the table large and the reads small and scattered, which GPUs handle poorly. A block of 16 wastes at most 15 tokens' worth per request, already small next to a typical cache.
+Very small blocks give each read too little work to use the GPU's parallelism and make swapping transfers small (Kwon et al., 2023); they also lengthen the block table. A block of 16 wastes at most 15 tokens' worth per request, already small next to a typical cache.
 </details>
 
 <details>

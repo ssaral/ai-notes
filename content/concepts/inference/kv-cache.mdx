@@ -28,7 +28,7 @@ import KvCache from '@/widgets/KvCache';
 
 ## Why it exists
 
-In a decoder-only transformer, a token's key and value vectors at every layer depend only on the tokens up to it (<C id="causal-masking" />). So when generation appends token t+1, the keys and values of tokens 1 to t are exactly what they were at the last step. Recomputing them every step would make the work per token grow with the length of the text. The KV cache stores them: each step computes the query, key and value of the one new token, appends its key and value to the cache, and attends over the whole cache (<C id="query-key-value" />).
+In a decoder-only transformer, a token's key and value vectors at every layer depend only on the tokens up to it (<C id="causal-masking" />). So when generation appends token t+1, the keys and values of tokens 1 to t are exactly what they were at the last step. Recomputing them every step would redo the whole prefix's forward pass for each new token. The KV cache stores them: each step computes the query, key and value of the one new token, appends its key and value to the cache, and attends over the whole cache (<C id="query-key-value" />).
 
 ## Plain-words intuition
 
@@ -57,7 +57,7 @@ Where the analogy breaks: the minutes are not a summary. The cache keeps every t
   ]}
 />
 
-**Worked example.** Llama 3 8B has 32 layers, 8 key-value heads and heads of size 128 (Dubey et al., 2024): 2 × 32 × 8 × 128 × 2 = 131,072 bytes (128 KiB) per token. A 128K-token context takes 17.2 GB, more than the 16 GB of weights. The same formula gives 819,200 bytes per token for OPT-13B, the 800 KB that the vLLM paper quotes (Kwon et al., 2023).
+**Worked example.** Llama 3 8B has 32 layers, 8 key-value heads and heads of size 128 (Dubey et al., 2024): 2 × 32 × 8 × 128 × 2 = 131,072 bytes (128 KiB) per token. A 128K-token context (the Llama 3 models' longest window) takes 17.2 GB, more than the 16 GB of weights. The same formula gives 819,200 bytes per token for OPT-13B, the 800 KB that the vLLM paper quotes (Kwon et al., 2023).
 
 ## What it does at inference
 
@@ -71,13 +71,13 @@ Where the analogy breaks: the minutes are not a summary. The cache keeps every t
 
 - **Each step does one token's work** instead of re-running the prefix (<C id="autoregressive-decoding" />). The price is memory that grows with context length times batch size.
 - **The cache limits the batch.** Whatever memory the weights leave is shared by the caches of all running requests, so cache size caps how many requests a GPU serves at once, and with it throughput (<C id="latency-and-throughput" />; Pope et al., 2022).
-- **Every decode step reads the whole cache,** as well as the weights, which is why decoding is limited by memory bandwidth (<C id="prefill-and-decode" />; Shazeer, 2019).
+- **Every decode step reads the whole cache,** as well as the weights. For one short sequence the weights dominate the bytes read; at large batches and long contexts the cache reads do (<C id="prefill-and-decode" />; Shazeer, 2019).
 - **Shrinking it is an architecture decision.** Sharing keys and values across query heads (<C id="multi-query-attention" />, <C id="grouped-query-attention" />), compressing them (<C id="multi-head-latent-attention" />) or attending over a window (<C id="sliding-window-attention" />) all cut the cache; storing it in 8 bits halves it.
 - **Managing it is a systems problem:** allocating it in pages avoids reserving memory for tokens that never come (<C id="paged-attention" />).
 
 <Deeper title="Fewer key-value heads">
 
-Shazeer (2019) noticed that decoding was dominated by loading keys and values, and proposed multi-query attention: all query heads share one key head and one value head, shrinking the cache by the number of heads. Pope et al. (2022) found this let PaLM 540B handle up to 32 times longer contexts. Grouped-query attention keeps a few key-value heads instead of one, closer to full attention in quality, and an existing multi-head model can be converted using about 5% of its original pre-training compute (Ainslie et al., 2023). Llama 3 uses 8 key-value heads at every size.
+Shazeer (2019) noticed that decoding was dominated by loading keys and values, and proposed multi-query attention: all query heads share one key head and one value head, shrinking the cache by the number of heads. Pope et al. (2022) found that multi-query attention, with the cache split across chips by batch, let PaLM 540B handle 32 to 64 times longer contexts. Grouped-query attention keeps a few key-value heads instead of one, closer to full attention in quality, and an existing multi-head model can be converted using about 5% of its original pre-training compute (Ainslie et al., 2023). Llama 3 uses 8 key-value heads at every size.
 
 </Deeper>
 
@@ -86,13 +86,13 @@ Shazeer (2019) noticed that decoding was dominated by loading keys and values, a
 <details>
 <summary>Why can't an encoder like BERT use a KV cache in the same way?</summary>
 
-In a bidirectional encoder each token attends to tokens after it too, so adding a token changes every earlier token's representation at every layer above the first. Nothing computed for the old tokens stays valid. The cache works because causal masking makes past tokens' keys and values independent of the future.
+In a bidirectional encoder each token attends to tokens after it too, so adding a token changes every earlier token's representation at every layer above the first. Only the first layer's keys and values would stay valid. The cache works because causal masking makes past tokens' keys and values independent of the future.
 </details>
 
 <details>
 <summary>Doubling the batch and halving the context leaves the cache the same size. Does it leave the step time the same?</summary>
 
-Roughly, for the cache-reading part: the same number of bytes is read. But with a bigger batch the weights, which are read once per step whatever the batch, are shared by twice as many tokens, so throughput rises.
+Yes, roughly: the weights and cache bytes read are unchanged, so while decoding is memory-bound the step costs about the same and produces twice as many tokens.
 </details>
 
 ## Minimal code
@@ -110,6 +110,7 @@ def attend(q, K, V):
     p = np.exp(s - s.max())
     return (p / p.sum()) @ V
 
+# one layer only; in a deep model every layer's keys and values are cached
 no_cache = [attend(x[t] @ Wq, x[:t + 1] @ Wk, x[:t + 1] @ Wv) for t in range(T)]   # recompute every key and value
 
 K_cache, V_cache, cached = [], [], []

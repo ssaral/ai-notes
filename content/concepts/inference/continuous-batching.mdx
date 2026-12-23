@@ -13,7 +13,7 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: [iteration-level-scheduling, in-flight-batching, dynamic-batching]
+aliases: [iteration-level-scheduling, in-flight-batching]
 sources: [yu-2022-orca, kwon-2023-vllm, agrawal-2024-sarathi]
 last_reviewed: 2026-12-17
 ---
@@ -26,7 +26,7 @@ import BatchingBars from '@/components/figures/BatchingBars.astro';
 
 ## Why it exists
 
-Batching requests together is how a GPU serves many users at once (<C id="latency-and-throughput" />). But generated replies differ wildly in length: one user asks for a yes or no, another for an essay. With a fixed batch, every request in it occupies its slot until the longest one finishes, and new requests queue until the whole batch is done. Orca's fix was to schedule at the level of single iterations: after every decode step, finished requests leave and waiting ones join (Yu et al., 2022). Every serving engine now works this way.
+Batching requests together is how a GPU serves many users at once (<C id="latency-and-throughput" />). But generated replies differ wildly in length: one user asks for a yes or no, another for an essay. With a fixed batch, every request in it occupies its slot until the longest one finishes, and new requests queue until the whole batch is done. Orca's fix was to schedule at the level of single iterations: after every decode step, finished requests leave and waiting ones join (Yu et al., 2022). The request-level batching it replaced is often called dynamic batching. Major serving engines work this way (as of 2026).
 
 ## Plain-words intuition
 
@@ -45,7 +45,7 @@ Where the analogy breaks: a newcomer cannot just sit down. Their prompt must be 
 With requests of output lengths T₁, T₂, … served B at a time:
 
 <Eq
-  tex="\text{steps}_{\text{static}} = \sum_{\text{batches}} \max_{i \in \text{batch}} \ta{T}_i \qquad\qquad \text{steps}_{\text{continuous}} \approx \frac{\sum_i \ta{T}_i}{\tb{B}}"
+  tex="\text{steps}_{\text{static}} = \sum_{\text{batches}} \max_{i \in \text{batch}} \ta{T}_i \qquad\qquad \text{steps}_{\text{continuous}} \ge \frac{\sum_i \ta{T}_i}{\tb{B}}"
   read="a static batch costs as many steps as its longest member; continuous batching keeps every slot busy, so the total is close to all the tokens divided by the slots."
   terms={[
     { tex: 'T_i', symbol: 'T', meaning: 'the number of tokens request i generates' },
@@ -59,7 +59,7 @@ The gap is largest when lengths vary most. With equal lengths the two are the sa
 
 ## What it does at inference
 
-- **Higher throughput and lower waiting time at once:** no slot idles, and a new request starts at the next step instead of after the current batch. Orca reported 36.9 times the throughput of FasterTransformer on GPT-3 175B at the same latency (Yu et al., 2022).
+- **Higher throughput and lower waiting time at once:** no slot idles, and a new request starts at the next step instead of after the current batch. Orca, which combines iteration-level scheduling with selective batching, served 36.9 times FasterTransformer's request rate on GPT-3 175B at one latency point, about 190 ms per token, where FasterTransformer was near saturation (Yu et al., 2022).
 - **Prefill and decode share steps.** A joining request's prompt is processed in the same iteration as the others' decode steps. Orca batches the matrix multiplications across requests and runs attention per request; long prompts can still stall everyone, which chunked prefill limits (<C id="prefill-and-decode" />; Agrawal et al., 2024).
 - **Memory becomes the limit.** Requests come and go with unpredictable lengths, so reserving cache space for each at its maximum length wastes most of it; that is the problem PagedAttention solves (<C id="paged-attention" />; Kwon et al., 2023).
 - **Scheduling policy matters:** which waiting request to admit, and which running one to pause when memory runs out, trades fairness, latency and throughput.
@@ -110,4 +110,4 @@ print(static, steps, int(np.ceil(lengths.sum() / slots)))   # 3388 1305 1132
 print(round(static / steps, 1))                          # 2.6 times fewer steps
 ```
 
-vLLM, SGLang and TensorRT-LLM (which calls it in-flight batching) all schedule this way.
+vLLM, SGLang and TensorRT-LLM (which calls it in-flight batching) all schedule this way (as of 2026).
