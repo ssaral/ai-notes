@@ -1,0 +1,26 @@
+# A track is an ordered walk through the graph. This file is the single source of
+# truth for which concepts belong to the track and in what order.
+id: inside-the-transformer
+title: Inside the transformer
+goal: By the end you can take a modern decoder-only transformer apart piece by piece, from queries and keys through positions, normalization and feed-forward blocks to the output layer, and say what each design choice in today's models changed and what it costs.
+entry: [regression-to-transformer]
+status: evolving
+concepts:
+- query-key-value
+- scaled-dot-product-attention
+- causal-masking
+- positional-information
+- sinusoidal-positional-encoding
+- relative-position
+- rope
+- layer-normalization
+- rmsnorm
+- feed-forward-block
+- gelu-silu
+- swiglu
+- residual-stream
+- output-logits
+- attention-cost
+- multi-query-attention
+- grouped-query-attention
+- mixture-of-experts

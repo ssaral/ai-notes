@@ -1,0 +1,24 @@
+---
+page: positional-information
+kind: concept
+reviewed: 2026-12-24
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | error | "relative schemes and RoPE touch only the attention scores, leaving the values" | False for Shaw et al. (2018), the relative scheme this page cites. Their eq. 3 adds a learned relative-position vector a^V_ij to the values in the output (zᵢ = Σⱼ αᵢⱼ(xⱼW^V + a^V_ij)) as well as a^K_ij to the keys in the score (eq. 4). Their ablation (Table 3) found the value term could be dropped with no loss (25.8 BLEU either way). The claim holds for T5's biases, ALiBi and RoPE. | Now: T5's biases, ALiBi and RoPE touch only the scores; Shaw et al. also added a value term but found it could be dropped (source note records Table 3). |
+| 2 | imprecise | "improved BLEU over absolute ones by 1.3 on English–German and 0.3" | These are the big-model gains (Table 1: En–De 27.9 → 29.2, En–Fr 41.2 → 41.5). For the base model the gains were +0.3 (26.5 → 26.8) and +0.5 (38.2 → 38.7). Without the model size, readers may take +1.3 as typical. | Now scoped to the big model, with the base model's +0.3 and +0.5 alongside; source note records Table 1. |
+| 3 | imprecise | "Every transformer therefore adds information about position" | The page's own Deeper section (Haviv et al., 2022) describes causal transformers trained with no positional information at all that stay competitive. "Every" is false. | Now "Almost every transformer…". |
+| 4 | imprecise | "Without help, "dog bites man" and "man bites dog" give "dog" exactly" | True only without a causal mask. In a causal model (the subject of this track) "dog" sees only itself in the first sentence and all three words in the second, so its outputs differ even without positions. The page qualifies this later (analogy break, equation paragraph), but the opening statement is unconditional. | Now "In self-attention without a mask, …". |
+| 5 | imprecise | "Without positions the two outputs are the same to the last" | The figure's own note shows a difference of 1.1 × 10⁻¹⁶ (the worked example says "about 10⁻¹⁶, which is rounding error"), so the outputs are not the same to the last digit: they differ in the last bit, because the keys are summed in a different order. The caption and panel title ("identical") contradict the note. | Caption now "the same up to rounding error"; the figure panel title says "identical up to rounding". |
+| 6 | imprecise | "so their dot product depends only on the distance" | The dot product depends on the query and key contents too. RoPE makes it depend on position only through the distance m − n (Su et al.: absolute position is encoded by rotation, and attention depends explicitly on relative position). | Now "depends on position only through the distance between them". |
+| 7 | nit | "The Minimal code shows the same with exact checks." | The code uses `np.allclose`, a tolerance check, not an exact one (and an exact check would fail without positions for the reason in finding 5). | Now "with np.allclose checks". |
+
+Sources opened: vaswani-2017: arXiv PDF, Section 3.5 (positions are added because there is no recurrence or convolution; learned positions nearly identical, Table 3 row E); shaw-2018-relative: arXiv abstract and PDF (Table 1, eqs. 3–4, Table 3 ablation, Section 4.2); haviv-2022: arXiv PDF; raffel-2020-t5: arXiv PDF Section 2.1 (learned scalar biases on the logits, shared across layers, different per head, 32 buckets up to offset 128: matches); press-2022-alibi: arXiv abstract (distance-proportional penalty, no position embeddings, trained on 1,024 and extrapolates to 2,048; v1 dated 27 Aug 2021, so "Press et al., 2021" is consistent); su-2021-roformer: arXiv abstract (absolute position encoded by rotation, explicit relative dependence in attention); touvron-2023-llama: arXiv PDF Section 2.2 (RoPE at each layer instead of absolute positions: matches); openai-gpt2-code: src/model.py (learned `wpe` [n_ctx × n_embd] added to `wte`: matches "GPT-2's choice, in OpenAI's released code").
+
+Checks run: Python block with `python3 -I`: prints "False True" then "True False", as the comment says. PermutationOutputs.astro recomputed with `npx tsx` (seed 11, d = 8): largest difference without positions 1.1e-16, with sinusoids 0.69 (the worked example's "about 10⁻¹⁶" and "up to 0.69" match). The largest |value| is 1.14, below the bar clip of 45 px / 22 ≈ 2.05, so no bar is clipped. `sinusoid` in transformer.ts matches the Python `pos` (sin on even, cos on odd, exponent 2i/d). Notation: Π matches notation.yaml. No quotation of 15 or more words.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

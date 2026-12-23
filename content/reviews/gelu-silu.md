@@ -1,0 +1,23 @@
+---
+page: gelu-silu
+kind: concept
+reviewed: 2026-12-24
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: stable
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | misleading | "A unit whose input stays negative gets zero gradient and can stop learning" (with frontmatter `fixes: relu` and "fewer units go silent for good") | The page presents GELU/SiLU as existing to fix dead ReLU units. Neither cited source motivates them this way: Hendrycks and Gimpel motivate GELU as the expectation of a stochastic regularizer combining dropout, zoneout and ReLU properties; Elfwing et al. motivate the SiLU from expected-energy RBMs for RL function approximation. And the fix is only partial for GELU: its gradient Φ(x) + xφ(x) is −0.012 at x = −3, −5.0e−4 at x = −4 and −7.1e−6 at x = −5 (computed), so a unit pushed well negative is practically as stuck as a ReLU unit. SiLU's tail is heavier (−0.053 at −4, −0.012 at −6). "Smoothness helps optimization a little … fewer units go silent" has no source on the page. | The opening no longer presents dead ReLU units as the reason; it gives Hendrycks and Gimpel's motivation (the expected effect of randomly keeping or zeroing each input), and the bullet says the fix for silent units is only partial; source note updated. |
+| 2 | imprecise | "SiLU (Elfwing et al., 2017), also called Swish" | Attribution is incomplete: Hendrycks and Gimpel's paper itself names x·σ(x) the "Sigmoid Linear Unit (SiLU)" and reports it performs worse than GELU but usually better than ReLU and ELU. Elfwing et al. do not cite them. (I could not determine from the arXiv pages which version of the GELU paper first contained the SiLU passage.) | Now "SiLU, named in Hendrycks and Gimpel's paper and proposed for reinforcement learning by Elfwing et al.". |
+| 3 | imprecise | "GELU (Hendrycks and Gimpel, 2016) is GPT-2's activation" | GPT-2's src/model.py implements the tanh approximation, 0.5x(1 + tanh(√(2/π)(x + 0.044715x³))), not the exact x·Φ(x) of the equation; Hendrycks and Gimpel also say they used the tanh form in their experiments. The page mentions "a tanh" only as a cost. | Now notes the tanh approximation, used in Hendrycks and Gimpel's experiments and in GPT-2's code (checked in src/model.py); the PyTorch line shows approximate='tanh'. |
+| 4 | imprecise | "Far from zero the three agree" (figure caption) | True for GELU (within 0.005 of ReLU beyond \|x\| ≈ 3), but not for SiLU over the plotted range: SiLU(3) = 2.86 vs 3, SiLU(−4) = −0.072 vs 0 (computed). On a 260-px chart with y from −0.5 to 3 the 0.14 gap at x = 3 is visible, so the caption contradicts the picture. | Caption now "Far from zero the smooth curves approach ReLU, GELU much faster than SiLU". |
+| 5 | nit | "Φ(x) stays within 0.01 of σ(1.702 x) everywhere" | The 1.702 approximation is Hendrycks and Gimpel's (they give x·σ(1.702x)); the page states it without attribution. | Now "(Hendrycks and Gimpel's approximation)". |
+| 6 | nit | `requires: [relu]` | The only prerequisite, relu, is a stub, so the page's "Why it exists" leans on a page the reader cannot yet read. Not a correctness error. | No change: relu is a stub, noted for the stub queue. |
+
+Sources opened: hendrycks-2016-gelu: arXiv abstract page (abstract wording "weights inputs by their value", v1 2016-06-27, v5 2023-06-06) and PDF (motivation, tanh and σ(1.702x) approximations, SiLU naming, task list); elfwing-2017-silu: PDF (SiLU = z·σ(z), dSiLU, RL experiments, no citation of Hendrycks and Gimpel, no "Swish"); openai-gpt2-code: src/model.py (gelu definition, MLP width, ln_f, tied logits); touvron-2023-llama: PDF Section 2.2 (SwiGLU); shazeer-2020-glu: PDF Table 1 and setup.
+
+Checks run: Python block with `python3 -I` from /tmp: every output matches its comment (0.84 / 0.73, −0.16 / −0.27, GELU min −0.17 at −0.75, SiLU min −0.28 at −1.28, −0.0005, max |Φ(x) − σ(1.702x)| = 0.0095 < 0.01). src/lib/transformer.ts via `npx tsx`: normCdf matches Φ (Φ(1) = 0.8413448, error bound of A&S 7.1.26 applied correctly with argument x/√2); ActivationCurves fig-note evaluates to "GELU −0.17 near −0.75, SiLU −0.28 near −1.28; at x = 1 GELU 0.84, SiLU 0.73", matching the text. Extra: GELU′ and SiLU′ at x = −2…−6 (python), SiLU(3), SiLU(−4). Equation terms checked against notation.yaml (Φ(·), GELU(·)/SiLU(·), σ(·) with its argument): consistent. No quotation of 15+ words found.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.
