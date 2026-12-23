@@ -3,7 +3,7 @@ id: matrix-multiplication
 title: Matrix multiplication
 summary: Combining a matrix with a vector or another matrix; almost all the computation in a neural network.
 region: math-toolkit
-status: stub
+status: draft
 requires: [vectors-and-matrices]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,95 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, mml-book-2020, kaplan-2020]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import MatmulSketch from '@/components/figures/MatmulSketch.astro';
+
+## Why it exists
+
+A layer of a neural network takes many inputs and produces many outputs, each output a weighted sum of all the inputs. Written one sum at a time, that is thousands of dot products; written as one operation, it is a matrix times a vector. Do the same for a whole batch of inputs and it becomes a matrix times a matrix. Matrix multiplication is how all those weighted sums are expressed, and it is where nearly all of a model's computing time goes, which is why GPUs are built around it (<C id="gpu-memory-and-bandwidth" />).
+
+## Plain-words intuition
+
+A table of recipes times a table of prices. Each recipe lists how much of each ingredient it needs; each shop lists what each ingredient costs. The cost of recipe i at shop j is the sum over ingredients of amount times price: one row of the first table against one column of the second. Do that for every recipe and every shop and you have filled a new table.
+
+Where the analogy breaks: in a network the "recipes" are learned. The weights are not given amounts but numbers adjusted by training, and the same multiplication runs backwards during backpropagation to compute their gradients (<C id="backpropagation" />).
+
+## Picture
+
+<Figure kind="sketch" caption="Entry (2, 2) of C = AB is the dot product of row 2 of A with column 2 of B. A is 3 × 4 and B is 4 × 2: the inner sizes must match, and the result is 3 × 2.">
+  <MatmulSketch />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="(\ta{A}\tb{B})_{ij} = \sum_{k=1}^{n} \ta{A_{ik}}\,\tb{B_{kj}}"
+  read="the entry in row i, column j of the product is the dot product of row i of A with column j of B."
+  terms={[
+    { tex: 'A', symbol: 'A_mat', meaning: 'the left matrix, m × n' },
+    { tex: 'B', symbol: 'B_mat', meaning: 'the right matrix, n × p; the product is m × p' },
+  ]}
+/>
+
+Three facts follow from the formula (Goodfellow et al., 2016, chapter 2). The inner sizes must agree. Order matters: $AB$ and $BA$ are usually different, and often not even the same shape. And the cost is fixed by the shapes: each of the $m \times p$ entries needs $n$ multiplications and additions, so the product costs about $2mnp$ floating-point operations. The element-wise (Hadamard) product, which multiplies matching entries, is a different operation.
+
+**Worked example.** In the code below, a 3 × 2 matrix times a 2 × 3 matrix gives a 3 × 3 result whose entry (2, 0) is 5, the dot product of a row and a column; in the other order the result is only 2 × 2. Pushing 2,048 tokens through one 4,096 × 4,096 layer takes 68.7 billion floating-point operations, for a layer of 16.8 million parameters. Multiplying a whole batch at once gives exactly the same rows as applying the layer to each input in turn.
+
+## What it does in training
+
+- **A layer is a matrix multiply.** A linear layer computes $XW$ for a batch $X$, one row per example or token; the activation function is applied afterwards (<C id="mlp" />).
+- **It dominates the compute.** About two operations per parameter per token in the forward pass, four more in the backward pass: the rule that training costs about $6N$ operations per token for $N$ parameters comes from counting matrix multiplies (<C id="parameter-count-flops" />).
+- **Attention is two of them.** Scores are $QK^{\top}$, and the output is the score matrix times $V$ (<C id="scaled-dot-product-attention" />).
+- **Shape mismatches are the classic bug.** If the inner sizes do not agree, the code fails; if a transpose is missing on a square matrix, it silently computes the wrong thing.
+
+## Check yourself
+
+<details>
+<summary>X has shape [32, 768] and W has shape [768, 3072]. What is the shape of XW, and roughly how many operations does it take?</summary>
+
+[32, 3072], and about 2 × 32 × 768 × 3,072 ≈ 151 million operations.
+</details>
+
+<details>
+<summary>Why does the product of a 1 × n row and an n × 1 column give a single number?</summary>
+
+It is a 1 × 1 matrix whose only entry is the sum of the n products: the dot product of the two vectors.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+A = np.array([[1.0, 2.0], [0.0, 1.0], [3.0, -1.0]])   # 3 x 2
+B = np.array([[2.0, 0.0, 1.0], [1.0, 1.0, 0.0]])      # 2 x 3
+C = A @ B                                              # 3 x 3
+print(C)
+print('C[2, 0] = row 2 of A . column 0 of B =', A[2] @ B[:, 0])
+print('AB has shape', (A @ B).shape, 'but BA has shape', (B @ A).shape)
+
+# Cost: an (m x n) times (n x p) product does m*n*p multiply-adds, 2*m*n*p FLOPs
+m, n, p = 2048, 4096, 4096                             # 2,048 tokens through a 4,096 x 4,096 layer
+print(f'{2 * m * n * p / 1e9:.1f} GFLOPs for one layer; the weights are {n * p / 1e6:.1f}M parameters')
+
+# A layer applied to a batch is one product: every row of X goes through W at once
+X = np.random.default_rng(0).normal(size=(5, 4))
+W = np.random.default_rng(1).normal(size=(4, 3))
+rows = np.stack([x @ W for x in X])
+print('batched equals row by row:', np.allclose(X @ W, rows))
+print('check-yourself:', (np.zeros((32, 768)) @ np.zeros((768, 3072))).shape, f'{2 * 32 * 768 * 3072 / 1e6:.0f}M operations')
+# [[ 4.  2.  1.]
+#  [ 1.  1.  0.]
+#  [ 5. -1.  3.]]
+# C[2, 0] = row 2 of A . column 0 of B = 5.0
+# AB has shape (3, 3) but BA has shape (2, 2)
+# 68.7 GFLOPs for one layer; the weights are 16.8M parameters
+# batched equals row by row: True
+# check-yourself: (32, 3072) 151M operations
+```
