@@ -269,20 +269,240 @@
   venue: ICLR 2015
   url: https://arxiv.org/abs/1409.0473
   note: Attention for translation; the decoder soft-searches the source sentence instead of relying on one fixed-length vector.
+- id: muennighoff-2023-data-constrained
+  title: Scaling Data-Constrained Language Models
+  authors: Niklas Muennighoff, Alexander M. Rush, Boaz Barak, Teven Le Scao, Aleksandra Piktus, Nouamane Tazi, Sampo Pyysalo, Thomas Wolf, Colin Raffel
+  year: 2023
+  url: https://arxiv.org/abs/2305.16264
+  note: In runs up to 900B tokens and 9B parameters, up to 4 epochs of repeated data change the loss negligibly compared with unique data; with more repetition the value of extra compute eventually decays to zero.
+- id: dodge-2021-c4
+  title: "Documenting Large Webtext Corpora: A Case Study on the Colossal Clean Crawled Corpus"
+  authors: Jesse Dodge, Maarten Sap, Ana Marasović, William Agnew, Gabriel Ilharco, Dirk Groeneveld, Margaret Mitchell, Matt Gardner
+  year: 2021
+  url: https://arxiv.org/abs/2104.08758
+  note: C4 contains machine-generated text (for example from machine translation), evaluation examples from other benchmarks, and text from unexpected sources such as patents; its blocklist filtering disproportionately removes text from and about minority individuals.
+- id: python-unicodedata
+  title: unicodedata — Unicode Database (Python documentation)
+  authors: Python Software Foundation
+  year: 2025
+  url: https://docs.python.org/3/library/unicodedata.html
+  note: normalize() returns the NFC, NFKC, NFD or NFKD form; one character can be written several ways, e.g. U+00C7 (C with cedilla) or U+0043 followed by U+0327 (combining cedilla); NFD decomposes, NFC decomposes then recomposes; strings that look the same may not compare equal if one uses combining characters.
+- id: rfc3629
+  title: "UTF-8, a transformation format of ISO 10646 (RFC 3629)"
+  authors: François Yergeau
+  year: 2003
+  url: https://www.rfc-editor.org/rfc/rfc3629
+  note: Section 3 — code points U+0000..U+10FFFF are encoded in 1 to 4 bytes (0000–007F in one, 0080–07FF in two, 0800–FFFF in three, 10000–10FFFF in four); US-ASCII maps to bytes 00–7F, so a plain ASCII string is valid UTF-8.
+- id: kudo-2018
+  title: "Subword Regularization: Improving Neural Network Translation Models with Multiple Subword Candidates"
+  authors: Taku Kudo
+  year: 2018
+  url: https://arxiv.org/abs/1804.10959
+  note: Introduces the unigram language model for subword segmentation and subword regularization, training on segmentations sampled from it; gains are largest in low-resource and out-of-domain settings.
+- id: kudo-richardson-2018
+  title: "SentencePiece: A simple and language independent subword tokenizer and detokenizer for Neural Text Processing"
+  authors: Taku Kudo, John Richardson
+  year: 2018
+  url: https://arxiv.org/abs/1808.06226
+  note: Trains subword models directly from raw sentences, with no language-specific pre-tokenization, for a language-independent end-to-end pipeline.
+- id: wu-2016-gnmt
+  title: "Google's Neural Machine Translation System: Bridging the Gap between Human and Machine Translation"
+  authors: Yonghui Wu, Mike Schuster, Zhifeng Chen, Quoc V. Le, Mohammad Norouzi, et al.
+  year: 2016
+  url: https://arxiv.org/abs/1609.08144
+  note: Divides words into a limited set of common sub-word units ("wordpieces") for input and output, balancing the flexibility of characters and the efficiency of words.
+- id: devlin-2019-bert
+  title: "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding"
+  authors: Jacob Devlin, Ming-Wei Chang, Kenton Lee, Kristina Toutanova
+  year: 2019
+  url: https://arxiv.org/abs/1810.04805
+  note: Uses WordPiece embeddings with a 30,000-token vocabulary; every sequence starts with a special [CLS] token, and sentence pairs are separated by [SEP].
+- id: hf-course-wordpiece
+  title: WordPiece tokenization (Hugging Face LLM Course, chapter 6.6)
+  authors: Hugging Face
+  year: 2024
+  url: https://huggingface.co/learn/llm-course/chapter6/6
+  note: Pair score = freq(pair) / (freq(first) × freq(second)); non-initial pieces carry a ## prefix; encoding takes the longest vocabulary match from the start of the word and repeats; if any part cannot be matched the whole word becomes [UNK]. Google never open-sourced its WordPiece trainer, so the training description is a best guess.
+- id: hf-course-unigram
+  title: Unigram tokenization (Hugging Face LLM Course, chapter 6.7)
+  authors: Hugging Face
+  year: 2024
+  url: https://huggingface.co/learn/llm-course/chapter6/7
+  note: Starts from a large vocabulary and removes the 10–20% of tokens whose removal raises the corpus loss least, never base characters; a segmentation's probability is the product of its tokens' probabilities, found with the Viterbi algorithm; used with SentencePiece by ALBERT, T5, mBART, Big Bird and XLNet.
+- id: tao-2024-vocab
+  title: "Scaling Laws with Vocabulary: Larger Models Deserve Larger Vocabularies"
+  authors: Chaofan Tao, Qian Liu, Longxu Dou, Niklas Muennighoff, Zhongwei Wan, Ping Luo, Min Lin, Ngai Wong
+  year: 2024
+  venue: NeurIPS 2024
+  url: https://arxiv.org/abs/2407.13623
+  note: The compute-optimal vocabulary grows with compute, and most LLMs use too small a vocabulary; Llama 2 70B's optimum is predicted to be at least 216K, about 7 times its 32K; raising 32K to 43K lifted ARC-Challenge from 29.1 to 32.0 at the same 2.3e21 FLOPs.
+- id: petrov-2023
+  title: Language Model Tokenizers Introduce Unfairness Between Languages
+  authors: Aleksandar Petrov, Emanuele La Malfa, Philip H. S. Torr, Adel Bibi
+  year: 2023
+  venue: NeurIPS 2023
+  url: https://arxiv.org/abs/2305.15425
+  note: The same text translated into different languages can differ in token count up to 15 times; the gaps persist for tokenizers trained for multilingual use, and character- and byte-level models still show over 4 times the difference for some language pairs. Defines a language's premium as its token count divided by English's for the same FLORES-200 sentences — cl100k_base gives Italian about 1.6, Bulgarian 2.6, Arabic 3, Shan about 15; GPT-2's tokenizer gives Shan 18.76 and Burmese 16.89; ByT5 ranges from 0.87 (Yue Chinese) to 3.94 (Shan). With per-token pricing, German or Italian cost about 50% more than English on ChatGPT/GPT-4 and some languages over 12 times; fixed context limits let Burmese or Dzongkha users process less than a tenth as much content; processing time grows roughly linearly with tokens.
+- id: rust-2021
+  title: "How Good is Your Tokenizer? On the Monolingual Performance of Multilingual Language Models"
+  authors: Phillip Rust, Jonas Pfeiffer, Ivan Vulić, Sebastian Ruder, Iryna Gurevych
+  year: 2021
+  url: https://arxiv.org/abs/2012.15613
+  note: Section 4.2 — fertility is the average number of subwords produced per tokenized word; the proportion of continued words is the share of words split into at least two pieces. Tokenizer quality matters about as much as pretraining data size for a multilingual model's performance in a language; replacing a multilingual tokenizer with a monolingual one improved results on almost every task and language tested.
+- id: touvron-2023-llama2
+  title: "Llama 2: Open Foundation and Fine-Tuned Chat Models"
+  authors: Hugo Touvron, Louis Martin, Kevin Stone, et al.
+  year: 2023
+  url: https://arxiv.org/abs/2307.09288
+  note: Same tokenizer as Llama 1 — BPE through SentencePiece, numbers split into single digits, unknown UTF-8 characters decomposed into bytes, a 32k-token vocabulary.
+- id: hf-chat-templating
+  title: Chat templates (Hugging Face Transformers documentation)
+  authors: Hugging Face
+  year: 2025
+  url: https://huggingface.co/docs/transformers/main/en/chat_templating
+  note: Chat models come with chat templates, applied with apply_chat_template; add_generation_prompt appends the tokens that start an assistant reply; templates already include all special tokens, so text formatted with tokenize=False must be tokenized with add_special_tokens=False to avoid duplicates. Shows the ChatML layout <|im_start|>role ... <|im_end|>.
+- id: meta-llama3-prompt-format
+  title: Meta Llama 3 model card and prompt formats
+  authors: Meta
+  year: 2024
+  url: https://dev.meta.ai/llama/docs/model-cards-and-prompt-formats/meta-llama-3
+  note: <|begin_of_text|> starts the prompt (the BOS token); <|start_header_id|>role<|end_header_id|> encloses each message's role (system, user, assistant); <|eot_id|> ends a message in a turn; <|end_of_text|> is the EOS token; a prompt ends with the assistant header so the model writes the reply.
+- id: tiktoken
+  title: tiktoken (OpenAI's BPE tokenizer)
+  authors: OpenAI
+  year: 2023
+  url: https://github.com/openai/tiktoken
+  note: README — BPE is reversible and lossless, works on arbitrary text, and compresses it, about 4 bytes per token on average. tiktoken/core.py — encode() raises an error by default when text contains a special token (disallowed_special defaults to all), because special tokens can be used to make a model do something unwanted.
+- id: lample-conneau-2019
+  title: Cross-lingual Language Model Pretraining
+  authors: Guillaume Lample, Alexis Conneau
+  year: 2019
+  url: https://arxiv.org/abs/1901.07291
+  note: Section 3.1 — sentences are sampled from language i with probability q_i = p_i^α / Σ p_j^α, p_i the language's share of the data, α = 0.5, which raises the share of low-resource languages and keeps their words from being split into characters by the BPE vocabulary; Section 3.5 samples training batches with α = 0.7.
+- id: conneau-2020-xlmr
+  title: Unsupervised Cross-lingual Representation Learning at Scale
+  authors: Alexis Conneau, Kartikay Khandelwal, Naman Goyal, et al.
+  year: 2020
+  url: https://arxiv.org/abs/1911.02116
+  note: XLM-R samples languages as Lample and Conneau (2019) but with α = 0.3; SentencePiece unigram tokenizer with a 250K vocabulary; 2.5 TB of filtered CommonCrawl text in 100 languages.
+- id: commoncrawl
+  title: Common Crawl overview
+  authors: Common Crawl Foundation
+  year: 2025
+  url: https://commoncrawl.org/overview
+  note: The corpus holds petabytes of web data collected regularly since 2008; access to the copy hosted by Amazon is free.
+- id: penedo-2024-fineweb
+  title: "The FineWeb Datasets: Decanting the Web for the Finest Text Data at Scale"
+  authors: Guilherme Penedo, Hynek Kydlíček, Loubna Ben Allal, et al.
+  year: 2024
+  url: https://arxiv.org/abs/2406.17557
+  note: FineWeb, 15 trillion tokens from 96 Common Crawl snapshots; FineWeb-Edu, 1.3 trillion tokens of educational text filtered from it, gives much better MMLU and ARC results.
+- id: soldaini-2024-dolma
+  title: "Dolma: an Open Corpus of Three Trillion Tokens for Language Model Pretraining Research"
+  authors: Luca Soldaini, et al. (35 authors)
+  year: 2024
+  url: https://arxiv.org/abs/2402.00159
+  note: Three trillion English tokens from web content, scientific papers, code, public-domain books, social media and encyclopedic material, released with its curation toolkit.
+- id: li-2024-dclm
+  title: "DataComp-LM: In search of the next generation of training sets for language models"
+  authors: Jeffrey Li, et al.
+  year: 2024
+  url: https://arxiv.org/abs/2406.11794
+  note: A standard pool of about 240T tokens from Common Crawl; model-based filtering is the most important step; a 7B model on DCLM-Baseline reaches 64% 5-shot MMLU with 2.6T tokens, 6.6 points above MAP-Neo with about 40% less compute.
+- id: raffel-2020-t5
+  title: Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer
+  authors: Colin Raffel, Noam Shazeer, Adam Roberts, et al.
+  year: 2020
+  url: https://arxiv.org/abs/1910.10683
+  note: Section 2.2 builds C4 (about 750 GB) from Common Crawl — keep lines ending in terminal punctuation with at least 5 words; drop pages under 3 sentences, with a word from a bad-words list, "lorem ipsum" or a curly bracket; drop lines mentioning Javascript or policy notices; keep one copy of any repeated three-sentence span; keep pages langdetect calls English with probability ≥ 0.99.
+- id: rae-2021-gopher
+  title: "Scaling Language Models: Methods, Analysis & Insights from Training Gopher"
+  authors: Jack W. Rae, et al.
+  year: 2021
+  url: https://arxiv.org/abs/2112.11446
+  note: Appendix A.1.1 MassiveWeb quality filters — 50 to 100,000 words; mean word length 3 to 10; hash or ellipsis to word ratio at most 0.1; at most 90% of lines starting with a bullet and 30% ending with an ellipsis; 80% of words with an alphabetic character; at least two of the stop words the, be, to, of, and, that, have, with.
+- id: wenzek-2020-ccnet
+  title: "CCNet: Extracting High Quality Monolingual Datasets from Web Crawl Data"
+  authors: Guillaume Wenzek, Marie-Anne Lachaux, Alexis Conneau, Vishrav Chaudhary, Francisco Guzmán, Armand Joulin, Edouard Grave
+  year: 2020
+  url: https://arxiv.org/abs/1911.00359
+  note: Deduplicates and language-identifies Common Crawl, then scores text by the perplexity of a 5-gram KenLM model trained on Wikipedia, splitting each language into head, middle and tail thirds rather than deleting any.
+- id: lee-2022-dedup
+  title: Deduplicating Training Data Makes Language Models Better
+  authors: Katherine Lee, Daphne Ippolito, Andrew Nystrom, Chiyuan Zhang, Douglas Eck, Chris Callison-Burch, Nicholas Carlini
+  year: 2022
+  venue: ACL 2022
+  url: https://arxiv.org/abs/2107.06499
+  note: One 61-word sentence appears over 60,000 times in C4; over 1% of unprompted output was copied from training data; deduplication cuts memorized output tenfold; train–test overlap affects over 4% of standard validation sets. NearDup — MinHash on 5-grams, 9,000 hashes (20 bands of 450), then edit similarity above 0.8; removed 3.04% of C4's documents. ExactSubstr — suffix arrays, duplicated spans of 50 or more tokens, 7.18% of C4's tokens.
+- id: broder-1997
+  title: On the resemblance and containment of documents
+  authors: Andrei Z. Broder
+  year: 1997
+  url: https://www.cs.princeton.edu/courses/archive/spring13/cos598C/broder97resemblance.pdf
+  note: Defines the resemblance of two documents as the Jaccard similarity of their sets of w-shingles, and shows that under a random permutation the chance that the two sets share their minimum element equals that resemblance.
+- id: datasketch-lsh
+  title: MinHash LSH (datasketch documentation)
+  authors: Eric Zhu
+  year: 2025
+  url: https://ekzhu.com/datasketch/lsh.html
+  note: Splits a signature into b bands of r values; a pair with Jaccard similarity s becomes a candidate with probability 1 − (1 − s^r)^b, an S-curve; with 128 permutations the chosen (b, r) are (37, 3) for threshold 0.3, (25, 5) for 0.5, (14, 9) for 0.7 and (5, 25) for 0.9; candidates should be verified against the threshold.
+- id: xie-2023-doremi
+  title: "DoReMi: Optimizing Data Mixtures Speeds Up Language Model Pretraining"
+  authors: Sang Michael Xie, Hieu Pham, Xuanyi Dong, Nan Du, Hanxiao Liu, Yifeng Lu, Percy Liang, Quoc V. Le, Tengyu Ma, Adams Wei Yu
+  year: 2023
+  venue: NeurIPS 2023
+  url: https://arxiv.org/abs/2305.10429
+  note: A 280M proxy model trained with Group DRO sets domain weights, used to train an 8B model; on The Pile perplexity improves in every domain, few-shot accuracy rises 6.5 points over the default weights, and baseline accuracy is reached in 2.6 times fewer steps.
+- id: shumailov-2023-collapse
+  title: "The Curse of Recursion: Training on Generated Data Makes Models Forget"
+  authors: Ilia Shumailov, Zakhar Shumaylov, Yiren Zhao, Yarin Gal, Nicolas Papernot, Ross Anderson
+  year: 2023
+  url: https://arxiv.org/abs/2305.17493
+  note: Training on model-generated content causes model collapse, in which the tails of the original distribution disappear; shown for variational autoencoders, Gaussian mixture models and LLMs.
+- id: gerstgrasser-2024
+  title: "Is Model Collapse Inevitable? Breaking the Curse of Recursion by Accumulating Real and Synthetic Data"
+  authors: Matthias Gerstgrasser, Rylan Schaeffer, Apratim Dey, Rafael Rafailov, et al.
+  year: 2024
+  url: https://arxiv.org/abs/2404.01413
+  note: Replacing real data with each generation's synthetic data tends toward collapse; accumulating synthetic data alongside the original real data avoids it, with test error bounded independently of the number of iterations (proved for linear models, shown for language models, diffusion models and VAEs).
+- id: gunasekar-2023-phi1
+  title: Textbooks Are All You Need
+  authors: Suriya Gunasekar, et al.
+  year: 2023
+  url: https://arxiv.org/abs/2306.11644
+  note: phi-1, a 1.3B code model trained for 4 days on 8 A100s on about 6B tokens of textbook-quality web data plus 1B tokens of synthetic textbooks and exercises from GPT-3.5, reaches 50.6% pass@1 on HumanEval and 55.5% on MBPP.
+- id: wang-2023-self-instruct
+  title: "Self-Instruct: Aligning Language Models with Self-Generated Instructions"
+  authors: Yizhong Wang, Yeganeh Kordi, Swaroop Mishra, Alisa Liu, Noah A. Smith, Daniel Khashabi, Hannaneh Hajishirzi
+  year: 2023
+  url: https://arxiv.org/abs/2212.10560
+  note: A model generates instructions, inputs and outputs, invalid or near-duplicate ones are filtered, and the same model is fine-tuned on the rest; vanilla GPT-3 gains 33% absolute on Super-NaturalInstructions, about matching InstructGPT-001.
+- id: numpy-pareto
+  title: numpy.random.pareto (NumPy documentation)
+  authors: NumPy developers
+  year: 2025
+  url: https://numpy.org/doc/stable/reference/random/generated/numpy.random.pareto.html
+  note: Draws from a Pareto II (Lomax) distribution with density a / (x + 1)^(a + 1) for x ≥ 0; the classical Pareto is obtained by adding 1 and scaling.
+- id: nltk-data
+  title: NLTK data (gutenberg and udhr corpora)
+  authors: NLTK Project
+  year: 2024
+  url: https://github.com/nltk/nltk_data
+  note: Source of the bundled corpora — gutenberg holds Project Gutenberg texts with headers removed (here Lewis Carroll's Alice's Adventures in Wonderland, 1865, public domain); udhr holds the Universal Declaration of Human Rights in over 300 languages (here Article 1 in 16).
 - id: sennrich-2016
   title: Neural Machine Translation of Rare Words with Subword Units
   authors: Rico Sennrich, Barry Haddow, Alexandra Birch
   year: 2016
   venue: ACL 2016
   url: https://aclanthology.org/P16-1162/
-  note: Byte pair encoding adapted to split words into subword units, giving an open vocabulary.
+  note: Byte pair encoding adapted to split words into subword units, giving an open vocabulary. Section 3.2 credits BPE to Gage (1994), a compression technique that repeatedly replaces the most frequent pair of bytes; the final vocabulary is the initial symbols plus one per merge, the number of merges being the only hyperparameter; an end-of-word symbol restores word boundaries. Subword models beat a back-off dictionary baseline by 1.1 BLEU (English–German) and 1.3 BLEU (English–Russian) on WMT 15.
 - id: radford-2019
   title: Language Models are Unsupervised Multitask Learners
   authors: Alec Radford, Jeffrey Wu, Rewon Child, David Luan, Dario Amodei, Ilya Sutskever
   year: 2019
   venue: OpenAI
   url: https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf
-  note: GPT-2. Decoder-only transformer with layer norm moved to the input of each sub-block, a final layer norm, 50,257-token vocabulary and 1,024-token context; sizes from 117M to 1.5B parameters.
+  note: GPT-2. Decoder-only transformer with layer norm moved to the input of each sub-block, a final layer norm, 50,257-token vocabulary and 1,024-token context; sizes from 117M to 1.5B parameters. Section 2.2 — byte-level BPE needs a base vocabulary of only 256, where Unicode code points would need over 130,000; BPE is prevented from merging across character categories (dog. dog! dog?), with an exception for spaces. Section 2.1 — WebText is built from outbound Reddit links with at least 3 karma (45 million links; slightly over 8 million documents, 40 GB, after de-duplication and cleaning), with Wikipedia removed.
 - id: he-2016
   title: Deep Residual Learning for Image Recognition
   authors: Kaiming He, Xiangyu Zhang, Shaoqing Ren, Jian Sun
@@ -383,7 +603,7 @@
   authors: Llama Team, AI @ Meta
   year: 2024
   url: https://arxiv.org/abs/2407.21783
-  note: 405B trained on 15.6T tokens in three stages (initial, long-context, annealing); AdamW peak LR 8e-5, 8,000 warmup steps, cosine to 8e-7; batch 4M → 8M → 16M tokens; annealing to 0 over the last 40M tokens on high-quality data.
+  note: 405B trained on 15.6T tokens in three stages (initial, long-context, annealing); AdamW peak LR 8e-5, 8,000 warmup steps, cosine to 8e-7; batch 4M → 8M → 16M tokens; annealing to 0 over the last 40M tokens on high-quality data. Table 3 — 8B/70B/405B have 32/80/126 layers, model dimension 4,096/8,192/16,384 and a 128,000-token vocabulary. Section 3.1 — deduplication at URL level, document level (global MinHash) and line level (lines seen more than 6 times in a bucket of 30M documents); heuristic filters (duplicated n-gram coverage, dirty-word counts, token-distribution KL divergence); model-based quality filters (a fastText classifier for text Wikipedia would cite, and RoBERTa-based classifiers trained on Llama 2 predictions); final mix about 50% general knowledge, 25% mathematical and reasoning, 17% code, 8% multilingual tokens. Section 3.2 — 128K tokenizer = 100K tokens from tiktoken plus 28K for non-English languages; English compression rose from 3.17 to 3.94 characters per token over Llama 2's. Section 4.3.1 — training the 405B on its own generated code was not helpful and could degrade performance; execution feedback (static analysis, generated unit tests, self-correction) produced about one million synthetic coding dialogues, over 2.7M synthetic code examples in all.
 - id: olmo-2024
   title: 2 OLMo 2 Furious
   authors: Team OLMo, Pete Walsh, et al.
@@ -902,7 +1122,7 @@
   authors: Tom B. Brown, Benjamin Mann, Nick Ryder, Melanie Subbiah, et al.
   year: 2020
   url: https://arxiv.org/abs/2005.14165
-  note: GPT-3 (175B) does tasks from instructions and demonstrations given purely as text, with no gradient updates; scaling greatly improves few-shot performance. Section 4 and Appendix C measure benchmark contamination with n-gram overlap and find little effect in most cases.
+  note: GPT-3 (175B) does tasks from instructions and demonstrations given purely as text, with no gradient updates; scaling greatly improves few-shot performance. Section 4 and Appendix C measure benchmark contamination with n-gram overlap and find little effect in most cases. Table 2.2 (300B training tokens) — Common Crawl filtered 410B tokens, weight 60%, 0.44 epochs; WebText2 19B, 22%, 2.9; Books1 12B, 8%, 1.9; Books2 55B, 8%, 0.43; Wikipedia 3B, 3%, 3.4; higher-quality datasets are sampled more often than their size. Appendix A — a logistic-regression quality classifier (HashingTF features; positives WebText, Wikipedia and web books, negatives unfiltered Common Crawl); a document is kept when np.random.pareto(α) > 1 − document_score with α = 9; fuzzy deduplication with Spark's MinHashLSH (10 hashes) within each dataset, removing about 10% on average.
 - id: min-2022-demonstrations
   title: "Rethinking the Role of Demonstrations: What Makes In-Context Learning Work?"
   authors: Sewon Min, Xinxi Lyu, Ari Holtzman, Mikel Artetxe, Mike Lewis, Hannaneh Hajishirzi, Luke Zettlemoyer
@@ -951,7 +1171,7 @@
   authors: Leo Gao, Stella Biderman, Sid Black, et al.
   year: 2020
   url: https://arxiv.org/abs/2101.00027
-  note: Reports bits per UTF-8 byte, preferred over perplexity because it does not depend on the tokenizer; BPB = (tokens / bytes) × loss / ln 2, with 0.29335 GPT-2 tokens per byte on the Pile.
+  note: An 825 GiB English corpus built from 22 diverse subsets. Reports bits per UTF-8 byte, preferred over perplexity because it does not depend on the tokenizer; BPB = (tokens / bytes) × loss / ln 2, with 0.29335 GPT-2 tokens per byte on the Pile.
 - id: sclar-2024-formatting
   title: "Quantifying Language Models' Sensitivity to Spurious Features in Prompt Design"
   authors: Melanie Sclar, Yejin Choi, Yulia Tsvetkov, Alane Suhr
@@ -1270,7 +1490,7 @@
   authors: OpenAI
   year: 2019
   url: https://github.com/openai/gpt-2
-  note: Released hyperparameters (smallest model 12 layers, width 768, 12 heads, context 1,024), tied input and output embeddings, a final layer norm, and the README's note that the paper's parameter counts (117M, 345M) were wrong.
+  note: Released hyperparameters (smallest model 12 layers, width 768, 12 heads, context 1,024), tied input and output embeddings, a final layer norm, and the README's note that the paper's parameter counts (117M, 345M) were wrong. src/encoder.py pre-splits text with the pattern 's|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+ and maps bytes to printable characters (bytes_to_unicode) so the BPE code never sees whitespace or control characters.
 - id: trl-v1-13
   title: TRL v1.13.0 release notes
   authors: Hugging Face

@@ -602,3 +602,48 @@
   meaning: the simple noise scale tr(Σ)/|∇L|², a cheap estimate of B_noise that ignores the Hessian
   shape: scalar
   introduced_in: critical-batch-size
+- symbol: c_u
+  latex: c_{\text{u}}
+  meaning: a Unicode code point, the number Unicode gives a character (U+0000 to U+10FFFF)
+  shape: integer
+  introduced_in: unicode-utf8
+- symbol: n_tok, n_words
+  latex: n_{\text{tok}},\ n_{\text{words}}
+  meaning: the number of tokens a text becomes, and the number of words in it
+  shape: integer
+  introduced_in: subword-tokenization
+- symbol: n_merge
+  latex: n_{\text{merge}}
+  meaning: the number of merges a BPE tokenizer has learned
+  shape: integer
+  introduced_in: bpe
+- symbol: p_uni(·), u_i
+  latex: p_{\text{uni}}(\cdot),\ u_i
+  meaning: a unigram tokenizer's probability of one token, and the i-th token of a candidate segmentation
+  shape: scalar
+  introduced_in: unigram-tokenizer
+- symbol: J(A, B)
+  latex: J(A, B)
+  meaning: the Jaccard similarity of two sets, |A ∩ B| / |A ∪ B|
+  shape: scalar
+  introduced_in: deduplication
+- symbol: n_band, n_row
+  latex: n_{\text{band}},\ n_{\text{row}}
+  meaning: in MinHash LSH, the number of bands a signature is cut into and the number of hash values in each band
+  shape: integer
+  introduced_in: deduplication
+- symbol: n_i, q_i, e_i
+  latex: n_i,\ q_i,\ e_i
+  meaning: the tokens available in data source i, the share of training tokens drawn from it, and how many times it is seen (epochs)
+  shape: scalar
+  introduced_in: pretraining-data-sources
+- symbol: α_mix
+  latex: \alpha_{\text{mix}}
+  meaning: the temperature exponent of mixture sampling; q_i is proportional to n_i raised to it (1 keeps natural shares, 0 is uniform)
+  shape: scalar
+  introduced_in: data-mixtures
+- symbol: s_cls, α_par
+  latex: s_{\text{cls}},\ \alpha_{\text{par}}
+  meaning: a quality classifier's score for a document (0 to 1), and the Pareto shape that sets how sharply GPT-3's filter favoured high scores
+  shape: scalar
+  introduced_in: data-filtering
