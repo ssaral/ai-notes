@@ -1,0 +1,31 @@
+---
+// A convex function lies below every chord between two of its points; a
+// non-convex one can rise above it. Left: f(x) = x² (+ a tilt). Right:
+// f(x) = x⁴ − 3x² + x, with two separate minima. Exact.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const convex = (x: number) => x * x + 0.3 * x;
+const wavy = (x: number) => x ** 4 - 3 * x * x + x;
+const xs = Array.from({ length: 121 }, (_, i) => -2 + i * (4 / 120));
+const chord = (f: (x: number) => number, a: number, b: number) => [[a, f(a)], [b, f(b)]] as [number, number][];
+const left = [
+  { label: 'convex: x² + 0.3x', color: RUN_COLORS[0], points: xs.map((x) => [x, convex(x)] as [number, number]) },
+  { label: 'chord', color: RUN_COLORS[2], dashed: true, points: chord(convex, -1.5, 1.5) },
+];
+const right = [
+  { label: 'not convex: x⁴ − 3x² + x', color: RUN_COLORS[0], points: xs.map((x) => [x, wavy(x)] as [number, number]) },
+  { label: 'chord', color: RUN_COLORS[2], dashed: true, points: chord(wavy, -1.3, 1.2) },
+];
+---
+
+<div class="fig-grid-2">
+  <div>
+    <p class="fig-panel-title">Convex: below every chord, one minimum</p>
+    <LineChart series={left} xLabel="x" yLabel="f(x)" xDomain={[-2, 2]} yDomain={[-1, 4]} xTicks={[-2, -1, 0, 1, 2]} yTicks={[0, 2, 4]} width={300} height={220} />
+  </div>
+  <div>
+    <p class="fig-panel-title">Not convex: rises above a chord, two minima</p>
+    <LineChart series={right} xLabel="x" yLabel="f(x)" xDomain={[-2, 2]} yDomain={[-4, 4]} xTicks={[-2, -1, 0, 1, 2]} yTicks={[-4, -2, 0, 2, 4]} width={300} height={220} />
+  </div>
+</div>

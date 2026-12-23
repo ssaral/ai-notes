@@ -834,6 +834,13 @@
   year: 2021
   url: https://arxiv.org/abs/2106.09685
   note: Freezes the pretrained weights and trains low-rank decomposition matrices injected into each transformer layer; against full fine-tuning of GPT-3 175B with Adam, 10,000 times fewer trainable parameters and 3 times less GPU memory, with no added inference latency.
+- id: boyd-vandenberghe-2004
+  title: Convex Optimization
+  authors: Stephen Boyd, Lieven Vandenberghe
+  year: 2004
+  venue: Cambridge University Press
+  url: https://web.stanford.edu/~boyd/cvxbook/
+  note: The standard text on convex optimization, free online; chapter 3 covers convex functions, with section 3.2 on the operations that preserve convexity, such as nonnegative weighted sums and composition with an affine map.
 - id: brants-2007
   title: Large Language Models in Machine Translation
   authors: Thorsten Brants, Ashok C. Popat, Peng Xu, Franz J. Och, Jeffrey Dean

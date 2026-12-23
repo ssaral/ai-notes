@@ -3,7 +3,7 @@ id: convexity
 title: Convex functions
 summary: Bowl-shaped functions with a single minimum, where local improvement always leads to the global optimum.
 region: math-toolkit
-status: stub
+status: draft
 requires: [jacobian-hessian]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,101 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, mml-book-2020, boyd-vandenberghe-2004]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import ConvexChord from '@/components/figures/ConvexChord.astro';
+
+## Why it exists
+
+Gradient descent only ever looks at the ground under its feet. On some functions that is enough: every downhill path ends at the same, best point. On others, going downhill can strand you in a dip that is not the lowest. Convexity is the property that guarantees the first case. Classical models such as linear and logistic regression are convex, which is why they can be solved reliably; neural networks are not, and much of deep learning's practice exists to cope with that (Goodfellow et al., 2016, chapter 4).
+
+## Plain-words intuition
+
+A bowl. Drop a marble anywhere inside and it rolls to the same bottom. A crumpled sheet of paper is not a bowl: a marble on it settles in whatever hollow is nearest, which may be high up. A function is convex if its graph is bowl-shaped everywhere: no hollows, no bumps.
+
+Where the analogy breaks: a convex function's "bottom" can be a flat stretch with many equally good points, or it can fail to exist if the function keeps falling forever, like the logistic loss on perfectly separable data. Convexity guarantees that every local minimum is a global one, not that there is exactly one.
+
+## Picture
+
+<Figure kind="computed" caption="Left: a convex function lies below the chord between any two of its points, and has one minimum. Right: a non-convex function rises above a chord, and has two separate minima, so where gradient descent ends depends on where it starts.">
+  <ConvexChord />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{f}\big(\tb{t}\,x + (1 - \tb{t})\,y\big) \le \tb{t}\,\ta{f}(x) + (1 - \tb{t})\,\ta{f}(y) \quad \text{for all } x, y \text{ and } \tb{t} \in [0, 1]"
+  read="the function at any point between x and y is no higher than the straight line between the function's values at x and y."
+  terms={[
+    { tex: 'f', symbol: 'f_fn, g_fn, f′', meaning: 'the function being tested' },
+    { tex: 't', symbol: 't_cvx', meaning: 'how far along from y to x the in-between point sits' },
+  ]}
+/>
+
+For twice-differentiable functions there is an equivalent test: the Hessian is positive semidefinite everywhere, so the function curves up, or stays flat, in every direction (<C id="jacobian-hessian" />). Sums of convex functions are convex, and so is a convex function of a linear map, which is why the losses of linear and logistic regression are convex in their weights (Boyd and Vandenberghe, 2004, section 3.2).
+
+**Worked example.** The code below runs the chord test at 20,000 random triples. It passes for $x^2$, $|x|$ and the logistic loss $\log(1 + e^{-x})$, and fails for $x^4 - 3x^2 + x$ and $\sin x$. On the non-convex function, gradient descent started at −2 ends at $x = -1.301$ with $f = -3.514$, while starts at 0.5 and 2 end at $x = 1.131$ with $f = -1.070$: same algorithm, different answers.
+
+## What it does in training
+
+- **Convex models have one answer.** Linear regression, logistic and softmax regression have convex losses: any optimizer that converges reaches the best weights, and their theory gives clean convergence rates (<C id="convex-optimization" />, <C id="logistic-regression" />).
+- **Neural networks are not convex.** Hidden layers make the loss non-convex in the weights: swapping two hidden units gives the same function, so there are always many equivalent minima, and there are saddle points in between (<C id="saddle-points-local-minima" />).
+- **In practice it matters less than feared.** Large networks trained with SGD reach low training loss reliably; bad local minima are rarely the obstacle, and saddle points and poor conditioning matter more (<C id="loss-landscape" />).
+- **Convex tools still help.** Much optimizer analysis, and the step-size rules derived from it, comes from convex theory applied locally (<C id="taylor-expansion" />).
+
+## Check yourself
+
+<details>
+<summary>Is f(x) = max(0, x), the ReLU, convex?</summary>
+
+Yes: it is the maximum of two linear functions, and the chord between any two points lies on or above it. A network of ReLUs is still not convex in its weights.
+</details>
+
+<details>
+<summary>The Hessian of a function has eigenvalues 3 and −0.5 at some point. Can the function be convex?</summary>
+
+No: a negative eigenvalue means it curves down along that direction there, so a chord across that point would lie below the function.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def looks_convex(f, lo=-3, hi=3, trials=20_000, seed=0):
+    """Chord test: f(t a + (1 - t) b) <= t f(a) + (1 - t) f(b) at random a, b, t."""
+    rng = np.random.default_rng(seed)
+    a, b, t = rng.uniform(lo, hi, trials), rng.uniform(lo, hi, trials), rng.uniform(0, 1, trials)
+    return bool(np.all(f(t * a + (1 - t) * b) <= t * f(a) + (1 - t) * f(b) + 1e-12))
+
+tests = {
+    'x^2': lambda x: x ** 2,
+    '|x|': np.abs,
+    'logistic loss log(1 + e^-x)': lambda x: np.log1p(np.exp(-x)),
+    'x^4 - 3x^2 + x': lambda x: x ** 4 - 3 * x ** 2 + x,
+    'sin x': np.sin,
+}
+for name, f in tests.items():
+    print(f'{name:28s} convex: {looks_convex(f)}')
+
+# On the non-convex function, gradient descent ends in different minima from different starts
+df = lambda x: 4 * x ** 3 - 6 * x + 1
+for x in (-2.0, 0.5, 2.0):
+    start = x
+    for _ in range(500):
+        x -= 0.01 * df(x)
+    print(f'start {start:5}: ends at x = {x:.3f}, f = {x ** 4 - 3 * x ** 2 + x:.3f}')
+# x^2                          convex: True
+# |x|                          convex: True
+# logistic loss log(1 + e^-x)  convex: True
+# x^4 - 3x^2 + x               convex: False
+# sin x                        convex: False
+# start  -2.0: ends at x = -1.301, f = -3.514
+# start   0.5: ends at x = 1.131, f = -1.070
+# start   2.0: ends at x = 1.131, f = -1.070
+```
