@@ -172,8 +172,7 @@ checkpointing, data/tensor/pipeline/context/expert parallelism, gradient accumul
 FlashAttention, FP8, μP: 12 pages, widgets Roofline, LossScale, PipelineSchedule), is
 written; 3b, the capstone page type and the "Life of a training run" capstone (64 concepts,
 49 of them written, following Llama 3 405B), is written, so the Phase 4 gate is met in draft.
-The Life of a training run, Training at scale and Post-training tracks are drafts; the
-Tokenization and data track is still a stub (only its tokenization page is written).
+The Tokenization and data track is still a stub (only its tokenization page is written).
 Phase 5 (regions 11 to 13 and the review cadence) is written in draft, in three parts:
 5a, decoding and serving (13 inference pages, widgets SamplingLab, KvCache, Speculative,
 and the reality check "The most likely text is not the best text"); 5b, prompting and
@@ -186,10 +185,12 @@ All six phases are now drafted. The technical review has started: the Optimizers
 (20 pages: 16 concepts and 4 reality checks) and the From regression to the transformer
 track (16 more concepts) were reviewed on 2026-12-18; the Post-training track (19
 concepts and 3 reality checks) and the Life of a training run track (13 more concepts, a
-reality check and the capstone) on 2026-12-22, all by independent agents; every finding was
-fixed, and the records are in `content/reviews/`. A track takes a reviewed status once
-every concept on it has one; all four tracks are now `evolving`. Next: review the other tracks
-the same way (drafts move to stable, evolving or frontier as they pass), write the
-remaining stubs, and the site redesign. The site redesign comes last and is mostly the landing page; the
+reality check and the capstone) on 2026-12-22; the Training at scale track (12 more
+concepts) and the reality check "The most likely text is not the best text" on 2026-12-23,
+all by independent agents; every finding was fixed, and the records are in
+`content/reviews/`. A track takes a reviewed status once every concept on it has one; all
+five written tracks are now `evolving`. Next: write the Tokenization and data track's
+stubs and review them the same way (drafts move to stable, evolving or frontier as they
+pass), then the site redesign. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
