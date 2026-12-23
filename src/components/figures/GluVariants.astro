@@ -1,0 +1,49 @@
+---
+// Shazeer (2020), Table 1: held-out log-perplexity of T5-style models after
+// 524,288 steps, by feed-forward variant (lower is better). Parameters and
+// compute matched: the gated variants use d_ff = 2,048, the others 3,072.
+import { RUN_COLORS } from '../../lib/palette';
+
+const rows = [
+  { name: 'GEGLU', v: 1.633, gated: true },
+  { name: 'SwiGLU', v: 1.636, gated: true },
+  { name: 'ReGLU', v: 1.645, gated: true },
+  { name: 'Bilinear', v: 1.648, gated: true },
+  { name: 'GLU', v: 1.663, gated: true },
+  { name: 'ReLU', v: 1.677, gated: false },
+  { name: 'GELU', v: 1.679, gated: false },
+  { name: 'Swish', v: 1.683, gated: false },
+];
+const lo = 1.62;
+const hi = 1.69;
+const left = 90;
+const W = 600;
+const plotW = W - left - 60;
+const x = (v: number) => left + ((v - lo) / (hi - lo)) * plotW;
+const rowH = 22;
+const H = rows.length * rowH + 44;
+const ticks = [1.62, 1.64, 1.66, 1.68];
+---
+
+<div>
+  <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Held-out log-perplexity by feed-forward variant, Shazeer 2020">
+    {ticks.map((t) => (
+      <g>
+        <line x1={x(t)} x2={x(t)} y1="4" y2={rows.length * rowH + 6} class="fig-grid" />
+        <text x={x(t)} y={rows.length * rowH + 20} text-anchor="middle" class="fig-tick">{t.toFixed(2)}</text>
+      </g>
+    ))}
+    {rows.map((r, i) => (
+      <g>
+        <text x={left - 8} y={i * rowH + 20} text-anchor="end" class="fig-node-text">{r.name}</text>
+        <circle cx={x(r.v)} cy={i * rowH + 16} r="6" fill={r.gated ? RUN_COLORS[0] : '#8a867d'} />
+        <text x={x(r.v) + 10} y={i * rowH + 20} class="fig-tick">{r.v.toFixed(3)}</text>
+      </g>
+    ))}
+    <text x={left + plotW / 2} y={H - 4} text-anchor="middle" class="fig-label">held-out log-perplexity after 524,288 steps (lower is better)</text>
+  </svg>
+  <ul class="fig-legend">
+    <li><span class="swatch" style={`background:${RUN_COLORS[0]}`}></span>gated (two input projections, d_ff = 2,048)</li>
+    <li><span class="swatch" style="background:#8a867d"></span>plain (one input projection, d_ff = 3,072)</li>
+  </ul>
+</div>

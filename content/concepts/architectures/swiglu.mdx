@@ -3,7 +3,7 @@ id: swiglu
 title: SwiGLU
 summary: A gated feed-forward block, one branch through SiLU multiplying another, used in most modern LLMs.
 region: architectures
-status: stub
+status: draft
 requires: [feed-forward-block, gelu-silu]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,99 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [glu, geglu, gated-linear-unit, gated-ffn]
+sources: [shazeer-2020-glu, touvron-2023-llama, dubey-2024-llama3]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+
+import GluVariants from '@/components/figures/GluVariants.astro';
+
+## Why it exists
+
+The plain <C id="feed-forward-block" /> widens each token, applies an activation, and projects back. Gated linear units change the middle: they compute two projections of the input and multiply them entry by entry, with one of them passed through an activation, so one branch decides how much of the other gets through. Shazeer (2020) tried several such variants in the feed-forward block of a T5-style model, with the parameter count held fixed, and the gated ones beat plain ReLU and GELU blocks. The SiLU-gated version, SwiGLU, was used in PaLM and then adopted by Llama (Touvron et al., 2023, who took it from PaLM) and kept in Llama 3 (Dubey et al., 2024).
+
+## Plain-words intuition
+
+A plain block is a set of dimmers, each deciding from the input how much of itself to pass on. A gated block pairs every dimmer with a separate signal: one branch computes a candidate value, the other computes how far to open the gate for it, and the output is their product.
+
+Where the analogy breaks: the two branches are learned together from the same input and neither is told to be "the gate"; the SiLU branch acts as one only because its output is squashed toward zero for negative inputs.
+
+## Picture
+
+<Figure kind="data" caption="Held-out log-perplexity after 524,288 training steps by feed-forward variant, at matched parameters and compute (Shazeer, 2020, Table 1). Every gated variant (blue) beat every plain one (grey); GEGLU and SwiGLU did best, 0.003 apart in single runs.">
+  <GluVariants />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\mathrm{SwiGLU}(x) = W_2\big(\ta{\mathrm{SiLU}}(W_1 x) \odot W_3 x\big), \qquad W_1, W_3 \in \mathbb{R}^{\tb{d_{\text{ff}}} \times d}, \quad W_2 \in \mathbb{R}^{d \times \tb{d_{\text{ff}}}}"
+  read="project the token twice to width d_ff, pass one copy through SiLU, multiply the two copies entry by entry, and project back down to d."
+  terms={[
+    { tex: '\\mathrm{SiLU}', symbol: 'GELU(·), SiLU(·)', meaning: 'the gate\'s activation, x·σ(x); with GELU instead the block is GEGLU, with ReLU ReGLU, with nothing at all Bilinear' },
+    { tex: 'd_{\\text{ff}}', symbol: 'd_ff', meaning: 'the hidden width; about two-thirds of a plain block\'s, so the three matrices cost what two did' },
+  ]}
+/>
+
+A gated block has three matrices instead of two. To keep the cost the same, the hidden width is cut by a third: Shazeer used $d_{\text{ff}} = 2{,}048$ where the plain block had 3,072, and Llama uses $\tfrac{2}{3} \cdot 4d$ instead of $4d$. Then $3 \cdot d \cdot \tfrac{8}{3}d = 8d^2$, the same as the plain block's $2 \cdot d \cdot 4d$.
+
+**Worked example.** At $d = 4{,}096$, a plain block with $d_{\text{ff}} = 16{,}384$ has 134,217,728 weights; a SwiGLU block with $d_{\text{ff}} = \tfrac{2}{3} \cdot 4d \approx 10{,}923$ has 134,221,824, the same to within 0.003%. Llama 3 8B, at the same width, chose $d_{\text{ff}} = 14{,}336$ (3.5 times d), so its block has 176,160,768 weights, about 31% more. The Minimal code computes these.
+
+<Deeper title="Why does gating help?">
+
+Shazeer offered no explanation, and closed by attributing the gains to divine benevolence. One way to see what changes: a plain unit's output is a fixed curve of one projection, while a gated unit multiplies two projections, so it can represent products of input features directly, the kind of interaction a plain block has to build from several units. That makes the block more expressive per parameter, but it is a description, not a proof that this is why it trains better.
+
+</Deeper>
+
+## What it does in training
+
+- **Lower loss at the same cost.** In Shazeer's runs every gated variant reached a lower held-out loss than the ReLU, GELU and Swish blocks, after 65,536 steps (though plain GLU and GELU are within run-to-run noise there) and clearly after 524,288 (see the picture, single runs).
+- **Three matrix products instead of two,** each narrower; the total arithmetic matches when $d_{\text{ff}}$ is cut by a third, as the worked example checks.
+- **The width is a choice, not a rule:** $\tfrac{2}{3} \cdot 4d$ is rarely a whole number, so implementations round it, and some models make the block wider on purpose, as Llama 3 did (3.5d).
+- **The gate does not make the block sparse:** SiLU's outputs are rarely exactly zero, so every hidden unit contributes something for every token (compare <C id="mixture-of-experts" />, which skips whole blocks).
+
+## Check yourself
+
+<details>
+<summary>A plain block at d = 1,024 has d_ff = 4,096. What d_ff gives a SwiGLU block the same number of weights?</summary>
+
+About 2,731: three matrices of 1,024 × d_ff must equal two of 1,024 × 4,096, so d_ff = 2 × 4,096 / 3.
+</details>
+
+<details>
+<summary>What is the block called if the gate's activation is removed entirely?</summary>
+
+Bilinear: W₂((W₁x) ⊙ (W₃x)). It still beat the plain ReLU block in Shazeer's runs, which suggests the product itself, not only the activation, matters.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+silu = lambda x: x / (1 + np.exp(-x))
+
+def swiglu(X, W1, W3, W2):                     # X: [T, d]
+    return (silu(X @ W1) * (X @ W3)) @ W2
+
+rng = np.random.default_rng(0)
+T, d, d_ff = 4, 16, 43
+W1, W3 = rng.normal(size=(d, d_ff)) / 4, rng.normal(size=(d, d_ff)) / 4   # row-vector form: W1 here is W₁ᵀ
+W2 = rng.normal(size=(d_ff, d)) / np.sqrt(d_ff)
+print(swiglu(rng.normal(size=(T, d)), W1, W3, W2).shape)   # (4, 16)
+
+d = 4096
+plain = 2 * d * (4 * d)
+gated = 3 * d * round(2 / 3 * 4 * d)
+print(plain, gated, round(2 / 3 * 4 * d))       # 134217728 134221824 10923: same cost
+print(round(100 * (gated - plain) / plain, 4))  # 0.0031 (% difference)
+print(3 * d * 14336, 14336 / d, round(3 * d * 14336 / plain, 4))   # 176160768 3.5 1.3125: Llama 3 8B's wider choice
+print(round(2 * 4096 / 3), "for d = 1,024")    # 2731
+```
+
+In PyTorch: `w2(F.silu(w1(x)) * w3(x))` with three `nn.Linear` layers without biases.
