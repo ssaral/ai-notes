@@ -3,7 +3,7 @@ id: monte-carlo-estimation
 title: Monte Carlo estimation
 summary: Estimate an expectation by averaging random samples; how minibatch gradients and RL gradients are computed.
 region: math-toolkit
-status: stub
+status: draft
 requires: [expectation-variance, averaging-reduces-variance]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,94 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, williams-1992]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import MonteCarloRuns from '@/components/figures/MonteCarloRuns.astro';
+
+## Why it exists
+
+Most quantities in training are expectations that cannot be computed exactly: the average loss over all possible text, the expected reward of a policy, the gradient of either. Monte Carlo estimation replaces the expectation with an average over random samples. It is unbiased, it works in any number of dimensions, and its error is predictable. Every minibatch gradient is a Monte Carlo estimate, and so is every policy gradient in reinforcement learning (<C id="sgd" />, <C id="policy-gradient" />).
+
+## Plain-words intuition
+
+Estimating the area of a lake by throwing stones at a square field around it from a plane, and counting the share that splash. You never measure the shoreline; you just count. More stones, better estimate, and you can say roughly how good it is.
+
+Where the analogy breaks: the stones must fall uniformly, or with a known bias that you correct for. Real Monte Carlo estimates in training often sample from distributions that differ from the one the expectation is over, which needs reweighting (importance sampling) and can blow up the variance.
+
+## Picture
+
+<Figure kind="synthetic" caption="Estimating π by throwing random points at a unit square and multiplying by 4 the share that lands inside the quarter circle. Three seeded runs wander at first and settle as points accumulate, staying mostly inside the band π ± 2 standard errors, which narrows like 1/√n.">
+  <MonteCarloRuns />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\mathbb{E}_{X \sim p}\big[\ta{f}(X)\big] \approx \frac{1}{\tb{n}} \sum_{i=1}^{\tb{n}} \ta{f}(x_i), \qquad x_i \sim p"
+  read="the expectation of f under p is approximated by the average of f over n samples drawn from p."
+  terms={[
+    { tex: 'f', symbol: 'f_fn, g_fn, f′', meaning: 'the quantity being averaged, such as a loss or a gradient' },
+    { tex: 'n', symbol: 'n_avg, x̄_n', meaning: 'the number of samples' },
+  ]}
+/>
+
+The estimate is unbiased: its expectation is the exact value. Its variance is $\mathrm{Var}[f(X)]/n$, so its standard error falls like $1/\sqrt{n}$ whatever the dimension, and for large $n$ it is close to Gaussian, which gives confidence intervals (<C id="averaging-reduces-variance" />). Sampling from another distribution $q$ and weighting each sample by $p(x)/q(x)$ keeps it unbiased: importance sampling, whose variance can be much lower or much higher depending on $q$ (Goodfellow et al., 2016, chapter 17).
+
+**Worked example.** In the code below, the expectation of $X^2$ under a standard Gaussian (exactly 1) is estimated as 0.5566 from 10 samples (standard error 0.1917), 0.9557 from 1,000 (0.0459) and 1.0001 from 100,000 (0.0045). A million random points give π ≈ 3.1404 with standard error 0.0016. For the rare event $X > 4$ (probability $3.17 \times 10^{-5}$), 100,000 plain samples give $1.00 \times 10^{-5}$, while importance sampling from a Gaussian centred at 4 gives $3.18 \times 10^{-5}$.
+
+## What it does in training
+
+- **Minibatch gradients.** The gradient of the average loss over a random minibatch is an unbiased Monte Carlo estimate of the full-data gradient (<C id="sgd" />).
+- **Policy gradients.** REINFORCE estimates the gradient of expected reward from sampled episodes (Williams, 1992); its high variance is why baselines and advantages exist (<C id="policy-gradient" />, <C id="advantage-baselines" />).
+- **Importance ratios in RL.** PPO reuses samples from the previous policy by weighting them with the ratio of new to old probabilities, and clips that ratio to keep the variance in check (<C id="ppo" />).
+- **Evaluations are estimates.** A benchmark score, pass@k and a win rate are Monte Carlo estimates with standard errors (<C id="pass-at-k" />).
+
+## Check yourself
+
+<details>
+<summary>An estimate from 400 samples has standard error 0.05. What will it be with 1,600 samples?</summary>
+
+0.025: four times the samples halves the standard error.
+</details>
+
+<details>
+<summary>Why does plain Monte Carlo do badly on P(X > 4)?</summary>
+
+Only about 3 in 100,000 samples land in the event, so the estimate is built from a handful of hits and its relative error is huge. Sampling where the event happens and reweighting puts nearly every sample to use.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+
+# Estimate E[f(X)] for X ~ N(0, 1) and f(x) = x^2 (true value 1) by averaging samples
+f = lambda x: x ** 2
+for n in (10, 1_000, 100_000):
+    s = f(rng.normal(size=n))
+    print(f'n = {n:6d}: estimate {s.mean():.4f}, standard error {s.std() / np.sqrt(n):.4f}')
+
+# Estimate pi: the share of random points in the unit square inside the quarter circle, times 4
+pts = rng.random((1_000_000, 2))
+inside = (pts ** 2).sum(axis=1) <= 1
+print(f'pi estimate {4 * inside.mean():.4f}, standard error {4 * inside.std() / np.sqrt(len(inside)):.4f}')
+
+# Importance sampling: estimate P(X > 4) for X ~ N(0, 1) (true 3.17e-5)
+n = 100_000
+plain = np.mean(rng.normal(size=n) > 4)
+y = rng.normal(loc=4.0, size=n)                      # sample where the event happens
+w = np.exp(-0.5 * y ** 2) / np.exp(-0.5 * (y - 4.0) ** 2)   # p(y) / q(y)
+print(f'plain Monte Carlo: {plain:.2e};  importance sampling: {np.mean(w * (y > 4)):.2e}')
+# n =     10: estimate 0.5566, standard error 0.1917
+# n =   1000: estimate 0.9557, standard error 0.0459
+# n = 100000: estimate 1.0001, standard error 0.0045
+# pi estimate 3.1404, standard error 0.0016
+# plain Monte Carlo: 1.00e-05;  importance sampling: 3.18e-05
+```

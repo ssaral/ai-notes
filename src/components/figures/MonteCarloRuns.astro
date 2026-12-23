@@ -1,0 +1,33 @@
+---
+// Estimating π by throwing random points at a square and counting those that
+// land inside the quarter circle, times 4: three seeded runs, and the band
+// π ± 2 standard errors, which narrows like 1/√n.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { mulberry32 } from '../../lib/datapipe';
+
+const N = 20000;
+const marks = Array.from({ length: 81 }, (_, i) => Math.round(10 ** (1 + (i * Math.log10(N / 10)) / 80)));
+const run = (seed: number) => {
+  const r = mulberry32(seed);
+  let inside = 0, k = 0;
+  const out: [number, number][] = [];
+  for (let n = 1; n <= N; n++) {
+    const x = r(), y = r();
+    if (x * x + y * y <= 1) inside++;
+    if (n === marks[k]) { out.push([n, (4 * inside) / n]); while (marks[k] === n) k++; }
+  }
+  return out;
+};
+const sd = 4 * Math.sqrt((Math.PI / 4) * (1 - Math.PI / 4));
+const series = [
+  ...[1, 2, 3].map((s, i) => ({ label: `run ${s}`, color: RUN_COLORS[i], points: run(s) })),
+  { label: 'π + 2 standard errors', color: '#8a867d', dashed: true, points: marks.map((n) => [n, Math.PI + (2 * sd) / Math.sqrt(n)] as [number, number]) },
+  { label: 'π − 2 standard errors', color: '#8a867d', dashed: true, points: marks.map((n) => [n, Math.PI - (2 * sd) / Math.sqrt(n)] as [number, number]) },
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="points thrown (log scale)" yLabel="estimate of π" xLog xDomain={[10, N]} yDomain={[2.4, 3.9]} yTicks={[2.6, 3, 3.14159, 3.4, 3.8]} yTickLabels={['2.6', '3.0', 'π', '3.4', '3.8']} width={560} height={250} />
+  <p class="fig-note">One point's estimate has standard deviation {sd.toFixed(3)}; after 20,000 points the standard error is {(sd / Math.sqrt(N)).toFixed(4)}.</p>
+</div>
