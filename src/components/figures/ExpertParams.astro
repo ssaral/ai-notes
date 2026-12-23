@@ -1,0 +1,27 @@
+---
+// Total against active parameters per token: two mixture-of-experts models
+// (Mixtral 8x7B, Jiang et al., 2024; DeepSeek-V3, DeepSeek-AI, 2024) beside a
+// dense model, whose every weight is active (Llama 3 70B, computed from its
+// published shape).
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { CONFIGS, paramBreakdown } from '../../lib/transformer';
+
+const l70 = paramBreakdown(CONFIGS[2]).total / 1e9;
+const models = [
+  { name: 'Mixtral 8x7B', total: 47, active: 13 },
+  { name: 'DeepSeek-V3', total: 671, active: 37 },
+  { name: 'Llama 3 70B (dense)', total: l70, active: l70 },
+];
+const rows = models.map((m) => ({
+  name: m.name,
+  bars: [
+    { v: m.total, color: '#8a867d', text: `${m.total.toFixed(0)}B in total` },
+    { v: m.active, color: RUN_COLORS[0], text: `${m.active.toFixed(0)}B active per token (${((100 * m.active) / m.total).toFixed(0)}%)` },
+  ],
+}));
+---
+
+<div>
+  <HBars rows={rows} max={700} left={130} width={600} label="parameters (billions)" ticks={[0, 200, 400, 600]} ariaLabel="Total and active parameters for two mixture-of-experts models and a dense model" />
+</div>

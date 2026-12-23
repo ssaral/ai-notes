@@ -3,7 +3,7 @@ id: mixture-of-experts
 title: Mixture of experts (MoE)
 summary: Replace one feed-forward block with many experts and send each token to only a few of them.
 region: architectures
-status: stub
+status: draft
 requires: [feed-forward-block, softmax]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,110 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [softmax-temperature]
-aliases: [moe]
-sources: []
+aliases: [moe, sparse-moe, experts]
+sources: [shazeer-2017-moe, fedus-2021-switch, lepikhin-2020-gshard, jiang-2024-mixtral, deepseek-2024-v3]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import ExpertParams from '@/components/figures/ExpertParams.astro';
+import MoeRouter from '@/widgets/MoeRouter';
+
+## Why it exists
+
+In a dense transformer every token passes through every weight, so more parameters always mean more compute per token. Shazeer et al. (2017) broke that link with a layer of many feed-forward networks, the experts, placed between LSTM layers, and a small learned router that sends each input to only a few of them; GShard (Lepikhin et al., 2020) and Switch put such layers in place of a transformer's feed-forward blocks. The model can then hold far more parameters than any single token uses. They reported more than 1,000 times more capacity at a minor loss of computational efficiency; Switch (Fedus et al., 2021), Mixtral (Jiang et al., 2024) and DeepSeek-V3 (DeepSeek-AI, 2024) carried the idea to today's large models.
+
+## Plain-words intuition
+
+A hospital instead of a single doctor. A triage nurse (the router) looks at each patient (token) and sends them to two or three specialists out of dozens. Each patient sees only a few doctors, so the hospital can employ many more doctors than any one visit costs.
+
+Where the analogy breaks: nobody decides in advance what each expert specializes in. The router and the experts are trained together, and what an expert ends up handling is often hard to name.
+
+## Picture
+
+<Figure kind="data" caption="Total against active parameters per token, from the published figures for Mixtral 8x7B (Jiang et al., 2024) and DeepSeek-V3 (DeepSeek-AI, 2024), beside a dense model (Llama 3 70B, computed from its published shape). The mixture-of-experts models store several to many times what each token uses.">
+  <ExpertParams />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="y = \sum_{e \,\in\, \mathrm{TopK}(x)} \ta{g_e(x)}\, \ta{E_e(x)}, \qquad \text{loss}_{\text{bal}} = \td{\alpha_{\text{bal}}} \cdot \tb{n_{\text{exp}}} \sum_{e=1}^{\tb{n_{\text{exp}}}} \tc{f_e}\, \tc{P_e}"
+  read="send each token to the few experts its router scores highest, and add up their outputs weighted by the router; a balancing loss penalizes routers that send many tokens to the experts they also favour most."
+  terms={[
+    { tex: 'g_e(x), E_e(x)', symbol: 'g_e(x), E_e(·)', meaning: 'the router\'s weight for expert e on token x (in Switch a softmax over all experts; other designs normalize it differently), and expert e, a feed-forward block' },
+    { tex: 'n_{\\text{exp}}', symbol: 'n_exp, k_act', meaning: 'the number of experts; TopK keeps the k_act with the highest router scores' },
+    { tex: 'f_e, P_e', symbol: 'f_e, P_e', meaning: 'the share of a batch\'s tokens whose first choice is expert e, and the router\'s mean probability for e over the batch' },
+    { tex: '\\alpha_{\\text{bal}}', symbol: 'α_bal', meaning: 'the weight of the balancing loss (10⁻² in Switch)' },
+  ]}
+/>
+
+The router is a single matrix: one score per expert from the token's vector, turned into weights (in Switch, by a softmax over all experts). Only the chosen experts run, so the compute per token is that of $k_{\text{act}}$ feed-forward blocks, whatever $n_{\text{exp}}$ is. The balancing term is Switch's auxiliary loss with $\alpha_{\text{bal}} = 10^{-2}$; Fedus et al. (2021) describe it as minimized under uniform routing, where it equals $\alpha_{\text{bal}}$ (<C id="load-balancing-loss" />).
+
+**Worked example.** Mixtral 8x7B has 8 experts per layer and sends each token to 2: 47 billion parameters in total, 13 billion active per token (Jiang et al., 2024). DeepSeek-V3 has 256 routed experts plus 1 shared expert per MoE layer and activates 8 routed ones: 671 billion parameters, 37 billion active, about 5.5% (DeepSeek-AI, 2024). The Minimal code routes a small batch and computes the balancing loss.
+
+<Deeper title="Balancing without a loss">
+
+An auxiliary loss pushes the router toward even loads but also pulls it away from what the main loss wants. DeepSeek-V3 balances mainly by adding a per-expert bias to the router's scores that is used only to choose experts, not to weight their outputs, and after each step nudges it down for overloaded experts and up for underloaded ones. The widget below uses the same rule. Switch handles overflow with a capacity factor: each expert takes at most a set multiple of its fair share, and the extra tokens skip the layer through the residual connection.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="Why do experts need balancing?"
+  tryThis="With no balancing passes, the untrained router piles tokens onto a few experts and some sit idle; red bars are tokens over capacity. Raise the balancing passes and watch the loads even out and the auxiliary loss fall toward 1. Try one expert per token, as in Switch."
+  fidelity="model"
+>
+  <MoeRouter client:visible />
+</WidgetFrame>
+
+- **Unbalanced routing wastes the model.** A router that favours a few experts trains those and starves the rest, and overloaded experts drop tokens; balancing, by a loss or by biases, is part of every recipe.
+- **Memory and communication, not compute per token, are the cost.** All experts must be stored and, in training, spread across GPUs; each token's activations travel to the GPUs holding its experts and back, an all-to-all exchange (<C id="expert-parallelism" />; Lepikhin et al., 2020).
+- **Comparisons need care:** a mixture-of-experts model should be compared with dense models at equal active parameters (compute per token) and at equal total parameters (memory), which tell different stories.
+- **The scores choose; the weights mix.** Which experts a token goes to is decided by the order of its router scores, so making the softmax sharper or flatter changes how much each chosen expert counts, not which experts are chosen. Imbalance comes from the scores themselves, which is what the balancing methods act on.
+
+## Check yourself
+
+<details>
+<summary>A layer has 64 experts and sends each token to 2. How much feed-forward compute does each token cost, compared with one expert?</summary>
+
+Twice one expert's, whatever the number of experts. The other 62 are stored but do nothing for that token.
+</details>
+
+<details>
+<summary>What is the balancing loss when every expert gets the same share of tokens and the same mean router probability?</summary>
+
+Each f_e and P_e is 1 / n_exp, so n_exp × Σ f_e P_e = n_exp × n_exp × (1 / n_exp)² = 1, times α_bal. Switch treats this uniform case as the target the loss pushes toward.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+T, d, n_exp, k = 32, 16, 4, 2
+X = rng.normal(size=(T, d))
+W_r = rng.normal(size=(d, n_exp)) / np.sqrt(d)                     # the router
+experts = [rng.normal(size=(d, d)) / np.sqrt(d) for _ in range(n_exp)]
+
+logits = X @ W_r
+P = np.exp(logits - logits.max(1, keepdims=True)); P /= P.sum(1, keepdims=True)
+top = np.argsort(-logits, axis=1)[:, :k]                           # each token's k experts
+Y = np.zeros_like(X)
+for t in range(T):
+    for e in top[t]:
+        Y[t] += P[t, e] * np.tanh(X[t] @ experts[e])                # only the chosen experts run
+
+f = np.bincount(top[:, 0], minlength=n_exp) / T                    # share whose first choice is e
+aux = n_exp * (f * P.mean(0)).sum()
+print(np.bincount(top.ravel(), minlength=n_exp), round(aux, 3))    # [17 17 16 14] 1.043: loads, balance loss / alpha
+print(round(37 / 671, 3), round(13 / 47, 3))                       # 0.055 0.277: active share
+```
+
+In PyTorch, a mixture-of-experts layer is a router `nn.Linear(d, n_exp)`, `torch.topk` on its scores, and a loop or a grouped matrix product over the chosen experts.
