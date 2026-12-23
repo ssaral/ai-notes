@@ -12,7 +12,7 @@ alternative_to: [supervised-fine-tuning]
 tension: []
 threads: []
 aliases: [few-shot-prompting, zero-shot-prompting, few-shot-learning, prompting, demonstrations]
-sources: [brown-2020-gpt3, min-2022-demonstrations, sclar-2024-formatting]
+sources: [brown-2020-gpt3, min-2022-demonstrations, sclar-2024-formatting, wei-2023-icl-differently]
 last_reviewed: 2026-12-18
 ---
 
@@ -24,13 +24,13 @@ import PromptAnatomy from '@/components/figures/PromptAnatomy.astro';
 
 ## Why it exists
 
-Before large language models, a new task meant a new labelled dataset and a round of training. GPT-3 showed that a large enough model can do many tasks from the prompt alone: describe the task, perhaps show a few solved examples, and let the model continue the text. The 175B-parameter model was applied with no gradient updates or fine-tuning, with tasks and demonstrations given purely as text, and few-shot performance improved greatly with scale (Brown et al., 2020). This is in-context learning: the "learning" happens in the forward pass over the prompt, and the weights never change.
+Before large language models, a new task meant a new labelled dataset and a round of training. GPT-3 showed at scale that a model can do many tasks from the prompt alone: describe the task, perhaps show a few solved examples, and let the model continue the text. The 175B-parameter model was applied with no gradient updates or fine-tuning, with tasks and demonstrations given purely as text, and few-shot performance improved greatly with scale (Brown et al., 2020). This is in-context learning: the "learning" happens in the forward pass over the prompt, and the weights never change.
 
 ## Plain-words intuition
 
 Handing a capable new colleague a form with two filled-in examples and saying "do the rest like these". They do not retrain; they infer from the examples what you want and in what format.
 
-Where the analogy breaks: the model may be reading the examples differently from how you think. Min et al. (2022) found that replacing the correct answers in the examples with random ones barely hurt; what mattered was showing the kinds of answers allowed, the kind of inputs and the format. The examples often say "this is the task and the format" more than "this is the rule".
+Where the analogy breaks: the model may be reading the examples differently from how you think. Min et al. (2022) found, on classification and multiple-choice tasks, that replacing the correct answers in the examples with random ones barely hurt (0 to 5 points); what mattered was showing the kinds of answers allowed, the kind of inputs and the format. The examples often say "this is the task and the format" more than "this is the rule".
 
 ## Picture
 
@@ -41,11 +41,11 @@ Where the analogy breaks: the model may be reading the examples differently from
 ## The equation, decoded
 
 <Eq
-  tex="\ta{\hat{y}} = \arg\max_{y}\ \tb{P}_{\tc{\theta}}\big(y \mid \text{instruction},\ (\td{x}_1, \ta{y}_1), \dots, (\td{x}_k, \ta{y}_k),\ \td{x}\big)"
+  tex="\ta{\hat{y}} = \arg\max_{y}\ \tb{P}_{\tc{\theta}}\big(y \mid \text{instruction},\ (\td{x}_1, y_1), \dots, (\td{x}_k, y_k),\ \td{x}\big)"
   read="the answer is whatever the fixed model finds most likely after the instruction, the k worked examples and the new input. Changing the examples changes the answer; nothing changes the parameters."
   terms={[
     { tex: '\\hat{y}', symbol: 'ŷ', meaning: "the model's answer for the new input" },
-    { tex: 'P', symbol: 'P(·)', meaning: "the model's next-token distribution" },
+    { tex: 'P', symbol: 'P(·)', meaning: "the model's probability of a whole answer y (the product of its tokens' probabilities); y₁ … y_k are the examples' given answers" },
     { tex: '\\theta', symbol: 'θ', meaning: 'the parameters, identical for every prompt' },
     { tex: 'x', symbol: 'x', meaning: 'inputs: the demonstrations and the new one' },
   ]}
@@ -53,7 +53,7 @@ Where the analogy breaks: the model may be reading the examples differently from
 
 With k = 0 this is zero-shot prompting: the instruction alone. In practice the answer is generated token by token, with any decoding method (<C id="autoregressive-decoding" />).
 
-**Worked example.** The code below builds the prompt in the picture and shows the simplest mechanism that continues it: find the last place the current token appeared and copy what followed. That rule, which copies the format and the label set but knows nothing about sentiment, already produces one of the two allowed labels. Transformers learn copying circuits of this kind (<C id="induction-heads" />), and on top of them much richer behaviour.
+**Worked example.** The code below builds the prompt in the picture and shows the simplest mechanism that continues it: find the last place the current token appeared and copy what followed. That rule, which copies the format and the label set but knows nothing about sentiment, already produces one of the two allowed labels (it always copies the last example's label: swap the examples and it says 'negative'). Transformers learn copying circuits of this kind (<C id="induction-heads" />), and on top of them much richer behaviour.
 
 ## What it does at inference
 
@@ -64,7 +64,7 @@ With k = 0 this is zero-shot prompting: the instruction alone. In practice the a
 
 <Deeper title="Why it emerges at all">
 
-Pretraining text is full of sequences that set up a pattern and continue it: lists, tables, question-and-answer pages, code with repeated structure. Predicting the next token well on such text rewards inferring the pattern from earlier in the context. Brown et al. (2020) found that larger models made much better use of the same demonstrations, which is why in-context learning was a headline result of the scale-up rather than of a new method.
+A common explanation, one of several hypotheses, is that pretraining text is full of sequences that set up a pattern and continue it: lists, tables, question-and-answer pages, code with repeated structure. Predicting the next token well on such text rewards inferring the pattern from earlier in the context. Brown et al. (2020) found that larger models made much better use of the same demonstrations, which is why in-context learning was a headline result of the scale-up rather than of a new method.
 
 </Deeper>
 
@@ -77,9 +77,9 @@ No. Nothing was written into the weights; the "learning" lives only in the promp
 </details>
 
 <details>
-<summary>Your few-shot classifier still works when you accidentally swap the labels in the examples. What does that suggest?</summary>
+<summary>Your few-shot classifier still works when the labels in the examples are randomly reassigned. What does that suggest?</summary>
 
-That the examples mostly tell the model the format and the set of possible answers, while it relies on what it already knows to map inputs to labels, as Min et al. (2022) found for many tasks.
+That the examples mostly tell the model the format and the set of possible answers, while it relies on what it already knows to map inputs to labels, as Min et al. (2022) found on classification and multiple-choice tasks. With every label flipped the picture changes with scale: small models ignore the flipped labels, while large models can follow them (Wei et al., 2023).
 </details>
 
 ## Minimal code

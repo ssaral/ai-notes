@@ -24,7 +24,7 @@ import CotGains from '@/components/figures/CotGains.astro';
 
 ## Why it exists
 
-A multi-step problem answered in one token gives the model one forward pass to do all the work. Writing out the steps first changes that: each written step becomes input for the next, so the model can spend as many forward passes as the problem needs, and intermediate results are kept in the text instead of being squeezed into one pass's activations (<C id="autoregressive-decoding" />). Wei et al. (2022) showed that adding worked examples with intermediate steps to the prompt raised PaLM 540B on the GSM8K math problems from 17.9% to 56.9%. Kojima et al. (2022) got much of the gain with no examples at all, by adding "Let's think step by step".
+A multi-step problem answered in one token gives the model one forward pass to do all the work. Writing out the steps first changes that: each written step becomes input for the next, so the model can spend as many forward passes as the problem needs, and intermediate results are kept in the text instead of being squeezed into one pass's activations (<C id="autoregressive-decoding" />). Wei et al. (2022) showed that replacing answer-only examples in the prompt with worked examples that show the steps raised PaLM 540B on the GSM8K math problems from 17.9% to 56.9%. Kojima et al. (2022) got much of the gain with no examples at all, by adding "Let's think step by step" (for text-davinci-002 on GSM8K, 40.7% against 48.7% with worked examples).
 
 ## Plain-words intuition
 
@@ -44,7 +44,7 @@ With a reasoning chain between question and answer, the probability of an answer
 
 <Eq
   tex="\tc{P}(\ta{y} \mid \tb{x}) = \sum_{\text{chains}} \tc{P}(\text{chain} \mid \tb{x})\; \tc{P}(\ta{y} \mid \tb{x}, \text{chain}) \;\approx\; \text{share of } \td{k} \text{ sampled chains that end in } \ta{y}"
-  read="the model's belief in an answer is spread over many possible lines of reasoning. Sampling k chains and taking the most common final answer approximates the most probable answer: self-consistency."
+  read="the model's belief in an answer is spread over many possible lines of reasoning. Sampling k chains (from the model, in practice with mild truncation) and taking the most common final answer approximates the most probable answer: self-consistency."
   terms={[
     { tex: 'y', symbol: 'y', meaning: 'the final answer' },
     { tex: 'x', symbol: 'x', meaning: 'the question' },
@@ -53,20 +53,20 @@ With a reasoning chain between question and answer, the probability of an answer
   ]}
 />
 
-A single greedy chain picks one path through this sum. Wang et al. (2023) sampled many and kept the majority answer, gaining 17.9 points on GSM8K over plain chain of thought.
+A single greedy chain picks one path through this sum. Wang et al. (2023) sampled many and kept the majority answer, gaining 17.9 points on GSM8K over plain chain of thought for PaLM 540B with 40 sampled chains (less for smaller models).
 
 **Worked example.** In the code below, each sampled chain reaches the right answer 40% of the time and otherwise one of many wrong answers. One chain is right 40% of the time; a majority vote over 5 chains, 66%; over 40 chains, 100% in this simulation. Voting helps because wrong chains rarely agree with each other.
 
 ## What it does at inference
 
 - **More computation per answer, chosen by the problem.** Long problems get long chains. This is the simplest form of spending more compute at inference time (<C id="test-time-compute" />).
-- **It needs scale.** Wei et al. (2022) found chain of thought helps only from roughly 100B parameters; smaller models wrote fluent but illogical chains and did worse than answering directly.
+- **Prompting it needed scale in 2022.** Wei et al. (2022) found few-shot chain-of-thought prompting helped only from roughly 100B parameters; smaller models wrote fluent but illogical chains and did worse than answering directly. Models trained on reasoning traces, including small distilled ones, now use chains of thought well far below that size (<C id="reasoning-models" />, <C id="knowledge-distillation" />).
 - **Reasoning models are trained to do it.** Instead of prompting for steps, reinforcement learning on problems with checkable answers trains models to produce long chains by default (<C id="reasoning-models" />, <C id="rl-verifiable-rewards" />).
 - **Sampling and voting multiply the cost.** k chains cost k times the tokens; scoring chains with a reward model instead of voting is the other common choice (<C id="best-of-n-sampling" />, <C id="process-reward-models" />).
 
 <Deeper title="Faithfulness: the chain is not a transcript">
 
-Turpin et al. (2023) added hidden biases to prompts, for example reordering few-shot options so the correct answer was always "(A)". Models followed the bias and wrote plausible chains justifying the biased answer without mentioning it, and accuracy fell by up to 36% on 13 BIG-Bench Hard tasks. A chain of thought is text the model generates, useful for getting answers right and often informative, but not a guaranteed account of the computation behind them.
+Turpin et al. (2023) added biasing features to prompts, such as reordering few-shot options so the answer was always "(A)", or a user suggesting an answer. Models followed the bias and wrote plausible chains justifying the biased answer without mentioning it, and accuracy on 13 BIG-Bench Hard tasks fell by as much as 36 points, the largest drop coming from a suggested answer, for GPT-3.5. A chain of thought is text the model generates, useful for getting answers right and often informative, but not a guaranteed account of the computation behind them.
 
 </Deeper>
 
