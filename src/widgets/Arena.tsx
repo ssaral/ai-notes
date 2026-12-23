@@ -68,7 +68,7 @@ export default function Arena() {
         </li>
       </ul>
       <p className="opt-note">
-        Interval for model A: ±{((est[0].hi - est[0].lo) / 2).toFixed(0)} points. {est[0].lo <= est[1].hi && est[1].lo <= est[0].hi ? 'A and B overlap: the votes cannot yet say which is better.' : 'A and B are separated.'}
+        Interval for model A: ±{((est[0].hi - est[0].lo) / 2).toFixed(0)} points. {est[0].lo <= est[1].hi && est[1].lo <= est[0].hi ? 'A and B overlap: no clear separation yet (a test on the difference would be sharper).' : 'A and B are separated.'}
       </p>
       <p className="opt-about">
         Each vote picks two of the six models at random; the stronger wins with probability 1 / (1 + 10^(−difference/400)). Ratings are refitted from the votes with Bradley–Terry and

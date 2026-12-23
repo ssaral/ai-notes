@@ -12,7 +12,7 @@ alternative_to: [benchmarks]
 tension: []
 threads: []
 aliases: [chatbot-arena, lmarena, lmsys-arena, elo-rating, arena-elo]
-sources: [chiang-2024-arena, singh-2025-leaderboard-illusion, bradley-terry-1952, lmsys-2024-style-control]
+sources: [chiang-2024-arena, singh-2025-leaderboard-illusion, bradley-terry-1952, lmsys-2024-style-control, arena-2026-rename]
 last_reviewed: 2026-12-18
 ---
 
@@ -26,7 +26,7 @@ import Arena from '@/widgets/Arena';
 
 ## Why it exists
 
-The question users actually care about, "which model gives better answers to the things I ask?", is not a benchmark. An arena asks it directly: a user types any prompt, two anonymous models answer side by side, and the user votes for the better one. Chatbot Arena turned this into a public leaderboard, using pairwise comparisons crowdsourced from a diverse user base and amassing over 240K votes in its first months; its authors found the crowdsourced questions diverse and discriminating and the votes in good agreement with expert raters (Chiang et al., 2024). Ratings come from fitting a Bradley–Terry model to the votes (<C id="bradley-terry-model" />).
+The question users actually care about, "which model gives better answers to the things I ask?", is not a benchmark. An arena asks it directly: a user types any prompt, two anonymous models answer side by side, and the user votes for the better one. Chatbot Arena turned this into a public leaderboard, built from over 240K crowdsourced votes in its first months; the authors checked that the prompts separate models well and that the votes agree with expert raters (Chiang et al., 2024). Ratings come from fitting a Bradley–Terry model to the votes (<C id="bradley-terry-model" />).
 
 ## Plain-words intuition
 
@@ -44,7 +44,7 @@ Where the analogy breaks: chess results do not depend on who is watching. Arena 
 
 <Eq
   tex="P(i \text{ beats } j) = \tb{\sigma}(\ta{\xi}_i - \ta{\xi}_j), \qquad \text{rating}_i = 1000 + \frac{400}{\ln 10}\, \ta{\xi}_i"
-  read="each model has one strength score; the chance that one beats another depends only on the difference, through the sigmoid. Arenas rescale the scores so that 400 rating points mean ten-to-one odds."
+  read="each model has one strength score; the chance that one beats another depends only on the difference, through the sigmoid. The leaderboard displays the scores rescaled so that 400 rating points mean ten-to-one odds."
   terms={[
     { tex: '\\xi_i', symbol: 'ξᵢ', meaning: 'the Bradley–Terry score of model i, fitted from all votes at once' },
     { tex: '\\sigma', symbol: 'σ(·)', meaning: 'the sigmoid' },
@@ -53,7 +53,7 @@ Where the analogy breaks: chess results do not depend on who is watching. Arena 
 
 Fitting all scores together from every vote, by maximum likelihood, does not depend on the order of the votes, unlike classic Elo's one-game-at-a-time updates; Chatbot Arena reports Bradley–Terry coefficients rather than online Elo (Chiang et al., 2024).
 
-**Worked example.** In the code below, six models with true ratings from 840 to 1120 get 3,000 random votes. The fitted ratings are within 17 points of the truth, but the top two, 20 points apart, come out in the wrong order, and each rating's 95% interval is about ±19 points wide.
+**Worked example.** In the code below, six models with true ratings from 840 to 1120 get 3,000 random votes. The fitted ratings are within 17 points of the truth, but the top two, 20 points apart, come out in the wrong order, and each rating's 95% interval spans 32 to 41 points, about ±19 points wide.
 
 ## What it does in training
 
@@ -66,13 +66,13 @@ Fitting all scores together from every vote, by maximum likelihood, does not dep
 </WidgetFrame>
 
 - **Closest to real use, hardest to control.** Prompts are whatever users bring, so the ranking reflects real requests and whatever mix of tasks the arena's users happen to send.
-- **Style counts.** Controlling for answer length and markdown formatting in the fit changed Chatbot Arena's ranking, and the leaderboard now offers style-controlled ratings beside the raw ones (LMSYS, 2024). LLM judges show the same pull toward longer answers (<C id="llm-as-judge" />).
+- **Style counts.** Controlling for answer length and markdown formatting in the fit changed Chatbot Arena's ranking, and from August 2024 the leaderboard offered style-controlled ratings beside the raw ones (LMSYS, 2024). LLM judges show the same pull toward longer answers (<C id="llm-as-judge" />).
 - **Leaderboards can be gamed.** Singh et al. (2025) found undisclosed private testing that favoured a few providers (27 private variants tested by Meta before Llama 4), very unequal access to arena data (an estimated 19.2% for Google and 20.4% for OpenAI), and that training on arena data gave relative gains of up to 112% on the arena distribution.
-- **Overlapping intervals mean a tie.** A leaderboard is an ordering of point estimates; models whose intervals overlap cannot be ranked against each other with confidence.
+- **Intervals, not just ranks.** A leaderboard is an ordering of point estimates. Non-overlapping intervals are a safe sign of a real gap, but overlap alone does not mean a tie: the right test is an interval on the difference, which Chiang et al. use to rank models.
 
 <Deeper title="Why Bradley–Terry instead of Elo">
 
-Classic Elo updates both players' ratings after every game by a fixed step size. That suits players whose strength changes over time, but a model's weights are fixed, and Elo's result then depends on the order the votes came in and on the step size. Bradley–Terry assumes fixed strengths and fits them to all the votes at once by maximum likelihood, which gives order-independent ratings and standard confidence intervals (Bradley and Terry, 1952).
+Classic Elo updates both players' ratings after every game by a fixed step size. That suits players whose strength changes over time, but a model's weights are fixed, and Elo's result then depends on the order the votes came in and on the step size. Bradley–Terry assumes fixed strengths and fits them to all the votes at once by maximum likelihood, which gives order-independent ratings (the model is Bradley and Terry's, 1952); Chiang et al. attach confidence intervals with robust standard errors and the bootstrap, and chose it over Elo as better suited to statistical estimation.
 
 </Deeper>
 
@@ -136,4 +136,4 @@ lo, hi = np.percentile(boot, [2.5, 97.5], axis=0)
 print(np.round(hi - lo))                               # [37 39 39 32 41 40]: each about ±19 points
 ```
 
-The arena (lmarena.ai; formerly Chatbot Arena, then LMArena) publishes its ratings with confidence intervals and style-controlled variants.
+Arena (arena.ai; called Chatbot Arena until 2025 and LMArena until January 2026; Arena, 2026) publishes its ratings with confidence intervals and style-controlled variants.
