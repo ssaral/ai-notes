@@ -28,7 +28,7 @@ import Speculative from '@/widgets/Speculative';
 
 ## Why it exists
 
-A decode step of a large model is limited by reading its weights, not by arithmetic, so a pass that checks five tokens costs about the same as a pass that produces one (<C id="prefill-and-decode" />). The obstacle is that the next five tokens are unknown. Speculative decoding guesses them with a much cheaper draft model, then runs the large target model once over all the guesses. Every guess the target agrees with is kept; at the first disagreement the target supplies its own token. With the right acceptance rule the output has exactly the target model's distribution, so nothing is lost but the draft model's time (Leviathan et al., 2023; Chen et al., 2023).
+A decode step of a large model is limited by reading its weights, not by arithmetic, so a pass that checks five tokens costs about the same as a pass that produces one (<C id="prefill-and-decode" />). The obstacle is that the next five tokens are unknown. Speculative decoding guesses them with a much cheaper draft model, then runs the large target model once over all the guesses. Every guess the target agrees with is kept; at the first disagreement the target supplies its own token. With the right acceptance rule the output has exactly the target model's distribution (up to hardware numerics), so the cost is the draft model's time and memory, plus target compute spent on rejected guesses (Leviathan et al., 2023; Chen et al., 2023).
 
 ## Plain-words intuition
 
@@ -44,7 +44,7 @@ Where the analogy breaks: the senior does not judge quality. The rule is statist
 
 ## The equation, decoded
 
-If each drafted token is accepted independently with probability α_acc, a step that drafts n_draft tokens produces on average:
+If each drafted token is accepted independently with probability α_acc (a simplifying assumption), a step that drafts n_draft tokens produces on average, assuming the target scores n_draft + 1 tokens in the time of one pass:
 
 <Eq
   tex="\mathbb{E}[\text{tokens per target pass}] = \frac{1 - \ta{\alpha_{\text{acc}}}^{\,\tb{n_{\text{draft}}}+1}}{1 - \ta{\alpha_{\text{acc}}}}, \qquad \text{speedup} = \frac{1 - \ta{\alpha_{\text{acc}}}^{\,\tb{n_{\text{draft}}}+1}}{(1 - \ta{\alpha_{\text{acc}}})(\tb{n_{\text{draft}}}\,\tc{c_{\text{draft}}} + 1)}"
@@ -70,9 +70,9 @@ The acceptance rule: with q the draft's probability for its token and p the targ
   <Speculative client:visible />
 </WidgetFrame>
 
-- **Same outputs, fewer slow passes.** Leviathan et al. (2023) reported 2 to 3 times faster T5-XXL inference with identical outputs; Chen et al. (2023) 2 to 2.5 times for Chinchilla 70B.
-- **The draft must be cheap and agree often.** Text that is easy to predict, such as code, boilerplate or quoted context, is accepted more; creative sampling at high temperature less.
-- **The draft can be part of the model.** DeepSeek-V3's multi-token prediction module drafts the next token: the second token is accepted 85% to 90% of the time, for 1.8 times the tokens per second (<C id="multi-token-prediction" />; DeepSeek-AI, 2024).
+- **Same outputs, fewer slow passes.** Leviathan et al. (2023) reported 2 to 3 times faster T5-XXL inference at batch size 1 with identical outputs; Chen et al. (2023) 2 to 2.5 times for Chinchilla 70B.
+- **The draft must be cheap and agree often.** Text that is easy to predict, such as code, boilerplate or quoted context, is accepted more; sampling at temperature 1 less than greedy decoding (Chen et al., 2023; Leviathan et al., 2023).
+- **The draft can be part of the model.** DeepSeek-V3's multi-token prediction module, trained mainly as an extra training objective to predict the token after next, can be reused as a draft: its guess for that second token is accepted 85% to 90% of the time, for 1.8 times the tokens per second (<C id="multi-token-prediction" />; DeepSeek-AI, 2024).
 - **It helps least when the GPU is already busy.** At large batch sizes decode moves toward the compute-bound regime, so checking extra tokens is no longer free (<C id="latency-and-throughput" />). It is a latency tool first.
 
 <Deeper title="Why the acceptance rule gives exactly the target's distribution">

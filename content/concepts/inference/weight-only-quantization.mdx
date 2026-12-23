@@ -7,7 +7,7 @@ status: draft
 requires: [quantization]
 fixes:
 - node: quantization
-  problem: Plain rounding of weights to 4 bits loses too much accuracy.
+  problem: Plain rounding of weights to 4 bits, with coarse scales, can lose too much accuracy.
 same_idea_as: []
 generalizes: []
 alternative_to: []
@@ -26,7 +26,7 @@ import WeightMemoryBits from '@/components/figures/WeightMemoryBits.astro';
 
 ## Why it exists
 
-At 4 bits per weight a 70B model drops from 140 GB to 35 GB and fits on one GPU, and decoding speeds up because a quarter of the bytes are read each step (<C id="prefill-and-decode" />). But rounding every weight to the nearest of 15 levels loses too much (<C id="quantization" />). Two post-training methods made 4-bit weights practical for large language models. **GPTQ** quantizes a layer's weights one column at a time and adjusts the remaining columns to cancel the error already made (Frantar et al., 2023). **AWQ** notices that a small fraction of weights matter most, the ones that meet large activations, and scales them up before rounding so they lose less (Lin et al., 2024). Both need only a small set of calibration inputs and no retraining.
+At 4 bits per weight a 70B model's weights drop from 140 GB to about 35 GB (a little more with the per-group scales) and fit on one GPU, and decoding speeds up because about a quarter of the weight bytes are read each step (<C id="prefill-and-decode" />). But plain rounding can lose a lot: with one scale per row at 4 bits, OPT-175B's perplexity rose from 8.34 to 10.54 (Frantar et al., 2023), although with small groups plain rounding is often close to the better methods (Lin et al., 2024) (<C id="quantization" />). Two post-training methods made 4-bit weights practical for large language models. **GPTQ** quantizes a layer's weights one column at a time and adjusts the remaining columns to cancel the error already made (Frantar et al., 2023). **AWQ** notices that the weights in a few input channels, those that meet large activations, matter most, and scales those channels up before rounding so they lose less (Lin et al., 2024). Both need only a small set of calibration inputs and no retraining.
 
 ## Plain-words intuition
 
@@ -49,18 +49,18 @@ Both methods aim at the layer's output on calibration inputs X, not at the weigh
   read="GPTQ chooses quantized weights so the layer's outputs on real inputs change as little as possible. AWQ multiplies the weights of important input channels by s before quantizing them and divides the inputs by s, which leaves the layer unchanged before rounding but shrinks the relative error on those channels."
   terms={[
     { tex: 'W', symbol: 'W', meaning: "a layer's weight matrix in full precision; Ŵ is its quantized version" },
-    { tex: 'X', symbol: 'x', meaning: 'a batch of calibration inputs to the layer, one per column' },
+    { tex: 'X', symbol: 'x', meaning: 'a batch of calibration inputs to the layer: the input vectors x stacked as columns' },
   ]}
 />
 
-GPTQ solves its problem greedily: quantize one column, then update all later columns using the inverse of XXᵀ, the second-order information about how inputs co-vary. AWQ's s holds one factor per input channel, set to (the channel's mean activation size)^α, with α chosen by a grid search; Q is ordinary rounding with a scale per group.
+GPTQ solves its problem greedily: quantize one column, then update all later columns using the inverse of XXᵀ (with a small damping term, computed through a Cholesky factorization for numerical stability), the second-order information about how inputs co-vary. AWQ's s holds one factor per input channel, set to (the channel's mean activation size)^α, with α chosen by a grid search; Q is ordinary rounding with a scale per group.
 
 **Worked example.** In the code below, a 128 × 128 layer with correlated inputs, quantized to 4 bits with one scale per row: plain rounding changes the outputs by 12.1%, AWQ-style scaling by 10.9%, and GPTQ's error correction by 6.4%. In this toy the inputs are strongly correlated, which is what GPTQ exploits; on real models the comparison depends on the model.
 
 ## What it does at inference
 
-- **4-bit weights, little loss.** GPTQ quantized 175B-parameter models to 3 or 4 bits in about 4 GPU hours, with little loss in accuracy, enough to run such a model on a single GPU (Frantar et al., 2023).
-- **Faster decoding.** GPTQ's kernels ran about 3.25 times faster than FP16 on an A100 and 4.5 times on an A6000; AWQ's implementation ran more than 3 times faster than the Hugging Face FP16 implementation (Frantar et al., 2023; Lin et al., 2024). The speedup comes from reading fewer bytes, so it is largest at small batch sizes.
+- **4-bit weights, little loss.** GPTQ quantized 175B-parameter models to 3 or 4 bits in about four GPU hours with little loss in accuracy; at 3 bits, OPT-175B fits on a single 80 GB A100 (Frantar et al., 2023).
+- **Faster decoding.** GPTQ's 3-bit OPT-175B ran about 3.25 times faster per token on one A100 than FP16 on five, and 4.5 times faster on two A6000s than FP16 on eight, so part of the gain is fewer GPUs and less communication; AWQ's implementation ran more than 3 times faster than the Hugging Face FP16 implementation (Frantar et al., 2023; Lin et al., 2024). The speedup comes from reading fewer bytes, so it is largest at small batch sizes.
 - **Protect the salient weights.** Lin et al. (2024) found that protecting only 1% of salient weights, chosen by the size of the activations they meet, greatly reduces the error. AWQ needs no backpropagation or reconstruction, so it is less likely to overfit its calibration set.
 - **Weights only.** Activations stay in 16 bits, and the 4-bit weights are expanded on chip before the multiplication. That helps memory-bound decoding most; compute-bound prefill gains little (<C id="latency-and-throughput" />).
 

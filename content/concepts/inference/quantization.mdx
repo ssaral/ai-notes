@@ -24,7 +24,7 @@ import QuantErrorBits from '@/components/figures/QuantErrorBits.astro';
 
 ## Why it exists
 
-A model trained in 16-bit numbers needs 2 bytes per parameter just to be stored: 140 GB for a 70B model, more than one GPU holds. And every decode step reads all those bytes, so the bytes, not the arithmetic, set the speed (<C id="prefill-and-decode" />). Quantization stores each number in fewer bits, usually as a small integer times a shared scale. Weights in 8 bits halve memory and memory traffic; in 4 bits, quarter them. The question is how to round without losing what the model learned.
+A model trained in 16-bit numbers needs 2 bytes per parameter just to be stored: 140 GB for a 70B model, more than one GPU holds. And every decode step reads all those bytes, so the bytes, not the arithmetic, set the speed (<C id="prefill-and-decode" />). Quantization stores each number in fewer bits, usually as a small integer times a shared scale. Weights in 8 bits halve the weights' memory and traffic; in 4 bits, quarter them. The question is how to round without losing what the model learned.
 
 ## Plain-words intuition
 
@@ -51,17 +51,17 @@ Where the analogy breaks: what matters is not the error in each weight but the e
   ]}
 />
 
-The common symmetric "absmax" choice is z_q = 0 and s_q = max|w| / (2^(n_bits−1) − 1): the largest weight in the group lands exactly on the top integer.
+The common symmetric "absmax" choice is z_q = 0 and s_q = max|w| / (2^(n_bits−1) − 1): the largest weight in the group lands exactly on the top integer. Absmax therefore uses only the 2^n_bits − 1 levels from −(2^(n_bits−1) − 1) up; the most negative integer of the clamp range stays unused.
 
 **Worked example.** In the code below, 4,096 weights with standard deviation 0.02 rounded to 8 bits with one scale lose 0.9%; to 4 bits, 16.7%, and 12.2% with a scale per group of 128. Add one weight of 1.0: with one scale, 4-bit error jumps to 99.9% because almost everything rounds to zero, while groups of 128 keep it at 21.6%.
 
 ## What it does at inference
 
-- **Less memory, faster decoding.** Fewer bytes per weight means bigger models per GPU, more room for the KV cache, and fewer bytes read per step. Pope et al. (2022) used int8 weights to reach 29 ms per token on PaLM 540B.
+- **Less memory, faster decoding.** Fewer bytes per weight means bigger models per GPU, more room for the KV cache, and fewer bytes read per step. Pope et al. (2022) used int8 weights to reach 29 ms per token at low batch size on PaLM 540B (TPU v4).
 - **Outliers are the enemy.** Dettmers et al. (2022) found that large models develop a few activation dimensions with very large values. LLM.int8() keeps those dimensions in 16 bits and multiplies more than 99.9% of the values in 8 bits, with no loss in quality up to 175B parameters.
 - **Finer scales, lower error.** One scale per tensor is cheapest; per output channel or per group of 64 to 128 weights is the usual compromise for 4-bit weights.
 - **What to quantize depends on the bottleneck.** Weights only (for example 4-bit weights with 16-bit arithmetic) speeds up memory-bound decoding (<C id="weight-only-quantization" />). Weights and activations together, in INT8 or FP8, also let compute-bound prefill use the faster low-precision matrix units (<C id="fp8-training" />). The KV cache can be quantized too (<C id="kv-cache" />).
-- **Post-training or during training.** Most methods quantize a finished model using a little calibration data; quantization-aware training simulates the rounding during training so the model learns to tolerate it.
+- **Post-training or during training.** Most post-training methods quantize a finished model, some (GPTQ, AWQ) using a little calibration data; quantization-aware training simulates the rounding during training so the model learns to tolerate it.
 
 <Deeper title="Why plain rounding struggles at 4 bits">
 
@@ -72,15 +72,15 @@ With 4 bits there are only 15 levels for symmetric quantization. Each weight's r
 ## Check yourself
 
 <details>
-<summary>Why is a zero-point useful for activations after a ReLU, but rarely used for weights?</summary>
+<summary>Why does a zero-point matter more for post-ReLU activations than for weights?</summary>
 
-ReLU outputs are never negative, so a symmetric range around zero wastes half the integers. A zero-point shifts the range to cover only what occurs. Weights are roughly symmetric around zero already, so symmetric quantization with z_q = 0 loses little and is simpler.
+ReLU outputs are never negative, so a symmetric range around zero wastes half the integers; a zero-point shifts the range to cover only what occurs. Weights are roughly symmetric around zero, so symmetric quantization loses less there, though in small groups a zero-point still fits the range more tightly, which is why GPTQ's main results use asymmetric min-max quantization for weights (Frantar et al., 2023).
 </details>
 
 <details>
 <summary>A 70B model in 4-bit weights still runs its matrix multiplications in BF16. Where does the speedup come from?</summary>
 
-From reading a quarter of the bytes. Decoding is limited by memory traffic, so the weights are read in 4 bits and expanded to 16 bits on chip, where the extra work is cheap.
+From reading about a quarter of the weight bytes (the group scales add a little). At small batch, decoding is limited by memory traffic, so the weights are read in 4 bits and expanded to 16 bits on chip, where the extra work is cheap; at large batch the gain shrinks.
 </details>
 
 ## Minimal code
