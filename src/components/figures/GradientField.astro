@@ -4,7 +4,7 @@
 // arrows are longest where the contours are closest. Exact.
 import { RUN_COLORS } from '../../lib/palette';
 
-const S = 70, cx = 300, cy = 130;
+const S = 70, cx = 300, cy = 125;
 const P = (x: number, y: number) => [cx + S * x, cy - S * y];
 const levels = [0.25, 1, 2.25, 4, 6.25];
 const ellipse = (c: number) => Array.from({ length: 121 }, (_, k) => {
@@ -12,18 +12,18 @@ const ellipse = (c: number) => Array.from({ length: 121 }, (_, k) => {
   return P(Math.sqrt(c) * Math.cos(t), (Math.sqrt(c) / 2) * Math.sin(t));
 }).map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`).join(' ');
 const grid: [number, number][] = [];
-for (let x = -3; x <= 3.01; x += 1) for (let y = -1.5; y <= 1.51; y += 0.5) if (Math.abs(x) + Math.abs(y) > 0.1) grid.push([x, y]);
-const scale = 0.07;
+for (let x = -3; x <= 3.01; x += 1) for (let y = -1; y <= 1.01; y += 0.5) if (Math.abs(x) + Math.abs(y) > 0.1) grid.push([x, y]);
+const scale = 0.03;
 const arrows = grid.map(([x, y]) => { const gx = -2 * x, gy = -8 * y; const [a, b] = P(x, y); return { a, b, c: a + S * scale * gx, d: b - S * scale * gy }; });
 ---
 
 <div class="chart-fig">
-  <svg viewBox="0 0 600 260" width="100%" role="img" aria-label="Nested ellipses with arrows pointing inward, perpendicular to each ellipse, longer along the steep vertical direction">
+  <svg viewBox="0 0 600 290" width="100%" role="img" aria-label="Nested ellipses with arrows pointing inward, perpendicular to each ellipse, longer along the steep vertical direction">
     <defs><marker id="gf-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill={RUN_COLORS[2]} /></marker></defs>
     {levels.map((c) => <path d={ellipse(c)} fill="none" stroke={RUN_COLORS[0]} stroke-width="1.4" opacity="0.8" />)}
     {arrows.map((q) => <line x1={q.a} y1={q.b} x2={q.c} y2={q.d} stroke={RUN_COLORS[2]} stroke-width="1.6" marker-end="url(#gf-arrow)" />)}
     <circle cx={cx} cy={cy} r="3" fill="#333" />
-    <text x="16" y="24" class="fig-tick">blue: contours of f = x² + 4y² (equal height)</text>
-    <text x="16" y="40" class="fig-tick">red: −∇f, the steepest way down, scaled by 0.07</text>
+    <text x="16" y="270" class="fig-tick">blue: contours of f = x² + 4y² (equal height)</text>
+    <text x="16" y="286" class="fig-tick">red: −∇f, the steepest way down, drawn at 0.03 of its length</text>
   </svg>
 </div>
