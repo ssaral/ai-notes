@@ -3,7 +3,7 @@ id: gelu-silu
 title: GELU and SiLU
 summary: Smooth versions of ReLU that let a little signal through for negative inputs; standard in transformers.
 region: neural-networks
-status: stub
+status: draft
 requires: [relu]
 fixes:
 - node: relu
@@ -13,6 +13,97 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [gelu, silu, swish]
+sources: [hendrycks-2016-gelu, elfwing-2017-silu, openai-gpt2-code, touvron-2023-llama, shazeer-2020-glu]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import ActivationCurves from '@/components/figures/ActivationCurves.astro';
+
+## Why it exists
+
+<C id="relu" /> passes positive inputs unchanged and zeroes the rest, with a hard corner at zero, and a unit whose input stays negative gets exactly zero gradient. GELU and SiLU replace the corner with a smooth bend (Hendrycks and Gimpel motivate GELU as the average effect of randomly multiplying each input by 0 or 1, more often 1 for larger inputs): large positive inputs still pass almost unchanged, large negative ones still give almost zero, but near zero the output, and its gradient, change gradually. GELU (Hendrycks and Gimpel, 2016) is GPT-2's activation (OpenAI's released code); SiLU, named in Hendrycks and Gimpel's paper and proposed for reinforcement learning by Elfwing et al. (2017), and also called Swish, is the one inside the gated block Llama uses (Touvron et al., 2023).
+
+## Plain-words intuition
+
+ReLU is a gate that is either open or shut. GELU and SiLU are a dimmer: the more positive the input, the more of it gets through. GELU sets the dimmer by asking "how likely is a standard normal draw to fall below this input?" and lets that fraction through; SiLU uses the sigmoid for the same job.
+
+Where the analogy breaks: unlike a dimmer, both let a small *negative* output through for moderately negative inputs, so they are not monotonic: there is a dip just below zero.
+
+## Picture
+
+<Figure kind="computed" caption="ReLU, GELU and SiLU on the same axes. Far from zero the smooth curves approach ReLU, GELU much faster than SiLU; near zero the smooth ones bend gradually and dip slightly below zero, where ReLU has a corner and a flat zero.">
+  <ActivationCurves />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\mathrm{GELU}}(x) = x\, \tb{\Phi(x)}, \qquad \ta{\mathrm{SiLU}}(x) = x\, \sigma(x) = \frac{x}{1 + e^{-x}}"
+  read="multiply the input by a number between 0 and 1 that grows with the input: the chance a standard normal draw falls below it (GELU), or the sigmoid of it (SiLU)."
+  terms={[
+    { tex: '\\mathrm{GELU}, \\mathrm{SiLU}', symbol: 'GELU(·), SiLU(·)', meaning: 'the two activations, applied to each entry separately' },
+    { tex: '\\Phi(x)', symbol: 'Φ(·)', meaning: 'the standard normal cumulative distribution function, rising smoothly from 0 to 1' },
+  ]}
+/>
+
+ReLU is $x \cdot \mathbb{1}[x > 0]$: the input times a hard 0-or-1 gate. GELU and SiLU replace the gate with a soft one, so Hendrycks and Gimpel describe GELU as weighting inputs by their value rather than gating them by their sign. The two curves are close: $\Phi(x)$ stays within 0.01 of $\sigma(1.702\,x)$ everywhere (Hendrycks and Gimpel's approximation; the Minimal code checks it), so GELU is nearly SiLU with a steeper sigmoid. In practice GELU is often computed with a tanh approximation, which Hendrycks and Gimpel used in their experiments and GPT-2's code uses too.
+
+**Worked example.** At $x = 1$: ReLU gives 1, GELU 0.84 and SiLU 0.73. At $x = -1$: ReLU gives 0, GELU −0.16 and SiLU −0.27, small negative outputs with nonzero gradient. GELU's lowest point is about −0.17, near $x = -0.75$; SiLU's about −0.28, near $x = -1.28$. The Minimal code computes these.
+
+<Deeper title="Gates inside the block">
+
+The same idea, a value times a soft gate, reappears one level up. Gated linear units compute two projections of the input and multiply one by an activated copy of the other: $\mathrm{SiLU}(xW) \odot xV$ is SwiGLU. Shazeer (2020) found such gated blocks better than plain ReLU or GELU blocks at equal parameter count (<C id="swiglu" />).
+
+</Deeper>
+
+## What it does in training
+
+- **Better than ReLU in Hendrycks and Gimpel's comparisons** across vision, language and speech tasks. In Shazeer's (2020) controlled transformer comparison, though, plain GELU and ReLU blocks finished about level (held-out log-perplexity 1.679 and 1.677); the clear gains came from gating.
+- **No exactly-zero gradient for negative inputs,** but only a partial fix for silent units: GELU's gradient is already tiny far to the left, so a unit pushed far negative is nearly as stuck as a ReLU unit.
+- **Slightly more expensive** than ReLU per entry (an exponential, an erf or a tanh), which is negligible next to the matrix products around it.
+- **In current models the choice is mostly made inside a gated block:** SiLU in SwiGLU (Llama), GELU in GEGLU (<C id="swiglu" />).
+
+## Check yourself
+
+<details>
+<summary>For a large negative input, say x = −10, what do GELU and SiLU output?</summary>
+
+Essentially 0, like ReLU: Φ(−10) and σ(−10) are tiny, so the product is tiny (SiLU gives about −0.0005; GELU far less).
+</details>
+
+<details>
+<summary>Is GELU's gradient ever zero?</summary>
+
+Only at the bottom of its dip (near x = −0.75), where the curve turns around, and in the limit far to the left. Everywhere else a small change in the input changes the output, unlike ReLU for all negative inputs.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+from math import erf, sqrt
+
+gelu = np.vectorize(lambda x: x * 0.5 * (1 + erf(x / sqrt(2))))
+silu = lambda x: x / (1 + np.exp(-x))
+relu = lambda x: np.maximum(0, x)
+
+for x in [1.0, -1.0]:
+    print(x, relu(x), round(float(gelu(x)), 2), round(float(silu(x)), 2))
+# 1.0 1.0 0.84 0.73
+# -1.0 0.0 -0.16 -0.27
+
+xs = np.linspace(-4, 3, 70_001)
+for name, f in [("GELU", gelu), ("SiLU", silu)]:
+    y = f(xs)
+    print(name, round(y.min(), 2), round(xs[y.argmin()], 2))   # lowest point and where
+print(round(float(silu(-10.0)), 4))                             # -0.0005
+Phi = np.vectorize(lambda x: 0.5 * (1 + erf(x / sqrt(2))))
+print(round(np.abs(Phi(xs) - 1 / (1 + np.exp(-1.702 * xs))).max(), 4))   # under 0.01
+```
+
+In PyTorch: `torch.nn.GELU()` (or `nn.GELU(approximate='tanh')`, GPT-2's form) and `torch.nn.SiLU()`.

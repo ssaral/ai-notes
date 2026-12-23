@@ -1,0 +1,22 @@
+---
+// ReLU, GELU (x·Φ(x)) and SiLU (x·σ(x)) on the same axes.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { relu, gelu, silu } from '../../lib/transformer';
+
+const xs = Array.from({ length: 141 }, (_, i) => -4 + i * 0.05);
+const fns = [
+  { label: 'ReLU', f: relu, color: '#8a867d' },
+  { label: 'GELU', f: gelu, color: RUN_COLORS[0] },
+  { label: 'SiLU (Swish)', f: silu, color: RUN_COLORS[1] },
+];
+const series = fns.map((s) => ({ label: s.label, color: s.color, points: xs.map((x) => [x, s.f(x)] as [number, number]) }));
+// Lowest point on a fine grid (0.001 apart), not the plotting grid.
+const fine = Array.from({ length: 7001 }, (_, i) => -4 + i * 0.001);
+const minOf = (f: (x: number) => number) => fine.reduce((m, x) => (f(x) < f(m) ? x : m), fine[0]);
+---
+
+<div>
+  <LineChart series={series} xLabel="input x" yLabel="output" xDomain={[-4, 3]} yDomain={[-0.5, 3]} xTicks={[-4, -2, 0, 2]} yTicks={[0, 1, 2, 3]} width={560} height={260} />
+  <p class="fig-note">The smooth curves dip below zero: GELU reaches {gelu(minOf(gelu)).toFixed(2)} near x = {minOf(gelu).toFixed(2)}, SiLU {silu(minOf(silu)).toFixed(2)} near x = {minOf(silu).toFixed(2)}. At x = 1: ReLU 1, GELU {gelu(1).toFixed(2)}, SiLU {silu(1).toFixed(2)}.</p>
+</div>
