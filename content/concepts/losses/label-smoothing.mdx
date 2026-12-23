@@ -3,7 +3,7 @@ id: label-smoothing
 title: Label smoothing
 summary: Train against slightly softened targets so the model is never pushed to be completely certain.
 region: losses
-status: stub
+status: draft
 requires: [cross-entropy-loss]
 fixes:
 - node: cross-entropy-loss
@@ -14,5 +14,94 @@ alternative_to: []
 tension: []
 threads: [noise-as-regularizer]
 aliases: []
-sources: []
+sources: [szegedy-2016, vaswani-2017, muller-2019-label-smoothing]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import SmoothedMargin from '@/components/figures/SmoothedMargin.astro';
+
+## Why it exists
+
+With a one-hot target, cross-entropy is only satisfied when the model puts probability 1 on the correct class, which needs the correct logit to be infinitely far above the others (<C id="cross-entropy-loss" />). So training keeps pushing logits apart long after the prediction is right. Szegedy et al. (2016) argued that this can overfit and makes the model too confident, and proposed a small fix: train against a softened target that puts most of the probability on the correct class and spreads a little over all of them. The model then has a finite goal. The original transformer used it (Vaswani et al., 2017).
+
+## Plain-words intuition
+
+A teacher who never gives 100%, even for a perfect answer, and says so in advance: the top mark is 91. Students stop chasing an impossible perfect score and stop drilling answers they already know, and spend their effort elsewhere.
+
+Where the analogy breaks: the softened target is a deliberate fiction. The label really is certain; smoothing tells the model otherwise, so its probabilities are pulled away from the truth on purpose. Whether that helps depends on what the probabilities are later used for.
+
+## Picture
+
+<Figure kind="computed" caption="Cross-entropy against the gap between the correct logit and the other nine (10 classes). With a one-hot target the loss keeps falling forever, so training keeps widening the gap. With label smoothing ε_ls = 0.1 the loss has a minimum: past it, widening the gap costs more on the small target mass given to the other classes than it saves on the correct one.">
+  <SmoothedMargin />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{q'_k} = (1 - \tb{\varepsilon_{\text{ls}}})\,\tc{\mathbf{1}[k = y]} + \frac{\tb{\varepsilon_{\text{ls}}}}{\td{K}}"
+  read="keep most of the target on the correct class and spread a small share evenly over all classes, the correct one included."
+  terms={[
+    { tex: "q'_k", symbol: 'q′', meaning: 'the smoothed target probability for class k' },
+    { tex: '\\varepsilon_{\\text{ls}}', symbol: 'ε_ls', meaning: 'the smoothing weight, often 0.1' },
+    { tex: '\\mathbf{1}[k = y]', symbol: '𝟙[·]', meaning: '1 for the correct class y, 0 for the others' },
+    { tex: 'K', symbol: 'K', meaning: 'the number of classes' },
+  ]}
+/>
+
+Cross-entropy against $q'$ splits into two parts: $(1-\varepsilon_{\text{ls}})$ times the usual loss on the correct class, plus $\varepsilon_{\text{ls}}$ times the average of $-\log p_k$ over all classes, which grows when any class is pushed towards zero. The best logit gap is then finite, $\log\big((1-\varepsilon_{\text{ls}}+\varepsilon_{\text{ls}}/K)\,/\,(\varepsilon_{\text{ls}}/K)\big)$, where the model's probabilities equal the smoothed target exactly.
+
+**Worked example.** With 10 classes and $\varepsilon_{\text{ls}} = 0.1$ (code below), the target is 0.91 on the correct class and 0.01 on each other. The one-hot loss is still falling at a gap of 20; the smoothed loss is lowest at a gap of 4.511, where the correct class gets probability 0.91 and the loss is 0.5003. At a gap of 20 the smoothed loss is 1.8.
+
+## What it does in training
+
+- **Better accuracy, worse likelihood.** In the original transformer, $\varepsilon_{\text{ls}} = 0.1$ hurt perplexity, because the model learned to be less sure, but improved accuracy and BLEU (Vaswani et al., 2017). Judge it by the metric you care about.
+- **Often better calibrated.** Müller et al. (2019) found that it can improve calibration, so the confidence of predictions better matches their accuracy, which helps beam search (<C id="calibration" />, <C id="greedy-and-beam-search" />).
+- **Worse teachers for distillation.** Müller et al. also found that it makes the representations of each class cluster tightly and loses much of the information about which wrong classes are similar to the right one, so a smoothed model is a much worse teacher for <C id="knowledge-distillation" />.
+- **A noise-based regularizer.** It is related to dropout and data augmentation in spirit: it makes the training signal slightly less sharp to keep the model from fitting it too exactly.
+
+## Check yourself
+
+<details>
+<summary>With ε_ls = 0.2 and K = 5, what is the smoothed target for the correct class and for each other class?</summary>
+
+Correct: 0.8 + 0.2/5 = 0.84. Each other: 0.2/5 = 0.04. They sum to 0.84 + 4 × 0.04 = 1.
+</details>
+
+<details>
+<summary>Why does label smoothing usually make perplexity worse even when accuracy improves?</summary>
+
+Perplexity measures the probability given to the true next token. Smoothing trains the model never to give it more than about 1 − ε_ls, so the probabilities on correct answers are deliberately lower.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+K, eps = 10, 0.1                                   # classes; smoothing weight
+target = np.full(K, eps / K); target[0] += 1 - eps # 0.91 on the true class, 0.01 on each other
+print('smoothed target', target[:3].round(3), '...')
+
+def loss(margin, q):
+    z = np.zeros(K); z[0] = margin                 # true logit `margin` above the rest
+    logp = z - np.log(np.exp(z).sum())             # log-softmax
+    return -(q * logp).sum()
+
+onehot = np.eye(K)[0]
+margins = np.linspace(0, 20, 20_001)
+for name, q in (('one-hot', onehot), ('smoothed', target)):
+    L = np.array([loss(m, q) for m in margins])
+    i = L.argmin()
+    print(f'{name:9s} best margin {margins[i]:.3f}  loss there {L[i]:.4f}  loss at margin 20 {L[-1]:.4f}')
+
+m = np.log((1 - eps + eps / K) / (eps / K))        # the closed-form optimum
+print('closed form', round(m, 3), ' true-class probability there', round(np.exp(m) / (np.exp(m) + K - 1), 3))
+# smoothed target [0.91 0.01 0.01] ...
+# one-hot   best margin 20.000  loss there 0.0000  loss at margin 20 0.0000
+# smoothed  best margin 4.511  loss there 0.5003  loss at margin 20 1.8000
+# closed form 4.511  true-class probability there 0.91
+```

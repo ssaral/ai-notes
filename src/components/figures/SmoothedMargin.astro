@@ -1,0 +1,19 @@
+---
+// Loss against the gap between the correct logit and the others (10 classes),
+// for one-hot targets and for label smoothing 0.1. With one-hot targets the
+// loss keeps falling as the gap grows; with smoothing it has a minimum.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { smoothedLoss, smoothedBestMargin } from '../../lib/dynamics';
+
+const K = 10;
+const ms = Array.from({ length: 121 }, (_, i) => i * 0.1);
+const series = [0, 0.1].map((eps, i) => ({ label: eps === 0 ? 'one-hot targets' : `label smoothing ε_ls = ${eps}`, color: RUN_COLORS[i], points: ms.map((m) => [m, smoothedLoss(m, K, eps)] as [number, number]) }));
+const best = smoothedBestMargin(K, 0.1);
+const pmax = Math.exp(best) / (Math.exp(best) + K - 1);
+---
+
+<div>
+  <LineChart series={series} xLabel="logit gap between the correct class and the others" yLabel="loss" xDomain={[0, 12]} yDomain={[0, 2.5]} xTicks={[0, 2, 4, 6, 8, 10, 12]} yTicks={[0, 0.5, 1, 1.5, 2, 2.5]} width={560} height={240} />
+  <p class="fig-note">With ε_ls = 0.1 the loss is lowest at a gap of {best.toFixed(2)}, where the correct class gets probability {pmax.toFixed(2)}; one-hot targets keep pushing the gap up forever.</p>
+</div>
