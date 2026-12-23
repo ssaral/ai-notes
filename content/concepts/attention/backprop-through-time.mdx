@@ -3,7 +3,7 @@ id: backprop-through-time
 title: Backpropagation through time
 summary: Train an RNN by unrolling it over the sequence and backpropagating through every step.
 region: attention
-status: stub
+status: draft
 requires: [rnn, backpropagation]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,114 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [bptt, truncated-bptt]
+sources: [bengio-1994, pascanu-2013, elman-1990]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import GradThroughTime from '@/components/figures/GradThroughTime.astro';
+
+## Why it exists
+
+A recurrent network, such as Elman's (1990) simple recurrent network, applies the same weights at every step of a sequence, carrying a hidden state forward (<C id="rnn" />). To train it, we need the gradient of the loss with respect to those shared weights, and the weights' influence runs through every step. Backpropagation through time is the answer: unroll the network over the sequence into one long feed-forward graph, one copy of the cell per step, and run ordinary <C id="backpropagation" /> through it. Each copy's contribution to the weight gradient is added up. The method itself is simple; what it reveals is the problem: gradients that must travel back through many steps tend to vanish or explode (Bengio et al., 1994).
+
+## Plain-words intuition
+
+Tracing the blame for a mistake back through a relay race. The last runner dropped the baton, but maybe the third runner's poor handoff started it. To find out, you replay the race backwards, handoff by handoff, passing the blame along. Every handoff can shrink or amplify it.
+
+Where the analogy breaks: every runner here is the same runner, running every leg. All the blame found along the way lands on one set of weights, added up from every step.
+
+## Picture
+
+<Figure kind="computed" caption="How much of a gradient survives k steps back through a linear recurrent network whose weight matrix scales every direction by ρ: exactly ρ to the power k. A little below 1 and the signal from 50 steps back all but disappears; a little above 1 and it explodes. Real networks also multiply in the slopes of their activations, which are at most 1 for tanh, so they tilt the balance toward vanishing.">
+  <GradThroughTime />
+</Figure>
+
+## The equation, decoded
+
+For a cell $h_t = \phi(W h_{t-1} + U x_t)$, the chain rule through the unrolled steps gives
+
+<Eq
+  tex="\frac{\partial \ta{L}}{\partial \tb{h_k}} = \left(\prod_{t=k+1}^{\tc{T}} \td{W}^{\top}\,\operatorname{diag}\!\big(\te{\phi'}(\cdot)_t\big)\right) \frac{\partial \ta{L}}{\partial \tb{h_T}}"
+  read="the gradient at step k is the gradient at the end, carried back through one Jacobian per step in between."
+  terms={[
+    { tex: 'L', symbol: 'L', meaning: 'the loss, here computed from the last state' },
+    { tex: 'h_k', symbol: 'h_t', meaning: 'the hidden state at step k' },
+    { tex: 'T', symbol: 'T', meaning: 'the sequence length' },
+    { tex: 'W', symbol: 'W', meaning: 'the recurrent weight matrix, the same at every step' },
+    { tex: "\\phi'", symbol: 'φ', meaning: "the slope of the activation function at each unit, at that step" },
+  ]}
+/>
+
+The product has $T-k$ factors. If they typically shrink vectors, the gradient from distant steps decays exponentially; if they stretch them, it grows exponentially (<C id="vanishing-exploding-gradients" />). The gradient for $W$ sums a term from every step, so distant steps contribute almost nothing when the product vanishes: the network cannot learn dependencies longer than the gradient survives (Bengio et al., 1994; Pascanu et al., 2013).
+
+**Worked example.** The code below runs a 16-unit tanh RNN over 50 steps with the recurrent matrix a random orthogonal matrix scaled by 0.5, 1.0 or 1.5. The gradient at the last state has size about 3. Ten steps back it has fallen to 3.51×10⁻⁵, 1.20×10⁻² and 0.275; forty steps back to 2.39×10⁻¹⁹, 6.84×10⁻⁸ and 2.83×10⁻³. Even at 1.5, saturating tanh units drain the gradient. A finite-difference check on one weight agrees with backpropagation through time to six decimals (−0.213253).
+
+## What it does in training
+
+- **Truncated BPTT bounds the cost.** Unrolling a long sequence stores every step's state for the backward pass, so memory grows with length. In practice the sequence is cut into chunks: the hidden state is carried forward across chunks, but gradients only flow back within one, so dependencies longer than a chunk get no direct learning signal.
+- **Exploding gradients are fixed by clipping.** Pascanu et al. (2013) proposed, after Mikolov's element-wise version, rescaling the gradient whenever its norm exceeds a threshold, which is now standard well beyond RNNs (<C id="gradient-clipping" />).
+- **Vanishing gradients are harder.** Clipping cannot create signal that is not there. Pascanu et al. added a regularizer that keeps the backward signal from shrinking, but the lasting fix was a different cell: gated cells keep an additive path through time whose gradient is scaled by a learned gate rather than by the weights and the activation slope, so it can stay close to 1 over many steps (<C id="lstm-gru" />), and attention later removed the long path altogether by connecting every step to every other directly (<C id="attention-mechanism" />).
+- **It is sequential.** Each step of the backward pass needs the step after it, so it cannot be parallelized across time, one of the costs transformers avoided.
+
+## Check yourself
+
+<details>
+<summary>Every step's Jacobian shrinks the gradient by a factor of 0.9. How much is left after 100 steps?</summary>
+
+0.9¹⁰⁰ ≈ 2.7 × 10⁻⁵: almost none.
+</details>
+
+<details>
+<summary>The recurrent weight gradient adds up a term from every step. Why can't the network still learn from step 1 when the sequence has 200 steps and its Jacobians shrink the gradient?</summary>
+
+It can learn from step 1's effect on nearby steps, but its effect on the loss at step 200 reaches the weights only through the long product, which has vanished. The sum is dominated by short-range terms, so long-range dependencies get almost no gradient.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+d, T = 16, 50
+Q, _ = np.linalg.qr(rng.normal(size=(d, d)))        # a random orthogonal matrix
+xs = rng.normal(size=(T, d)) * 0.5
+
+def forward(W, U):
+    hs = [np.zeros(d)]
+    for x in xs:
+        hs.append(np.tanh(W @ hs[-1] + U @ x))
+    return hs
+
+def bptt(W, U):
+    """Backpropagate L = 0.5 |h_T|^2 through every step; return dL/dW and |dL/dh_t| for each t."""
+    hs = forward(W, U)
+    dh = hs[-1].copy()                               # dL/dh_T
+    dW, norms = np.zeros_like(W), [np.linalg.norm(dh)]
+    for t in range(T, 0, -1):
+        da = dh * (1 - hs[t] ** 2)                   # back through tanh
+        dW += np.outer(da, hs[t - 1])                # this step's share of the weight gradient
+        dh = W.T @ da                                # back one step in time
+        norms.append(np.linalg.norm(dh))
+    return dW, norms[::-1]
+
+U = rng.normal(size=(d, d)) * 0.5
+for scale in (0.5, 1.0, 1.5):
+    _, norms = bptt(scale * Q, U)
+    print(f'W = {scale} x orthogonal: |dL/dh| at T {norms[T]:.3f}, 10 steps back {norms[T - 10]:.2e}, 40 back {norms[T - 40]:.2e}')
+
+# Check the BPTT gradient against a finite difference for one weight.
+W = 1.0 * Q
+dW, _ = bptt(W, U)
+E = np.zeros_like(W); E[3, 5] = 1e-6
+loss = lambda W: 0.5 * np.sum(forward(W, U)[-1] ** 2)
+print('dL/dW[3,5]: BPTT', round(dW[3, 5], 6), ' finite difference', round((loss(W + E) - loss(W - E)) / 2e-6, 6))
+# W = 0.5 x orthogonal: |dL/dh| at T 2.944, 10 steps back 3.51e-05, 40 back 2.39e-19
+# W = 1.0 x orthogonal: |dL/dh| at T 3.166, 10 steps back 1.20e-02, 40 back 6.84e-08
+# W = 1.5 x orthogonal: |dL/dh| at T 3.364, 10 steps back 2.75e-01, 40 back 2.83e-03
+# dL/dW[3,5]: BPTT -0.213253  finite difference -0.213253
+```

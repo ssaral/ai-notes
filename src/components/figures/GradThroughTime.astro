@@ -1,0 +1,22 @@
+---
+// How a gradient changes as it flows back k steps through a linear recurrent
+// network h_t = W h_{t−1} whose weight matrix scales every direction by ρ
+// (an orthogonal matrix times ρ): exactly ρ^k.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { throughTime } from '../../lib/dynamics';
+
+const K = 100;
+const rhos = [0.9, 1, 1.1];
+const series = rhos.map((r, i) => ({ label: `ρ = ${r}`, color: RUN_COLORS[[0, 3, 2][i]], points: throughTime(r, K).map((v, k) => [k, v] as [number, number]) }));
+const sci = (v: number) => {
+  const [m, e] = v.toExponential(1).split('e');
+  const sup: Record<string, string> = { '-': '⁻', '+': '', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+  return `${m}×10${[...e].map((c) => sup[c]).join('')}`;
+};
+---
+
+<div>
+  <LineChart series={series} xLabel="steps back in time k" yLabel="gradient size, relative (log scale)" yLog xDomain={[0, 100]} yDomain={[1e-5, 1e5]} xTicks={[0, 25, 50, 75, 100]} yTicks={[1e-4, 1e-2, 1, 100, 1e4]} yTickLabels={['10⁻⁴', '10⁻²', '1', '100', '10⁴']} width={560} height={250} />
+  <p class="fig-note">After 50 steps: {sci(throughTime(0.9, 50)[50])} with ρ = 0.9, {throughTime(1.1, 50)[50].toFixed(0)} with ρ = 1.1. After 100: {sci(throughTime(0.9, 100)[100])} and {sci(throughTime(1.1, 100)[100])}.</p>
+</div>
