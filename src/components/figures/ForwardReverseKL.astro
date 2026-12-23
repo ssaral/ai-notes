@@ -1,0 +1,35 @@
+---
+// Fitting a single Gaussian q to a two-peaked distribution p (an equal mix of
+// N(−2, 0.6²) and N(2, 0.6²)) by minimizing each direction of the KL
+// divergence, found by grid search over q's mean and standard deviation with
+// numerical integration. Forward KL(p ‖ q) spreads q over both peaks; reverse
+// KL(q ‖ p) locks onto one.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const N = (x: number, m: number, s: number) => Math.exp(-((x - m) ** 2) / (2 * s * s)) / (s * Math.sqrt(2 * Math.PI));
+const p = (x: number) => 0.5 * N(x, -2, 0.6) + 0.5 * N(x, 2, 0.6);
+const xs = Array.from({ length: 1201 }, (_, i) => -8 + i * (16 / 1200));
+const dx = 16 / 1200;
+const kl = (a: (x: number) => number, b: (x: number) => number) =>
+  xs.reduce((s, x) => { const ax = a(x); return ax > 1e-300 ? s + ax * Math.log(ax / Math.max(b(x), 1e-300)) * dx : s; }, 0);
+let fwd = { m: 0, s: 1, v: Infinity }, rev = { m: 0, s: 1, v: Infinity };
+for (let m = -3; m <= 3.0001; m += 0.1)
+  for (let s = 0.3; s <= 3.0001; s += 0.05) {
+    const q = (x: number) => N(x, m, s);
+    const f = kl(p, q), r = kl(q, p);
+    if (f < fwd.v) fwd = { m, s, v: f };
+    if (r < rev.v) rev = { m, s, v: r };
+  }
+const plot = xs.filter((_, i) => i % 4 === 0);
+const series = [
+  { label: 'p: two peaks', color: '#333', points: plot.map((x) => [x, p(x)] as [number, number]) },
+  { label: `best q for KL(p ‖ q): mean ${fwd.m.toFixed(1)}, sd ${fwd.s.toFixed(2)}`, color: RUN_COLORS[0], points: plot.map((x) => [x, N(x, fwd.m, fwd.s)] as [number, number]) },
+  { label: `best q for KL(q ‖ p): mean ${rev.m.toFixed(1)}, sd ${rev.s.toFixed(2)}`, color: RUN_COLORS[2], points: plot.map((x) => [x, N(x, rev.m, rev.s)] as [number, number]) },
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="x" yLabel="density" xDomain={[-6, 6]} yDomain={[0, 0.7]} xTicks={[-6, -4, -2, 0, 2, 4, 6]} yTicks={[0, 0.2, 0.4, 0.6]} width={560} height={250} />
+  <p class="fig-note">The forward fit covers both peaks and puts its own peak where p has almost no mass; the reverse fit sits on one peak (the other, by symmetry, is equally good) and ignores the second.</p>
+</div>
