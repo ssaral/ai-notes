@@ -3,7 +3,7 @@ id: probability-basics
 title: Probability and random variables
 summary: Random variables, distributions and the rules for combining probabilities.
 region: math-toolkit
-status: stub
+status: draft
 requires: []
 fixes: []
 same_idea_as: []
@@ -12,5 +12,102 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, mml-book-2020]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import WordDistribution from '@/components/figures/WordDistribution.astro';
+
+## Why it exists
+
+A language model never says "the next word is cat". It says "cat with probability 0.21, dog with 0.06, ..." for every word it knows. Training data are treated as random draws, minibatches are random samples, dropout is random, generation samples from a distribution. Probability is the language for all of that uncertainty, and every loss function on this site is a statement about probabilities (<C id="maximum-likelihood" />).
+
+## Plain-words intuition
+
+A probability is a share of a large number of imagined repeats. "The chance of rolling a six is 1/6" means that over many rolls, about one in six is a six. A random variable is a quantity whose value is not fixed until you look, together with the shares of all the values it can take: its distribution.
+
+Where the analogy breaks: many uncertain things cannot be repeated (whether this particular sentence continues with "cat"). Probability is then a degree of belief, and the same rules apply; a language model's probabilities are its learned beliefs, not frequencies it has observed.
+
+## Picture
+
+<Figure kind="corpus" caption="A distribution read off a text: if you pick a word at random from Alice's Adventures in Wonderland, the probability that it is each of the ten most common words, and that it is any other word. All the probabilities are between 0 and 1 and they add up to 1.">
+  <WordDistribution />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="0 \le \ta{P}(\tb{X} = x) \le 1, \qquad \sum_{x} \ta{P}(\tb{X} = x) = 1, \qquad \ta{P}(x) = \sum_{y} \ta{P}(x, y)"
+  read="every probability is between 0 and 1, the probabilities of all possible values add up to 1, and the probability of x alone is the joint probability summed over the other variable."
+  terms={[
+    { tex: 'P', symbol: 'P(·)', meaning: 'a probability; P(x, y) is the probability that both happen' },
+    { tex: 'X', symbol: 'X_rv, Y_rv', meaning: 'a random variable; x is one of its values' },
+  ]}
+/>
+
+The last rule, the sum rule, gives the marginal distribution of one variable from a joint distribution of several (Goodfellow et al., 2016, chapter 3). Two variables are independent when their joint probability is the product of the two marginals. For continuous variables, such as a weight or a measurement, sums become integrals and $P$ becomes a density, whose values can exceed 1 even though its integral is 1.
+
+**Worked example.** In the code below, a 13-word sentence gives P(the) = 0.308 and P(sat) = 0.154, and the probabilities sum to 1. For two dice, the marginal of each die is 1/6 for every face, P(sum = 7) = 0.1667 and P(sum = 12) = 0.0278, and the joint distribution equals the product of the marginals: the dice are independent. The share of sixes in 50, 5,000 and 500,000 simulated rolls is 0.1400, 0.1768 and 0.1663, closing in on 1/6.
+
+## What it does in training
+
+- **Models output distributions.** A classifier's softmax and a language model's next-token prediction are categorical distributions (<C id="softmax" />, <C id="language-modeling" />).
+- **Data are treated as samples.** Training assumes examples are drawn independently from some distribution; minibatches are random samples from the training set, and test sets are drawn from the same distribution, which is what makes evaluation meaningful (<C id="train-validation-test-split" />).
+- **Losses are log-probabilities.** Cross-entropy is the negative log of the probability the model gave the right answer; minimizing it makes the training data as likely as possible (<C id="cross-entropy-loss" />).
+- **Sequences use the chain rule of probability.** The probability of a sentence is the product of each word's probability given the words before it, which is why a model that predicts the next token defines a distribution over whole texts (<C id="conditional-probability-bayes" />).
+
+## Check yourself
+
+<details>
+<summary>A model gives "cat" 0.5, "dog" 0.3 and "the" 0.1. What probability does it give to all other words together?</summary>
+
+1 − 0.9 = 0.1: the probabilities must sum to 1.
+</details>
+
+<details>
+<summary>Can a probability density be 3 at some point?</summary>
+
+Yes: a density is probability per unit, and a narrow distribution can have a tall density. Only its integral over all values must be 1.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+from collections import Counter
+
+text = "the cat sat on the mat and the dog sat on the rug".split()
+counts = Counter(text)
+P = {w: c / len(text) for w, c in counts.items()}           # a distribution: non-negative, sums to 1
+print('P(the) =', round(P['the'], 3), ' P(sat) =', round(P['sat'], 3), ' total =', round(sum(P.values()), 3))
+
+# Rules: complement, and the sum rule over disjoint outcomes
+print('P(not the) =', round(1 - P['the'], 3), ' P(cat or dog) =', round(P['cat'] + P['dog'], 3))
+
+# A joint distribution of two dice; marginals by summing out the other variable
+joint = np.full((6, 6), 1 / 36)
+print('marginal of the first die:', joint.sum(axis=1).round(4))
+s = np.add.outer(np.arange(1, 7), np.arange(1, 7))          # the sum of the two dice
+print('P(sum = 7) =', round(joint[s == 7].sum(), 4), ' P(sum = 12) =', round(joint[s == 12].sum(), 4))
+
+# Independence: the joint equals the product of the marginals
+m = joint.sum(axis=1)
+print('independent:', np.allclose(joint, np.outer(m, m)))
+
+# Frequencies approach probabilities as the sample grows
+rng = np.random.default_rng(0)
+for n in (50, 5_000, 500_000):
+    rolls = rng.integers(1, 7, n)
+    print(f'{n:>7} rolls: share of sixes {np.mean(rolls == 6):.4f}  (1/6 = {1 / 6:.4f})')
+# P(the) = 0.308  P(sat) = 0.154  total = 1.0
+# P(not the) = 0.692  P(cat or dog) = 0.154
+# marginal of the first die: [0.1667 0.1667 0.1667 0.1667 0.1667 0.1667]
+# P(sum = 7) = 0.1667  P(sum = 12) = 0.0278
+# independent: True
+#      50 rolls: share of sixes 0.1400  (1/6 = 0.1667)
+#    5000 rolls: share of sixes 0.1768  (1/6 = 0.1667)
+#  500000 rolls: share of sixes 0.1663  (1/6 = 0.1667)
+```

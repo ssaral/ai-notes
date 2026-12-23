@@ -1,0 +1,21 @@
+---
+// A probability distribution read off a text: the share of each of the ten
+// most frequent words in Alice's Adventures in Wonderland (lowercased,
+// punctuation dropped), plus everything else. Computed at build time.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { ALICE } from '../../lib/tokcache';
+
+const words = ALICE.toLowerCase().match(/[a-z]+(?:'[a-z]+)*/g) ?? [];
+const freq = new Map<string, number>();
+words.forEach((w) => freq.set(w, (freq.get(w) ?? 0) + 1));
+const top = [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+const rest = words.length - top.reduce((s, [, c]) => s + c, 0);
+const rows = [...top.map(([w, c]) => ({ name: `“${w}”`, v: c / words.length })), { name: 'all other words', v: rest / words.length }]
+  .map((r) => ({ name: r.name, bars: [{ v: r.v, color: r.name === 'all other words' ? '#8a867d' : RUN_COLORS[0], text: r.v.toFixed(3) }] }));
+---
+
+<div>
+  <HBars rows={rows} max={1} left={120} width={600} label="probability that a randomly chosen word of the book is this word" ticks={[0, 0.25, 0.5, 0.75, 1]} ariaLabel="Probabilities of the ten most common words and of all other words" />
+  <p class="fig-note">{words.length.toLocaleString('en-US')} words, {freq.size.toLocaleString('en-US')} different ones; the eleven probabilities add up to {(top.reduce((s, [, c]) => s + c, 0) / words.length + rest / words.length).toFixed(3)}.</p>
+</div>
