@@ -26,17 +26,17 @@ import Utf8Inspector from '@/widgets/Utf8Inspector';
 
 ## Why it exists
 
-Before a tokenizer can split text, the text has to exist as numbers. Unicode gives every character in every writing system a number, its code point, from U+0000 to U+10FFFF. UTF-8 then writes each code point as one to four bytes (Yergeau, 2003). Byte-level tokenizers, starting with GPT-2's, read text as these bytes (Radford et al., 2019), so how characters become bytes decides what a byte-level tokenizer starts from (<C id="byte-level-bpe" />) and why some languages cost more bytes than others (<C id="tokenizer-fertility" />).
+Before a tokenizer can split text, the text has to exist as numbers. Unicode gives each character of the world's major writing systems, and many more, a number, its code point, from U+0000 to U+10FFFF. UTF-8 then writes each code point as one to four bytes, except the 2,048 surrogates U+D800–U+DFFF, which it forbids (Yergeau, 2003). Byte-level BPE tokenizers, starting with GPT-2's, read text as these bytes (Radford et al., 2019), so how characters become bytes decides what a byte-level tokenizer starts from (<C id="byte-level-bpe" />) and why some languages cost more bytes than others (<C id="tokenizer-fertility" />).
 
 ## Plain-words intuition
 
-Think of Unicode as a giant numbered catalogue of every character, and UTF-8 as a postal code system for writing those numbers down. Small numbers, which happen to be the English letters, digits and punctuation, fit on one byte. Larger numbers need a longer code: accented Latin letters, Greek, Cyrillic, Arabic and Hebrew take two bytes, most other scripts three, and emoji four.
+Think of Unicode as a giant numbered catalogue of every character, and UTF-8 as a postal code system for writing those numbers down. Small numbers, which happen to be the English letters, digits and punctuation, fit on one byte. Larger numbers need a longer code: most accented Latin letters, Greek, Cyrillic, Arabic and Hebrew take two bytes, most other scripts three, and most emoji four (some emoji are several code points joined together).
 
 Where the analogy breaks: one character on screen is not always one code point. An "é" can be stored as a single code point or as a plain "e" followed by a combining accent; both look identical but are different bytes (Python documentation, unicodedata).
 
 ## Picture
 
-<Figure kind="data" caption="The same sentence, Article 1 of the Universal Declaration of Human Rights, in 16 languages. English and the other Latin-script languages take about one byte per character; Russian, Greek and Arabic about two; Hindi, Bengali, Tamil, Chinese and Japanese about three. Bytes per character is only half the story: Chinese needs 2.91 bytes per character, but uses so few characters that the whole article is 0.74 times the size of the English one. (Texts from NLTK's copy of the declaration.)">
+<Figure kind="corpus" caption="The same sentence, Article 1 of the Universal Declaration of Human Rights, in 16 languages. English and most other Latin-script languages take about one byte per character (Vietnamese, with many stacked accents, 1.38); Russian, Greek and Arabic about two; Korean 2.5; Hindi, Bengali, Tamil, Chinese and Japanese close to three. “Characters” here are code points. Bytes per character is only half the story: Chinese needs 2.91 bytes per character, but uses so few characters that the whole article is 0.74 times the size of the English one. (Texts from NLTK's udhr corpus, public domain; line-wrap spaces inside the Chinese and Japanese texts and stray zero-width non-joiners removed.)">
   <Utf8PerLanguage />
 </Figure>
 
@@ -54,7 +54,7 @@ UTF-8 chooses the length from the size of the code point (RFC 3629, section 3):
 
 The first byte says how long the sequence is: 0xxxxxxx for one byte, 110xxxxx for two, 1110xxxx for three, 11110xxx for four; every following byte starts with 10. So the bytes 00 to 7F mean exactly what they mean in ASCII, and a plain ASCII file is already valid UTF-8 (RFC 3629).
 
-**Worked example.** "A" is U+0041: one byte. "é" is U+00E9: two. "€" is U+20AC: three. "😀" is U+1F600: four. In all there are 1,114,112 possible code points (0 to 0x10FFFF).
+**Worked example.** "A" is U+0041: one byte. "é" is U+00E9: two. "€" is U+20AC: three. "😀" is U+1F600: four. In all there are 1,114,112 code points (0 to 0x10FFFF), of which UTF-8 can encode all but the 2,048 surrogates: 1,112,064.
 
 <Deeper title="Why tokenizers start from bytes and not from code points">
 
@@ -73,7 +73,7 @@ A tokenizer that started from code points would need a symbol for every characte
 </WidgetFrame>
 
 - **The byte count is the honest size of a text.** Characters and words are counted differently across scripts; bytes are not. That is why losses are sometimes reported in bits per byte (<C id="perplexity" />).
-- **Some scripts start out more expensive.** A sentence in Hindi or Tamil is roughly three times as many bytes per character as English. A tokenizer that learned few merges for those scripts turns that directly into more tokens (<C id="tokenizer-fertility" />).
+- **Some scripts start out more expensive.** A sentence in Hindi or Tamil takes roughly three times as many bytes per code point as English. A tokenizer that learned few merges for those scripts turns that directly into more tokens (<C id="tokenizer-fertility" />).
 - **Invisible differences become different tokens.** Two strings that look the same but use different code points (a precomposed "é" or "e" plus a combining accent) tokenize differently unless the pipeline normalizes them first, for example to NFC (Python documentation, unicodedata).
 - **A cut between bytes can split a character.** If a tokenizer, or a model generating byte by byte, stops in the middle of a multi-byte sequence, the bytes so far do not decode to text yet.
 
@@ -107,7 +107,7 @@ a = "caf\u00e9"            # é as one code point
 b = "cafe\u0301"           # e + combining acute accent
 print(a == b, len(a.encode()), len(b.encode()))   # False 5 6
 print(unicodedata.normalize("NFC", b) == a)        # True
-print(0x10FFFF + 1)                                # 1114112 possible code points
+print(0x10FFFF + 1, 0x10FFFF + 1 - 2048)           # 1114112 code points, 1112064 encodable in UTF-8
 ```
 
 In practice: Python strings are sequences of code points; `text.encode("utf-8")` gives the bytes a byte-level tokenizer starts from.
