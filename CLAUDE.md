@@ -199,6 +199,9 @@ all by independent agents; every finding was fixed, and the records are in
 `content/reviews/`. A track takes a reviewed status once every concept on it has one; all
 five of those tracks are now `evolving`. The Tokenization and data track (16 concepts) was
 written and reviewed on 2026-12-23 and is `evolving` too, so every track has now passed
-review. Next: the site redesign. The site redesign comes last and is mostly the landing page; the
+review. The 34 written pages outside the tracks (decoding and serving, prompting and evaluation,
+interpretability and the frontier) were reviewed the same way on 2026-12-23: 6 are `stable`,
+24 `evolving` and 4 `frontier`, so every written page now has a review record. Still to do:
+the four reality-check stubs, the stub concepts, then the site redesign. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
