@@ -3,7 +3,7 @@ id: expectation-variance
 title: Expectation and variance
 summary: The average value of a random quantity, and how far it typically strays from that average.
 region: math-toolkit
-status: stub
+status: draft
 requires: [probability-basics]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,96 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, mml-book-2020]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import SpreadAroundMean from '@/components/figures/SpreadAroundMean.astro';
+
+## Why it exists
+
+The loss a model minimizes is an expectation: the average loss over the data distribution. A gradient estimated from a minibatch is right on average but scattered around the truth, and how much it scatters is its variance. These two summaries of a random quantity, where it is on average and how far it typically strays, run through every analysis of training: of batch size, learning rates, initialization and reinforcement learning (<C id="averaging-reduces-variance" />).
+
+## Plain-words intuition
+
+The expectation is the balancing point: if you made the distribution out of wood, it would balance on a knife edge at its mean. The variance measures how far the wood spreads from that point, with far-out pieces counting more.
+
+Where the analogy breaks: two very different shapes can balance at the same point with the same spread, as in the figure. Mean and variance summarize a distribution; they do not describe it, and heavy tails or several peaks hide behind the same two numbers.
+
+## Picture
+
+<Figure kind="computed" caption="Three distributions with the same mean, 2. Two Gaussians with variances 0.25 and 4, and an exponential distribution, also with variance 4 but lopsided. The mean says where each balances; the variance says how widely it spreads; neither describes the shape.">
+  <SpreadAroundMean />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\mathbb{E}}[X] = \sum_x x\, P(x), \qquad \tb{\mathrm{Var}}[X] = \ta{\mathbb{E}}\big[(X - \ta{\mathbb{E}}[X])^2\big]"
+  read="the expectation is the probability-weighted average of the values; the variance is the expected squared distance from it."
+  terms={[
+    { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'expectation: an average weighted by probability (an integral for continuous variables)' },
+    { tex: '\\mathrm{Var}', symbol: 'Var(·), Cov(·, ·)', meaning: 'variance; its square root, the standard deviation, is in the same units as X' },
+  ]}
+/>
+
+Expectation is linear: $\mathbb{E}[aX + bY] = a\,\mathbb{E}[X] + b\,\mathbb{E}[Y]$ for any random variables. Variance is not: $\mathrm{Var}[aX] = a^2\,\mathrm{Var}[X]$, and $\mathrm{Var}[X + Y] = \mathrm{Var}[X] + \mathrm{Var}[Y] + 2\,\mathrm{Cov}[X, Y]$. The covariance term vanishes for independent variables, but a covariance of zero does not imply independence (Goodfellow et al., 2016, chapter 3).
+
+**Worked example.** In the code below, a fair die has expectation 3.5 and variance 2.9167 (standard deviation 1.7078); $3X + 1$ has expectation 11.5 and variance 26.25. Two independent dice sum to variance 5.833, twice one die's; adding a die to itself gives 11.670, four times, because a variable is perfectly correlated with itself. A uniform variable and its square have covariance 0.0000, although the square is completely determined by the variable.
+
+## What it does in training
+
+- **The loss is an expectation.** The training objective is the expected loss over the data distribution; the average over the training set and over each minibatch estimate it (<C id="monte-carlo-estimation" />).
+- **Gradient noise is a variance.** A minibatch gradient has the true gradient as its expectation and a variance that shrinks with the batch size; much of the batch-size and learning-rate theory is about that variance (<C id="batch-size" />, <C id="critical-batch-size" />).
+- **Initialization controls variances.** Initialization schemes choose weight variances so that the variance of activations and gradients stays steady from layer to layer (<C id="weight-initialization" />).
+- **Variance reduction in RL.** Policy-gradient methods subtract a baseline because it leaves the expected gradient unchanged while lowering its variance (<C id="advantage-baselines" />).
+
+## Check yourself
+
+<details>
+<summary>X has variance 4. What is the variance of −X, and of X/2?</summary>
+
+4 and 1: Var[aX] = a²Var[X], and the sign disappears when squared.
+</details>
+
+<details>
+<summary>You average two gradient estimates with variance σ² each, but they are perfectly correlated. What variance does the average have?</summary>
+
+Still σ²: the two estimates are the same, so averaging them gains nothing.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+# A fair die: expectation = sum of value times probability
+values, probs = np.arange(1, 7), np.full(6, 1 / 6)
+mean = values @ probs
+var = ((values - mean) ** 2) @ probs
+print(f'die: E = {mean:.4f}, Var = {var:.4f}, sd = {np.sqrt(var):.4f}')
+
+# Linearity: E[aX + b] = a E[X] + b, but Var[aX + b] = a^2 Var[X]
+a, b = 3.0, 1.0
+print(f'3X + 1: E = {a * mean + b:.4f}, Var = {a ** 2 * var:.4f}')
+
+# Variances of independent variables add; of correlated ones, the covariance counts twice
+rng = np.random.default_rng(0)
+x = rng.integers(1, 7, 1_000_000).astype(float)
+y = rng.integers(1, 7, 1_000_000).astype(float)
+print(f'Var(X + Y), independent: {np.var(x + y):.3f} (2 x {var:.3f} = {2 * var:.3f})')
+print(f'Var(X + X): {np.var(x + x):.3f} (4 x Var = {4 * var:.3f})')
+
+# Zero covariance does not mean independence
+u = rng.uniform(-1, 1, 1_000_000)
+w = u ** 2                                        # completely determined by u
+print(f'Cov(U, U^2) = {np.cov(u, w)[0, 1]:.4f}, yet U^2 is a function of U')
+# die: E = 3.5000, Var = 2.9167, sd = 1.7078
+# 3X + 1: E = 11.5000, Var = 26.2500
+# Var(X + Y), independent: 5.833 (2 x 2.917 = 5.833)
+# Var(X + X): 11.670 (4 x Var = 11.667)
+# Cov(U, U^2) = 0.0000, yet U^2 is a function of U
+```

@@ -1,0 +1,19 @@
+---
+// Two distributions with the same mean (2) and different variances, and a
+// skewed one with the same mean: the mean says where the mass balances, the
+// variance how widely it spreads. Exact densities.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const pdf = (x: number, m: number, s: number) => Math.exp(-((x - m) ** 2) / (2 * s * s)) / (s * Math.sqrt(2 * Math.PI));
+const expo = (x: number) => (x < 0 ? 0 : 0.5 * Math.exp(-x / 2)); // exponential with mean 2, variance 4
+const xs = Array.from({ length: 201 }, (_, i) => -3 + i * 0.05);
+const series = [
+  { label: 'Gaussian, mean 2, variance 0.25', color: RUN_COLORS[0], points: xs.map((x) => [x, pdf(x, 2, 0.5)] as [number, number]) },
+  { label: 'Gaussian, mean 2, variance 4', color: RUN_COLORS[1], points: xs.map((x) => [x, pdf(x, 2, 2)] as [number, number]) },
+  { label: 'exponential, mean 2, variance 4', color: RUN_COLORS[3], points: xs.map((x) => [x, expo(x)] as [number, number]) },
+  { label: 'the mean', color: '#8a867d', dashed: true, points: [[2, 0], [2, 0.85]] as [number, number][] },
+];
+---
+
+<LineChart series={series} xLabel="x" yLabel="density" xDomain={[-3, 7]} yDomain={[0, 0.85]} xTicks={[-2, 0, 2, 4, 6]} yTicks={[0, 0.4, 0.8]} width={560} height={240} />
