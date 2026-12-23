@@ -1,0 +1,18 @@
+---
+// The focal loss −(1 − p_t)^γ log p_t against the probability of the true
+// class, for several focusing exponents (after Lin et al., 2017, Figure 1);
+// γ = 0 is plain cross-entropy.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { focal } from '../../lib/dynamics';
+
+const ps = Array.from({ length: 199 }, (_, i) => 0.005 + i * 0.005);
+const gammas = [0, 0.5, 1, 2, 5];
+const series = gammas.map((g, i) => ({ label: `γ_f = ${g}`, color: RUN_COLORS[i], points: ps.map((p) => [p, focal(p, g)] as [number, number]) }));
+const ratio = (p: number) => focal(p, 0) / focal(p, 2);
+---
+
+<div>
+  <LineChart series={series} xLabel="probability of the true class p_t" yLabel="loss" xDomain={[0, 1]} yDomain={[0, 5]} xTicks={[0, 0.2, 0.4, 0.6, 0.8, 1]} yTicks={[0, 1, 2, 3, 4, 5]} width={560} height={260} />
+  <p class="fig-note">With γ_f = 2, an example at p_t = 0.5 has a loss {ratio(0.5).toFixed(0)}× lower than under cross-entropy, at 0.9 {ratio(0.9).toFixed(0)}× lower and at 0.968 {ratio(0.968).toFixed(0)}× lower.</p>
+</div>

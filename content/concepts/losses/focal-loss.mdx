@@ -3,7 +3,7 @@ id: focal-loss
 title: Focal loss
 summary: Down-weight examples the model already gets right so training concentrates on the hard ones.
 region: losses
-status: stub
+status: draft
 requires: [cross-entropy-loss]
 fixes:
 - node: cross-entropy-loss
@@ -14,5 +14,87 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [lin-2017-focal, mukhoti-2020-focal-calibration]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import FocalCurves from '@/components/figures/FocalCurves.astro';
+
+## Why it exists
+
+Cross-entropy charges every example something, even one the model already gets right with high confidence (<C id="cross-entropy-loss" />). Usually that is harmless. But some tasks are extremely imbalanced: an object detector scores a huge number of candidate locations per image, nearly all of them plain background that is easy to recognize. Each easy example adds only a little loss, but there are so many that together they swamp the few hard, informative ones. Lin et al. (2017) found this imbalance was what held back one-stage detectors, and fixed it by reshaping the loss: the focal loss multiplies cross-entropy by a factor that fades to zero as an example becomes easy.
+
+## Plain-words intuition
+
+A teacher with a class of a hundred, ninety-five of whom already know the material. Spending equal time on everyone means most of the lesson goes to students who learn nothing from it. A good teacher spends time in proportion to how much each student is still struggling.
+
+Where the analogy breaks: the teacher can tell who is struggling. The loss can only judge by the model's own confidence, and a mislabelled example looks hard forever, so it gets extra attention too.
+
+## Picture
+
+<Figure kind="computed" caption="The focal loss against the probability the model gives the true class, for several values of the focusing exponent (after Lin et al., 2017, Figure 1). At γ_f = 0 it is cross-entropy. Larger exponents flatten the loss for well-classified examples (right side) while cutting the loss of badly classified ones (left side) far less.">
+  <FocalCurves />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{FL}(\ta{p_t}) = -\big(1 - \ta{p_t}\big)^{\tb{\gamma_{\text{f}}}}\,\log \ta{p_t}"
+  read="cross-entropy, multiplied by how wrong the model still is, raised to a power."
+  terms={[
+    { tex: 'p_t', symbol: 'p_t', meaning: 'the probability the model gives the true class: p for a positive example, 1 − p for a negative one' },
+    { tex: '\\gamma_{\\text{f}}', symbol: 'γ_f', meaning: 'the focusing exponent; 0 gives plain cross-entropy, and Lin et al. found 2 worked best' },
+  ]}
+/>
+
+When the model is confidently right, $p_t$ is near 1 and the factor $(1-p_t)^{\gamma_{\text{f}}}$ is near 0, so the example contributes almost nothing. When it is wrong, $p_t$ is small and the factor is near 1, so the loss is nearly plain cross-entropy. Lin et al. also multiplied by a class weight, 0.25 for the foreground class in their best setting, and found that its best value depends on the exponent.
+
+**Worked example.** With $\gamma_{\text{f}} = 2$ (code below), an example at $p_t = 0.5$ costs 4 times less than under cross-entropy, at 0.9 100 times less and at 0.968 977 times less (Lin et al. quote 100 and about 1,000). With 100,000 easy background boxes at $p_t = 0.99$ and 10 hard objects at $p_t = 0.1$, the hard objects make up 2.2% of the cross-entropy but 99.5% of the focal loss.
+
+## What it does in training
+
+- **It made dense one-stage detection competitive.** With the focal loss, Lin et al.'s RetinaNet matched the speed of earlier one-stage detectors while beating the accuracy of two-stage ones (<C id="convolutional-networks" />).
+- **Its motivation is extreme imbalance.** On ordinary data cross-entropy remains the default, and language-model pretraining uses it. Focal loss has also been used on balanced data, mainly to improve calibration (Mukhoti et al., 2020).
+- **It counters overconfidence.** Since confident correct predictions stop being rewarded, the model has little reason to push probabilities all the way to 0 or 1. Mukhoti et al. (2020) found focal-loss models better calibrated than cross-entropy ones on a range of vision and NLP datasets, without hurting accuracy in almost all cases; at large exponents a model can become underconfident instead, so check calibration before reading scores as probabilities (<C id="calibration" />).
+- **The exponent is a hyperparameter.** Larger values focus harder; Lin et al. reported $\gamma_{\text{f}} = 2$ with the class weight 0.25 as the best combination in their experiments.
+
+## Check yourself
+
+<details>
+<summary>With γ_f = 2, how much is an example at p_t = 0.99 down-weighted relative to cross-entropy?</summary>
+
+By (1 − 0.99)² = 0.0001: ten thousand times less.
+</details>
+
+<details>
+<summary>Why does adding up many small losses matter, if each easy example's loss is tiny?</summary>
+
+The gradient is a sum over examples. If easy examples outnumber hard ones by ten thousand to one, their tiny contributions add up to more than the hard ones, and the update mostly serves examples that are already right.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def focal(p_t, gamma):
+    return -(1 - p_t) ** gamma * np.log(p_t)        # gamma = 0 is cross-entropy
+
+for p in (0.5, 0.9, 0.968):
+    print(f'p_t = {p}: cross-entropy {focal(p, 0):.4f}, focal (gamma 2) {focal(p, 2):.6f}, ratio {focal(p, 0) / focal(p, 2):.0f}')
+
+# A detector's view: 100,000 easy background boxes, 10 hard objects.
+easy = np.full(100_000, 0.99)                       # already confident and right
+hard = np.full(10, 0.1)                             # mostly wrong
+for gamma in (0, 2):
+    e, h = focal(easy, gamma).sum(), focal(hard, gamma).sum()
+    print(f'gamma {gamma}: easy boxes {e:9.3f}, hard objects {h:6.3f}, hard share {h / (e + h):.1%}')
+# p_t = 0.5: cross-entropy 0.6931, focal (gamma 2) 0.173287, ratio 4
+# p_t = 0.9: cross-entropy 0.1054, focal (gamma 2) 0.001054, ratio 100
+# p_t = 0.968: cross-entropy 0.0325, focal (gamma 2) 0.000033, ratio 977
+# gamma 0: easy boxes  1005.034, hard objects 23.026, hard share 2.2%
+# gamma 2: easy boxes     0.101, hard objects 18.651, hard share 99.5%
+```
