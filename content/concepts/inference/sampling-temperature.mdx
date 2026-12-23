@@ -3,7 +3,7 @@ id: sampling-temperature
 title: Temperature sampling
 summary: Sample the next token from the softmax, sharpened or flattened by a temperature.
 region: inference
-status: draft
+status: stable
 requires: [autoregressive-decoding, softmax]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: []
 threads: [softmax-temperature]
 aliases: [temperature, sampling, ancestral-sampling, pure-sampling]
 sources: [holtzman-2020, he-2025-nondeterminism]
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-23
 ---
 
 import Eq from '@/components/Eq.astro';

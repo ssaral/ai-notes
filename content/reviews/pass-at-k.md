@@ -1,0 +1,23 @@
+---
+page: pass-at-k
+kind: concept
+reviewed: 2026-12-23
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | error | "they are beyond what the model can produce, not just unlikely" | pass@100 = 90% is an average over problems of 1 − (1 − pᵢ)^100. It does not split the benchmark into 90% solved and 10% unsolvable problems. Counterexample (computed): 32 of 100 problems solved with chance 0.9 and 68 with chance 0.0185 give pass@1 = 30.1% and pass@100 = 89.5%. Every problem is solvable, the missing 10% is spread across the 68 rarely-solved problems, and pass@1000 is about 100%. In that case more sampling is exactly what helps, so "needs new capability, not more sampling" is false as a general conclusion. | Answer rewritten: not necessarily that 10% are unsolvable; pass@100 averages per-problem chances, so the shortfall may be spread over rarely solved problems that more samples would keep helping. |
+| 2 | imprecise | "the training made right answers more likely rather than reachable for the first time" | This is the authors' interpretation, stated as fact. Yue et al. say current RLVR "does not elicit fundamentally new reasoning patterns", based on the base and RLVR models and the six RLVR algorithms they tested, and frame it as a limit of current methods. It is a single 2025 study on a fast-moving question. | Attributed and scoped: the authors read it as RL making answers the model could already produce more likely, for the models and methods they tested. |
+| 3 | nit | "70.2% with 100 samples per problem" | 70.2% is the abstract's figure. Table 1 of the same paper gives Codex-12B pass@100 = 72.31% (pass@1 28.81%). Both are in the source, but readers who check the table will find 72.3. | Now "70.2% (the abstract's figure; 72.3% in Table 1)". |
+| 4 | nit | "almost surely scores once in ten attempts" | 1 − 0.7^10 = 97.2%. "Almost surely" is a technical term meaning probability 1, which the next sentence's contrast relies on. | Now "very likely (97%) scores at least once"; the code prints 0.972. |
+| 5 | nit | "Chen et al. (2021) made this the headline metric of HumanEval" | The wording is accurate, but Chen et al. themselves credit the pass@k metric to Kulal et al. (2019). Their contribution is HumanEval and the unbiased estimator. A reader may take the metric to be theirs. | Now notes Chen et al. credit the metric to Kulal et al. (2019). |
+| 6 | nit | tryThis: "and loses from k = 13" | The widget's k slider moves in powers of two (1, 2, 4, ..., 1024), so a reader cannot set k = 13. The crossing is shown only in the note line under the chart. The claim is correct (checked). | Now "and, as the note under the chart says, loses from k = 13". |
+
+Sources opened: chen-2021-codex: arXiv PDF (abstract 28.8% with one sample and 70.2% with 100 samples; Table 1 Codex-12B pass@1/10/100 = 28.81/46.81/72.31; Section 2.1 metric credited to Kulal et al. (2019), n = 200 and k ≤ 100, unbiased estimator; the naive estimator "results in a consistent underestimate"; Figure 5 679M model, best T = 0.2 for pass@1 and 0.8 for pass@100; 164 problems); yue-2025-passk: arXiv abstract (RLVR beats base at small k, base higher at large k; authors' interpretation that current RLVR "does not elicit fundamentally new reasoning patterns" and that the reasoning is bounded by the base model; six RLVR algorithms); cobbe-2021-gsm8k: arXiv abstract (generate many candidates, pick the one the verifier ranks highest).
+
+Checks run: Python block with `python3 -I` from /tmp: `[0.05, 0.4085, 0.9992]`, `0.4013 0.3365 0.4013`, `0.132 0.54`, `13 0.85 0.6`, all matching the comments and the worked example. PassAtKBias via `npx tsx` (estimatorMeans, passAtKTrue): at k = 10, true 40.13%, unbiased 40.13%, plug-in 33.65% (gap 6.48 points, so the caption's 6.5 is right), and the gap grows with k (0, 1.95, 6.48, 11.46, 16.07 points at k = 1, 5, 10, 15, 20). PassAtK widget via `npx tsx` (baseRates, tunedRates, meanPassAtK, same crossing loop as the widget): defaults 54.0% vs 13.15% at k = 1, crossing k = 13; coverage 85% gives no crossing up to k = 1024; coverage 40% gives a crossing at k = 5. All three tryThis claims hold. Equation checked: k, n_s, c_s are registered and used with their meanings, and the formula matches Chen et al.'s. The Deeper derivation is correct. Extra: a counterexample for Check-yourself 1 (below). No quotation of 15+ words.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

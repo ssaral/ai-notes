@@ -3,7 +3,7 @@ id: kv-cache
 title: The KV cache
 summary: Store every past token's keys and values so each new token only computes its own.
 region: inference
-status: draft
+status: evolving
 requires: [autoregressive-decoding, query-key-value]
 fixes:
 - node: autoregressive-decoding
@@ -15,7 +15,7 @@ tension: []
 threads: [compute-for-memory]
 aliases: [kv-caching, key-value-cache]
 sources: [pope-2022, shazeer-2019-mqa, ainslie-2023-gqa, kwon-2023-vllm, dubey-2024-llama3]
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-23
 ---
 
 import Eq from '@/components/Eq.astro';

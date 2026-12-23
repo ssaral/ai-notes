@@ -3,7 +3,7 @@ id: continuous-batching
 title: Continuous batching
 summary: Add and remove requests from the running batch at every step instead of waiting for the whole batch to finish.
 region: inference
-status: draft
+status: evolving
 requires: [prefill-and-decode, latency-and-throughput]
 fixes:
 - node: latency-and-throughput
@@ -15,7 +15,7 @@ tension: []
 threads: []
 aliases: [iteration-level-scheduling, in-flight-batching]
 sources: [yu-2022-orca, kwon-2023-vllm, agrawal-2024-sarathi]
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-23
 ---
 
 import Eq from '@/components/Eq.astro';

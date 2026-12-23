@@ -1,0 +1,23 @@
+---
+page: benchmarks
+kind: concept
+reviewed: 2026-12-23
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | misleading | "so a model cannot do well by retrieving memorized facts" | GPQA's "Google-proof" design shows that skilled non-experts with web access cannot find the answers. It says nothing about whether a model trained on the specialist literature could have memorized them. Rein et al. state the goal as scalable oversight: questions experts can answer but non-experts cannot verify, so humans supervising stronger AI can be studied. They ask readers not to post examples online to reduce leakage into training corpora, and add a canary string. So the authors treat memorization or contamination as a live risk, not something the design rules out. The answer also leaves out the actual motivation. | Now: the answers cannot simply be looked up; GPQA was built for scalable oversight, and the authors asked people not to post examples, since leaked questions could still be memorized. |
+| 2 | imprecise | "GPQA at release ... 448 ... questions ... experts scored 65%" | The abstract pairs "448 questions" with 65% / 34% / 39%, but the paper's tables show those numbers belong to the 546-question extended set: experts 64.8%, non-experts 34.1% (Table 2), few-shot CoT GPT-4 38.7%, GPT-4 with search 39.4%. On the 448-question main set the figures are experts 71.9% and non-experts 30.4% (flagged as skewed by selection), with GPT-4 at 39.7% (few-shot CoT) and 41.0% (with search). The caption and the figure follow the abstract and mix the two sets. | Caption now names the 546-question extended set, with the 448-question main set as a filtered subset. |
+| 3 | imprecise | "about ±0.6 points; more with fewer questions" | ±0.6 is the 95% half-width of one score. The question asks whether a 1-point gap between two independently measured scores is real, and the half-width of the difference is about ±0.82 points (both near 85%, 14,042 questions). So 1 point is only just outside the noise, not comfortably outside it. A paired comparison on the same questions would be tighter. | Now each score ±0.6 and the difference of two independent scores ±0.8, so 1 point is only just outside the noise; paired comparisons are tighter. |
+| 4 | nit | "skilled non-experts with over 30 minutes of web search 34%" | The source says the validators spent "on average over 30 minutes", not each over 30 minutes. The figure label "domain experts (PhD)" also simplifies the source's "have or are pursuing PhDs". | Now "on average over 30 minutes with web access"; GpqaScores label "domain experts (PhD or PhD student)". |
+| 5 | nit | "dropping accuracy by 16 to 33 points and halving sensitivity" | Sensitivity fell from 4-5% to about 2% (abstract), a drop of 2 to 2.5 times, so "halving" slightly understates it. | Now "cutting sensitivity to the prompt from 4–5 points to about 2". |
+| 6 | nit | "the two can rank models differently" | Likelihood scoring vs. generate-and-parse ranking models differently is a sourced-sounding empirical claim with no source on the page. | Softened to "the two can give different scores". |
+
+Sources opened: hendrycks-2021-mmlu: arXiv abstract (57 tasks incl. elementary mathematics, US history, computer science, law); wang-2024-mmlu-pro: arXiv abstract (4 to 10 options, accuracy drop "by 16% to 33%", sensitivity 4-5% to about 2% across 24 prompt styles, CoT helps on MMLU-Pro in contrast with MMLU, built because MMLU had begun to plateau); cobbe-2021-gsm8k: arXiv abstract (8.5K problems); chen-2021-codex: arXiv PDF (164 hand-written problems); rein-2023-gpqa: arXiv abstract and PDF (Table 2/5 validator accuracies per set, Table 5/6 GPT-4 baselines, four options, scalable-oversight motivation, request not to post examples to limit leakage into training corpora); jimenez-2024-swebench: arXiv abstract (2,294 tasks, 12 Python repositories, Claude 2 at 1.96%).
+
+Checks run: Python block with `python3 -I` from /tmp: `0.2 0.333`, `0.53 0.12`, `0.59`, `B`, all matching the comments, the worked example and Check-yourself 1's ±0.6. GpqaScores.astro hard-codes 25/34/39/65, matching the caption and abstract. Chance-corrected formula correct. acc is used with its registry meaning. Extra: 95% half-width of the difference of two independent scores at about 85.5% on 14,042 questions is 1.96·√(2·0.855·0.145/14042) = ±0.82 points. No quotation of 15+ words.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

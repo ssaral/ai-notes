@@ -3,7 +3,7 @@ id: prefill-and-decode
 title: Prefill and decode
 summary: Processing a long prompt is compute-bound; generating tokens one by one is memory-bound.
 region: inference
-status: draft
+status: evolving
 requires: [kv-cache, gpu-memory-and-bandwidth]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [prefill, decode-phase, prefill-phase, chunked-prefill, disaggregated-serving]
 sources: [pope-2022, agrawal-2024-sarathi, zhong-2024-distserve, nvidia-h100]
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-23
 ---
 
 import Eq from '@/components/Eq.astro';
