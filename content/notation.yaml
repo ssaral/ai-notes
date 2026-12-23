@@ -611,7 +611,7 @@
   latex: n_{\text{tok}},\ n_{\text{words}}
   meaning: the number of tokens a text becomes, and the number of words in it
   shape: integer
-  introduced_in: subword-tokenization
+  introduced_in: character-and-word-tokenization
 - symbol: n_merge
   latex: n_{\text{merge}}
   meaning: the number of merges a BPE tokenizer has learned

@@ -310,7 +310,13 @@
   authors: Yonghui Wu, Mike Schuster, Zhifeng Chen, Quoc V. Le, Mohammad Norouzi, et al.
   year: 2016
   url: https://arxiv.org/abs/1609.08144
-  note: Divides words into a limited set of common sub-word units ("wordpieces") for input and output, balancing the flexibility of characters and the efficiency of words.
+  note: Divides words into a limited set of common sub-word units ("wordpieces") for input and output, balancing the flexibility of characters and the efficiency of words. Section 4.1 — the wordpiece model was first developed for Japanese/Korean segmentation in Google's speech recognition (Schuster and Nakajima, 2012); a special symbol _ marks the start of each word; 8k–32k wordpieces worked well.
+- id: bert-readme
+  title: google-research/bert README
+  authors: Google Research
+  year: 2020
+  url: https://github.com/google-research/bert
+  note: Uncased models lowercase text before WordPiece tokenization and also strip out accent markers; example output marks word-continuing pieces with ## (john johan ##son).
 - id: devlin-2019-bert
   title: "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding"
   authors: Jacob Devlin, Ming-Wei Chang, Kenton Lee, Kristina Toutanova
@@ -355,6 +361,12 @@
   year: 2023
   url: https://arxiv.org/abs/2307.09288
   note: Same tokenizer as Llama 1 — BPE through SentencePiece, numbers split into single digits, unknown UTF-8 characters decomposed into bytes, a 32k-token vocabulary.
+- id: hf-tokenizer-docs
+  title: Tokenizer (Hugging Face Transformers documentation)
+  authors: Hugging Face
+  year: 2025
+  url: https://huggingface.co/docs/transformers/main_classes/tokenizer
+  note: split_special_tokens defaults to False — special-token text in the input is not split, so if <s> is the BOS token, tokenizer.tokenize("<s>") gives ['<s>']; with split_special_tokens=True it gives ['<', 's', '>'].
 - id: hf-chat-templating
   title: Chat templates (Hugging Face Transformers documentation)
   authors: Hugging Face
@@ -372,7 +384,7 @@
   authors: OpenAI
   year: 2023
   url: https://github.com/openai/tiktoken
-  note: README — BPE is reversible and lossless, works on arbitrary text, and compresses it, about 4 bytes per token on average. tiktoken/core.py — encode() raises an error by default when text contains a special token (disallowed_special defaults to all), because special tokens can be used to make a model do something unwanted.
+  note: README — tiktoken is 3–6 times faster than a comparable open-source tokenizer (GPT2TokenizerFast in its benchmark); BPE is reversible and lossless, works on arbitrary text, and compresses it, about 4 bytes per token on average. tiktoken/core.py — encode() raises an error by default when text contains a special token (disallowed_special defaults to all), because special tokens can be used to make a model do something unwanted.
 - id: lample-conneau-2019
   title: Cross-lingual Language Model Pretraining
   authors: Guillaume Lample, Alexis Conneau
@@ -452,7 +464,7 @@
   year: 2023
   venue: NeurIPS 2023
   url: https://arxiv.org/abs/2305.10429
-  note: A 280M proxy model trained with Group DRO sets domain weights, used to train an 8B model; on The Pile perplexity improves in every domain, few-shot accuracy rises 6.5 points over the default weights, and baseline accuracy is reached in 2.6 times fewer steps.
+  note: A reference model is trained first on default domain weights; a 280M proxy model trained with Group DRO over domains (minimizing the worst-case excess loss over the reference) sets domain weights, used to train an 8B model; on The Pile perplexity improves in every domain, few-shot accuracy rises 6.5 points over the default weights, and baseline accuracy is reached in 2.6 times fewer steps.
 - id: shumailov-2023-collapse
   title: "The Curse of Recursion: Training on Generated Data Makes Models Forget"
   authors: Ilia Shumailov, Zakhar Shumaylov, Yiren Zhao, Yarin Gal, Nicolas Papernot, Ross Anderson
@@ -495,7 +507,7 @@
   year: 2016
   venue: ACL 2016
   url: https://aclanthology.org/P16-1162/
-  note: Byte pair encoding adapted to split words into subword units, giving an open vocabulary. Section 3.2 credits BPE to Gage (1994), a compression technique that repeatedly replaces the most frequent pair of bytes; the final vocabulary is the initial symbols plus one per merge, the number of merges being the only hyperparameter; an end-of-word symbol restores word boundaries. Subword models beat a back-off dictionary baseline by 1.1 BLEU (English–German) and 1.3 BLEU (English–Russian) on WMT 15.
+  note: Byte pair encoding adapted to split words into subword units, giving an open vocabulary. Section 3.2 credits BPE to Gage (1994), a compression technique that repeatedly replaces the most frequent pair of bytes; the final vocabulary is the initial symbols plus one per merge, the number of merges being the only hyperparameter; an end-of-word symbol restores word boundaries. Footnote 3 — the only symbols that can be unknown at test time are characters not seen in training (and symbols whose training occurrences were all merged). Subword models beat a back-off dictionary baseline by 1.1 BLEU (English–German) and 1.3 BLEU (English–Russian) on WMT 15.
 - id: radford-2019
   title: Language Models are Unsupervised Multitask Learners
   authors: Alec Radford, Jeffrey Wu, Rewon Child, David Luan, Dario Amodei, Ilya Sutskever
@@ -1122,7 +1134,7 @@
   authors: Tom B. Brown, Benjamin Mann, Nick Ryder, Melanie Subbiah, et al.
   year: 2020
   url: https://arxiv.org/abs/2005.14165
-  note: GPT-3 (175B) does tasks from instructions and demonstrations given purely as text, with no gradient updates; scaling greatly improves few-shot performance. Section 4 and Appendix C measure benchmark contamination with n-gram overlap and find little effect in most cases. Table 2.2 (300B training tokens) — Common Crawl filtered 410B tokens, weight 60%, 0.44 epochs; WebText2 19B, 22%, 2.9; Books1 12B, 8%, 1.9; Books2 55B, 8%, 0.43; Wikipedia 3B, 3%, 3.4; higher-quality datasets are sampled more often than their size. Appendix A — a logistic-regression quality classifier (HashingTF features; positives WebText, Wikipedia and web books, negatives unfiltered Common Crawl); a document is kept when np.random.pareto(α) > 1 − document_score with α = 9; fuzzy deduplication with Spark's MinHashLSH (10 hashes) within each dataset, removing about 10% on average.
+  note: GPT-3 (175B) does tasks from instructions and demonstrations given purely as text, with no gradient updates; scaling greatly improves few-shot performance. Section 4 and Appendix C measure benchmark contamination with n-gram overlap and find little effect in most cases. Table 2.2 (300B training tokens) — Common Crawl filtered 410B tokens, weight 60%, 0.44 epochs; WebText2 19B, 22%, 2.9; Books1 12B, 8%, 1.9; Books2 55B, 8%, 0.43; Wikipedia 3B, 3%, 3.4; higher-quality datasets are sampled more often than their size. Appendix A — a logistic-regression quality classifier (HashingTF features; positives WebText, Wikipedia and web books, negatives unfiltered Common Crawl); a document is kept when np.random.pareto(α) > 1 − document_score with α = 9, chosen to take mostly high-scoring documents while still including some out of distribution, matching the classifier's score distribution on WebText; fuzzy deduplication with Spark's MinHashLSH (10 hashes) within each dataset, removing about 10% on average.
 - id: min-2022-demonstrations
   title: "Rethinking the Role of Demonstrations: What Makes In-Context Learning Work?"
   authors: Sewon Min, Xinxi Lyu, Ari Holtzman, Mikel Artetxe, Mike Lewis, Hannaneh Hajishirzi, Luke Zettlemoyer
