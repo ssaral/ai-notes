@@ -1,32 +1,51 @@
 ---
 // The residual stream view of a transformer (Elhage et al., 2021): one shared
 // vector per position that every attention head and MLP reads from and adds to.
-const blocks = [
-  { label: 'head 0.0', x: 90 }, { label: 'head 0.1', x: 170 }, { label: 'MLP 0', x: 250 },
-  { label: 'head 1.0', x: 350 }, { label: 'head 1.1', x: 430 }, { label: 'MLP 1', x: 510 },
+// The heads of one layer read the same input in parallel and their outputs are
+// added together; the MLP then reads the stream that includes them.
+const layers = [
+  { heads: ['head 0.0', 'head 0.1'], mlp: 'MLP 0', x: 70 },
+  { heads: ['head 1.0', 'head 1.1'], mlp: 'MLP 1', x: 320 },
 ];
 ---
 
 <div class="chart-fig">
-  <svg viewBox="0 0 600 190" width="100%" role="img" aria-label="A horizontal residual stream from embedding to unembedding; attention heads and MLPs above it each read from it and add their output back">
+  <svg viewBox="0 0 600 215" width="100%" role="img" aria-label="A horizontal residual stream from embedding to unembedding; in each layer the attention heads read the same point of the stream in parallel and add their outputs back, then an MLP reads and adds">
     <defs>
       <marker id="rs-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker>
     </defs>
-    <rect x="6" y="118" width="54" height="34" rx="6" class="fig-node" />
-    <text x="33" y="140" text-anchor="middle" class="fig-tick">embed</text>
-    <line x1="60" y1="135" x2="526" y2="135" stroke="#4e79a7" stroke-width="6" stroke-linecap="round" />
-    <path d="M524 126 L538 135 L524 144 z" fill="#4e79a7" />
-    <rect x="540" y="118" width="54" height="34" rx="6" class="fig-node" />
-    <text x="567" y="140" text-anchor="middle" class="fig-tick">unembed</text>
-    {blocks.map((b) => (
-      <g>
-        <rect x={b.x - 30} y="30" width="60" height="34" rx="6" class="fig-node" />
-        <text x={b.x} y="52" text-anchor="middle" class="fig-tick">{b.label}</text>
-        <path d={`M${b.x - 14} 132 L${b.x - 14} 66`} class="fig-edge" marker-end="url(#rs-arrow)" />
-        <path d={`M${b.x + 14} 64 L${b.x + 14} 130`} class="fig-edge" marker-end="url(#rs-arrow)" />
-        <text x={b.x + 18} y="100" class="fig-tick" style="font-size:11px">+</text>
-      </g>
-    ))}
-    <text x="300" y="180" text-anchor="middle" class="fig-tick">residual stream: each component reads it through a linear map and adds its output back</text>
+    <rect x="6" y="128" width="54" height="34" rx="6" class="fig-node" />
+    <text x="33" y="150" text-anchor="middle" class="fig-tick">embed</text>
+    <line x1="60" y1="145" x2="526" y2="145" stroke="#4e79a7" stroke-width="6" stroke-linecap="round" />
+    <path d="M524 136 L538 145 L524 154 z" fill="#4e79a7" />
+    <rect x="540" y="128" width="54" height="34" rx="6" class="fig-node" />
+    <text x="567" y="150" text-anchor="middle" class="fig-tick">unembed</text>
+    {layers.map((l) => {
+      const r = l.x + 20;
+      const w = l.x + 110;
+      const m = l.x + 180;
+      return (
+        <g>
+          {l.heads.map((h, i) => (
+            <g>
+              <rect x={l.x + 30} y={18 + i * 40} width="60" height="30" rx="6" class="fig-node" />
+              <text x={l.x + 60} y={38 + i * 40} text-anchor="middle" class="fig-tick">{h}</text>
+              <path d={`M${r} ${33 + i * 40} L${l.x + 28} ${33 + i * 40}`} class="fig-edge" marker-end="url(#rs-arrow)" />
+              <path d={`M${l.x + 90} ${33 + i * 40} L${w} ${33 + i * 40}`} class="fig-edge" />
+            </g>
+          ))}
+          <path d={`M${r} 142 L${r} 33`} class="fig-edge" />
+          <path d={`M${w} 33 L${w} 140`} class="fig-edge" marker-end="url(#rs-arrow)" />
+          <text x={w + 4} y="118" class="fig-tick" style="font-size:11px">+</text>
+          <rect x={m - 30} y="40" width="60" height="30" rx="6" class="fig-node" />
+          <text x={m} y="60" text-anchor="middle" class="fig-tick">{l.mlp}</text>
+          <path d={`M${m - 14} 142 L${m - 14} 72`} class="fig-edge" marker-end="url(#rs-arrow)" />
+          <path d={`M${m + 14} 70 L${m + 14} 140`} class="fig-edge" marker-end="url(#rs-arrow)" />
+          <text x={m + 18} y="118" class="fig-tick" style="font-size:11px">+</text>
+        </g>
+      );
+    })}
+    <text x="300" y="188" text-anchor="middle" class="fig-tick">the heads of a layer read the same stream in parallel;</text>
+    <text x="300" y="206" text-anchor="middle" class="fig-tick">each component reads it (through layer norm and a linear map) and adds its output back</text>
   </svg>
 </div>

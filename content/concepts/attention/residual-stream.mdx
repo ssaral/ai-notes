@@ -3,14 +3,105 @@ id: residual-stream
 title: The residual stream
 summary: 'The running sum that every layer reads from and writes to: the backbone of a transformer.'
 region: attention
-status: stub
-requires: [transformer-block]
+status: draft
+requires: [transformer-block, residual-connections]
 fixes: []
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: [residual-stream]
-aliases: []
-sources: []
+aliases: [residual-connections-in-transformers]
+sources: [he-2016, he-2016-identity, elhage-2021-framework, xiong-2020, radford-2019, vaswani-2017, openai-gpt2-code]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import ResidualStreamSketch from '@/components/figures/ResidualStreamSketch.astro';
+
+## Why it exists
+
+Stacking dozens of layers, each replacing its input with a new vector, makes a network hard to train: the signal and its gradient must pass through every layer intact. Residual connections, introduced for image networks, have each layer *add* its output to its input instead, $x + F(x)$, which made much deeper networks trainable (He et al., 2016). In a transformer every attention block and every feed-forward block works this way, so the token vectors form one running sum from the embedding to the output. Elhage et al. (2021) call it the residual stream and make it the organizing picture, a communication channel every layer reads from and writes to, which they then break down further into paths through the model.
+
+## Plain-words intuition
+
+A shared notebook passed down a line of specialists. Each one reads what is written so far, works something out, and adds a note at the bottom; nobody erases anything. At the end, the last reader turns the whole notebook into a prediction.
+
+Where the analogy breaks: the notes are not kept on separate lines. Every block adds its vector into the same d numbers, so later readers see a sum, and a block can partly cancel what an earlier one wrote by adding the opposite direction.
+
+## Picture
+
+<Figure kind="sketch" caption="The residual stream runs from the token embedding to the output. The heads of a layer read the same stream in parallel and add their results back; then the MLP (feed-forward block) reads the updated stream and adds its own. The final vector is the embedding plus everything every component wrote.">
+  <ResidualStreamSketch />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{h_{\ell+1}} = \ta{h_\ell} + \tb{o_\ell^{\text{attn}}} + \tb{o_\ell^{\text{ffn}}}, \qquad \ta{h_{n_{\text{layers}}}} = \ta{h_0} + \sum_{\ell=0}^{n_{\text{layers}}-1} \big(\tb{o_\ell^{\text{attn}}} + \tb{o_\ell^{\text{ffn}}}\big)"
+  read="each layer's attention block and feed-forward block add what they computed to the stream; unrolled, the final vector is the embedding plus the sum of everything every block wrote."
+  terms={[
+    { tex: 'h_\\ell', symbol: 'h_ℓ', meaning: 'the residual stream after layer ℓ (the input to layer ℓ + 1), one d-dimensional vector per token; h_0 is the token (and position) embedding' },
+    { tex: 'o_\\ell', symbol: 'o_ℓ', meaning: 'what layer ℓ\'s attention block (o_ℓ^attn) and feed-forward block (o_ℓ^ffn) add, each computed from a normalized copy of the stream; the feed-forward block reads the stream after attention has added its part' },
+  ]}
+/>
+
+In the pre-norm arrangement, as in GPT-2, each block reads $\mathrm{LN}(h_\ell)$ and writes $o_\ell$ back without normalizing the sum (Radford et al., 2019; <C id="layer-normalization" />). The original transformer normalized after the addition instead, $\mathrm{LN}(x + \mathrm{Sublayer}(x))$ (Vaswani et al., 2017), which interrupts the plain sum.
+
+**Worked example.** GPT-2 small has 12 layers, so 24 blocks write into a 768-wide stream: the final vector of each token is its embedding plus 24 added vectors. The Minimal code builds a small pre-norm stack and checks that the final stream equals the embedding plus the sum of the blocks' outputs (to floating-point precision).
+
+<Deeper title="Why the sum makes models easier to study">
+
+Because the final vector is a sum, its effect on the logits splits into one term per block plus the embedding, at least for the direct path (the final layer norm is the one thing in the way). That is what lets interpretability work ask which block pushed the model toward a token, read the stream at an intermediate layer with the output matrix (<C id="logit-lens" />), or treat directions in the stream as features that blocks write and read (<C id="mechanistic-interpretability" />). Elhage et al. describe the stream as a communication channel: blocks talk to later blocks by writing into subspaces that later blocks read from.
+
+</Deeper>
+
+## What it does in training
+
+- **A path for the gradient.** The derivative of the final stream with respect to $h_\ell$ includes the identity, so every layer gets a direct gradient signal from the loss however deep the stack (He et al., 2016b; <C id="vanishing-exploding-gradients" />).
+- **Pre-norm trains more easily.** Xiong et al. (2020) showed that post-norm transformers have large gradients near the output at initialization and need learning-rate warmup, while pre-norm ones are well behaved and can train without it.
+- **The stream's size can grow with depth** in pre-norm models, since blocks keep adding to it and nothing rescales the sum (in the Minimal code's toy, from 3.79 to 6.19 over six blocks); GPT-2's final layer norm brings it back to a fixed scale before the output layer (<C id="output-logits" />).
+- **Every block's input and output have width d,** so the stream fixes the model's width; widening it means widening every block.
+
+## Check yourself
+
+<details>
+<summary>All of a block's parameters, weights and biases, are zero. What does it do to the stream?</summary>
+
+Nothing: it adds a zero vector, so the stream passes through unchanged. A plain stacked network with a zero layer would instead wipe out its input, which is one reason residual networks are easier to start training.
+</details>
+
+<details>
+<summary>Can a later block remove information that an earlier block wrote?</summary>
+
+Only by adding the opposite vector; nothing is overwritten. In practice blocks also write into different directions of the stream, so information can sit alongside later writes rather than being replaced.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+T, d, n_blocks = 4, 16, 6
+
+def ln(x):                                            # layer norm without gain or shift
+    return (x - x.mean(-1, keepdims=True)) / np.sqrt(x.var(-1, keepdims=True) + 1e-5)
+
+blocks = [rng.normal(size=(d, d)) / np.sqrt(d) for _ in range(n_blocks)]   # stand-ins for attention / FFN
+h0 = rng.normal(size=(T, d))                          # embeddings
+h, writes = h0, []
+for W in blocks:
+    o = np.tanh(ln(h) @ W)                            # each block reads a normalized copy...
+    writes.append(o)
+    h = h + o                                         # ...and adds its output to the stream
+
+print(np.allclose(h, h0 + sum(writes)))               # True: the final stream is the sum
+print(round(np.linalg.norm(h0, axis=1).mean(), 2), round(np.linalg.norm(h, axis=1).mean(), 2))  # 3.79 6.19: size grows
+print(12 * 2, "blocks write into GPT-2 small's stream")   # 24
+```
+
+In PyTorch a pre-norm block is two lines: `x = x + attn(ln_1(x))` and `x = x + mlp(ln_2(x))`.
