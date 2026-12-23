@@ -1,7 +1,7 @@
 ---
 id: prefill-and-decode
 title: Prefill and decode
-summary: Processing the prompt is compute-bound; generating tokens one by one is memory-bound.
+summary: Processing a long prompt is compute-bound; generating tokens one by one is memory-bound.
 region: inference
 status: draft
 requires: [kv-cache, gpu-memory-and-bandwidth]
@@ -30,7 +30,7 @@ Serving a request has two phases with opposite bottlenecks. **Prefill** runs the
 
 A cook whose ingredients are in a pantry at the far end of the building. For the first course she brings back a full trolley and cooking is the slow part. After that each dish needs one more ingredient, and she makes the whole trip for it: the walking, not the cooking, sets the pace.
 
-Where the analogy breaks: the "trip" is reading every weight of the model from memory, and it costs the same whether the step serves one token or a hundred. That is exactly why batching many requests' decode steps together is nearly free.
+Where the analogy breaks: the "trip" is reading every weight of the model from memory, and it costs the same whether the step serves one token or a hundred. That is why batching many requests' decode steps together is nearly free, as long as their KV caches stay small next to the weights.
 
 ## Picture
 
@@ -43,11 +43,11 @@ Where the analogy breaks: the "trip" is reading every weight of the model from m
 The weights' matrix multiplications do 2 FLOPs per parameter per token and read each parameter once per pass, whatever the number of tokens:
 
 <Eq
-  tex="\ta{I} \approx \frac{2\,\tb{N}\,\tc{B}}{\tb{N}\,\td{n_{\text{bytes}}}} = \frac{2\,\tc{B}}{\td{n_{\text{bytes}}}} \qquad \text{compared with} \qquad \frac{\te{F_{\text{peak}}}}{\te{BW}}"
+  tex="\ta{I} \approx \frac{2\,\tb{\Psi}\,\tc{B}}{\tb{\Psi}\,\td{n_{\text{bytes}}}} = \frac{2\,\tc{B}}{\td{n_{\text{bytes}}}} \qquad \text{compared with} \qquad \frac{\te{F_{\text{peak}}}}{\te{BW}}"
   read="arithmetic intensity is the number of tokens processed per pass (in BF16); while it is below the chip's ratio of compute to bandwidth, the pass is memory-bound."
   terms={[
     { tex: 'I', symbol: 'I', meaning: 'arithmetic intensity: FLOPs per byte moved' },
-    { tex: 'N', symbol: 'N', meaning: 'parameters in the model' },
+    { tex: '\\Psi', symbol: 'Ψ', meaning: 'parameters in the model' },
     { tex: 'B', symbol: 'B', meaning: 'tokens processed in this pass: the prompt length in prefill, the number of sequences in decode' },
     { tex: 'n_{\\text{bytes}}', symbol: 'n_bytes', meaning: 'bytes per weight: 2 in BF16' },
     { tex: 'F_{\\text{peak}} / BW', symbol: 'F_peak, BW', meaning: "the chip's peak FLOP/s and memory bandwidth" },
@@ -56,15 +56,15 @@ The weights' matrix multiplications do 2 FLOPs per parameter per token and read 
 
 This ignores attention over the cache, which adds both reads and arithmetic, and all overheads; it is a lower bound.
 
-**Worked example.** An H100 does 989 TFLOP/s in dense BF16 and reads 3.35 TB/s (NVIDIA), so passes with fewer than about 295 tokens are memory-bound. For an 8B model, decoding one sequence takes at least 4.8 ms per token, of which the arithmetic is 0.016 ms: at most about 209 tokens per second. A 2,048-token prefill takes at least 33 ms and is compute-bound.
+**Worked example.** An H100 SXM does about 989 TFLOP/s in dense BF16 (half the 1,979 NVIDIA lists with sparsity) and reads 3.35 TB/s (NVIDIA), so passes with fewer than about 295 tokens are memory-bound. For an 8B model, decoding one sequence takes at least 4.8 ms per token, of which the arithmetic is 0.016 ms: at most about 209 tokens per second. A 2,048-token prefill takes at least 33 ms and is compute-bound.
 
 ## What it does at inference
 
 - **Two latencies.** Time to first token is mostly prefill; time per output token is decode. Serving systems are judged on both (Zhong et al., 2024).
-- **Prefill can use the hardware well.** Pope et al. (2022) reached 76% of peak FLOPs processing prompts for PaLM 540B at large batch sizes.
-- **Decode needs batching.** Running many sequences' decode steps together shares each read of the weights; until the ridge point the extra tokens cost almost nothing (<C id="latency-and-throughput" />, <C id="continuous-batching" />).
-- **Mixing phases causes stalls.** A long prompt's prefill in the same batch as ongoing decodes holds them all up. Sarathi-Serve splits prefills into chunks and fills the remaining room with decode steps, serving up to 2.6 times more requests than vLLM for Mistral-7B (Agrawal et al., 2024).
-- **Or separate them.** DistServe runs prefill and decode on different GPUs, so each can be tuned for its own latency target; it served up to 7.4 times more requests within the same latency targets (Zhong et al., 2024).
+- **Prefill can use the hardware well.** Pope et al. (2022) reached 76% of peak FLOPs processing prompts for PaLM 540B at large batch sizes, on 64 TPU v4 chips.
+- **Decode needs batching.** Running many sequences' decode steps together shares each read of the weights; the weights' read is shared, so each extra sequence costs only its own cache read: small at short contexts, but at long contexts the caches come to dominate the step well before the ridge point (<C id="latency-and-throughput" />, <C id="continuous-batching" />).
+- **Mixing phases causes stalls.** A long prompt's prefill in the same batch as ongoing decodes holds them all up. Sarathi-Serve puts every running decode in each step and fills the remaining token budget with chunks of waiting prefills, so decodes never stall, serving up to 2.6 times more requests than vLLM for Mistral-7B (Agrawal et al., 2024).
+- **Or separate them.** DistServe runs prefill and decode on different GPUs, so each can be tuned for its own latency target; it served up to 7.4 times the request rate of DeepSpeed-MII (2 to 4.6 times vLLM's) with 90% of requests meeting both latency targets (Zhong et al., 2024).
 - **Tricks that cut reads help decode most:** smaller weights (<C id="quantization" />), a smaller cache (<C id="grouped-query-attention" />), and drafting several tokens per pass (<C id="speculative-decoding" />).
 
 <Deeper title="Why decode cannot just use the idle compute">

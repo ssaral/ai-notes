@@ -30,7 +30,7 @@ A model being served is judged twice. Each user cares about **latency**: how lon
 
 A taxi and a bus. The taxi gets one passenger home fastest; the bus is slower for each rider, with stops along the way, but moves far more people per hour on the same road.
 
-Where the analogy breaks: in decoding the bus barely slows down at first. Each step is dominated by reading the weights, which costs the same for one rider or thirty-two, so early batching is almost free. Only as the batch's KV caches grow does every step get noticeably slower.
+Where the analogy breaks: in decoding, the weights' read costs the same for one rider or thirty-two, so the first riders are cheap; but each rider brings its own cache to read, and at 2K tokens of context 32 riders make each step half as long again.
 
 ## Picture
 
@@ -43,20 +43,20 @@ Where the analogy breaks: in decoding the bus barely slows down at first. Each s
 For decode steps limited by memory bandwidth, each step reads the weights once and every request's cache:
 
 <Eq
-  tex="\text{throughput} = \frac{\ta{B}}{t_{\text{step}}}, \qquad t_{\text{step}} \approx \frac{\tb{N}\,\tc{n_{\text{bytes}}} + \ta{B}\,\td{T}\,(\text{cache bytes per token})}{\te{BW}}"
+  tex="\text{throughput} = \frac{\ta{B}}{t_{\text{step}}}, \qquad t_{\text{step}} \approx \frac{\tb{\Psi}\,\tc{n_{\text{bytes}}} + \ta{B}\,\td{T}\,(\text{cache bytes per token})}{\te{BW}}"
   read="total tokens per second is the batch divided by the step time; the step time is a fixed cost for the weights plus a cost that grows with the batch for the caches. Each request sees one token per step."
   terms={[
     { tex: 'B', symbol: 'B', meaning: 'requests decoding together' },
-    { tex: 'N', symbol: 'N', meaning: 'parameters' },
+    { tex: '\\Psi', symbol: 'Ψ', meaning: 'parameters' },
     { tex: 'n_{\\text{bytes}}', symbol: 'n_bytes', meaning: 'bytes per weight' },
     { tex: 'T', symbol: 'T', meaning: 'tokens of context per request' },
     { tex: 'BW', symbol: 'F_peak, BW', meaning: 'memory bandwidth' },
   ]}
 />
 
-Once the batch is large enough for the arithmetic to dominate (<C id="prefill-and-decode" />), adding requests no longer raises throughput.
+As the batch grows, the cache reads come to dominate the step and throughput flattens towards BW / (T × cache bytes per token), before the arithmetic ever becomes the limit at long contexts; with short contexts it can instead run into compute (<C id="prefill-and-decode" />).
 
-**Worked example.** Llama 3 8B in BF16 on an H100 (3.35 TB/s), 2,048 tokens of context each: one request steps in 4.86 ms, 206 tokens per second. With 32 requests, a step takes 7.34 ms: 136 tokens per second each, 4,360 in total. With 128 requests: 15.0 ms, 67 each, 8,515 in total. Real systems reach less than these bounds.
+**Worked example.** Llama 3 8B in BF16 on an H100 SXM (3.35 TB/s), 2,048 tokens of context each: one request steps in 4.86 ms, 206 tokens per second. With 32 requests, a step takes 7.34 ms: 136 tokens per second each, 4,360 in total. With 128 requests: 15.0 ms, 67 each, 8,515 in total. Real systems reach less than these bounds.
 
 ## What it does at inference
 
@@ -64,11 +64,11 @@ Once the batch is large enough for the arithmetic to dominate (<C id="prefill-an
 - **Goodput, not raw throughput.** DistServe measures requests per second served within latency targets; maximum tokens per second at unusable latency is not a useful number (Zhong et al., 2024).
 - **The KV cache caps the batch.** Memory left after the weights, divided by each request's cache, limits how many can run together (<C id="kv-cache" />, <C id="paged-attention" />).
 - **Fixed batches waste slots** while waiting for their longest request; replacing finished requests at every step fixes that (<C id="continuous-batching" />).
-- **Faster steps help everyone:** fewer bytes per weight (<C id="quantization" />), more tokens per pass (<C id="speculative-decoding" />), splitting the model across GPUs (<C id="tensor-parallelism" />).
+- **Faster per-user streams:** fewer bytes per weight (<C id="quantization" />), more tokens per pass of the large model (<C id="speculative-decoding" />, mostly at small batch, where spare compute is free), splitting the model across GPUs (<C id="tensor-parallelism" />, at the cost of more GPUs and communication).
 
 <Deeper title="Latency at the largest scale">
 
-Pope et al. (2022) studied how to lay out PaLM 540B across TPU chips for each goal. With int8 weights they reached 29 ms per token at small batch sizes, and 76% of peak FLOPs when processing large batches of prompt tokens; the best partitioning differs between the latency-bound and the throughput-bound case.
+Pope et al. (2022) studied how to lay out PaLM 540B across TPU chips for each goal. With int8 weights they reached 29 ms per token at small batch sizes; with bfloat16 weights and large batches of prompt tokens, 76% of peak FLOPs; the best partitioning differs between the latency-bound and the throughput-bound case.
 
 </Deeper>
 
@@ -81,15 +81,15 @@ No. Low FLOP use is normal for decoding, which is limited by memory reads. A big
 </details>
 
 <details>
-<summary>Why does adding the 2nd request cost so much less than adding the 129th?</summary>
+<summary>Why does the 2nd request nearly double throughput while the 129th adds almost nothing?</summary>
 
-The weights are read once per step regardless of the batch, and at batch 1 they dominate the step. Each extra request adds its own cache reads; by 128 requests the caches (34 GB here) outweigh the weights (16 GB), so each addition makes the step noticeably longer.
+Each added request adds the same time to the step, its own cache read (about 0.08 ms here). At batch 1 the step is mostly the weights' read, so a second request nearly doubles the tokens per step for little extra time. By 128 requests the caches (34 GB here) outweigh the weights (16 GB), so one more request adds a 129th token to a step that is already dominated by cache reads: the step grows by about as much as the output.
 </details>
 
 ## Minimal code
 
 ```python
-N, n_bytes, bw = 8e9, 2, 3.35e12            # Llama 3 8B in BF16, H100 bandwidth (bytes/s)
+N, n_bytes, bw = 8e9, 2, 3.35e12            # Llama 3 8B (Ψ = N parameters) in BF16, H100 SXM bandwidth (bytes/s)
 kv_per_token = 2 * 32 * 8 * 128 * 2          # 131072 bytes: layers x KV heads x head size
 context = 2048
 
@@ -100,6 +100,9 @@ for batch in [1, 32, 128]:
 # 32   7.34 ms   136 each             4360 total
 # 128 15.03 ms    67 each             8515 total
 print(128 * context * kv_per_token / 1e9)    # 34.4 GB of cache at 128 requests
+
+print(round(context * kv_per_token / bw * 1e3, 3))               # 0.08 ms added to the step by each request
+print(round(bw / (context * kv_per_token)))                       # 12480 tokens/s: the ceiling cache reads set at 2K context
 ```
 
 Serving benchmarks usually report TTFT and TPOT percentiles (p50, p99) alongside throughput.
