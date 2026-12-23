@@ -6,11 +6,16 @@ import { learnBpe, tokenize, vocabulary, SAMPLE_CORPUS, WORD_START } from '../li
 
 const PALETTE = ['#dbe7f3', '#fbe3cf', '#f7d9d9', '#dcebd9', '#eadff0', '#ece2d8'];
 
-function Chips({ tokens }: { tokens: string[] }) {
+function Chips({ tokens, known }: { tokens: string[]; known?: Set<string> }) {
   return (
     <div className="bpe-chips">
       {tokens.map((t, i) => (
-        <span key={i} className="bpe-chip" style={{ background: PALETTE[i % PALETTE.length] }}>
+        <span
+          key={i}
+          className="bpe-chip"
+          style={known && !known.has(t) ? { background: '#fff', outline: '2px dashed #b42318' } : { background: PALETTE[i % PALETTE.length] }}
+          title={known && !known.has(t) ? 'not in the vocabulary' : undefined}
+        >
           {t.startsWith(WORD_START) ? <span className="bpe-start">{WORD_START}</span> : null}
           {t.startsWith(WORD_START) ? t.slice(1) : t}
         </span>
@@ -30,6 +35,8 @@ export default function BpeStepper() {
   const chars = useMemo(() => tokenize(corpus, []).length, [corpus]);
   const vocab = vocabulary(corpus, merges);
   const probeTokens = tokenize(probe, merges);
+  const known = new Set(vocab);
+  const unknown = probeTokens.filter((t) => !known.has(t)).length;
 
   return (
     <div className="bpe">
@@ -55,8 +62,13 @@ export default function BpeStepper() {
       </p>
       <p className="fig-panel-title">Try any text with the current merges</p>
       <input className="bpe-input" value={probe} onChange={(e) => setProbe(e.target.value)} aria-label="Text to tokenize" />
-      <Chips tokens={probeTokens} />
-      <p className="opt-note">{probeTokens.length} tokens. Words the corpus never contained still work: they fall back to smaller pieces, down to single characters.</p>
+      <Chips tokens={probeTokens} known={known} />
+      <p className="opt-note">
+        {probeTokens.length} tokens. Words the corpus never contained fall back to smaller pieces, down to single characters.{' '}
+        {unknown > 0
+          ? `${unknown} piece${unknown > 1 ? 's' : ''} (dashed) use${unknown > 1 ? '' : 's'} a character the corpus never had: this character-level vocabulary has no id for ${unknown > 1 ? 'them' : 'it'}. A byte-level BPE would fall back to bytes instead.`
+          : 'Every piece is in the vocabulary.'}
+      </p>
       <details className="bpe-details">
         <summary>The corpus, split into tokens</summary>
         <Chips tokens={tokens} />

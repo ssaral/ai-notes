@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: [compute-for-memory]
 aliases: [tokenizer, tokens]
-sources: [sennrich-2016, radford-2019]
+sources: [sennrich-2016, radford-2019, touvron-2023-llama2]
 last_reviewed: 2026-12-10
 ---
 
@@ -30,13 +30,13 @@ A neural network works on numbers, and a language model reads and writes a seque
 
 ## Plain-words intuition
 
-Think of a set of rubber stamps. With only one stamp per letter you can print anything, but slowly. With one stamp per word you print fast, but you need a stamp for every word, and a new word stops you. Subword tokenization keeps stamps for frequent words and frequent word pieces, plus the single letters as a fallback, so it is fast on common text and never stuck on new text.
+Think of a set of rubber stamps. With only one stamp per letter you can print anything, but slowly. With one stamp per word you print fast, but you need a stamp for every word, and a new word stops you. Subword tokenization keeps stamps for frequent words and frequent word pieces, plus the single letters (or bytes) as a fallback, so it is fast on common text and not stuck on new text, as long as the fallback covers every symbol it meets.
 
 Where the analogy breaks: the stamp set is not designed by hand. Algorithms like byte pair encoding learn it from data, by gluing together whatever pieces appear side by side most often.
 
 ## Picture
 
-<Figure caption="The same sentence as characters, as words, and as subwords learned from a small corpus. Subwords keep frequent words whole (the, newest) and split the rest into known pieces (road + s, lower + e + d).">
+<Figure caption="The same sentence as characters, as words, and as subwords learned from a small corpus. Subwords keep common words whole (the, and even newest, built from new + est) and split the rest into known pieces (road + s, lower + e + d).">
   <TokenizationLevels />
 </Figure>
 
@@ -54,11 +54,11 @@ Byte pair encoding (BPE) learns its vocabulary by repeating one step: find the m
 
 To tokenize new text, the learned merges are replayed in the order they were learned. The number of merges is the one setting: more merges mean a bigger vocabulary and shorter sequences.
 
-**Worked example.** The small corpus in the widget has 307 characters (counting one word-start marker per word). After all 39 merges that occur at least twice, the vocabulary has 58 tokens and the corpus is 104 tokens long, about a third of its length in characters. The sentence in the picture is 30 characters, 5 words or 10 subword tokens.
+**Worked example.** The small corpus in the widget has 307 characters (counting one word-start marker per word). After all 39 merges that occur at least twice, the vocabulary has 58 tokens and the corpus is 104 tokens long, about a third of its length in characters. The sentence in the picture is 30 character tokens (letters plus a word-start marker per word), 5 words or 10 subword tokens.
 
 <Deeper title="Bytes instead of characters">
 
-A character-level starting alphabet has to include every character in every script, and emoji. Byte-level BPE starts instead from the 256 possible bytes of UTF-8, so any text can be encoded with no unknown symbols, and merges build up from there. GPT-2 used a byte-level BPE with a vocabulary of 50,257 tokens (Radford et al., 2019). See <C id="byte-level-bpe" /> and <C id="bpe" />.
+A character-level starting alphabet has to include every character in every script, and emoji. Byte-level BPE starts instead from the 256 possible byte values, so any text can be encoded with no unknown symbols, and merges build up from there. GPT-2 used a byte-level BPE with a vocabulary of 50,257 tokens (Radford et al., 2019). See <C id="byte-level-bpe" /> and <C id="bpe" />.
 
 </Deeper>
 
@@ -66,7 +66,7 @@ A character-level starting alphabet has to include every character in every scri
 
 <WidgetFrame
   question="How does BPE build its vocabulary, one merge at a time?"
-  tryThis="Step through the merges and watch frequent pieces (the, er, est, low) appear first. Then type a word the corpus never saw, such as 'unwidest' or 'transformer', and see it fall back to smaller pieces."
+  tryThis="Step through the merges and watch frequent pieces (the, er, est, low) appear first. Then type a word the corpus never saw, such as 'widower', and see it fall back to smaller pieces; try 'unwidest' to meet a letter the corpus lacks. (The widget marks word starts with ▁; the code below marks word ends with &lt;/w&gt;; either works.)"
   fidelity="real"
 >
   <BpeStepper client:visible />
@@ -74,15 +74,15 @@ A character-level starting alphabet has to include every character in every scri
 
 - **Tokens, not words, are the unit of everything.** Context length, training-data size, speed and price are all counted in tokens, so a tokenizer that needs more tokens for the same text makes a model slower and more expensive on it.
 - **Languages are not treated equally.** A tokenizer learned mostly from English splits other languages, especially non-Latin scripts, into many more tokens per word (<C id="tokenizer-fertility" />).
-- **Strange failures often trace back to tokens.** Counting the letters in a word is hard for a model that sees "strawberry" as a few chunks rather than ten letters; arithmetic suffers when numbers split into irregular pieces.
+- **Some failures trace back to tokens.** A model that sees "strawberry" as a few chunks never sees its ten letters directly, and a number can split into irregular pieces; Llama's tokenizer splits every number into single digits (Touvron et al., 2023; <C id="tokenizer-free-models" />).
 - **The tokenizer is fixed before training and hard to change later.** The embedding table and output layer have one row per token (<C id="embedding-layer" />).
 
 ## Check yourself
 
 <details>
-<summary>Why can a BPE tokenizer always encode a word it has never seen?</summary>
+<summary>Why can a byte-level BPE tokenizer always encode a word it has never seen, and when can a character-level one not?</summary>
 
-Because its vocabulary still contains every starting symbol (each character, or each byte). In the worst case the word is spelled out one symbol at a time.
+A byte-level vocabulary contains all 256 byte values, so in the worst case the word is spelled out one byte at a time. A character-level vocabulary contains only the characters seen in training; a word with any other character has a symbol with no id (Sennrich et al., 2016).
 </details>
 
 <details>
