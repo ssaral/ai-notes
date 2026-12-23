@@ -3,7 +3,7 @@ id: relative-position
 title: Relative position encodings
 summary: Encode how far apart two tokens are rather than where each one sits.
 region: architectures
-status: stub
+status: draft
 requires: [positional-information]
 fixes:
 - node: learned-positional-embeddings
@@ -13,6 +13,93 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [relative-positions, t5-bias]
+sources: [shaw-2018-relative, raffel-2020-t5, press-2022-alibi, haviv-2022, su-2021-roformer]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RelativeBiases from '@/components/figures/RelativeBiases.astro';
+
+## Why it exists
+
+Absolute positions, added to the input, tell the model that a token is the 37th; what usually matters is that the verb is three tokens before the object, wherever the pair sits (<C id="positional-information" />). A table of learned absolute positions also has nothing to say about positions beyond the longest training sequence. Relative encodings put the distance between query and key straight into their attention score, so the same pattern looks the same at position 10 or 10,000 (Shaw et al., 2018).
+
+## Plain-words intuition
+
+Giving directions by landmarks instead of coordinates: "two doors past the bakery" works on any street, while "number 37" only helps if you know the street. A relative encoding lets each head learn rules like "look one token back" or "prefer nearby words" once, and apply them everywhere.
+
+Where the analogy breaks: landmarks alone cannot tell you the house number. A purely relative scheme gives no absolute position; in a causal model little seems lost, since models with no positional encoding at all still recover absolute position, apparently from the mask (Haviv et al., 2022), but a bidirectional encoder has no such cue.
+
+## Picture
+
+<Figure kind="computed" caption="Two ways to turn distance into a score adjustment. Top: T5-style buckets, one per distance up to 15 and then wider and wider ones, the last taking every distance from 113 on; T5 learns a bias for each bucket and head. Bottom: ALiBi learns nothing; it subtracts a fixed slope times the distance, with a different slope per head, so some heads look far and others stay local.">
+  <RelativeBiases />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="s_{ij} = \frac{\mathbf{q}_i \cdot \mathbf{k}_j}{\sqrt{d_k}} + \ta{b_{\text{rel}}}(i - j) \qquad \text{or, in ALiBi,} \qquad s_{ij} = \frac{\mathbf{q}_i \cdot \mathbf{k}_j}{\sqrt{d_k}} - \ta{m_h}\,(i - j)"
+  read="the score between query i and key j gets an extra term that depends only on how far apart they are: a learned bias per distance bucket (T5), or a fixed per-head slope times the distance (ALiBi)."
+  terms={[
+    { tex: 'b_{\\text{rel}}, m_h', symbol: 'b_rel, m_h', meaning: 'T5\'s learned bias for a distance bucket (one per bucket and head, shared across layers); ALiBi\'s fixed slope for head h' },
+  ]}
+/>
+
+For a causal model, $i - j \ge 0$ is how many tokens back the key is. T5 uses 32 buckets whose ranges grow logarithmically up to an offset of 128, with every larger offset sharing one (Raffel et al., 2020). The figure and code here realize that description one-directionally, for a causal model: exact distances up to 15, then wider ranges, with the last bucket starting at 113 and taking every larger distance. In T5 itself the scores are not divided by √d_k, and the bias is looked up by bucket, $b_{\text{rel}}(\text{bucket}(i - j))$. ALiBi's slopes form a geometric sequence; with 8 heads they are 1/2, 1/4, …, 1/256 (Press et al., 2021). Shaw et al.'s original version learned a vector for each distance, clipped at 16 in their base model, and added it to the keys inside the score and to the values in the output, rather than a single number to the score.
+
+**Worked example.** A key 100 tokens back falls in bucket 30, and one 127 back in bucket 31, as does everything farther: T5's position bias cannot tell 200 tokens back from 2,000, though later layers can combine nearby offsets to reach farther (Raffel et al., 2020) and content can separate them. Under ALiBi, the same key loses 50 from its score in the steepest of 8 heads (slope 1/2) and 0.39 in the gentlest (1/256). The Minimal code computes these.
+
+<Deeper title="Rotations as a relative encoding">
+
+Rotary position embedding reaches the same goal differently. It leaves the score formula alone and rotates each query and key by an angle proportional to its absolute position; the dot product of two rotated vectors then depends only on their difference in position (<C id="rope" />). It needs no extra term in the score, so fused attention kernels can use it unchanged.
+
+</Deeper>
+
+## What it does in training
+
+- **Better translations, early on:** Shaw et al. measured +1.3 BLEU on WMT 2014 English–German and +0.3 on English–French over absolute positions for their big model (+0.3 and +0.5 for the base model); combining the two gave nothing more.
+- **Longer inputs than training:** ALiBi models trained on 1,024 tokens ran on 2,048 with the perplexity of a sinusoidal model trained on 2,048, while training 11% faster with 11% less memory (Press et al., 2021, at 1.3B parameters).
+- **ALiBi builds in a bias toward recent tokens,** which Press et al. describe as an inductive bias toward recency; it suits language, where nearby tokens matter most. T5's biases are learned, so they need not favour recent tokens, but its shared last bucket limits how precisely a head's bias can point at something far away.
+- **Cost:** a bias added to the score is cheap, but it touches every entry of the score matrix, which a fused kernel must support; Shaw-style vectors added to keys and values need a vector per distance and per entry, which costs more.
+
+## Check yourself
+
+<details>
+<summary>Under T5's buckets, can a head tell a key 130 tokens back from one 500 tokens back?</summary>
+
+Not through the position bias: both fall in the last bucket and get the same bias. Only the content of the keys can separate them.
+</details>
+
+<details>
+<summary>ALiBi has no learned position parameters. Where does a head's preference for near or far tokens come from?</summary>
+
+From its fixed slope. Heads with steep slopes (1/2) are pushed to attend locally; heads with gentle slopes (1/256) can still reach far back. Training chooses how each head uses the range it was given.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def t5_bucket(n, buckets=32, max_distance=128):   # n = how many tokens back (causal)
+    exact = buckets // 2
+    if n < exact:
+        return n
+    v = exact + int(np.log(n / exact) / np.log(max_distance / exact) * (buckets - exact))
+    return min(v, buckets - 1)
+
+print([t5_bucket(n) for n in [0, 5, 15, 16, 50, 100, 127, 128, 200, 2000]])
+# [0, 5, 15, 16, 24, 30, 31, 31, 31, 31]
+
+h = 8
+slopes = 2.0 ** (-8 * np.arange(1, h + 1) / h)    # ALiBi: 1/2, 1/4, ..., 1/256
+print(slopes[0], slopes[-1])                       # 0.5 0.00390625
+print(np.round(slopes * 100, 2))                   # penalty for a key 100 tokens back, per head
+```
+
+The bucketing is a one-directional version of T5's description (Raffel et al., 2020, Section 2.1); ALiBi is a bias added to the scores before the softmax.

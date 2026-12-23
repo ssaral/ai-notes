@@ -1,0 +1,22 @@
+---
+// Two relative-position schemes as functions of the distance between query
+// and key: T5's 32 learned buckets (exact up to 15, logarithmic up to 128,
+// one shared bucket beyond) and ALiBi's fixed linear penalties for 4 of a
+// model's 8 heads.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { t5Bucket, alibiSlopes } from '../../lib/transformer';
+
+const ds = Array.from({ length: 201 }, (_, k) => k);
+const t5 = [{ label: 'T5 bucket index (each bucket has its own learned bias)', color: RUN_COLORS[0], points: ds.map((k) => [k, t5Bucket(k)] as [number, number]) }];
+const lastStart = ds.find((k) => t5Bucket(k) === t5Bucket(10000))!;
+const slopes = alibiSlopes(8);
+const show = [0, 1, 3, 7];
+const alibi = show.map((h, i) => ({ label: `ALiBi head ${h + 1}, slope 1/${Math.round(1 / slopes[h])}`, color: RUN_COLORS[i + 1], points: ds.filter((k) => k <= 64).map((k) => [k, -slopes[h] * k] as [number, number]) }));
+---
+
+<div>
+  <LineChart series={t5} xLabel="distance between query and key (tokens)" yLabel="bucket" xDomain={[0, 200]} yDomain={[0, 32]} xTicks={[0, 16, 64, 128, 200]} yTicks={[0, 8, 16, 24, 31]} width={560} height={220} />
+  <LineChart series={alibi} xLabel="distance between query and key (tokens)" yLabel="added to the score" xDomain={[0, 64]} yDomain={[-32, 0]} xTicks={[0, 16, 32, 48, 64]} yTicks={[-32, -24, -16, -8, 0]} width={560} height={220} />
+  <p class="fig-note">T5-style buckets: distances 100 and 127 fall in buckets {t5Bucket(100)} and {t5Bucket(127)}, and every distance from {lastStart} on shares bucket {t5Bucket(1000)}. ALiBi slopes for 8 heads: 1/2, 1/4, … 1/256.</p>
+</div>
