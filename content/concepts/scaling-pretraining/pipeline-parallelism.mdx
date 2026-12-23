@@ -53,13 +53,13 @@ Where the analogy breaks: training needs a backward pass, which runs the line in
   ]}
 />
 
-Narayanan et al. (2021) write the same bubble as (p − 1)/m relative to the useful work. GPipe runs all forward passes before any backward pass; the 1F1B schedule alternates one forward with one backward once the pipeline is full. Both have the same bubble, but 1F1B holds activations for at most p micro-batches instead of m. An interleaved schedule, with each GPU holding several smaller chunks of layers, divides the bubble by the number of chunks.
+Narayanan et al. (2021) write the same bubble as (n_pp − 1)/n_mb relative to the useful work. GPipe runs all forward passes before any backward pass; the 1F1B schedule alternates one forward with one backward once the pipeline is full. Both have the same bubble, but 1F1B holds activations for at most n_pp micro-batches instead of n_mb. An interleaved schedule, with each GPU holding v smaller chunks of layers, divides the bubble time (n_pp − 1)/n_mb by v, at the cost of v times more communication between stages and a micro-batch count that must be a multiple of n_pp (Narayanan et al., 2021).
 
-**Worked example.** With 4 stages, the idle share is 75% for 1 micro-batch, 43% for 4, 16% for 16 and 4% for 64. With 8 stages and 64 micro-batches, GPipe keeps 64 micro-batches of activations on the first GPU; 1F1B keeps 8.
+**Worked example.** With 4 stages, the idle share is 75% for 1 micro-batch, 43% for 4, 16% for 16 and 4% for 64. With 8 stages and 64 micro-batches, the GPipe schedule without recomputation keeps activations for all 64 micro-batches on the first GPU; 1F1B keeps 8.
 
 <Deeper title="Pipelines in large runs">
 
-GPipe found the bubble negligible once there were at least four times as many micro-batches as stages, and recomputed activations to save memory (Huang et al., 2019). Llama 3 405B used 16 pipeline stages, alongside tensor parallelism of 8 and data parallelism of 64 or 128 (Dubey et al., 2024). DeepSeek-V3 used 16 pipeline stages with its own schedule, DualPipe, which overlaps the forward and backward passes of different micro-batches so communication hides behind computation (DeepSeek-AI, 2024).
+GPipe found the bubble negligible once there were at least four times as many micro-batches as stages, and recomputed activations to save memory (Huang et al., 2019). Llama 3 405B used 16 pipeline stages, alongside tensor parallelism of 8 and data parallelism of 64 or 128 (Dubey et al., 2024). DeepSeek-V3 used 16 pipeline stages with its own schedule, DualPipe, which overlaps computation and communication within pairs of forward and backward chunks and feeds micro-batches from both ends of the pipeline, which shrinks the bubble (DeepSeek-AI, 2024).
 
 </Deeper>
 
@@ -83,7 +83,7 @@ GPipe found the bubble negligible once there were at least four times as many mi
 <details>
 <summary>Why does 1F1B need less activation memory than GPipe, if the bubble is the same?</summary>
 
-1F1B starts each micro-batch's backward pass as soon as possible, freeing its activations, so each stage holds at most p micro-batches at once. GPipe runs all m forward passes first and holds all of them until the backward passes begin.
+1F1B starts each micro-batch's backward pass as soon as possible, freeing its activations, so each stage holds at most n_pp micro-batches at once. GPipe runs all n_mb forward passes first and holds all of them until the backward passes begin.
 </details>
 
 <details>
@@ -108,4 +108,4 @@ p, m = 8, 64
 print(m, min(p, m))                                  # 64 vs 8 micro-batches of activations
 ```
 
-Megatron-LM, DeepSpeed and PyTorch's `torch.distributed.pipelining` provide GPipe, 1F1B and interleaved schedules.
+PyTorch's `torch.distributed.pipelining` provides GPipe, 1F1B and interleaved 1F1B schedules; other frameworks offer subsets (check the version you use).
