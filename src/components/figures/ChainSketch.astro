@@ -1,0 +1,28 @@
+---
+// The chain rule on one input: x = 1 goes through g(x) = x² and then
+// f(u) = sin u. The local slopes g'(1) = 2 and f'(1) = cos 1 multiply.
+const fmt = (v: number) => v.toFixed(3);
+const g1 = 2, f1 = Math.cos(1);
+const boxes = [
+  { x: 40, label: 'x = 1', sub: 'input' },
+  { x: 220, label: 'u = g(x) = x² = 1', sub: "local slope g'(x) = 2x = 2" },
+  { x: 420, label: 'y = f(u) = sin u', sub: `local slope f'(u) = cos u = ${fmt(f1)}` },
+];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 640 170" width="100%" role="img" aria-label="Three boxes in a row, x, then u equals x squared, then y equals sine of u, with the two local slopes multiplied to give the overall slope">
+    <defs><marker id="ch-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker></defs>
+    {boxes.map((b, i) => (
+      <g>
+        <rect x={b.x} y="30" width={i ? 170 : 110} height="40" rx="8" class="fig-node" />
+        <text x={b.x + (i ? 85 : 55)} y="55" text-anchor="middle" class="fig-label">{b.label}</text>
+        <text x={b.x + (i ? 85 : 55)} y="92" text-anchor="middle" class="fig-tick">{b.sub}</text>
+      </g>
+    ))}
+    <path d="M152 50 L216 50" class="fig-edge" marker-end="url(#ch-arrow)" />
+    <path d="M392 50 L416 50" class="fig-edge" marker-end="url(#ch-arrow)" />
+    <text x="320" y="130" text-anchor="middle" class="fig-label">dy/dx = f'(u) · g'(x) = {fmt(f1)} × {g1} = {fmt(f1 * g1)}</text>
+    <text x="320" y="152" text-anchor="middle" class="fig-tick">each step contributes its own slope; the overall slope is their product</text>
+  </svg>
+</div>

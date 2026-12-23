@@ -3,7 +3,7 @@ id: chain-rule
 title: The chain rule
 summary: How to differentiate a function of a function by multiplying the local slopes along the way.
 region: math-toolkit
-status: stub
+status: draft
 requires: [derivatives]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,88 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, mml-book-2020, baydin-2018, rumelhart-1986]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import ChainSketch from '@/components/figures/ChainSketch.astro';
+
+## Why it exists
+
+A neural network is a function of a function of a function: each layer takes the output of the one before. To train it we need the derivative of the loss at the very end with respect to weights near the very beginning. The chain rule says how: multiply the local slopes along the path. It is the whole mathematical content of backpropagation (<C id="backpropagation" />).
+
+## Plain-words intuition
+
+A row of gears. Turn the first by one degree and the second turns by twice as much; the second drives a third that turns by half of that. How far does the third gear turn for one degree of the first? Multiply the ratios: 2 × ½ = 1. Each gear only needs to know its own ratio.
+
+Where the analogy breaks: gear ratios are fixed. A function's local slope depends on where you are, so each slope must be evaluated at the value that actually flowed through that step, which is why backpropagation stores the forward pass's intermediate values.
+
+## Picture
+
+<Figure kind="sketch" caption="The chain rule for one input. x = 1 goes through g(x) = x² and then f(u) = sin u. The first step's local slope is 2, the second's is cos 1 ≈ 0.540; the overall slope is their product, about 1.081.">
+  <ChainSketch />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\frac{d}{dx}\,\ta{f}(\tb{g}(x)) = \tc{f'}(\tb{g}(x)) \cdot \tc{g'}(x)"
+  read="the slope of a function of a function is the outer function's slope, taken at the inner value, times the inner function's slope."
+  terms={[
+    { tex: 'f', symbol: 'f_fn, g_fn, f′', meaning: 'the outer function' },
+    { tex: 'g', symbol: 'f_fn, g_fn, f′', meaning: 'the inner function' },
+    { tex: "f', g'", symbol: 'f_fn, g_fn, f′', meaning: 'their derivatives; the outer one is evaluated at g(x), not at x' },
+  ]}
+/>
+
+For a longer chain, the slopes multiply all the way along. With many inputs and outputs, each local slope becomes a Jacobian matrix and the product becomes a matrix product (<C id="jacobian-hessian" />). Evaluating that product from the output end backwards, so that each step multiplies a vector rather than a matrix, is reverse-mode automatic differentiation, of which backpropagation is a special case (Baydin et al., 2018).
+
+**Worked example.** In the code below, the chain rule gives 1.080605 for the slope of $\sin(x^2)$ at $x = 1$, matching a finite difference to six decimals. Through 20 sigmoid layers, each with a local slope of at most 0.25, the product of slopes is $1.14 \times 10^{-13}$, against $0.25^{20} = 9.09 \times 10^{-13}$: long chains of small slopes make gradients vanish.
+
+## What it does in training
+
+- **It is backpropagation.** The backward pass multiplies the error signal by each layer's local derivative, from the loss back to the input, reusing the values saved in the forward pass (<C id="computational-graph" />).
+- **Products of many slopes vanish or explode.** If the local slopes are mostly below 1 the product shrinks exponentially with depth; if above 1, it grows. Activation choice, initialization, normalization and residual connections are all ways of keeping the product near 1 (<C id="vanishing-exploding-gradients" />, <C id="residual-connections" />).
+- **It works through anything differentiable.** Attention, normalization, the softmax: as long as each step has a local derivative, the gradient flows through it (<C id="automatic-differentiation" />).
+
+## Check yourself
+
+<details>
+<summary>What is the derivative of e^(3x) at x = 0?</summary>
+
+The outer slope e^u is e⁰ = 1 at u = 0, the inner slope of 3x is 3: the derivative is 3.
+</details>
+
+<details>
+<summary>A ReLU layer passes a positive input unchanged and zeroes a negative one. What local slope does it contribute to the chain for a unit whose input was negative?</summary>
+
+Zero: no gradient flows back through that unit for that example, whatever happens after it.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+g = lambda x: x ** 2
+f = np.sin
+x = 1.0
+u = g(x)
+slope = np.cos(u) * 2 * x                        # f'(g(x)) * g'(x)
+h = 1e-6
+print('chain rule', round(slope, 6), ' finite difference', round((f(g(x + h)) - f(g(x - h))) / (2 * h), 6))
+
+# A deep chain: 20 sigmoid layers, each with slope at most 0.25
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+z, total = 0.5, 1.0
+for _ in range(20):
+    s = sigmoid(z)
+    total *= s * (1 - s)                         # multiply in this layer's local slope
+    z = s
+print(f'slope through 20 sigmoid layers: {total:.2e}  (0.25^20 = {0.25 ** 20:.2e})')
+# chain rule 1.080605  finite difference 1.080605
+# slope through 20 sigmoid layers: 1.14e-13  (0.25^20 = 9.09e-13)
+```
