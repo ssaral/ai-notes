@@ -3,7 +3,7 @@ id: epochs-and-data-repetition
 title: Epochs and data repetition
 summary: How many times to show the model the same data, and what repeating it costs.
 region: training-dynamics
-status: stub
+status: draft
 requires: [training-loop, overfitting-underfitting]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,120 @@ alternative_to: []
 tension: [data-repetition]
 threads: []
 aliases: []
-sources: []
+sources: [muennighoff-2023-data-constrained, hernandez-2022-repeated-data, xue-2023-token-crisis, brown-2020-gpt3, hoffmann-2022]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import EffectiveData from '@/components/figures/EffectiveData.astro';
+import Gpt3Sources from '@/components/figures/Gpt3Sources.astro';
+
+## Why it exists
+
+An epoch is one full pass over the training data. Classic supervised learning runs for many of them: the dataset is small, and each pass teaches the model a little more, until the validation loss says to stop (<C id="early-stopping" />). Language-model pretraining grew up the other way: the web was so large that a run saw most of its text once, and compute-optimal recipes assume no repetition at all (<C id="compute-optimal-training" />). As models grow faster than the supply of good text, the question comes back: how much is a second, fourth or sixteenth pass over the same data worth, compared with new data? Muennighoff et al. (2023) measured it, and gave a formula.
+
+## Plain-words intuition
+
+Rereading a textbook. The second read teaches you nearly as much as the first: you missed most of it the first time. The fifth read teaches less, and by the twentieth you are mostly memorizing page layouts. Reading a different book would have taught you more, if you had one.
+
+Where the analogy breaks: a model can also be harmed by rereading. Repeated text can be memorized word for word, which uses up capacity and, if one small slice is repeated far more than the rest, can make the model worse overall.
+
+## Picture
+
+<Figure kind="computed" caption="Effective data against epochs, from Muennighoff et al.'s (2023) fitted formula (Equation 5, with their constant R*_D = 15.39), in units of the unique data: a fit, not measurements. The dashed line is what the epochs would be worth if each repeated token were as good as a new one.">
+  <EffectiveData />
+</Figure>
+
+Real data mixtures already repeat some sources and not others. GPT-3 saw its filtered Common Crawl less than half a time but its Wikipedia text more than three times (Brown et al., 2020):
+
+<Figure kind="data" caption="GPT-3's training mix (Brown et al., 2020, Table 2.2): tokens available in each source and how many times each was seen during 300 billion training tokens. Sources judged higher quality were repeated; the large crawl and Books2 were seen less than once.">
+  <Gpt3Sources />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{D'} = \tb{U_D} + \tb{U_D}\,\tc{R^*_D}\left(1 - e^{-\td{R_D}/\tc{R^*_D}}\right)"
+  read="the unique data counts in full; the repeats add value that grows ever more slowly and can never exceed R* more passes' worth."
+  terms={[
+    { tex: "D'", symbol: 'D', meaning: 'effective data: how many tokens of fresh data the run is worth' },
+    { tex: 'U_D', symbol: 'U_D', meaning: 'the unique tokens available' },
+    { tex: 'R^*_D', symbol: 'R*_D', meaning: 'the fitted constant, 15.39 in their experiments' },
+    { tex: 'R_D', symbol: 'R_D', meaning: 'repetitions beyond the first pass: epochs minus one' },
+  ]}
+/>
+
+Each extra pass is worth $e^{-1/15.39} \approx 0.94$ times the one before. Muennighoff et al. fitted this on models up to 9 billion parameters trained on up to 900 billion tokens, and found that up to about 4 epochs repeated data was nearly as good as new.
+
+**Worked example.** By the formula (code below), 2 epochs are worth 1.97 epochs of fresh data, 4 are worth 3.73, 8 are worth 6.62 and 16 are worth 10.58. The 16th pass alone is worth 0.39 of a fresh one and the 40th 0.08. In the small supervised task in the same code (80 examples, 60 features), validation error is lowest at epoch 34 (0.527); after 2,000 epochs the training error is 0.069 and the validation error has risen to 0.995.
+
+## What it does in training
+
+- **Small supervised datasets: many epochs, stopped by validation.** There the question is not whether to repeat but when to stop, and a held-out set answers it (<C id="overfitting-underfitting" />).
+- **Pretraining: about one pass, with exceptions.** Large web crawls are seen at most about once, while small, high-quality sources are repeated several times to raise their weight in the mix (<C id="data-mixtures" />).
+- **When unique data runs short, a few epochs are cheap.** Muennighoff et al. found it better to spend extra compute on more epochs than on a bigger model, up to the point where repeats stop paying.
+- **Repeating a small slice many times is harmful.** Hernandez et al. (2022) repeated 0.1% of the data 100 times, while the other 90% of tokens stayed unique, and an 800M-parameter model fell to the performance of a 400M one. This is one reason to remove near-duplicates (<C id="deduplication" />).
+- **Many epochs can diverge or overfit.** In Muennighoff et al.'s study, models trained for 44 epochs failed, their loss rising midway through training, and Xue et al. (2023) found that repeating pretraining data for more epochs led to overfitting and worse models.
+
+## Reality check
+
+<RealityCheckNote id="data-repetition">
+Never repeating data is not the rule. A few epochs over the same text cost little compared with fresh text; the value of each repeat then falls off, and a small slice repeated many times can do real harm.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>You have 100 billion unique tokens and budget for 400 billion. By Muennighoff et al.'s fit, how much fresh data is that worth?</summary>
+
+Four epochs, worth about 3.73 epochs of fresh data: about 373 billion tokens' worth, so repetition costs only about 7%.
+</details>
+
+<details>
+<summary>Why does the formula level off rather than keep rising slowly?</summary>
+
+Each repeat is worth a fixed fraction (about 0.94) of the one before it, so the repeats form a geometric series that sums to at most R* passes' worth, about 15.4, however many are run.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+# 1. Muennighoff et al. (2023): the effective data after some epochs over U unique tokens.
+R_star = 15.39
+def effective(epochs):                               # in units of the unique data U
+    R = epochs - 1                                   # repetitions beyond the first pass
+    return 1 + R_star * (1 - np.exp(-R / R_star))
+
+print('each repeat is worth', round(np.exp(-1 / R_star), 3), 'of the one before')
+for e in (1, 2, 4, 8, 16, 40):
+    worth = effective(e) - effective(e - 1) if e > 1 else 1.0
+    print(f'{e:>3} epochs: effective data {effective(e):5.2f} U, the last epoch worth {worth:.2f} of fresh data')
+
+# 2. A small supervised task: many epochs, with a validation set to say when to stop.
+rng = np.random.default_rng(1)
+n, d = 80, 60
+w_true = rng.normal(size=d) / np.sqrt(d)
+X, Xv = rng.normal(size=(n, d)), rng.normal(size=(1000, d))
+y, yv = X @ w_true + 0.5 * rng.normal(size=n), Xv @ w_true + 0.5 * rng.normal(size=1000)
+w, best = np.zeros(d), (np.inf, 0)
+for epoch in range(1, 2001):                        # full-batch gradient descent: one step per epoch
+    w -= 0.05 * X.T @ (X @ w - y) / n
+    val = np.mean((Xv @ w - yv) ** 2)
+    best = min(best, (val, epoch))
+print('best validation MSE', round(best[0], 3), 'at epoch', best[1])
+print('after 2,000 epochs: train MSE', round(np.mean((X @ w - y) ** 2), 3), 'validation MSE', round(val, 3))
+# each repeat is worth 0.937 of the one before
+#   1 epochs: effective data  1.00 U, the last epoch worth 1.00 of fresh data
+#   2 epochs: effective data  1.97 U, the last epoch worth 0.97 of fresh data
+#   4 epochs: effective data  3.73 U, the last epoch worth 0.85 of fresh data
+#   8 epochs: effective data  6.62 U, the last epoch worth 0.66 of fresh data
+#  16 epochs: effective data 10.58 U, the last epoch worth 0.39 of fresh data
+#  40 epochs: effective data 15.17 U, the last epoch worth 0.08 of fresh data
+# best validation MSE 0.527 at epoch 34
+# after 2,000 epochs: train MSE 0.069 validation MSE 0.995
+```
