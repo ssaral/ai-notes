@@ -59,7 +59,7 @@
   authors: Christopher J. Shallue, Jaehoon Lee, Joseph Antognini, Jascha Sohl-Dickstein, Roy Frostig, George E. Dahl
   year: 2018
   url: https://arxiv.org/abs/1811.03600
-  note: Large measurements of steps needed against batch size; the relationship varies widely across models and data.
+  note: Large measurements of steps needed against batch size; the relationship varies widely across models and data. Section 4.7 — the best effective learning rate (with momentum tuned too) tended to rise with batch size but did not always follow a linear or square-root rule, and sometimes fell at large batches; earlier disagreements are traced to tuning and compute budgets.
 - id: zhang-2019-nqm
   title: "Which Algorithmic Choices Matter at Which Batch Sizes? Insights From a Noisy Quadratic Model"
   authors: Guodong Zhang, Lala Li, Zachary Nado, James Martens, Sushant Sachdeva, George E. Dahl, Christopher J. Shallue, Roger Grosse
@@ -71,7 +71,7 @@
   authors: Priya Goyal, Piotr Dollár, Ross Girshick, Pieter Noordhuis, Lukasz Wesolowski, Aapo Kyrola, Andrew Tulloch, Yangqing Jia, Kaiming He
   year: 2017
   url: https://arxiv.org/abs/1706.02677
-  note: The linear learning-rate scaling rule and warmup, at minibatches of up to 8,192 images.
+  note: The linear learning-rate scaling rule and warmup, at minibatches of up to 8,192 images; beyond about 8K, accuracy fell (Section 2.1, Figure 1).
 - id: keskar-2017
   title: "On Large-Batch Training for Deep Learning: Generalization Gap and Sharp Minima"
   authors: Nitish Shirish Keskar, Dheevatsa Mudigere, Jorge Nocedal, Mikhail Smelyanskiy, Ping Tak Peter Tang
@@ -274,7 +274,7 @@
   authors: Niklas Muennighoff, Alexander M. Rush, Boaz Barak, Teven Le Scao, Aleksandra Piktus, Nouamane Tazi, Sampo Pyysalo, Thomas Wolf, Colin Raffel
   year: 2023
   url: https://arxiv.org/abs/2305.16264
-  note: In runs up to 900B tokens and 9B parameters, up to 4 epochs of repeated data change the loss negligibly compared with unique data; with more repetition the value of extra compute eventually decays to zero.
+  note: In runs up to 900B tokens and 9B parameters, up to 4 epochs of repeated data change the loss negligibly compared with unique data; with more repetition the value of extra compute eventually decays to zero. Equation 5 gives effective data D' = U_D + U_D·R*_D·(1 − exp(−R_D/R*_D)), with R_D = epochs − 1 and fitted R*_D ≈ 15.39 (R*_N ≈ 5.31), read as a half-life of about 16 epochs; Section 6 reports that a 44-epoch run diverged; with limited data, extra compute should go to more epochs faster than to more parameters.
 - id: dodge-2021-c4
   title: "Documenting Large Webtext Corpora: A Case Study on the Colossal Clean Crawled Corpus"
   authors: Jesse Dodge, Maarten Sap, Ana Marasović, William Agnew, Gabriel Ilharco, Dirk Groeneveld, Margaret Mitchell, Matt Gardner
@@ -550,6 +550,69 @@
   year: 2024
   url: https://openai.com/index/introducing-swe-bench-verified/
   note: A human-validated subset of 500 SWE-bench instances, released with the SWE-bench authors on 13 August 2024, in which annotators checked that problem statements are clear, tests are correct and tasks are solvable.
+- id: belkin-2019-double-descent
+  title: Reconciling modern machine-learning practice and the classical bias-variance trade-off
+  authors: Mikhail Belkin, Daniel Hsu, Siyuan Ma, Soumik Mandal
+  year: 2019
+  venue: PNAS (2019)
+  url: https://arxiv.org/abs/1812.11118
+  note: Names the double-descent curve; past the interpolation threshold, more capacity lowers test error again, shown across a range of models and datasets.
+- id: nakkiran-2019-deep-double-descent
+  title: "Deep Double Descent: Where Bigger Models and More Data Hurt"
+  authors: Preetum Nakkiran, Gal Kaplun, Yamini Bansal, Tristan Yang, Boaz Barak, Ilya Sutskever
+  year: 2019
+  url: https://arxiv.org/abs/1912.02292
+  note: Model-wise and epoch-wise double descent in modern deep networks, unified by effective model complexity; identifies regimes where even quadrupling the training data hurts.
+- id: nakkiran-2020-optimal-regularization
+  title: Optimal Regularization Can Mitigate Double Descent
+  authors: Preetum Nakkiran, Prayaag Venkat, Sham Kakade, Tengyu Ma
+  year: 2020
+  url: https://arxiv.org/abs/2003.01897
+  note: Proves that optimally tuned L2 regularization makes test error monotone in sample size and model size for some linear regression models with isotropic data, and shows empirically that it mitigates double descent in more general models, neural networks included.
+- id: hernandez-2022-repeated-data
+  title: Scaling Laws and Interpretability of Learning from Repeated Data
+  authors: Danny Hernandez, Tom Brown, Tom Conerly, Nova DasSarma, Dawn Drain, Sheer El-Showk, Nelson Elhage, Zac Hatfield-Dodds, Tom Henighan, Tristan Hume, Scott Johnston, Ben Mann, Chris Olah, Catherine Olsson, Dario Amodei, Nicholas Joseph, Jared Kaplan, Sam McCandlish
+  year: 2022
+  url: https://arxiv.org/abs/2205.10487
+  note: Repeating 0.1% of the training data 100 times (the other 90% of tokens unique) degrades an 800M-parameter model to the performance of a 400M one; a double-descent-like peak, and damage to copying and induction heads.
+- id: xue-2023-token-crisis
+  title: "To Repeat or Not To Repeat: Insights from Scaling LLM under Token-Crisis"
+  authors: Fuzhao Xue, Yao Fu, Wangchunshu Zhou, Zangwei Zheng, Yang You
+  year: 2023
+  url: https://arxiv.org/abs/2305.13230
+  note: Repeating pretraining data for more epochs leads to overfitting and degradation; of common regularizers only dropout helps markedly, and it needs careful tuning as models grow.
+- id: srivastava-2014-dropout
+  title: "Dropout: A Simple Way to Prevent Neural Networks from Overfitting"
+  authors: Nitish Srivastava, Geoffrey Hinton, Alex Krizhevsky, Ilya Sutskever, Ruslan Salakhutdinov
+  year: 2014
+  venue: JMLR 15(56)
+  url: https://jmlr.org/papers/v15/srivastava14a.html
+  note: Dropout randomly removes units during training, preventing co-adaptation and approximating an average over many thinned networks; it significantly reduces overfitting in vision, speech, document classification and computational biology.
+- id: liu-2025-drop-dropout
+  title: Drop Dropout on Single-Epoch Language Model Pretraining
+  authors: Houjun Liu, John Bauer, Christopher D. Manning
+  year: 2025
+  venue: Findings of ACL 2025
+  url: https://arxiv.org/abs/2505.24788
+  note: In single-epoch pretraining of BERT-base and Pythia 160M and 1.4B, models trained without dropout do better on language-modeling loss, BLiMP, SQuAD and MNLI; early dropout also hurts; notes that LLaMA reports no dropout use.
+- id: malladi-2022-sde-scaling
+  title: On the SDEs and Scaling Rules for Adaptive Gradient Algorithms
+  authors: Sadhika Malladi, Kaifeng Lyu, Abhishek Panigrahi, Sanjeev Arora
+  year: 2022
+  url: https://arxiv.org/abs/2205.10287
+  note: Derives a square-root scaling rule for RMSprop and Adam when the batch size grows by κ (Definition 5.2), with learning rate times √κ, 1 − β₁ and 1 − β₂ times κ, and ε adjusted too; validated in vision and language settings.
+- id: krizhevsky-2014-weird-trick
+  title: One weird trick for parallelizing convolutional neural networks
+  authors: Alex Krizhevsky
+  year: 2014
+  url: https://arxiv.org/abs/1404.5997
+  note: Theory suggests multiplying the learning rate by the square root of k when the batch grows k-fold; in practice multiplying by k worked best, up to the batch sizes tried, and a footnote expects that heuristic to break down at larger batches.
+- id: deepseek-2024-llm
+  title: "DeepSeek LLM: Scaling Open-Source Language Models with Longtermism"
+  authors: DeepSeek-AI
+  year: 2024
+  url: https://arxiv.org/abs/2401.02954
+  note: Fits the best batch size and learning rate as power laws of compute (B_opt = 0.2920·C^0.3271, η_opt = 0.3118·C^−0.1250, on budgets 1e17 to 2e19 FLOPs); near-optimal settings form a broad band.
 - id: sennrich-2016
   title: Neural Machine Translation of Rare Words with Subword Units
   authors: Rico Sennrich, Barry Haddow, Alexandra Birch

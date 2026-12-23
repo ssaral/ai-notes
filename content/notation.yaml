@@ -97,6 +97,11 @@
   meaning: weights of a linear model
   shape: vector, [d]
   introduced_in: linear-regression
+- symbol: p_drop
+  latex: p_{\text{drop}}
+  meaning: the dropout rate, the probability that a unit (or input) is zeroed in a training step
+  shape: scalar in [0, 1)
+  introduced_in: dropout
 - symbol: b
   latex: b
   meaning: bias (intercept) of a linear model; b₁, b₂ for the layers of a network
