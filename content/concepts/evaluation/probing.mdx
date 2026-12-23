@@ -55,13 +55,13 @@ A linear probe is logistic regression on activations (<C id="logistic-regression
 
 Hewitt and Liang (2019) added control tasks: give each word type a random label, which only memorization can learn, and report selectivity, the probe's accuracy on the real task minus its accuracy on the control.
 
-**Worked example.** In the code below, synthetic activations for 200 word types encode a property linearly. A linear probe scores 0.865 on the property and 0.71 on the control task: selectivity 0.155. A wide nonlinear probe scores higher on both, 0.962 and 0.909, so its selectivity drops to 0.053: most of its extra accuracy is memorization.
+**Worked example.** In the code below, synthetic activations for 200 word types encode a property linearly. A linear probe scores 0.865 on the property and 0.71 on the control task: selectivity 0.155. A probe with 512 fixed random ReLU features (only its readout is trained) scores higher on both, 0.962 and 0.909, so its selectivity drops to 0.053: most of what it gains, it also gains on the control task, which it can only fit by memorizing word types.
 
 ## What it is used for
 
 - **Mapping where information lives.** Probing each layer shows where a property becomes easy to read, which guides where to look for mechanisms (<C id="mechanistic-interpretability" />).
-- **World models.** Li et al. (2023) trained a GPT only to predict legal Othello moves and found an emergent nonlinear representation of the board state; editing it changed the model's predictions, which is stronger evidence than probe accuracy alone.
-- **Keeping probes honest.** Prefer simple probes and report selectivity; Hewitt and Liang found dropout, often used to limit probe complexity, does not make MLP probes more selective.
+- **World models.** Li et al. (2023) trained a GPT only to predict legal Othello moves and found an emergent nonlinear representation of the board state (linear probes did poorly; two-layer MLP probes succeeded); editing it changed the model's predictions, which is stronger evidence than probe accuracy alone.
+- **Keeping probes honest.** Prefer simple probes and report selectivity; Hewitt and Liang found dropout, often used to limit probe complexity, does not make MLP probes more selective, while limiting the hidden size or the training data does.
 - **Probes as detectors.** A probe on activations can flag properties of an input or of the model's state at run time, cheaply, without reading the output.
 
 <Deeper title="Present is not the same as used">

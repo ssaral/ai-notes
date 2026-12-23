@@ -26,7 +26,7 @@ import InductionCopy from '@/widgets/InductionCopy';
 
 ## Why it exists
 
-Language models get better at predicting a token the further into a document they are, because earlier text tells them what to expect (<C id="in-context-learning" />). Induction heads are the best-understood mechanism behind part of that. Studying small attention-only transformers, Elhage et al. (2021) found heads that search the context for earlier occurrences of the current token and, when they find one, look at the token that came next and copy it. Olsson et al. (2022) then argued that induction heads might be the mechanism for most in-context learning in large transformers, as preliminary and partly indirect evidence.
+Language models get better at predicting a token the further into a document they are, because earlier text tells them what to expect (<C id="in-context-learning" />). Induction heads are the best-understood mechanism behind part of that. Studying small attention-only transformers, Elhage et al. (2021) found heads that search the context for earlier occurrences of the current token and, when they find one, look at the token that came next and copy it. Olsson et al. (2022) then presented preliminary, largely indirect evidence for the hypothesis that induction heads might be the mechanism for most in-context learning in large transformers.
 
 ## Plain-words intuition
 
@@ -52,7 +52,7 @@ The rule the circuit implements, for the token at position t:
   ]}
 />
 
-In attention terms, the induction head's query asks for "a position whose previous token was x_t", which only works because the previous-token head wrote that information into each position first (<C id="query-key-value" />). That is why the circuit needs at least two layers; Elhage et al. (2021) found one-layer attention-only models cannot form it.
+In attention terms, the induction head's query asks for "a position whose previous token was x_t", which only works because the previous-token head wrote that information into each position first (<C id="query-key-value" />). That is why the circuit needs at least two layers: in the standard architecture, Elhage et al. (2021) saw induction heads only in models with two or more attention layers.
 
 **Worked example.** In the code below, ten distinct random tokens are followed by the same ten again. The rule predicts none of the next tokens correctly on the first pass and all 9 on the repeat.
 
@@ -67,12 +67,12 @@ In attention terms, the induction head's query asks for "a position whose previo
 </WidgetFrame>
 
 - **A phase change you can see in the loss.** Olsson et al. (2022) found induction heads form at precisely the point where in-context learning sharply improves, visible as a bump in the training loss; they give six lines of evidence, causal for small attention-only models and correlational for larger ones with MLPs.
-- **Beyond literal copying.** Variants of the same circuit complete fuzzier patterns, such as translations or similar-looking tokens, which is how a simple copy rule may support more general in-context learning.
+- **Beyond literal copying.** Variants of the same circuit complete fuzzier patterns, such as translations or tokens similar in meaning; Olsson et al. report heads that behave like this but could not yet show the mechanism directly, so how far a simple copy rule supports more general in-context learning is open.
 - **A test case for interpretability.** Because the mechanism is simple and checkable, it is used to test interpretability tools and to study how circuits form during training (<C id="mechanistic-interpretability" />).
 
 <Deeper title="Why the loss bump is evidence">
 
-If one circuit forms at one moment and is responsible for a capability, the capability should jump at that moment too. Olsson et al. measured in-context learning as how much lower the loss is late in the context than early, and found it rose sharply exactly when induction heads appeared, across models of many sizes; changing the architecture to make induction heads easier to form moved the bump earlier. That timing is one of their six lines of evidence.
+If one circuit forms at one moment and is responsible for a capability, the capability should jump at that moment too. Olsson et al. measured in-context learning as how much lower the loss is late in the context than early, and found it rose sharply exactly when induction heads appeared, across models of many sizes; changing the architecture to make induction heads easier to form moved the bump earlier. The timing is their first line of evidence; moving the bump by changing the architecture is a second, interventional one.
 
 </Deeper>
 
@@ -110,4 +110,4 @@ print(" ".join(tokens))                                 # N V L J E A X F Y B N 
 print(sum(right[:10]), "of 10 on the first pass,", sum(right[10:]), "of 9 on the repeat")   # 0 and 9
 ```
 
-In TransformerLens, the standard check for induction heads runs the model on a repeated random sequence and measures each head's attention from each token to the one after its earlier copy.
+A common check for induction heads, used in Olsson et al. (2022), runs the model on a repeated random sequence and measures each head's attention from each token to the one after its earlier copy.

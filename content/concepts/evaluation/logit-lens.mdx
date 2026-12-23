@@ -24,7 +24,7 @@ import LogitLensSketch from '@/components/figures/LogitLensSketch.astro';
 
 ## Why it exists
 
-In a transformer every layer adds its output to the residual stream, and only the last one is turned into next-token probabilities (<C id="residual-stream" />, <C id="output-logits" />). But nothing stops you from applying that final readout early. The logit lens does exactly that: take the residual stream after layer ℓ, apply the model's final normalization and unembedding, and see which tokens it would predict if it had to stop there. The blog post that introduced it found that for GPT-2 the resulting distributions make intuitive sense: early guesses are shallow, a good guess forms around the middle layers, and later layers refine it (nostalgebraist, 2020).
+In a transformer every layer adds its output to the residual stream, and only the last one is turned into next-token probabilities (<C id="residual-stream" />, <C id="output-logits" />). But nothing stops you from applying that final readout early. The logit lens does exactly that: take the residual stream after layer ℓ, normalize it as the final layer norm does and apply the unembedding (common implementations use the full final layer norm), and see which tokens it would predict if it had to stop there. The blog post that introduced it found that for GPT-2 the resulting distributions make intuitive sense: early guesses are shallow, a good guess forms around the middle layers, and later layers refine it (nostalgebraist, 2020).
 
 ## Plain-words intuition
 
@@ -57,13 +57,13 @@ Because layers add to the stream rather than replace it, the decoded distributio
 ## What it is used for
 
 - **A cheap first look.** One matrix multiply per layer, no training: it shows at which depth a prediction becomes available, and which plausible alternatives are considered on the way.
-- **Its known weakness.** The logit lens is often brittle: on some models the intermediate layers do not decode well with the final unembedding. Belrose et al. (2023) train an affine translator per layer, the tuned lens, which they found more predictive, reliable and unbiased on models up to 20B parameters.
-- **Beyond inspection.** The trajectory of tuned-lens predictions across layers detected malicious inputs with high accuracy in Belrose et al.'s experiments.
-- **A bridge to circuits.** Decoding what each head or MLP writes, with the same unembedding, is a way to see which component promotes which token (<C id="mechanistic-interpretability" />, Elhage et al., 2021).
+- **Its known weakness.** The logit lens is often brittle: on some models (GPT-Neo, BLOOM, OPT) the intermediate layers do not decode well with the final unembedding; it works reasonably on GPT-2. Belrose et al. (2023) train an affine translator per layer, the tuned lens, which they found more predictive, reliable and unbiased on models up to 20B parameters.
+- **Beyond inspection.** The trajectory of tuned-lens predictions across layers detected prompt-injected inputs to Pythia 12B on most of the tasks Belrose et al. tested (near-perfect on five of nine, weaker on two), though a simple baseline on middle-layer representations did about as well.
+- **A bridge to circuits.** Decoding what each head writes through the unembedding is a way to see which component promotes which token (<C id="mechanistic-interpretability" />; Elhage et al., 2021, in attention-only models; the same works for MLP outputs).
 
 <Deeper title="Why it works at all">
 
-The residual stream is a sum: embedding plus every layer's output. The final layers usually make small, targeted changes to it, so the stream after a middle layer is often already close to the final one in the directions the unembedding reads. When a model's layers change the stream's basis more drastically, the plain logit lens fails, and a learned per-layer translation such as the tuned lens is needed.
+The residual stream is a sum: embedding plus every layer's output. Each layer usually changes the stream only a little (Belrose et al. found deleting a single layer barely changes perplexity, though the final layer can change it sharply), so the stream after a middle layer is often already close to the final one in the directions the unembedding reads. When a model's layers change the stream's basis more drastically, the plain logit lens fails, and a learned per-layer translation such as the tuned lens is needed.
 
 </Deeper>
 
@@ -98,7 +98,7 @@ h = 0.1 * rng.normal(size=d)                            # residual stream after 
 writes = [0.6 * W_U[0], 1.5 * W_U[1], 1.2 * W_U[3], 1.5 * W_U[3]]   # what each toy layer adds
 for layer, w in enumerate(writes, 1):
     h = h + w                                           # each layer adds to the stream
-    logits = W_U @ layer_norm(h) / np.sqrt(d)           # the logit lens: unembed early
+    logits = W_U @ layer_norm(h) / np.sqrt(d)           # the logit lens: unembed early (1/sqrt(d) keeps the toy's logits moderate; not part of the lens)
     p = np.exp(logits - logits.max()); p /= p.sum()
     print(layer, vocab[int(p.argmax())], round(float(p.max()), 2))   # the / city / Paris / Paris
 ```

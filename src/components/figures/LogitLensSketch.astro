@@ -18,8 +18,8 @@ const layers = [0, 1, 2, 3, 4, 5];
           <circle cx={x} cy="150" r="7" fill="#4e79a7" />
           <text x={x} y="170" text-anchor="middle" class="fig-tick">h_{l + 1}</text>
           <line x1={x} y1="142" x2={x} y2="84" class="fig-edge" marker-end="url(#ll-arrow)" />
-          <rect x={x - 38} y="44" width="76" height="38" rx="6" class="fig-node" />
-          <text x={x} y="60" text-anchor="middle" class="fig-tick">W_U · LN(h)</text>
+          <rect x={x - 44} y="44" width="88" height="38" rx="6" class="fig-node" />
+          <text x={x} y="60" text-anchor="middle" class="fig-tick" style="font-size:10px">W_U · LN(h_{l + 1})</text>
           <text x={x} y="75" text-anchor="middle" class="fig-tick">top tokens</text>
         </g>
       );
