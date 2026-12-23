@@ -3,7 +3,7 @@ id: layer-normalization
 title: Layer normalization
 summary: Normalize across the features of each example instead of across the batch.
 region: neural-networks
-status: stub
+status: draft
 requires: [batch-normalization]
 fixes:
 - node: batch-normalization
@@ -13,6 +13,93 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [normalization]
-aliases: []
-sources: []
+aliases: [layernorm, layer-norm]
+sources: [ba-2016, vaswani-2017, radford-2019, xiong-2020]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import NormAxes from '@/components/figures/NormAxes.astro';
+
+## Why it exists
+
+<C id="batch-normalization" /> rescales each feature using its mean and variance over the examples in a batch. That ties every example's output to the others in its batch, behaves differently at training and test time, and has no clean answer for recurrent networks or sequences of different lengths. Ba et al. (2016) normalized in the other direction: each example on its own, across its features. The statistics come from a single example, so training and test compute exactly the same thing, at any batch size. Transformers use it, or its simplification RMSNorm, in every block.
+
+## Plain-words intuition
+
+Grading each student's answers on that student's own curve: subtract their average, divide by their spread. The pattern of what they did well and badly survives, while how loud or quiet they are overall is taken out. Batch normalization instead grades each question across the whole class.
+
+Where the analogy breaks: after the curve, the model gets two learned knobs per feature, a gain and a shift, so it can undo the normalization where a particular scale or offset is useful. The normalization fixes the starting point, not the final scale.
+
+## Picture
+
+<Figure kind="sketch" caption="Which numbers are averaged. Batch normalization takes one feature across the batch (a column); layer normalization takes one example across its features (a row), so it never looks at other examples.">
+  <NormAxes />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\mathrm{LN}(x) = \tb{w_{\text{ln}}} \odot \frac{x - \ta{\mu_x}}{\sqrt{\ta{\sigma_x}^{2} + \epsilon}} + \tb{b_{\text{ln}}}, \qquad \ta{\mu_x} = \frac{1}{d}\sum_{j=1}^{d} x_j, \quad \ta{\sigma_x}^2 = \frac{1}{d}\sum_{j=1}^{d} (x_j - \ta{\mu_x})^2"
+  read="subtract the mean of this token's features, divide by their standard deviation, then apply a learned gain and shift per feature."
+  terms={[
+    { tex: '\\mu_x, \\sigma_x', symbol: 'μ_x, σ_x', meaning: 'the mean and standard deviation over the d features of this one token' },
+    { tex: 'w_{\\text{ln}}, b_{\\text{ln}}', symbol: 'w_ln, b_ln', meaning: 'a learned gain and shift for each feature, starting at 1 and 0' },
+  ]}
+/>
+
+$\epsilon$ is a small constant, often $10^{-5}$, that keeps the division safe when all features are equal. Right after the normalization (before the gain and shift) every token's features have mean 0 and variance 1, as long as their variance was well above ε.
+
+**Worked example.** The features (3.2, 2.1, 4.0, 2.6, 3.5, 1.8, 2.9, 3.9) have mean 3.0 and standard deviation 0.75. Normalized, they become (0.27, −1.20, 1.33, …), with mean 0 and variance 1. Multiplying the input by 10 changes nothing: the output is the same to rounding. The Minimal code checks both.
+
+<Deeper title="Where it sits: before or after the residual addition">
+
+The original transformer applied it after each residual addition, $\mathrm{LN}(x + \mathrm{Sublayer}(x))$ (Vaswani et al., 2017). GPT-2, unlike GPT-1, put it at the input of each block and added one more at the end, $x + \mathrm{Sublayer}(\mathrm{LN}(x))$ (Radford et al., 2019). Xiong et al. (2020) showed why that helps: with the norm after the addition, gradients near the output are large at initialization and a learning-rate warmup is needed; with it before, training is stable and can skip warmup (<C id="residual-stream" />, <C id="learning-rate-warmup" />).
+
+</Deeper>
+
+## What it does in training
+
+- **Same behaviour in training and at inference,** with no running averages to keep and nothing that depends on the batch, which is what makes it suit sequence models (Ba et al., 2016).
+- **It keeps each block's input at a fixed scale.** In a pre-norm transformer, each block reads a normalized copy of the residual stream, so it sees inputs of the same size however large the stream has grown.
+- **It costs memory traffic, not much arithmetic:** computing a mean and a variance over d numbers per token. Simpler versions skip the mean (<C id="rmsnorm" />).
+
+## Check yourself
+
+<details>
+<summary>A token's features are all equal, say all 5. What does layer normalization output (before the gain and shift)?</summary>
+
+All zeros: subtracting the mean leaves nothing, and ε keeps the division by a near-zero spread from blowing up.
+</details>
+
+<details>
+<summary>Does layer normalization of one token depend on the other tokens in the sequence or the batch?</summary>
+
+No. Its mean and variance come from that token's own features only, which is exactly what it was designed for.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def layer_norm(x, w=None, b=None, eps=1e-5):
+    mu = x.mean(-1, keepdims=True)
+    var = x.var(-1, keepdims=True)
+    y = (x - mu) / np.sqrt(var + eps)
+    return y if w is None else w * y + b
+
+x = np.array([3.2, 2.1, 4.0, 2.6, 3.5, 1.8, 2.9, 3.9])
+print(round(x.mean(), 2), round(x.std(), 2))            # 3.0 0.75
+y = layer_norm(x)
+print(np.round(y[:3], 2), round(abs(y.mean()), 6), round(y.var(), 3))   # [ 0.27 -1.2  1.33] 0.0 1.0
+print(np.allclose(layer_norm(10 * x), y, atol=1e-4))   # True: the scale is removed
+
+X = np.random.default_rng(0).normal(size=(4, 8))       # 4 tokens: one mean and variance per row
+print(np.abs(layer_norm(X).mean(-1)).max() < 1e-12)  # True: every row has mean 0
+```
+
+In PyTorch: `torch.nn.LayerNorm(d)`.

@@ -1,0 +1,30 @@
+---
+// Which numbers each normalization averages over: a batch of examples
+// (rows) by features (columns). BatchNorm takes statistics down a column,
+// across the batch; LayerNorm along a row, across one example's features.
+import { RUN_COLORS } from '../../lib/palette';
+
+const rows = 5;
+const cols = 8;
+const c = 26;
+const panels = [
+  { title: 'Batch normalization', x: 20, pick: (i: number, j: number) => j === 2, color: RUN_COLORS[1], note: 'one feature, across the batch' },
+  { title: 'Layer normalization', x: 320, pick: (i: number, j: number) => i === 1, color: RUN_COLORS[0], note: 'one example, across its features' },
+];
+---
+
+<svg viewBox="0 0 600 210" width="100%" role="img" aria-label="Batch normalization averages one feature over the batch; layer normalization averages one example over its features">
+  {panels.map((p) => (
+    <g>
+      <text x={p.x} y="16" class="fig-panel-title">{p.title}</text>
+      {Array.from({ length: rows }, (_, i) =>
+        Array.from({ length: cols }, (_, j) => (
+          <rect x={p.x + 20 + j * c} y={28 + i * c} width={c - 3} height={c - 3} rx="3" fill={p.pick(i, j) ? p.color : 'var(--surface)'} stroke="var(--muted)" stroke-width="0.8" />
+        )),
+      )}
+      <text x={p.x + 20} y={28 + rows * c + 16} class="fig-tick">{`averages ${p.note}`}</text>
+      <text x={p.x + 4} y={28 + (rows * c) / 2} class="fig-tick" transform={`rotate(-90 ${p.x + 12} ${28 + (rows * c) / 2})`}>examples</text>
+      <text x={p.x + 20 + (cols * c) / 2} y={28 + rows * c + 34} text-anchor="middle" class="fig-tick">features →</text>
+    </g>
+  ))}
+</svg>
