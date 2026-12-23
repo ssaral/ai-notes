@@ -1,0 +1,40 @@
+---
+// Article 1 of the UDHR in 16 languages, tokenized by a byte-level BPE trained
+// only on English (chapters I–XI of Alice's Adventures in Wonderland, 3,000
+// merges): tokens relative to the English version, next to UTF-8 bytes
+// relative to English. Scripts the training text never had get no merges and
+// pay one token per byte.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { UDHR_ARTICLE1, aliceByteBpe } from '../../lib/tokcache';
+import { encodeByteBpe, utf8Bytes } from '../../lib/tokenizers';
+
+const merges = aliceByteBpe();
+const engTok = encodeByteBpe(UDHR_ARTICLE1.English, merges).length;
+const engBytes = utf8Bytes(UDHR_ARTICLE1.English).length;
+const rows = Object.entries(UDHR_ARTICLE1)
+  .map(([name, t]) => ({ name, tok: encodeByteBpe(t, merges).length / engTok, bytes: utf8Bytes(t).length / engBytes }))
+  .sort((a, b) => a.tok - b.tok);
+---
+
+<div class="chart-fig">
+  <HBars
+    ariaLabel="Tokens and bytes relative to English for Article 1 of the UDHR in 16 languages"
+    max={13}
+    left={110}
+    ticks={[0, 1, 5, 10]}
+    tickText={(v) => `${v}×`}
+    label="relative to the English text"
+    rows={rows.map((r) => ({
+      name: r.name,
+      bars: [
+        { v: r.tok, color: RUN_COLORS[0], text: `${r.tok.toFixed(1)}× tokens` },
+        { v: r.bytes, color: '#c9c5bb', text: `${r.bytes.toFixed(1)}× bytes` },
+      ],
+    }))}
+  />
+  <ul class="fig-legend">
+    <li><span class="swatch box" style={`background:${RUN_COLORS[0]}`}></span>tokens from the English-trained byte-level BPE</li>
+    <li><span class="swatch box" style="background:#c9c5bb"></span>UTF-8 bytes</li>
+  </ul>
+</div>

@@ -3,7 +3,7 @@ id: tokenizer-fertility
 title: Token counts across languages
 summary: The same sentence can cost several times more tokens in some languages, which affects cost, context and quality.
 region: tokenization-data
-status: stub
+status: draft
 requires: [byte-level-bpe, vocabulary-size]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,101 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [fertility, tokenization-premium, tokenizer-parity]
+sources: [petrov-2023, rust-2021, dubey-2024-llama3, xue-2022-byt5, nltk-data]
+last_reviewed: 2026-12-23
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import FertilityBars from '@/components/figures/FertilityBars.astro';
+import TokenizerPlayground from '@/widgets/TokenizerPlayground';
+import { aliceByteBpePacked, UDHR_ARTICLE1 } from '@/lib/tokcache';
+
+## Why it exists
+
+Everything about a language model is counted in tokens: the context window, the training budget, the time to generate an answer, and often the price. A tokenizer's merges go to whatever its training text contained most (<C id="bpe" />), so languages that were rare in that text get split into many more pieces. Petrov et al. (2023) translated the same sentences into 200 languages and found token counts up to 15 times higher than English for some languages, even with tokenizers built for multilingual use. That gap is invisible in a single prompt and large across a product: more cost, less context and slower answers for the same content.
+
+## Plain-words intuition
+
+Think of a postage system that charges by the number of stamps, where the stamps were designed by English speakers. An English letter needs a few big stamps; the same letter written in Tamil has no stamps made for its letters and must be covered in the smallest ones. Same message, many times the postage.
+
+Where the analogy breaks: some of the gap comes from writing itself, not from the tokenizer. Different scripts take different numbers of bytes for the same content (<C id="unicode-utf8" />), and even models that read raw bytes see the same text more than 4 times longer in some languages than in others (Petrov et al., 2023).
+
+## Picture
+
+<Figure kind="data" caption="Article 1 of the Universal Declaration of Human Rights in 16 languages, tokenized by a byte-level BPE trained only on English (Alice's Adventures in Wonderland, 3,000 merges). Tokens relative to the English version (blue) against bytes relative to English (grey). Most Latin-script languages cost 1.4 to 2.1 times English (Vietnamese, with its many accented letters, 3.7×); scripts the tokenizer never saw get no merges and pay one token per byte: Russian 5.5×, Hindi 9.4×, Tamil 12.5×. Chinese is smaller than English in bytes but 2.4 times larger in tokens. An extreme tokenizer, but real ones show the same pattern, milder.">
+  <FertilityBars />
+</Figure>
+
+## The equation, decoded
+
+Two measures are in common use. Rust et al. (2021) measure **fertility**, the average number of tokens per word within one language. Petrov et al. (2023) compare languages on the same content with the **premium**, the token count of a translation relative to English:
+
+<Eq
+  tex="\text{fertility} = \frac{\ta{n_{\text{tok}}}}{\tb{n_{\text{words}}}}, \qquad \text{premium}(\text{lang}) = \frac{\ta{n_{\text{tok}}}(\text{text in lang})}{\ta{n_{\text{tok}}}(\text{same text in English})}"
+  read="fertility: tokens per word in one language; premium: how many times more tokens the same content costs in a language than in English."
+  terms={[
+    { tex: 'n_{\\text{tok}}', symbol: 'n_tok, n_words', meaning: 'the number of tokens the text becomes' },
+    { tex: 'n_{\\text{words}}', symbol: 'n_tok, n_words', meaning: 'the number of words (only meaningful where words are separated by spaces)' },
+  ]}
+/>
+
+The premium is the fairer comparison: words are not comparable units across languages, and Chinese or Japanese have no spaces to count them by.
+
+**Worked example.** The first sentence of Article 1 is 63 bytes in English and 233 bytes in Hindi. A tokenizer with no merges for Devanagari therefore charges a premium of 3.7 for it, before any English merges shorten the English side further.
+
+## What it does in training
+
+<WidgetFrame
+  question="How many tokens does the same sentence cost in different languages?"
+  tryThis="Step through the languages and read the ratio to English. Then drag the merges down to 0 and watch the ratios fall back to the byte ratios: the English-only merges are what open the gap."
+  fidelity="model"
+>
+  <TokenizerPlayground client:visible packed={aliceByteBpePacked()} samples={UDHR_ARTICLE1} />
+</WidgetFrame>
+
+- **Cost.** Under per-token pricing the premium is the price ratio: Petrov et al. estimate German or Italian at about 50% more than English on ChatGPT and GPT-4, and some languages at more than 12 times.
+- **Context.** A fixed window holds less content: speakers of Burmese or Dzongkha can fit less than a tenth of what English speakers can (Petrov et al., 2023; <C id="long-context" />).
+- **Quality.** Swapping a multilingual model's tokenizer for a monolingual one improved results on almost every task and language Rust et al. (2021) tested; for them tokenizer quality mattered about as much as the amount of pretraining data.
+- **Fixes narrow the gap without closing it.** Llama 3 added 28K tokens for non-English languages to a 100K vocabulary (Dubey et al., 2024; <C id="vocabulary-size" />). Tokenizers trained for multilingual use and byte-level models still leave large premiums (Petrov et al., 2023; <C id="tokenizer-free-models" />).
+
+<Deeper title="Why byte-level models do not remove the gap">
+
+A model that reads raw UTF-8 bytes has no learned merges to be unfair with, but UTF-8 itself is not neutral: Latin letters take one byte, most Indic scripts three. Petrov et al. found ByT5's premiums ranging from 0.87 (Yue Chinese) to 3.94 (Shan). The premium shrinks from up to 15× to about 4×, but does not vanish (Xue et al., 2022).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>A model has a 4,096-token context window. A user writes in a language with a premium of 4. Roughly how much English text could fit in the same space as their 4,096 tokens?</summary>
+
+About 4 times as much: the same content that costs them 4,096 tokens would cost an English speaker about 1,024, so in 4,096 tokens the English speaker fits about four times the content.
+</details>
+
+<details>
+<summary>Why is the premium measured on translations of the same text, not on any text in each language?</summary>
+
+So that the content is held fixed and only the language changes. Different texts differ in length and style, which would mix those differences into the comparison.
+</details>
+
+## Minimal code
+
+```python
+en = "All human beings are born free and equal in dignity and rights."
+hi = "सभी मनुष्यों को गौरव और अधिकारों के मामले में जन्मजात स्वतन्त्रता और समानता प्राप्त है।"
+
+for name, s in [("English", en), ("Hindi", hi)]:
+    print(name, len(s), "characters,", len(s.encode("utf-8")), "bytes,", len(s.split()), "words")
+# English 63 characters, 63 bytes, 12 words
+# Hindi 87 characters, 233 bytes, 15 words
+
+# With no merges, a byte-level tokenizer gives one token per byte:
+print(round(len(hi.encode()) / len(en.encode()), 1))   # 3.7: the Hindi premium before any merges
+```
+
+In practice: measure your own tokenizer on a parallel corpus such as FLORES-200, which Petrov et al. used, and compare token counts per language.
