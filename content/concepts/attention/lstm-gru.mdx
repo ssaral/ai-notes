@@ -3,7 +3,7 @@ id: lstm-gru
 title: LSTMs and GRUs
 summary: Recurrent cells with gates that decide what to keep and what to forget.
 region: attention
-status: stub
+status: draft
 requires: [backprop-through-time, vanishing-exploding-gradients]
 fixes:
 - node: rnn
@@ -13,6 +13,113 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [lstm, gru]
+sources: [hochreiter-1997, gers-2000, cho-2014-encdec, bengio-1994, sutskever-2014]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import LstmPath from '@/components/figures/LstmPath.astro';
+
+## Why it exists
+
+A plain recurrent network rewrites its whole hidden state at every step by passing it through a weight matrix and a squashing function. Backpropagation through time then multiplies the gradient by that step's Jacobian over and over, and over long sequences it vanishes: the network struggles to learn that something 50 steps back matters now (see the figure) (<C id="backprop-through-time" />). Hochreiter and Schmidhuber (1997) designed the long short-term memory (LSTM) cell around a different idea: keep a separate memory, the cell state, that is updated by *adding* to it, so that information and gradients can pass along it unchanged across many steps. Learned gates decide what to write, what to show, and (from Gers et al., 2000) what to forget. The GRU (Cho et al., 2014) is a simpler cell built on the same idea.
+
+## Plain-words intuition
+
+A notebook carried through a long meeting. A plain RNN rewrites its whole summary from scratch after every sentence, and details from the start are soon garbled. An LSTM keeps a notebook: at each sentence it decides which old notes to cross out, what to add, and which notes to read aloud. A note nobody crosses out survives the whole meeting, word for word.
+
+Where the analogy breaks: the decisions are soft. Every gate is a number between 0 and 1 for each unit, so notes are partly faded and partly written rather than kept or deleted, and the cell learns when to do each from data.
+
+## Picture
+
+<Figure kind="computed" caption="How much gradient survives going back in time, with constant per-step factors chosen for illustration. A plain RNN's gradient is multiplied at each step by the recurrent weights times the activation's slope (here 0.7 in total). Along an LSTM's direct cell path (holding the gates fixed) it is multiplied only by the forget gate: at 0.99 a usable signal lasts for hundreds of steps, at 0.95 it fades within about a hundred.">
+  <LstmPath />
+</Figure>
+
+## The equation, decoded
+
+Each gate is a sigmoid of the previous hidden state and the current input, so it lies between 0 and 1 for every unit. The cell and hidden state then update as
+
+<Eq
+  tex="\tc{c_t} = \ta{f_t} \odot \tc{c_{t-1}} + \tb{i_t} \odot \tilde c_t, \qquad \te{h_t} = \td{o_t} \odot \tanh(\tc{c_t})"
+  read="keep a fraction of the old memory, add a gated amount of new content, and show a gated view of the result as the output."
+  terms={[
+    { tex: 'f_t', symbol: 'f_t', meaning: 'the forget gate: how much of each unit of the old cell state to keep' },
+    { tex: 'i_t', symbol: 'i_t', meaning: 'the input gate: how much of the new candidate content c̃_t (a tanh of the same inputs) to write' },
+    { tex: 'c_t', symbol: 'c_t', meaning: 'the cell state, the long-term memory' },
+    { tex: 'o_t', symbol: 'o_t', meaning: 'the output gate: how much of the memory to expose' },
+    { tex: 'h_t', symbol: 'h_t', meaning: 'the hidden state passed to the next step and to the output' },
+  ]}
+/>
+
+The key term is $f_t \odot c_{t-1}$. Along the direct cell path, holding the gates and the candidate fixed, the derivative of $c_t$ with respect to $c_{t-1}$ is just $\operatorname{diag}(f_t)$: no weight matrix, no squashing slope. Other paths exist, since $c_{t-1}$ also shapes $h_{t-1}$, which feeds every gate; those carry weight matrices like a plain RNN's. The cell path keeps at least one route open without them. If the network learns to hold a forget gate near 1, the gradient passes through many steps almost intact, a version of the residual idea that later made very deep networks trainable (<C id="residual-connections" />). The GRU merges the cell and hidden state and uses two gates: an update gate $u_t$ that blends old and new, $h_t = (1-u_t)\odot h_{t-1} + u_t \odot \tilde h_t$, and a reset gate that decides how much of the old state goes into the candidate $\tilde h_t$ (Cho et al., 2014, who write the update with the two weights swapped, $z$ on the old state and $1-z$ on the candidate).
+
+**Worked example.** The code below runs a small LSTM with random weights for 100 steps and multiplies the forget gates along the cell path. With a forget-gate bias of 0 the gates average 0.504 and the gradient left after 100 steps is 7.82×10⁻³¹. With bias 2 they average 0.876 and 2.80×10⁻⁶ is left; with bias 4, 0.974 and 8.20×10⁻². These are averages over units of the product of forget gates. For the plain tanh RNN in the same code, the largest singular value of its 100-step Jacobian is 1.17×10⁻²⁴, a different measure but the same story. With untrained gates near 0.5, the cell path fades even faster than that, which is why the forget-gate bias matters. A gate held at 0.99 keeps 0.366 after 100 steps.
+
+## What it does in training
+
+- **It made long sequences learnable.** LSTMs or the closely related GRU were the recurrent cells in the first neural translation systems; Sutskever et al. (2014) stacked four LSTM layers (<C id="seq2seq" />).
+- **The forget gate decides memory length.** Initializing its bias to a positive value so that the cell starts out remembering is a common trick; the network can still learn to forget when it should. Gers et al. (2000) added the gate because the original cell could not reset itself on long continuous input.
+- **GRUs are lighter.** With two gates instead of three and no separate cell, a GRU has fewer parameters for the same width.
+- **It is still sequential.** Each step needs the previous one, in training and in generation, so an LSTM cannot process a sequence in parallel the way a transformer can (<C id="self-attention" />). Recent <C id="state-space-models" /> revisit gated recurrence in forms that can be trained in parallel.
+
+## Check yourself
+
+<details>
+<summary>The forget gate of one unit is 0.99 at every step and the input gate is 0. What fraction of the cell's value is left after 100 steps?</summary>
+
+0.99¹⁰⁰ ≈ 0.37 (the code prints 0.366): more than a third, against almost nothing for a plain RNN.
+</details>
+
+<details>
+<summary>Why does the additive update matter for gradients, not just for the forward pass?</summary>
+
+The derivative of a sum with respect to one of its terms is just that term's coefficient. Because $c_t$ is $f_t$ times $c_{t-1}$ plus something, the gradient along the direct cell path is multiplied only by $f_t$ at each step, rather than by a weight matrix and an activation slope that tend to shrink it. Other paths through the gates still exist, but this one stays open.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+d, n_in, T = 8, 4, 100
+sigmoid = lambda a: 1 / (1 + np.exp(-a))
+
+def lstm_run(forget_bias):
+    Wf, Wi, Wo, Wc = (rng.normal(size=(d, d + n_in)) * 0.3 for _ in range(4))
+    h, c = np.zeros(d), np.zeros(d)
+    path = np.ones(d)                              # d c_T / d c_0 along the cell's own path
+    fs = []
+    for _ in range(T):
+        z = np.concatenate([h, rng.normal(size=n_in)])
+        f = sigmoid(Wf @ z + forget_bias)          # forget gate: how much of the old cell to keep
+        i = sigmoid(Wi @ z)                        # input gate: how much new content to write
+        o = sigmoid(Wo @ z)                        # output gate: how much of the cell to show
+        c = f * c + i * np.tanh(Wc @ z)            # the additive update
+        h = o * np.tanh(c)
+        path *= f                                  # the cell path multiplies by f, nothing else
+        fs.append(f.mean())
+    return path.mean(), np.mean(fs)
+
+for b in (0.0, 2.0, 4.0):
+    p, f = lstm_run(b)
+    print(f'forget bias {b}: average forget gate {f:.3f}, gradient left along the cell after {T} steps {p:.2e}')
+
+# A plain tanh RNN for comparison: the same 100 steps through W^T diag(tanh')
+W = np.linalg.qr(rng.normal(size=(d, d)))[0]
+h, J = np.zeros(d), np.eye(d)
+for _ in range(T):
+    h = np.tanh(W @ h + rng.normal(size=d))
+    J = np.diag(1 - h ** 2) @ W @ J
+print(f'plain tanh RNN: largest singular value of the {T}-step Jacobian {np.linalg.norm(J, 2):.2e}')
+print('a forget gate held at 0.99 for 100 steps keeps', round(0.99 ** 100, 3))
+# forget bias 0.0: average forget gate 0.504, gradient left along the cell after 100 steps 7.82e-31
+# forget bias 2.0: average forget gate 0.876, gradient left along the cell after 100 steps 2.80e-06
+# forget bias 4.0: average forget gate 0.974, gradient left along the cell after 100 steps 8.20e-02
+# plain tanh RNN: largest singular value of the 100-step Jacobian 1.17e-24
+# a forget gate held at 0.99 for 100 steps keeps 0.366
+```
