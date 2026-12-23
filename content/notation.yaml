@@ -837,3 +837,118 @@
   meaning: the order of an n-gram model, the n in its name (2 for a bigram, 3 for a trigram); written as a plain n on n-gram pages only, where it cannot be confused with best-of-n
   shape: integer ≥ 1
   introduced_in: n-gram-models
+- symbol: A_mat, B_mat
+  latex: A, B
+  meaning: generic matrices on the math-toolkit pages; A_{ij} is the entry in row i, column j
+  shape: matrices, [m, n] and [n, p]
+  introduced_in: matrix-multiplication
+- symbol: u_vec, v_vec
+  latex: \mathbf{u}, \mathbf{v}
+  meaning: generic vectors on the math-toolkit pages, with entries u_i and v_i
+  shape: vectors, [n]
+  introduced_in: vectors-and-matrices
+- symbol: θ_ang
+  latex: \theta
+  meaning: the angle between two vectors (on the dot-product and norms pages only; bare θ elsewhere is the model's parameters)
+  shape: scalar, radians
+  introduced_in: dot-product
+- symbol: ‖·‖_p
+  latex: \|\cdot\|_p
+  meaning: the Lp norm of a vector, (Σ |u_i|^p)^(1/p); ‖·‖ alone is the L2 (Euclidean) norm, ‖·‖_F the Frobenius norm of a matrix
+  shape: scalar ≥ 0
+  introduced_in: norms
+- symbol: λ_eig, q_eig
+  latex: \lambda, \mathbf{q}
+  meaning: an eigenvalue of a square matrix and its eigenvector, with A q = λ q; λᵢ (subscripted) keeps its meaning of the Hessian's eigenvalues
+  shape: scalar; vector, [n]
+  introduced_in: eigendecomposition
+- symbol: U_svd, D_svd, V_svd, σ_k
+  latex: U, D, V, \sigma_k
+  meaning: the factors of a singular value decomposition A = U D Vᵀ (U and V orthogonal, D diagonal) and the k-th singular value, the k-th diagonal entry of D, largest first
+  shape: matrices; scalar ≥ 0
+  introduced_in: svd
+- symbol: A_k
+  latex: A_k
+  meaning: the best rank-k approximation of a matrix A, keeping its k largest singular values
+  shape: matrix, the shape of A
+  introduced_in: low-rank-approximation
+- symbol: f_fn, g_fn, f′
+  latex: f, g, f'
+  meaning: generic functions on the math-toolkit pages, and the derivative of f
+  shape: functions
+  introduced_in: derivatives
+- symbol: h_step
+  latex: h
+  meaning: a small change in the input, used to define and estimate a derivative
+  shape: scalar
+  introduced_in: derivatives
+- symbol: ∇f
+  latex: \nabla f
+  meaning: the gradient of a scalar function f, the vector of its partial derivatives
+  shape: vector, the shape of the input
+  introduced_in: gradient
+- symbol: J, H_f
+  latex: J, H
+  meaning: the Jacobian of a vector function (J_ij = ∂f_i/∂x_j) and the Hessian of a scalar function f (H_ij = ∂²f/∂x_i∂x_j); bare H is the Hessian of the loss
+  shape: matrices, [outputs, inputs] and [inputs, inputs]
+  introduced_in: jacobian-hessian
+- symbol: x_0
+  latex: x_0
+  meaning: the point a Taylor expansion is taken around
+  shape: like x
+  introduced_in: taylor-expansion
+- symbol: t_cvx
+  latex: t
+  meaning: on the convexity page, the mixing weight between two points, between 0 and 1
+  shape: scalar in [0, 1]
+  introduced_in: convexity
+- symbol: ℒ, μ_L, c_g
+  latex: \mathcal{L}, \mu, c
+  meaning: a Lagrangian, its Lagrange multiplier, and the constraint function, with the constraint written c(x) = 0
+  shape: scalars; c a function
+  introduced_in: lagrange-multipliers
+- symbol: X_rv, Y_rv
+  latex: X, Y
+  meaning: random variables on the probability pages; lowercase x, y are values they take
+  shape: scalars or vectors
+  introduced_in: probability-basics
+- symbol: Var(·), Cov(·, ·)
+  latex: \mathrm{Var}, \mathrm{Cov}
+  meaning: variance and covariance of random quantities
+  shape: scalar; matrix for vectors
+  introduced_in: expectation-variance
+- symbol: 𝒩(μ, σ²), φ_b
+  latex: \mathcal{N}(\mu, \sigma^2), \phi
+  meaning: the Gaussian (normal) distribution with mean μ and variance σ² (μ here is not momentum), and the probability of 1 in a Bernoulli distribution
+  shape: distribution; scalar in [0, 1]
+  introduced_in: common-distributions
+- symbol: n_avg, x̄_n
+  latex: n, \bar{x}_n
+  meaning: on the averaging and Monte Carlo pages, the number of independent samples averaged, and their average
+  shape: integer; like x
+  introduced_in: averaging-reduces-variance
+- symbol: H(P), H(P, Q)
+  latex: H(P), H(P, Q)
+  meaning: the entropy of a distribution P, and the cross-entropy of Q relative to P; written with their arguments, since bare H is the Hessian
+  shape: scalars ≥ 0, in nats or bits
+  introduced_in: entropy
+- symbol: D_KL(P ‖ Q)
+  latex: D_{\mathrm{KL}}(P \,\|\, Q)
+  meaning: the KL divergence of Q from P, the extra surprise paid for using Q when the truth is P
+  shape: scalar ≥ 0
+  introduced_in: kl-divergence
+- symbol: I(X; Y)
+  latex: I(X; Y)
+  meaning: the mutual information between random variables X and Y; written with its arguments, since bare I is arithmetic intensity
+  shape: scalar ≥ 0
+  introduced_in: mutual-information
+- symbol: LSE(·)
+  latex: \mathrm{LSE}
+  meaning: log-sum-exp, the log of the sum of the exponentials of a vector's entries; a smooth maximum
+  shape: scalar
+  introduced_in: log-sum-exp
+- symbol: ε_mach, p_sig
+  latex: \varepsilon_{\text{mach}}, p
+  meaning: machine epsilon, the largest relative rounding error when rounding to nearest, and the number of significand bits (counting the hidden bit) that sets it, ε_mach = 2^−p
+  shape: scalars
+  introduced_in: floating-point

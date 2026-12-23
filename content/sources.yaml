@@ -39,7 +39,7 @@
   year: 2016
   venue: MIT Press
   url: https://www.deeplearningbook.org/
-  note: Chapter 5 covers linear regression and maximum likelihood; chapter 4 numerical computation; chapter 8 optimization.
+  note: Chapter 5 covers linear regression and maximum likelihood; chapter 4 numerical computation; chapter 8 optimization. Chapter 2 (linear algebra) — scalars to tensors, the matrix and Hadamard products, broadcasting, Lp, max and Frobenius norms (L1 preferred when exact zeros matter), x·y = ‖x‖‖y‖cos θ, eigendecomposition A = QΛQᵀ of real symmetric matrices, positive (semi)definite, the SVD A = UDVᵀ that every real matrix has, the pseudoinverse, the trace, PCA. Chapter 3 (probability) — sum rule, conditional probability (not intervention), chain rule, independence, expectation (linear), variance, covariance (zero covariance does not imply independence), Bernoulli, multinoulli, Gaussian (central limit theorem, maximum entropy), Laplace, sigmoid and softplus, Bayes' rule (Bayes a special case, Laplace the general form), self-information in nats, Shannon entropy, KL divergence (non-negative, zero only for equal distributions, asymmetric; forward KL covers modes, reverse KL picks one), cross-entropy = entropy + KL. Chapter 4 — overflow and underflow, softmax stabilized by subtracting the max, log-softmax implemented separately, condition number as the ratio of eigenvalue magnitudes, Jacobian and Hessian, second-order Taylor expansion and the step ε* = gᵀg / gᵀHg (1/λ_max in the worst case), directional curvature dᵀHd bounded by the extreme eigenvalues, critical points classified by eigenvalue signs, the generalized Lagrangian and KKT conditions, convex functions (PSD Hessian; local minima are global). Chapter 17 — Monte Carlo estimates (unbiased, variance Var[f]/n, law of large numbers, central limit theorem), importance sampling with optimal q ∝ p|f|, minibatches as subsampling.
 - id: bottou-curtis-nocedal-2018
   title: Optimization Methods for Large-Scale Machine Learning
   authors: Léon Bottou, Frank E. Curtis, Jorge Nocedal
@@ -807,6 +807,27 @@
   venue: NeurIPS 2020
   url: https://arxiv.org/abs/2002.09437
   note: Training with focal loss instead of cross-entropy counters overconfidence; on a range of standard vision and NLP datasets it gives well-calibrated models without hurting accuracy in almost all cases.
+- id: mml-book-2020
+  title: Mathematics for Machine Learning
+  authors: Marc Peter Deisenroth, A. Aldo Faisal, Cheng Soon Ong
+  year: 2020
+  venue: Cambridge University Press
+  url: https://mml-book.github.io/
+  note: A free textbook on the mathematics under machine learning; chapters on linear algebra, analytic geometry, matrix decompositions (SVD in 4.5, matrix approximation in 4.6), vector calculus (backpropagation and automatic differentiation in 5.6, multivariate Taylor series in 5.8), probability (sum rule, product rule and Bayes' theorem in 6.3; summary statistics and independence in 6.4; the Gaussian in 6.5) and continuous optimization (constrained optimization and Lagrange multipliers in 7.2, convex optimization in 7.3).
+- id: shannon-1948
+  title: A Mathematical Theory of Communication
+  authors: Claude E. Shannon
+  year: 1948
+  venue: Bell System Technical Journal 27
+  url: https://people.math.harvard.edu/~ctm/home/text/others/shannon/entropy/entropy.pdf
+  note: Defines the entropy H = −K Σ pᵢ log pᵢ as the only measure meeting three natural requirements (Section 6, Theorem 2); with base-2 logs the unit is the bit, a word suggested by J. W. Tukey; H is zero only when one outcome is certain and is largest, log n, when all n outcomes are equally likely.
+- id: goldberg-1991
+  title: What Every Computer Scientist Should Know About Floating-Point Arithmetic
+  authors: David Goldberg
+  year: 1991
+  venue: ACM Computing Surveys (March 1991)
+  url: https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html
+  note: Rounding error is the characteristic feature of floating-point computation; rounding to nearest has relative error at most machine epsilon; catastrophic cancellation when subtracting rounded operands; IEEE 754 single precision uses 1 sign bit, 8 exponent bits and 23 stored significand bits (24 with the hidden bit); an example where a computed sum differs from the exact one because of ordering.
 - id: brants-2007
   title: Large Language Models in Machine Translation
   authors: Thorsten Brants, Ashok C. Popat, Peng Xu, Franz J. Och, Jeffrey Dean
