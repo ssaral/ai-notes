@@ -3,7 +3,7 @@ id: wordpiece
 title: WordPiece
 summary: A subword method that picks merges by how much they raise the likelihood of the training text; used by BERT.
 region: tokenization-data
-status: stub
+status: draft
 requires: [bpe]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,132 @@ generalizes: []
 alternative_to: [bpe]
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [word-piece]
+sources: [wu-2016-gnmt, devlin-2019-bert, hf-course-wordpiece, nltk-data]
+last_reviewed: 2026-12-23
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WordPieceVsBpe from '@/components/figures/WordPieceVsBpe.astro';
+
+## Why it exists
+
+WordPiece is Google's subword method, used for its translation system and then for BERT, whose vocabulary has 30,000 WordPiece tokens (Wu et al., 2016; Devlin et al., 2019). Like BPE it grows a vocabulary from characters by merging pairs (<C id="bpe" />), but it chooses merges differently: not the most frequent pair, but the pair whose parts occur together much more often than their own frequencies would suggest. It also encodes differently, by taking the longest vocabulary piece at each step.
+
+## Plain-words intuition
+
+BPE asks "which two pieces appear side by side most often?". WordPiece asks "which two pieces belong together?". The pieces "t" and "h" appear side by side very often, but each also appears all over the place on its own. Two rarer pieces that almost always appear together, such as "##z" and "##z" in "puzzle" or "jazz", are a stronger match, so WordPiece merges them first.
+
+Where the analogy breaks: "belong together" is measured purely by counts. On a small corpus it can spend merges on rare words that happen to repeat a pair, as the picture shows.
+
+## Picture
+
+<Figure kind="data" caption="WordPiece and BPE, each trained on the words of chapters I–XI of Alice's Adventures in Wonderland until it has 1,000 tokens. BPE's first merges are frequent pairs (##h + ##e, t + ##he); WordPiece's are pairs of rare pieces (##z + ##z, e + ##x). On this small corpus that leaves WordPiece with more pieces per word on held-out text. Non-initial pieces carry ##; café, with a character WordPiece never saw, becomes [UNK] as a whole.">
+  <WordPieceVsBpe />
+</Figure>
+
+## The equation, decoded
+
+The Hugging Face course gives the score WordPiece uses to pick a merge, as best reconstructed from the published papers (Google never released its training code):
+
+<Eq
+  tex="\text{score}(a, b) = \frac{\text{count}(a\,b)}{\text{count}(a)\ \times\ \text{count}(b)}"
+  read="how often a and b appear side by side, divided by how often each appears at all: high when the two parts rarely appear apart."
+  terms={[]}
+/>
+
+The pair with the highest score is merged, and the counts are updated. Pieces that do not start a word carry a ## prefix, so "word" starts as w ##o ##r ##d, and merging ##g with ##s gives ##gs.
+
+**Encoding** does not replay merges. It takes the longest piece in the vocabulary that matches the start of the word, then the longest piece matching the rest (now with ##), and so on. If at any point no piece matches, the whole word becomes [UNK] (Hugging Face course).
+
+**Worked example.** On the course's toy corpus (hug ×10, pug ×5, pun ×12, bun ×4, hugs ×5), the first merge is ##g + ##s with score 5 / (20 × 5) = 0.05, although ##u + ##g occurs 20 times: ##u and ##g each occur too often elsewhere. After four merges "hugs" is one token, "bugs" is b ##u ##gs, and "mug" is [UNK], because "m" was never in the vocabulary.
+
+## What it does in training
+
+- **BERT-style models read WordPiece tokens.** Their inputs also carry special tokens such as [CLS] at the start and [SEP] between sentences (Devlin et al., 2019; <C id="special-tokens-chat-templates" />).
+- **Unknown words are all-or-nothing.** BPE with a character or byte fallback keeps the parts it knows; WordPiece replaces the whole word with [UNK], so a single unusual character, such as an accent, erases the word (Hugging Face course).
+- **Rare-but-cohesive pieces win early.** The score favours merges whose parts are individually rare. At BERT's vocabulary size that mostly builds sensible pieces; on a small corpus it builds pieces for rare words first.
+- **Longest-match encoding is fast and simple.** It needs only the vocabulary, not the merge order.
+
+<Deeper title="The likelihood view">
+
+The score is the ratio of how often a and b occur together to how often they would if pieces were independent. Under a model that treats a text's pieces as independent draws, merging a high-ratio pair raises the likelihood of the training text the most per occurrence. That is the sense in which WordPiece "maximizes likelihood" where BPE maximizes frequency. The unigram tokenizer takes the likelihood view all the way, scoring whole segmentations (<C id="unigram-tokenizer" />).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>The pair ##u + ##g occurs 20 times and ##g + ##s only 5 times. Why does WordPiece merge ##g + ##s first?</summary>
+
+Because ##u and ##g each occur 36 and 20 times in total, so 20 joint occurrences are a small share of what they could be: 20 / (36 × 20) ≈ 0.028. ##s occurs only in "hugs", always after ##g: 5 / (20 × 5) = 0.05.
+</details>
+
+<details>
+<summary>Why does a BERT tokenizer turn "naïve" into [UNK] if "ï" is not in its vocabulary, while a byte-level BPE would not?</summary>
+
+WordPiece encoding fails for the whole word if any part cannot be matched, and its vocabulary has no piece for ï. A byte-level BPE writes ï as its two UTF-8 bytes, both of which are always in the vocabulary.
+</details>
+
+## Minimal code
+
+```python
+from collections import Counter
+
+counts = {"hug": 10, "pug": 5, "pun": 12, "bun": 4, "hugs": 5}   # the Hugging Face course's example
+words = {w: [w[0]] + ["##" + ch for ch in w[1:]] for w in counts}
+vocab = {p for s in words.values() for p in s}
+
+def best_pair():
+    unit, pair = Counter(), Counter()
+    for w, sym in words.items():
+        for s in sym:
+            unit[s] += counts[w]
+        for p in zip(sym, sym[1:]):
+            pair[p] += counts[w]
+    scores = {p: c / (unit[p[0]] * unit[p[1]]) for p, c in pair.items()}
+    return max(scores.items(), key=lambda kv: kv[1])
+
+for step in range(4):
+    (a, b), s = best_pair()
+    new = a + b[2:] if b.startswith("##") else a + b
+    print(step + 1, a, "+", b, "->", new, round(s, 4))
+    vocab.add(new)
+    for w, sym in words.items():
+        i = 0
+        while i < len(sym) - 1:
+            if sym[i] == a and sym[i + 1] == b:
+                sym[i:i + 2] = [new]
+            else:
+                i += 1
+# 1 ##g + ##s -> ##gs 0.05
+# 2 h + ##u -> hu 0.0278
+# 3 hu + ##gs -> hugs 0.0667
+# 4 hu + ##g -> hug 0.0667
+
+def encode(word):                       # longest match first; any failure makes the word [UNK]
+    out, start = [], 0
+    while start < len(word):
+        end = len(word)
+        while end > start:
+            piece = ("##" if start else "") + word[start:end]
+            if piece in vocab:
+                break
+            end -= 1
+        else:
+            return ["[UNK]"]
+        out.append(piece)
+        start = end
+    return out
+
+for w in ["hugs", "bugs", "mug"]:
+    print(w, encode(w))
+# hugs ['hugs']
+# bugs ['b', '##u', '##gs']
+# mug ['[UNK]']
+```
+
+In practice: `BertTokenizerFast.from_pretrained("bert-base-uncased")`, or Hugging Face `tokenizers` with a `WordPiece` model.

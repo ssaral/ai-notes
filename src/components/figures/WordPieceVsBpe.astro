@@ -1,0 +1,36 @@
+---
+// WordPiece and BPE, both trained on the words of chapters I–XI of Alice's
+// Adventures in Wonderland to 1,000 tokens, splitting the same words.
+// WordPiece's score favours pairs of rare pieces, so on this small corpus it
+// spends its merges on rare words; BPE spends them on frequent pieces.
+// WordPiece also turns a whole word with an unseen character into [UNK].
+import { aliceWordPiece, aliceWordBpe, ALICE_TEST } from '../../lib/tokcache';
+import { encodeWordPiece, encodeWordBpe } from '../../lib/tokenizers';
+
+const words = ['curiouser', 'grinning', 'wonderland', 'jurymen', 'accidentally', 'café'];
+const wp = aliceWordPiece();
+const bpe = aliceWordBpe();
+const rows = words.map((w) => ({ w, a: encodeWordPiece(w, wp.vocab), b: encodeWordBpe(w, bpe.merges) }));
+const test = ALICE_TEST.toLowerCase().match(/\p{L}+(?:'\p{L}+)*/gu) ?? [];
+const perWord = (f: (w: string) => string[]) => test.reduce((a, w) => a + f(w).length, 0) / test.length;
+const wpPer = perWord((w) => encodeWordPiece(w, wp.vocab));
+const bpePer = perWord((w) => encodeWordBpe(w, bpe.merges));
+const firstWp = wp.merges.slice(0, 6).map((m) => `${m.a} + ${m.b}`);
+const firstBpe = bpe.merges.slice(0, 6).map(([a, b]) => `${a} + ${b}`);
+---
+
+<div class="chart-fig">
+  <table class="opt-table wp-table">
+    <thead><tr><th>word</th><th>WordPiece</th><th>BPE</th></tr></thead>
+    <tbody>
+      {rows.map((r) => (
+        <tr>
+          <td>{r.w}</td>
+          <td><span class="bpe-chips">{r.a.map((t) => <span class="bpe-chip" style="background:#dbe7f3">{t}</span>)}</span></td>
+          <td><span class="bpe-chips">{r.b.map((t) => <span class="bpe-chip" style="background:#fbe3cf">{t}</span>)}</span></td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <p class="fig-panel-title">On chapter XII: WordPiece {wpPer.toFixed(2)} tokens per word, BPE {bpePer.toFixed(2)}. First merges. WordPiece: {firstWp.join(', ')}. BPE: {firstBpe.join(', ')}.</p>
+</div>
