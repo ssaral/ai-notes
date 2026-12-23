@@ -1,0 +1,18 @@
+---
+// The shape of grokking (Power et al., 2022, Figure 1): training accuracy
+// reaches near 100% early, validation accuracy stays near chance for about a
+// hundred times longer, then rises. A sketch of their example, not data.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const xs = Array.from({ length: 121 }, (_, i) => 10 ** (1 + i * 0.045));
+const sig = (x: number, c: number, w: number) => 1 / (1 + Math.exp(-(Math.log10(x) - c) / w));
+const series = [
+  { label: 'training accuracy', color: RUN_COLORS[1], points: xs.map((x) => [x, 0.01 + 0.99 * sig(x, 2.4, 0.15)] as [number, number]) },
+  { label: 'validation accuracy', color: RUN_COLORS[0], points: xs.map((x) => [x, 0.01 + 0.98 * sig(x, 5.45, 0.13)] as [number, number]) },
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="optimization steps (log scale)" yLabel="accuracy" xLog xDomain={[10, 1e6]} yDomain={[0, 1]} xTicks={[10, 100, 1000, 1e4, 1e5, 1e6]} xTickLabels={['10', '100', '1K', '10K', '100K', '1M']} yTicks={[0, 0.5, 1]} width={560} height={240} />
+</div>

@@ -3,7 +3,7 @@ id: grokking
 title: Grokking
 summary: Validation accuracy that jumps long after the training set has been memorized.
 region: training-dynamics
-status: stub
+status: draft
 requires: [loss-curves, weight-decay, generalization]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,93 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [power-2022-grokking, nanda-2023-progress, liu-2022-omnigrok]
+last_reviewed: 2026-12-24
 ---
+
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import GrokSketch from '@/components/figures/GrokSketch.astro';
+
+## Why it exists
+
+The usual story of training says that once a model fits its training data perfectly and validation accuracy has stalled, it has learned what it will learn: keep going and it will only overfit (<C id="overfitting-underfitting" />). Power et al. (2022) found a striking exception. Small transformers trained on modular arithmetic, such as division modulo 97, reached perfect training accuracy early and stayed at chance on held-out pairs for a long time, then, long after, jumped to near-perfect validation accuracy. They called it grokking. It matters less as a training technique than as a warning: generalization can arrive late, through processes the loss curve does not show.
+
+## Plain-words intuition
+
+A student who memorizes the answers to every practice question, then keeps studying the same sheet. Their practice score is already perfect, so nothing visible changes. But with nothing left to gain from memorizing, the cheapest way to keep the answers straight is to work out the rule behind them, and one day they can answer questions they have never seen.
+
+Where the analogy breaks: the student understands the rule all at once. Inside the network the rule builds up gradually after the memorization, alongside the memorized answers; the jump in validation accuracy is the moment when the rule finally outweighs the memorization (Nanda et al., 2023).
+
+## Picture
+
+<Figure kind="sketch" caption="The shape of grokking, sketched after Power et al.'s (2022) Figure 1 (division modulo 97, half the pairs used for training): training accuracy is near 100% before 1,000 steps, while validation accuracy shows little sign of generalization until about 100,000 and is near 100% only close to 1,000,000. Note the log scale: the first sign of generalization comes about a hundred times later than near-perfect training accuracy, and near-perfect validation accuracy about a thousand times later.">
+  <GrokSketch />
+</Figure>
+
+## The equation, decoded
+
+What the network ends up computing can be written down. For addition modulo a prime $p_{\text{mod}}$, Nanda et al. (2023) found that a trained transformer represents each input number $n_1$ as a point on a circle, $(\cos \omega_f n_1, \sin \omega_f n_1)$ with $\omega_f = 2\pi k_f/p_{\text{mod}}$ for a few frequencies $k_f$, and combines the two inputs with the angle-addition identities:
+
+$$
+\cos\omega_f(n_1+n_2) = \cos\omega_f n_1\,\cos\omega_f n_2 - \sin\omega_f n_1\,\sin\omega_f n_2,
+$$
+
+and likewise for the sine. The score for each candidate answer $n_c$ is then $\cos\omega_f(n_1+n_2-n_c)$, summed over the frequencies with learned weights (the code below uses equal ones), which is largest exactly when $n_c = n_1+n_2 \bmod p_{\text{mod}}$. Addition has become rotation around a circle. Their main model (modulus 113, trained with AdamW and weight decay 1 on 30% of all pairs for 40,000 epochs) used five frequencies and began to generalize after about 10,000 epochs.
+
+**Worked example.** The code below builds that circuit directly, with no training, for all 12,769 pairs modulo 113. One frequency already answers every pair correctly, but the winning score beats the runner-up by as little as 0.0015. With three frequencies the smallest margin is 0.6707, with five 2.4102: extra frequencies make the answer robust.
+
+## What it does in training
+
+- **Weight decay matters most.** Among the interventions Power et al. tried, weight decay had by far the largest effect on how little data the model needed to generalize; with less training data, grokking took more optimization (<C id="weight-decay" />).
+- **Memorizing is expensive, the rule is cheap.** Nanda et al. split training into three continuous phases: memorization, the gradual formation of the Fourier circuit, and a cleanup in which weight decay removes the memorizing components. The jump in validation accuracy comes in the cleanup, so the generalizing solution was being built well before it showed.
+- **A weight-norm view.** Liu et al. (2022) explain grokking by how training and test loss depend on the size of the weights: many large-weight solutions fit the training set but generalize poorly, while good test loss needs weights of the right size. Starting from large weights, training first finds a memorizing fit and weight decay then drags it slowly toward the right size. By controlling the weight size (starting large to bring grokking on, holding the norm fixed to take it away) they produced grokking on image, language and molecule tasks (less sharply than on the algorithmic ones) and removed it on the algorithmic ones.
+- **It is a lesson in reading curves.** A flat validation curve does not prove nothing is happening, and measures built from a model's internals can track progress the loss does not show (<C id="loss-curves" />, <C id="mechanistic-interpretability" />).
+
+## Check yourself
+
+<details>
+<summary>Training accuracy has been 100% for thousands of steps. Why can the model still change at all?</summary>
+
+The loss is not exactly zero, and weight decay keeps pulling the weights toward smaller values. Both keep producing gradients, so the weights keep moving among solutions that all fit the training data, and some of those generalize better.
+</details>
+
+<details>
+<summary>Why would weight decay favour the Fourier circuit over memorized answers?</summary>
+
+A memorized lookup table needs separate weights for each training pair, while the circuit reuses a few frequencies for every pair. For the same training accuracy, the circuit has a much smaller weight norm, and weight decay pushes toward small norms.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+p = 113                                          # a prime modulus
+a, b = np.meshgrid(np.arange(p), np.arange(p), indexing='ij')
+a, b = a.ravel(), b.ravel()                      # all p^2 = 12,769 pairs
+c = np.arange(p)
+
+def logits(freqs):
+    """Score every answer c for every pair (a, b) with the circuit Nanda et al. found."""
+    out = np.zeros((a.size, p))
+    for k in freqs:
+        w = 2 * np.pi * k / p
+        # embed a and b as points on a circle; multiply them using trig identities
+        cos_ab = np.cos(w * a) * np.cos(w * b) - np.sin(w * a) * np.sin(w * b)   # cos(w(a+b))
+        sin_ab = np.sin(w * a) * np.cos(w * b) + np.cos(w * a) * np.sin(w * b)   # sin(w(a+b))
+        # read out: cos(w(a+b-c)) is largest exactly when c = a+b mod p
+        out += cos_ab[:, None] * np.cos(w * c) + sin_ab[:, None] * np.sin(w * c)
+    return out
+
+for freqs in ([14], [14, 35, 41], [14, 35, 41, 42, 52]):
+    z = logits(freqs)
+    acc = np.mean(z.argmax(1) == (a + b) % p)
+    top2 = np.sort(z, axis=1)[:, -2:]
+    print(len(freqs), 'frequencies: accuracy', f'{acc:.0%}', ' smallest margin', round(float((top2[:, 1] - top2[:, 0]).min()), 4))
+# 1 frequencies: accuracy 100%  smallest margin 0.0015
+# 3 frequencies: accuracy 100%  smallest margin 0.6707
+# 5 frequencies: accuracy 100%  smallest margin 2.4102
+```
+
+The frequencies 14, 35, 41, 42 and 52 are the five Nanda et al.'s main model happened to learn; any nonzero frequencies work for the circuit.
