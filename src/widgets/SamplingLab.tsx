@@ -16,7 +16,11 @@ export default function SamplingLab() {
   const logits = NEXT_TOKENS.map((t) => t.logit);
   const base = softmaxT(logits, 1);
   const warmed = softmaxT(logits, tau);
-  const final = topP(topK(warmed, k), pTop);
+  // Apply a cutoff only when it is switched on: at low τ the tail's
+  // probabilities are tiny but not zero, and should not be labelled 'cut'.
+  const afterK = k < NEXT_TOKENS.length ? topK(warmed, k) : warmed;
+  const final = pTop < 1 ? topP(afterK, pTop) : afterK;
+  const isCut = final.map((v, i) => v === 0 && warmed[i] > 0);
   const kept = final.filter((v) => v > 0).length;
   const scale = (W - left - 60) / Math.max(...base, ...final);
   const H = NEXT_TOKENS.length * rowH + 10;
@@ -45,7 +49,7 @@ export default function SamplingLab() {
             <rect x={left} y={i * rowH + 3} width={base[i] * scale} height={6} rx={1} fill="#c9c5bb" />
             <rect x={left} y={i * rowH + 10} width={final[i] * scale} height={9} rx={2} fill={final[i] > 0 ? RUN_COLORS[0] : 'transparent'} />
             <text x={left + Math.max(base[i], final[i]) * scale + 6} y={i * rowH + 18} className="fig-tick">
-              {final[i] > 0 ? `${(100 * final[i]).toFixed(final[i] < 0.01 ? 2 : 1)}%` : 'cut'}
+              {isCut[i] ? 'cut' : final[i] === 0 ? '0%' : final[i] < 0.0001 ? '<0.01%' : `${(100 * final[i]).toFixed(final[i] < 0.01 ? 2 : 1)}%`}
             </text>
           </g>
         ))}

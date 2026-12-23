@@ -5,17 +5,19 @@ summary: For open-ended generation, searching for the highest-probability contin
 claim: A model trained to maximize likelihood should be decoded by finding the most likely output.
 confidence: established
 status: draft
-sources: [holtzman-2020, fan-2018]
+sources: [holtzman-2020, fan-2018, stahlberg-byrne-2019, welleck-2019-unlikelihood, deepseek-2025-r1, wang-2023-self-consistency]
 last_reviewed: 2026-12-17
 ---
 
 import C from '@/components/C.astro';
 import WidgetFrame from '@/components/WidgetFrame.astro';
+import Figure from '@/components/Figure.astro';
+import DegenerationNumbers from '@/components/figures/DegenerationNumbers.astro';
 import SamplingLab from '@/widgets/SamplingLab';
 
 ## What actually happens
 
-The model is trained to give high probability to real text, so its most probable output sounds like the natural thing to want. For open-ended writing it is not. Holtzman et al. (2020) found that maximizing likelihood when decoding produces text that is bland and strangely repetitive: beam search falls into loops, and once a phrase has been repeated, the model rates a further repetition as even more likely, so the loop feeds itself. Fan et al. (2018) likewise found beam search produced short, generic stories, and sampled from the top 10 tokens instead.
+The model is trained to give high probability to real text, so its most probable output sounds like the natural thing to want. For open-ended writing it is not. Holtzman et al. (2020) found that maximizing likelihood when decoding produces text that is bland and strangely repetitive: beam search falls into loops, and once a phrase has been repeated, the model rates a further repetition as even more likely, so the loop feeds itself. Fan et al. (2018) likewise reported that beam search tends to give short, generic stories, and sampled from the top 10 tokens instead.
 
 ## Why
 
@@ -23,20 +25,26 @@ Human text is not the most probable text. Holtzman et al. (2020) measured that t
 
 ## The resolving picture
 
+<Figure kind="data" caption="Holtzman et al. (2020), Table 1: GPT-2 Large continuing 5,000 web-text prompts per method. The maximizers' text is far more probable than human text (perplexity about 1.5 against 12.4) and often ends in a loop (74% of greedy passages, 29% of beam-search ones). Sampling the whole distribution overshoots the other way; nucleus sampling lands close to the human values on both. The dashed line marks human text.">
+  <DegenerationNumbers />
+</Figure>
+
+The widget shows where the difference starts, one token at a time.
+
 <WidgetFrame
   question="What does trimming the distribution, rather than maximizing it, do?"
-  tryThis="Set τ near 0: only the top token can be chosen, the maximizer's view. Set τ = 1 and top-p = 0.9: several plausible tokens stay in play, and the absurd tail is cut."
+  tryThis="Set τ = 0: only the top token can be chosen, the maximizer's view, and it will be chosen every time. Set τ = 1 and top-p = 0.95: seven plausible tokens stay in play, and the absurd tail (keyboard, moon, idea, banana, seventeen) is cut."
   fidelity="illustration"
 >
   <SamplingLab client:visible />
 </WidgetFrame>
 
-Likelihood is the right training objective and the wrong decoding objective for open-ended text. Sampling keeps the variety that real text has; cutting the tail with top-p keeps the variety plausible (<C id="top-k-top-p" />).
+Likelihood training gives strong models, but the maximum of the model's distribution is the wrong decoding target for open-ended text. Part of the fault lies with the model itself, which learns to over-predict repetition and frequent words; Welleck et al. (2019) argue the likelihood objective is to blame and propose changing the training loss. Sampling keeps the variety that real text has; cutting the tail with top-p keeps the variety plausible (<C id="top-k-top-p" />).
 
 ## When the textbook claim still holds
 
-- **Tightly scoped outputs.** In translation and summarization the input pins down the output, so repetition and genericness matter less, and beam search is the usual decoder (Holtzman et al., 2020; <C id="greedy-and-beam-search" />).
-- **One right answer.** For extraction, classification or a single verifiable answer, greedy decoding is a reasonable default.
+- **Tightly scoped outputs, approximately.** In translation and summarization the input constrains the output, and beam search with a small beam is the usual decoder and works well (Holtzman et al., 2020; <C id="greedy-and-beam-search" />). Even here the exact most likely output is often degenerate: a translation model gave its highest score to the empty translation for over half of the sentences tested, and beam search works partly because it fails to find that output (Stahlberg and Byrne, 2019). Holtzman et al. note that large beams cause similar problems in these tasks.
+- **One short answer.** For a short extraction or classification answer from a single sample, greedy decoding is a reasonable default. Long reasoning traces are different: DeepSeek-AI (2025) found that greedy decoding of long-output reasoning models gives higher repetition rates, and sampled at temperature 0.6 with top-p 0.95 instead. When compute allows, sampling several answers and voting beats greedy chain-of-thought (Wang et al., 2023; <C id="test-time-compute" />).
 
 ## Watch out for
 
@@ -46,6 +54,10 @@ Likelihood is the right training objective and the wrong decoding objective for 
 ## Evidence
 
 - Holtzman et al. (2020): degeneration under likelihood maximization; human text less probable per token than beam-search text; nucleus sampling.
+- Holtzman et al. (2020), Table 1: perplexity and repetition of greedy, beam and sampled text against human text (the figure above).
 - Fan et al. (2018): top-k sampling (k = 10) instead of beam search for story generation.
+- Stahlberg and Byrne (2019): in translation, the model's global best output is the empty string for over half of sentences, and beam search rarely finds that global best, even with a beam of 100.
+- Welleck et al. (2019): the likelihood objective over-weights repeats and frequent words; unlikelihood training reduces repetition.
+- DeepSeek-AI (2025): greedy decoding of long-output reasoning models repeats more than sampling.
 
-**Confidence: established.** The effect is widely reproduced, and sampling with a cutoff is the standard way to decode chat models.
+**Confidence: established** that maximizing likelihood degrades open-ended text: measured by Holtzman et al. (perplexity and repetition), reported by Fan et al., and consistent with the degenerate modes Stahlberg and Byrne found in translation. Whether the fault lies more with the decoder or with the likelihood objective is still argued.

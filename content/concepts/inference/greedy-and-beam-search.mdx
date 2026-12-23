@@ -12,7 +12,7 @@ alternative_to: [sampling-temperature]
 tension: [most-likely-text]
 threads: []
 aliases: [greedy-decoding, beam-search, argmax-decoding, length-penalty]
-sources: [holtzman-2020, fan-2018, kwon-2023-vllm]
+sources: [holtzman-2020, fan-2018, kwon-2023-vllm, welleck-2019-unlikelihood]
 last_reviewed: 2026-12-17
 ---
 
@@ -63,7 +63,7 @@ Summing log-probabilities means every extra token lowers the score, so beam sear
 - **Cost grows with the beam:** n_beam sequences decode in parallel, each with its own KV cache, though beams share their common prefix, and PagedAttention stores that prefix once (<C id="paged-attention" />; Kwon et al., 2023).
 
 <RealityCheckNote id="most-likely-text">
-Holtzman et al. (2020) found that human-written text has a much lower per-token probability, on average, than text found by beam search. Likelihood is the right objective for training and the wrong one for decoding open-ended text.
+Holtzman et al. (2020) found that human-written text has a much lower per-token probability, on average, than text found by beam search. Likelihood training gives strong models, but the model's most likely output is the wrong target for open-ended text; part of the fault may lie with the likelihood objective itself, which over-weights repetition (Welleck et al., 2019).
 </RealityCheckNote>
 
 ## Check yourself
