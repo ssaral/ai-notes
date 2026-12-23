@@ -26,11 +26,11 @@ import PassAtK from '@/widgets/PassAtK';
 
 ## Why it exists
 
-For code, an answer can be checked by running it: unit tests pass or fail. That makes a different question worth asking. Not only "is the model's answer right?" but "if it may try k times, does at least one attempt pass?", which is what a programmer who can run the tests and keep the working version cares about. Chen et al. (2021) made this the headline metric of HumanEval: Codex solved 28.8% of its 164 problems with one sample and 70.2% with 100 samples per problem. They also showed how to estimate it without bias, which the obvious method does not do.
+For code, an answer can be checked by running it: unit tests pass or fail. That makes a different question worth asking. Not only "is the model's answer right?" but "if it may try k times, does at least one attempt pass?", which is what a programmer who can run the tests and keep the working version cares about. Chen et al. (2021) made this the headline metric of HumanEval: Codex solved 28.8% of its 164 problems with one sample and 70.2% with 100 samples per problem (the abstract's figure; 72.3% in Table 1). Chen et al. credit the metric itself to Kulal et al. (2019). They also showed how to estimate it without bias, which the obvious method does not do.
 
 ## Plain-words intuition
 
-A basketball player's chance of scoring at least once in k free throws. A player who scores 30% of the time almost surely scores once in ten attempts; one who never scores on a particular hoop never will, however many attempts.
+A basketball player's chance of scoring at least once in k free throws. A player who scores 30% of the time very likely (97%) scores at least once in ten attempts; one who never scores on a particular hoop never will, however many attempts.
 
 Where the analogy breaks: each problem has its own success rate, so pass@k across a benchmark rises steeply at first and then flattens at the share of problems the model can ever solve.
 
@@ -62,14 +62,14 @@ Drawing many samples once and computing every k from them is cheaper and less no
 
 <WidgetFrame
   question="When is a model that solves fewer problems reliably better than one that solves more problems rarely?"
-  tryThis="With the defaults the tuned model wins at k = 1 (54% to 13%) and loses from k = 13. Raise the tuned model’s coverage to 85%: it now wins at every k. Lower it to 40%: the base model overtakes it from k = 5."
+  tryThis="With the defaults the tuned model wins at k = 1 (54% to 13%) and, as the note under the chart says, loses from k = 13. Raise the tuned model’s coverage to 85%: it now wins at every k. Lower it to 40%: the base model overtakes it from k = 5."
   fidelity="model"
 >
   <PassAtK client:visible />
 </WidgetFrame>
 
 - **pass@1 measures reliability, large k measures coverage.** pass@1 is the expected accuracy of one answer; pass@k at large k asks whether the right answer is anywhere in what the model can produce.
-- **Reinforcement learning can trade one for the other.** Yue et al. (2025) found models trained with RL on verifiable rewards beat their base models at pass@1, while the base models reached higher pass@k at large k: the training made right answers more likely rather than reachable for the first time (<C id="rl-verifiable-rewards" />).
+- **Reinforcement learning can trade one for the other.** Yue et al. (2025) found models trained with RL on verifiable rewards beat their base models at pass@1, while the base models reached higher pass@k at large k: which the authors read as RL making right answers the model could already produce more likely, rather than teaching new ones, at least for the base models and RL methods they tested (<C id="rl-verifiable-rewards" />).
 - **Temperature depends on k.** For a 679M-parameter model, Chen et al. found the best temperature was 0.2 for pass@1 and 0.8 for pass@100: more attempts reward more varied samples (<C id="sampling-temperature" />).
 - **It assumes an oracle picks the right attempt.** Fine when tests exist; without them the realistic numbers are majority voting (maj@k) or best-of-n with a verifier, as in GSM8K's verifier experiments (<C id="best-of-n-sampling" />; Cobbe et al., 2021).
 
@@ -84,7 +84,7 @@ Pick k of the n_s samples at random without replacement. All k fail only if they
 <details>
 <summary>A model has pass@1 = 30% and pass@100 = 90% on a benchmark. What does that say about the remaining 10% of problems?</summary>
 
-That even 100 attempts almost never solve them: they are beyond what the model can produce, not just unlikely. Improving them needs new capability, not more sampling.
+Not necessarily that 10% of problems are unsolvable. pass@100 averages each problem's chance of at least one success, so the shortfall may be spread over many problems the model solves only rarely, and more samples would then keep helping. Only per-problem success rates tell the two cases apart.
 </details>
 
 <details>
@@ -119,6 +119,8 @@ curve = lambda rates, k: float(np.mean(1 - (1 - rates) ** k))
 print(round(curve(base, 1), 3), round(curve(tuned, 1), 3))          # 0.132 0.54: pass@1
 crossing = next(k for k in range(1, 1000) if curve(base, k) > curve(tuned, k))
 print(crossing, round(curve(base, 256), 3), round(curve(tuned, 256), 3))   # 13 0.85 0.6
+
+print(round(1 - 0.7 ** 10, 3))     # 0.972: a 30% shooter scores at least once in ten tries
 ```
 
 The `human-eval` package from OpenAI and most code-evaluation harnesses implement this estimator.

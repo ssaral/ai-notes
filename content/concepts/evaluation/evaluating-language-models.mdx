@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [llm-evaluation, evals, model-evaluation, benchmark-noise]
-sources: [sclar-2024-formatting, wang-2024-mmlu-pro, zhang-2024-gsm1k, zheng-2023-judge, chiang-2024-arena]
+sources: [sclar-2024-formatting, wang-2024-mmlu-pro, zhang-2024-gsm1k]
 last_reviewed: 2026-12-18
 ---
 
@@ -51,9 +51,9 @@ A benchmark score is an average of right-or-wrong outcomes, so it has a standard
   ]}
 />
 
-This treats questions as a random sample from a larger pool and ignores other sources of variation, such as the prompt format and sampling randomness, so real uncertainty is larger.
+This treats questions as a random sample from a larger pool and ignores other sources of variation, such as the prompt format and questions that come in related groups, so real uncertainty is larger.
 
-**Worked example.** With 100 questions a 50% score is ±9.8 points; with 1,000, ±3.1; with 10,000, ±1.0. In the code below, two models with true accuracies of 70% and 72% on 1,000 questions swap places (the weaker one scores at least as high) 16.9% of the time.
+**Worked example.** With 100 questions a 50% score is ±9.8 points; with 1,000, ±3.1; with 10,000, ±1.0. In the code below, two models with true accuracies of 70% and 72%, scored independently on 1,000 questions each (as if on two separate question sets), tie or swap places (the weaker one scores at least as high) 16.9% of the time; on the same questions, where their answers are correlated, it happens less often.
 
 ## What it does in training
 
