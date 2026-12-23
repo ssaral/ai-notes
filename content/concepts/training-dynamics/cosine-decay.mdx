@@ -1,9 +1,9 @@
 ---
 id: cosine-decay
 title: Cosine decay
-summary: Lower the learning rate along a half cosine curve from its peak to near zero.
+summary: Lower the learning rate along a half cosine curve from its peak down to a low floor.
 region: training-dynamics
-status: stub
+status: draft
 requires: [learning-rate-schedules]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,121 @@ alternative_to: []
 tension: [lr-schedule-cooldown]
 threads: []
 aliases: []
-sources: []
+sources: [loshchilov-hutter-2017-sgdr, brown-2020-gpt3, hoffmann-2022, dubey-2024-llama3, hagele-2024]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import CosineShapes from '@/components/figures/CosineShapes.astro';
+import ScheduleExplorer from '@/widgets/ScheduleExplorer';
+
+## Why it exists
+
+A large learning rate makes fast progress but leaves the parameters bouncing around the bottom of the loss; a small one settles lower but crawls. A run wants the first early and the second late, so the rate has to come down somewhere along the way (<C id="learning-rate-schedules" />). Cosine decay is the most common way to bring it down in one smooth curve, with no steps to place and only three numbers to pick: the peak, the floor and the planned length. Loshchilov and Hutter (2017) introduced it as cosine annealing in SGDR, where the curve restarted several times; most language-model runs use a single half cosine, after a short <C id="learning-rate-warmup" />.
+
+## Plain-words intuition
+
+Parking a car. You drive at speed down the street, start braking gently as the space comes into view, brake hardest in the middle of the approach, and ease off the brake for the last metre so you stop exactly in place rather than lurching.
+
+Where the analogy breaks: the car knows where the space is. A cosine schedule has to be told in advance how long the run will be, and if the run goes on longer or stops earlier than planned, the braking is in the wrong place.
+
+## Picture
+
+<Figure caption="Three ways to bring the learning rate down over a 1,000-step run, each after 50 warmup steps. Cosine lingers near the peak, falls fastest in the middle and flattens out at its floor; linear decay falls at a constant pace; WSD holds the peak and drops only in a final cooldown.">
+  <CosineShapes />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\eta(t)} = \tb{\eta_{\min}} + \tfrac{1}{2}\,(\tc{\eta_{\text{peak}}} - \tb{\eta_{\min}})\left(1 + \cos\!\left(\pi\, \frac{\td{t} - \te{t_{\text{warm}}}}{\te{t_{\text{end}}} - \te{t_{\text{warm}}}}\right)\right)"
+  read="the learning rate starts at the peak, follows half a cosine wave and reaches the floor exactly at the planned last step."
+  terms={[
+    { tex: '\\eta(t)', symbol: 'η', meaning: 'the learning rate at step t, for steps after warmup' },
+    { tex: '\\eta_{\\min}', symbol: 'η_min', meaning: 'the floor it ends at: zero, or a fraction of the peak such as 10%' },
+    { tex: '\\eta_{\\text{peak}}', symbol: 'η_peak', meaning: 'the peak learning rate, reached at the end of warmup' },
+    { tex: 't', symbol: 't', meaning: 'the current step' },
+    { tex: 't_{\\text{end}}, t_{\\text{warm}}', symbol: 't_end, t_warm, t_cool', meaning: 'the planned total number of steps, fixed before the run starts, and the warmup steps before the decay begins' },
+  ]}
+/>
+
+The cosine term goes from 1 to −1 over the run, so the bracket goes from 2 to 0 and the rate from the peak to the floor. The slope of a cosine is zero at both ends, which is where the shape comes from: little change at the start, the steepest fall at the midpoint, and a gentle landing.
+
+**Worked example.** The code below runs SGD on a noisy quadratic (50 directions with curvatures from 0.001 to 1) and tracks the expected loss exactly. Over 1,000 steps, a constant rate at the peak ends at a loss of 0.0546, held up by gradient noise. Cosine decay to zero ends at 0.0029, 19 times lower. Decaying to 10% of the peak instead ends at 0.0053 on this toy. A cosine planned for a longer run but stopped at step 1,000 does worse the longer the plan: 0.0053 when planned 25% too long, 0.0113 at 50% and 0.0228 at double, because the rate never got low.
+
+## What it does in training
+
+<WidgetFrame
+  question="How does cosine compare with other ways of bringing the rate down?"
+  tryThis="Compare cosine with constant and WSD schedules: the cosine loss keeps falling steadily late in the run, while WSD waits and then drops in its cooldown. On this toy, a linear cooldown still ends above cosine."
+  fidelity="model"
+>
+  <ScheduleExplorer client:visible />
+</WidgetFrame>
+
+- **The plan has to match the run.** Hoffmann et al. (2022) matched each cosine schedule's length to the number of training tokens, and found that a cycle more than 25% longer than the run noticeably hurt the final loss. They argued that using one fixed schedule length for all models, as earlier scaling work had done, skewed its conclusions about how far to train (<C id="scaling-laws" />).
+- **The floor is usually not zero.** GPT-3 decayed on a cosine to 10% of its peak over 260 billion tokens and then stayed there (Brown et al., 2020); Chinchilla used a tenfold decay (Hoffmann et al., 2022); Llama 3 405B went from 8×10⁻⁵ to 8×10⁻⁷, one hundredfold, then annealed to zero on high-quality data at the very end (Llama Team, 2024). On the toy above, decaying all the way to zero is best; real runs pick the floor by experiment.
+- **It makes checkpoints mid-run unrepresentative.** Halfway through, the rate is still at about half its peak, so a halfway checkpoint is worse than a run planned to stop there. This is the main argument for the <C id="wsd-schedule" />, which keeps the rate flat and can add a short cooldown wherever a checkpoint is wanted. Hägele et al. (2024) find that a constant rate with a cooldown of up to about 20% of the run can match cosine, best with a cooldown shaped like 1 − √(fraction elapsed), on language models up to about 1B parameters. The widget's toy, with a linear cooldown, does not get there: its WSD run ends well above cosine.
+
+## Reality check
+
+<RealityCheckNote id="lr-schedule-cooldown">
+A steady decline is not what makes the final loss low. Much of cosine's benefit comes from ending at a small learning rate, and a flat schedule with a short final cooldown can get there too: its loss creeps along through the flat phase and drops sharply at the end.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>With a floor of zero, what fraction of the peak is the learning rate a quarter of the way through the decay?</summary>
+
+½(1 + cos(π/4)) ≈ 0.85: the cosine has barely started to fall.
+</details>
+
+<details>
+<summary>You planned a cosine for 100,000 steps but have budget for 150,000. Why is it not enough to keep training at the floor for the extra 50,000?</summary>
+
+With a floor of zero the extra steps do nothing at all: the rate is zero. With a non-zero floor they help a little. Either way the rate came down too early: a cosine planned for 150,000 steps would have spent longer at large rates and still ended low. On the toy below, a 1,000-step plan run for 1,500 steps ends at 0.0029, the same as stopping at 1,000, while a 1,500-step cosine ends at 0.0017. With a WSD schedule you could have decided late.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+lam = np.logspace(-3, 0, 50)              # curvatures of a noisy quadratic, 0.001 to 1
+x2_0 = np.ones_like(lam)                  # starting squared distance along each direction
+noise = 0.02                              # gradient-noise variance per direction
+
+def cosine(t, plan, peak=1.0, floor=0.0):
+    return floor + 0.5 * (peak - floor) * (1 + np.cos(np.pi * min(t, plan) / plan))
+
+def final_loss(steps, lr_at):
+    x2 = x2_0.copy()                      # expected squared distance, updated exactly
+    for t in range(steps):
+        eta = lr_at(t)
+        x2 = (1 - eta * lam) ** 2 * x2 + eta ** 2 * noise * lam
+    return 0.5 * np.sum(lam * x2)
+
+T = 1000
+print('constant at peak ', round(final_loss(T, lambda t: 1.0), 4))
+print('cosine to 0      ', round(final_loss(T, lambda t: cosine(t, T)), 4))
+print('ratio, constant / cosine', round(final_loss(T, lambda t: 1.0) / final_loss(T, lambda t: cosine(t, T)), 1))
+print('cosine to 10%    ', round(final_loss(T, lambda t: cosine(t, T, floor=0.1)), 4))
+for k in (1.25, 1.5, 2.0):                # a cosine planned for a longer run, stopped at T
+    print(f'planned {k}x, stopped', round(final_loss(T, lambda t: cosine(t, k * T)), 4))
+print('planned 1000, run 1500', round(final_loss(1500, lambda t: cosine(t, T)), 4))
+print('planned and run 1500  ', round(final_loss(1500, lambda t: cosine(t, 1500)), 4))
+# constant at peak  0.0546
+# cosine to 0       0.0029
+# ratio, constant / cosine 19.0
+# cosine to 10%     0.0053
+# planned 1.25x, stopped 0.0053
+# planned 1.5x, stopped 0.0113
+# planned 2.0x, stopped 0.0228
+# planned 1000, run 1500 0.0029
+# planned and run 1500   0.0017
+```

@@ -1,0 +1,25 @@
+---
+// Three learning-rate schedules over the same 1,000 steps, each with 50
+// warmup steps: cosine decay to 10% of the peak, linear decay to 10%, and a
+// constant rate with a linear cooldown over the last 20% (a WSD schedule).
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { cosineLr } from '../../lib/dynamics';
+
+const T = 1000;
+const warm = 50;
+const ts = Array.from({ length: T + 1 }, (_, t) => t);
+const linear = (t: number) => (t < warm ? (t + 1) / warm : 1 - 0.9 * ((t - warm) / (T - warm)));
+const wsd = (t: number) => (t < warm ? (t + 1) / warm : t < 0.8 * T ? 1 : 1 - 0.9 * ((t - 0.8 * T) / (0.2 * T)));
+const series = [
+  { label: 'cosine to 10%', color: RUN_COLORS[0], points: ts.map((t) => [t, cosineLr(t, T, 1, 0.1, warm)] as [number, number]) },
+  { label: 'linear to 10%', color: RUN_COLORS[1], points: ts.map((t) => [t, linear(t)] as [number, number]) },
+  { label: 'constant, then cooldown (WSD)', color: RUN_COLORS[3], points: ts.map((t) => [t, wsd(t)] as [number, number]) },
+];
+const half = ts.find((t) => t > warm && cosineLr(t, T, 1, 0.1, warm) <= 0.55)!;
+---
+
+<div>
+  <LineChart series={series} xLabel="training step" yLabel="learning rate / peak" xDomain={[0, 1000]} yDomain={[0, 1.05]} xTicks={[0, 250, 500, 750, 1000]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={560} height={260} />
+  <p class="fig-note">The cosine stays near its peak early, falls fastest in the middle (halfway between peak and floor at step {half}) and flattens again at the end.</p>
+</div>
