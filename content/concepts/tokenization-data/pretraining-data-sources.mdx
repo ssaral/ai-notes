@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [pretraining-data, training-corpus]
-sources: [hoffmann-2022, brown-2020-gpt3, radford-2019, commoncrawl, gao-2020-pile, soldaini-2024-dolma, penedo-2024-fineweb, dubey-2024-llama3, li-2024-dclm, muennighoff-2023-data-constrained]
+sources: [dodge-2021-c4, hoffmann-2022, brown-2020-gpt3, radford-2019, commoncrawl, gao-2020-pile, soldaini-2024-dolma, penedo-2024-fineweb, dubey-2024-llama3, li-2024-dclm, muennighoff-2023-data-constrained]
 last_reviewed: 2026-12-23
 ---
 
@@ -24,7 +24,7 @@ import Gpt3Sources from '@/components/figures/Gpt3Sources.astro';
 
 ## Why it exists
 
-Pretraining needs a staggering amount of text: Llama 3 405B was trained on 15.6 trillion tokens (Dubey et al., 2024), and compute-optimal training asks for roughly twenty tokens per parameter (Hoffmann et al., 2022; <C id="compute-optimal-training" />). No curated collection is that large, so most tokens come from the public web, with smaller, higher-quality sources mixed in. Knowing where the tokens come from explains much of what a model knows, what it gets wrong, and why so much effort goes into cleaning and mixing them (<C id="data-filtering" />, <C id="deduplication" />, <C id="data-mixtures" />).
+Pretraining needs a staggering amount of text: Llama 3 405B was trained on 15.6 trillion tokens (Dubey et al., 2024), and compute-optimal training asks for roughly twenty tokens per parameter (Hoffmann et al., 2022, Table 3; <C id="compute-optimal-training" />). No curated collection is that large, so most tokens come from the public web, with smaller, higher-quality sources mixed in. Knowing where the tokens come from explains much of what a model knows, what it gets wrong, and why so much effort goes into cleaning and mixing them (<C id="data-filtering" />, <C id="deduplication" />, <C id="data-mixtures" />).
 
 ## Plain-words intuition
 
@@ -43,30 +43,31 @@ Where the analogy breaks: the web is not only junk. It contains encyclopedias, f
 When a model trains on D tokens drawn from several sources, how many times it sees each source depends on the source's share of training and its size:
 
 <Eq
-  tex="\tc{e_i} = \frac{\tb{q_i}\,\ta{D}}{\tb{n_i}}"
+  tex="\tc{e_i} = \frac{\tb{q_i}\,\ta{D}}{\td{n_i}}"
   read="the number of passes over source i is its share of the training tokens times the total, divided by the tokens it has."
   terms={[
     { tex: 'D', symbol: 'D', meaning: 'the total number of training tokens' },
-    { tex: 'q_i', symbol: 'n_i, q_i, e_i', meaning: 'the share of training tokens drawn from source i (its weight in the mix); n_i is the tokens source i has' },
+    { tex: 'q_i', symbol: 'n_i, q_i, e_i', meaning: 'the share of training tokens drawn from source i (its weight in the mix)' },
+    { tex: 'n_i', symbol: 'n_i, q_i, e_i', meaning: 'the tokens source i has' },
     { tex: 'e_i', symbol: 'n_i, q_i, e_i', meaning: 'the epochs: how many times source i is seen' },
   ]}
 />
 
 A source with eᵢ above 1 is repeated; below 1, part of it is never used. Choosing the qᵢ is the subject of <C id="data-mixtures" />.
 
-**Worked example.** GPT-3's Common Crawl: 0.60 × 300B / 410B = 0.44 epochs, as the paper's table says. Wikipedia: 0.03 × 300B / 3B = 3.0 with the rounded numbers; the table gives 3.4. WebText2 gives 3.5 against the table's 2.9: the published weights are rounded to whole percentages.
+**Worked example.** GPT-3's Common Crawl: 0.60 × 300B / 410B = 0.44 epochs, as the paper's table says. Wikipedia: 0.03 × 300B / 3B = 3.0 with the rounded numbers; the table gives 3.4. Wikipedia's 3.4 fits a weight of about 3.4%, rounded to 3% in the table. WebText2 gives 3.5 against the table's 2.9, which no rounding of 22% explains; the paper does not say why (its weights also sum to 101%).
 
 ## What it does in training
 
-- **Web crawls are the bulk.** Common Crawl has collected petabytes of web pages since 2008 and is free to use (Common Crawl). FineWeb extracts 15 trillion tokens from 96 of its snapshots (Penedo et al., 2024); DCLM starts from a pool of about 240 trillion tokens of it (Li et al., 2024).
-- **Curated sources are small and repeated.** Books, Wikipedia, scientific papers and code are far smaller than the web but denser in knowledge and better written; GPT-3 saw some of them two to three times while using less than half of its Common Crawl (Brown et al., 2020).
+- **Web crawls are the bulk.** Common Crawl has collected petabytes of web pages since 2008 and is free to download (Common Crawl). FineWeb extracts 15 trillion tokens from 96 of its snapshots (Penedo et al., 2024); DCLM starts from a pool of about 240 trillion tokens of it (Li et al., 2024).
+- **Curated sources are small and repeated.** Books, Wikipedia, scientific papers and code are far smaller than the web but denser in knowledge and better written; GPT-3 saw some of them two to three and a half times while using less than half of its Common Crawl (Brown et al., 2020).
 - **Open corpora document the recipe.** The Pile combined 22 sources into 825 GiB (Gao et al., 2020); Dolma has 3 trillion tokens from web pages, papers, code, public-domain books, social media and encyclopedic material (Soldaini et al., 2024).
 - **Some sources come from people's choices.** GPT-2's WebText kept pages linked from Reddit posts with at least 3 karma, a cheap signal that a human found the page worth sharing (Radford et al., 2019).
 - **Sources are chosen for what the model should do.** Llama 3's final mix was about 50% general knowledge, 25% math and reasoning, 17% code and 8% multilingual tokens (Dubey et al., 2024).
 
-<Deeper title="Who owns the text?">
+<Deeper title="What is really in a crawl?">
 
-Much of the web is copyrighted, and crawls include personal data. Datasets differ in what they keep: GPT-2 removed Wikipedia from WebText to avoid overlap with evaluation sets (Radford et al., 2019), and open corpora such as Dolma publish their sources and tools so others can inspect them (Soldaini et al., 2024).
+A crawl holds whatever was on the web. Documenting C4, Dodge et al. (2021) found machine-generated text, examples from evaluation benchmarks and unexpected sources such as patents among its pages. Open corpora such as Dolma publish their sources and curation tools so that others can inspect what they contain (Soldaini et al., 2024), and some builders remove sources that overlap with evaluations: GPT-2 left Wikipedia out of WebText for that reason (Radford et al., 2019; <C id="data-contamination" />).
 
 </Deeper>
 
