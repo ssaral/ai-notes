@@ -1,0 +1,24 @@
+---
+// Muennighoff et al. (2023), Equation 5: repeated tokens are worth less each
+// epoch. Effective data D' = U + U·R*·(1 − exp(−R/R*)), with R = epochs − 1 and
+// their fitted R* = 15.39, plotted in units of the unique data U.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const Rstar = 15.39;
+const eff = (epochs: number) => 1 + Rstar * (1 - Math.exp(-(epochs - 1) / Rstar));
+const xs = Array.from({ length: 64 }, (_, i) => i + 1);
+const series = [
+  { label: 'if every repeated token were as good as a new one', color: '#8a867d', dashed: true, points: xs.map((e) => [e, e] as [number, number]) },
+  { label: 'effective data, Muennighoff et al.’s fit', color: RUN_COLORS[0], points: xs.map((e) => [e, eff(e)] as [number, number]) },
+];
+// What one more pass adds: the effective data of epoch e minus that of epoch e − 1.
+const marginal = (e: number) => eff(e) - eff(e - 1);
+const at = (e: number) => `${e} epochs: ${eff(e).toFixed(1)} (${Math.round((100 * eff(e)) / e)}%)`;
+---
+
+<div>
+<LineChart series={series} xLabel="epochs over the same unique data" yLabel="effective data, in units of unique data" xDomain={[1, 64]} yDomain={[0, 64]} xTicks={[1, 4, 16, 32, 48, 64]} yTicks={[0, 16, 32, 48, 64]} width={560} height={300}
+  markers={[4, 16, 40].map((e) => ({ x: e, y: eff(e), color: RUN_COLORS[0] }))} />
+<p class="fig-note">Effective data, and its share of what the same number of new tokens would give: {at(4)}; {at(16)}; {at(40)}. The ceiling is {(1 + Rstar).toFixed(1)}, however many epochs. A single pass is worth {marginal(2).toFixed(2)} of fresh data as the 2nd epoch, {marginal(16).toFixed(2)} as the 16th and {marginal(40).toFixed(2)} as the 40th.</p>
+</div>
