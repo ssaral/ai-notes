@@ -3,7 +3,7 @@ id: grouped-query-attention
 title: Grouped-query attention (GQA)
 summary: 'Groups of query heads share key-value heads: a middle ground between multi-head and multi-query attention.'
 region: architectures
-status: stub
+status: draft
 requires: [multi-query-attention]
 fixes:
 - node: multi-query-attention
@@ -13,6 +13,106 @@ generalizes: [multi-query-attention]
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [gqa]
+sources: [ainslie-2023-gqa, dubey-2024-llama3, llama3-8b-config, shazeer-2019-mqa]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import KvHeadsCache from '@/components/figures/KvHeadsCache.astro';
+import GqaGroups from '@/widgets/GqaGroups';
+
+## Why it exists
+
+<C id="multi-query-attention" /> shrinks the key-value cache as far as it can go, to one key-value head, but can cost quality. Ainslie et al. (2023) proposed the obvious middle ground: split the query heads into groups and give each group its own key-value head. With as many groups as heads it is ordinary <C id="multi-head-attention" />; with one group it is multi-query attention. They found that a few key-value heads recover quality close to multi-head attention while keeping decoding speed close to multi-query. Llama 3 uses 8 key-value heads at every size, to speed up inference and shrink the cache (Dubey et al., 2024).
+
+## Plain-words intuition
+
+Instead of every reader keeping a personal catalogue (multi-head), or everyone sharing one (multi-query), readers sit at a few tables, and each table shares a catalogue. Readers at different tables can see the library summarized differently; readers at the same table cannot.
+
+Where the analogy breaks: the tables are fixed by position, heads 0 to 3 at the first table, 4 to 7 at the next (the usual convention), and training decides what each shared catalogue holds; nothing groups heads by what they are looking for.
+
+## Picture
+
+<Figure kind="computed" caption="Key-value cache per token for Llama 3 70B's shape, with 64, 8 and 1 key-value heads. Its 8 key-value heads (grouped-query attention, as released) take an eighth of the multi-head cache; one would take a sixty-fourth.">
+  <KvHeadsCache />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\mathrm{head}_i = \mathrm{Attention}\big(\mathbf{Q}_i,\ \mathbf{K}_{g(i)},\ \mathbf{V}_{g(i)}\big), \qquad g(i) = \Big\lfloor \frac{i}{\ta{h} / \tb{h_{\text{kv}}}} \Big\rfloor"
+  read="query head i uses the key-value head of its group; with h query heads and h_kv key-value heads, each group holds h / h_kv consecutive query heads."
+  terms={[
+    { tex: 'h', symbol: 'h', meaning: 'the number of query heads' },
+    { tex: 'h_{\\text{kv}}', symbol: 'h_kv', meaning: 'the number of key-value heads: h gives multi-head attention, 1 multi-query, anything between grouped-query' },
+  ]}
+/>
+
+Heads are counted from 0. The cache shrinks by $h / h_{\text{kv}}$, and so do $W_K$ and $W_V$; the query heads, the output projection and the score computation are unchanged. Reference implementations repeat each key-value head $h / h_{\text{kv}}$ times before an ordinary multi-head attention call; fast decoding kernels instead read the shared head directly, since copying it would bring back much of the memory traffic grouping saves.
+
+**Worked example.** Llama 3 8B has 32 query heads and 8 key-value heads (its released configuration), so groups of 4 query heads share a key and value. Its cache is 131 kB per token in 16-bit numbers (131,072 bytes), 17.2 GB for one 128K-token sequence, against 68.7 GB with 32 key-value heads. Llama 3 405B, with 128 query heads, keeps the same 8, so its groups hold 16. The Minimal code computes these.
+
+<Deeper title="Converting a model that was trained without groups">
+
+Ainslie et al. built grouped-query models from existing multi-head checkpoints rather than training from scratch: they converted each group's key and value heads into one, then continued training with about 5% of the original pre-training compute (uptraining). This mattered because it let an existing model gain faster inference without the cost of a new pre-training run.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="How many key-value heads does a model need?"
+  tryThis="Slide h_kv from 32 down to 1. The query heads stay the same; only the number of shared key-value heads, and the cache size, change. 8 is what Llama 3 uses."
+  fidelity="real"
+>
+  <GqaGroups client:visible />
+</WidgetFrame>
+
+- **Llama 3 uses it at every size** to speed up inference and shrink the cache (Dubey et al., 2024), which at serving time limits how many sequences and how long a context fit in memory (<C id="kv-cache" />).
+- **The number of key-value heads is a tuning choice:** fewer saves memory, more keeps quality; Ainslie et al. found that uptrained grouped-query models came close to multi-head quality at speed comparable to multi-query.
+- **Training cost barely changes;** the gain, as with multi-query attention, is at inference.
+
+## Check yourself
+
+<details>
+<summary>A model has 64 query heads and 8 key-value heads. Which key-value head does query head 20 use?</summary>
+
+Group size is 64 / 8 = 8, so head 20 (counting from 0) is in group ⌊20 / 8⌋ = 2, the third key-value head.
+</details>
+
+<details>
+<summary>Which values of h_kv give back multi-head and multi-query attention?</summary>
+
+h_kv = h gives multi-head attention (every query head has its own key-value head); h_kv = 1 gives multi-query attention.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+h, h_kv, T, d_k = 8, 2, 5, 16
+rng = np.random.default_rng(0)
+Q = rng.normal(size=(h, T, d_k))
+K = rng.normal(size=(h_kv, T, d_k)); V = rng.normal(size=(h_kv, T, d_k))
+group = h // h_kv
+K_rep, V_rep = np.repeat(K, group, axis=0), np.repeat(V, group, axis=0)   # [h, T, d_k]
+S = Q @ K_rep.transpose(0, 2, 1) / np.sqrt(d_k)
+W = np.exp(S - S.max(-1, keepdims=True)); W /= W.sum(-1, keepdims=True)
+print((W @ V_rep).shape, [i // group for i in range(h)])   # (8, 5, 16) [0, 0, 0, 0, 1, 1, 1, 1]
+
+layers, heads, d_k, b = 32, 32, 128, 2                      # Llama 3 8B's shape, 16-bit cache
+for kv in [32, 8]:
+    per = 2 * layers * kv * d_k * b
+    print(kv, per, "bytes/token", round(per * 131072 / 1e9, 1), "GB at 128K")
+# 32 524288 bytes/token 68.7 GB at 128K
+# 8 131072 bytes/token 17.2 GB at 128K
+print(64 // 8, 20 // (64 // 8), 128 // 8)                   # 8 2 16
+```
+
+In PyTorch, reference implementations repeat the key and value heads with `repeat_interleave` to match the query heads; optimized kernels avoid the copy.
