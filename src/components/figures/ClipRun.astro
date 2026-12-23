@@ -1,0 +1,20 @@
+---
+// SGD on a 10-dimensional quadratic with small gradient noise and two rare,
+// huge gradients (bad batches at steps 40 and 120), with and without clipping
+// the gradient norm at 5 (src/lib/dynamics.ts). Seeded.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { clipRun } from '../../lib/dynamics';
+
+const r = clipRun();
+const series = [
+  { label: 'no clipping', color: RUN_COLORS[2], points: r.plain.map((v, i) => [i + 1, v] as [number, number]) },
+  { label: 'gradient norm clipped at 5', color: RUN_COLORS[0], points: r.clipped.map((v, i) => [i + 1, v] as [number, number]) },
+];
+const after = (a: number[], s: number) => a[s];
+---
+
+<div>
+  <LineChart series={series} xLabel="step" yLabel="loss (log scale)" yLog xDomain={[1, 200]} yDomain={[0.003, 300]} xTicks={[1, 40, 80, 120, 160, 200]} yTicks={[0.01, 0.1, 1, 10, 100]} width={560} height={260} />
+  <p class="fig-note">Right after the first bad batch the loss is {after(r.plain, 40).toFixed(0)} without clipping and {after(r.clipped, 40).toFixed(2)} with it; both end near {r.clipped[199].toFixed(3)}, but the unclipped run spends dozens of steps recovering each time.</p>
+</div>

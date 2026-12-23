@@ -3,7 +3,7 @@ id: gradient-clipping
 title: Gradient clipping
 summary: Cap the size of the gradient before each update so one bad batch cannot throw the model off course.
 region: training-dynamics
-status: stub
+status: draft
 requires: [sgd, norms]
 fixes:
 - node: sgd
@@ -14,5 +14,95 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [pascanu-2013, brown-2020-gpt3, chowdhery-2022]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import ClipRun from '@/components/figures/ClipRun.astro';
+
+## Why it exists
+
+Most gradients in a training run are modest, but now and then one is enormous: a strange batch, a steep cliff in the loss surface, or in recurrent networks a gradient that has grown through many time steps (<C id="vanishing-exploding-gradients" />). One step along such a gradient can throw the parameters somewhere far worse than where they were, undoing hours of progress. Pascanu et al. (2013) proposed a simple guard for recurrent networks: if the gradient's overall size exceeds a threshold, scale it down to the threshold before taking the step. Large language-model runs still use it; GPT-3 and PaLM both clipped at a norm of 1.0 (Brown et al., 2020; Chowdhery et al., 2022).
+
+## Plain-words intuition
+
+A speed limiter on a car. Under normal driving it does nothing. When you floor the pedal, the car still goes in the direction you are steering, but no faster than the limit.
+
+Where the analogy breaks: a speed limiter protects against the driver; clipping protects against the road. The huge gradient is not a choice but a property of that batch and that point in the landscape, and clipping only limits the damage. It does not tell you why the gradient was huge.
+
+## Picture
+
+<Figure kind="synthetic" caption="SGD on a 10-dimensional quadratic with small gradient noise, plus two bad batches (at steps 40 and 120) whose gradients have 60 added to every coordinate, far larger than the ordinary ones. Without clipping, each one throws the loss up by four orders of magnitude and the run spends dozens of steps recovering. Clipping the gradient norm at 5 leaves the ordinary steps untouched and turns each bad batch into a bump of about one order of magnitude instead of four.">
+  <ClipRun />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{g} \leftarrow \ta{g} \cdot \min\!\left(1,\; \frac{\tb{c_{\text{clip}}}}{\|\ta{g}\|}\right)"
+  read="if the gradient is longer than the threshold, shrink it to exactly the threshold; otherwise leave it alone. Its direction never changes."
+  terms={[
+    { tex: 'g', symbol: 'g', meaning: 'the gradient of the loss for this batch, all parameters stacked into one vector' },
+    { tex: 'c_{\\text{clip}}', symbol: 'c_clip', meaning: 'the clipping threshold, often 1.0 for large language models' },
+  ]}
+/>
+
+$\|g\|$ is the Euclidean length of the whole gradient (<C id="norms" />). Clipping by the *global* norm, over all parameters together, keeps the update pointing the same way. Clipping each coordinate separately to $[-c_{\text{clip}}, c_{\text{clip}}]$ is the older alternative, and it bends the direction.
+
+**Worked example.** In the code below, a gradient of $(40, 3, -0.5)$ has norm 40.12. Clipping its norm to 1 gives $(0.997, 0.075, -0.012)$: length 1, same direction (cosine 1.0). Clipping each value to $[-1, 1]$ gives $(1, 1, -0.5)$: length 1.5, and a cosine of only 0.719 with the original, because the second coordinate now counts as much as the first. A gradient of norm 0.374 passes through unchanged.
+
+## What it does in training
+
+- **It is a safety net, not a steering wheel.** With a well-chosen threshold, clipping rarely fires; it limits how far one bad step can go. If it fires on most steps, then with SGD it is effectively lowering the learning rate; with Adam, which is unaffected when every gradient is scaled alike, it instead reweights steps, shrinking the high-norm ones relative to the rest. Either way, the threshold or the learning rate deserves a look.
+- **It does not prevent loss spikes in large runs.** PaLM's 540B model clipped at 1.0 and still hit about 20 loss spikes, which needed restarts from an earlier checkpoint with some batches skipped (Chowdhery et al., 2022; <C id="loss-spikes" />). PaLM's authors traced them to particular batches meeting a particular model state: the same batches replayed from an earlier checkpoint did not spike.
+- **With Adam, clipping still matters.** Adam divides each coordinate by a running estimate of its gradient size (<C id="adam" />), so one huge gradient produces a bounded step, but it also inflates that running estimate, which then shrinks the coordinate's steps for many steps afterwards. Clipping before the optimizer keeps that estimate sane.
+- **The gradient norm is worth logging.** It is computed anyway when clipping, and a rising norm is often the first sign of instability.
+
+## Check yourself
+
+<details>
+<summary>The threshold is 1.0 and this batch's gradient has norm 0.6. What does clipping do?</summary>
+
+Nothing. The factor is min(1, 1/0.6) = 1, so the gradient passes through unchanged.
+</details>
+
+<details>
+<summary>Why clip the global norm over all parameters, rather than each layer's gradient separately?</summary>
+
+Global clipping scales every layer by the same factor, so the update keeps the direction the gradient points in. Clipping layers separately would shrink some layers more than others and change that direction, like clipping coordinates separately.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def clip_by_norm(g, c):
+    norm = np.linalg.norm(g)
+    return g * min(1.0, c / norm), norm
+
+def clip_by_value(g, c):
+    return np.clip(g, -c, c)
+
+g = np.array([40.0, 3.0, -0.5])             # one exploding gradient
+cos = lambda a, b: a @ b / (np.linalg.norm(a) * np.linalg.norm(b))
+
+by_norm, norm = clip_by_norm(g, 1.0)
+by_value = clip_by_value(g, 1.0)
+print('norm before', round(norm, 2))
+print('clip by norm ', by_norm.round(3), 'norm', round(np.linalg.norm(by_norm), 3), 'direction kept', round(cos(g, by_norm), 3))
+print('clip by value', by_value, 'norm', round(np.linalg.norm(by_value), 3), 'direction kept', round(cos(g, by_value), 3))
+
+# a healthy gradient is untouched
+small, n = clip_by_norm(np.array([0.3, -0.2, 0.1]), 1.0)
+print('small gradient, norm', round(n, 3), '->', small)
+# norm before 40.12
+# clip by norm  [ 0.997  0.075 -0.012] norm 1.0 direction kept 1.0
+# clip by value [ 1.   1.  -0.5] norm 1.5 direction kept 0.719
+# small gradient, norm 0.374 -> [ 0.3 -0.2  0.1]
+```
+
+In PyTorch, `torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)` between `loss.backward()` and `optimizer.step()` does the global-norm version and returns the norm before clipping.
