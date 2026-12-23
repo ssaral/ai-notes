@@ -35,11 +35,11 @@ Character-level BPE needs every character it will ever meet in its starting alph
 
 A character-level tokenizer is a printer with a fixed set of letter stamps; a character it has no stamp for cannot be printed. A byte-level tokenizer prints with dots instead: any character at all can be drawn dot by dot, and the common letters and words have pre-made stamps built from those dots.
 
-Where the analogy breaks: a character the training text never contained costs one token per byte, two to four tokens per character. Byte-level BPE never fails, but it can be very expensive for text unlike its training data (<C id="tokenizer-fertility" />).
+Where the analogy breaks: a character the merges never touched costs up to one token per byte, which is two to four tokens for a character outside ASCII. Byte-level BPE never fails, but it can be very expensive for text unlike its training data (<C id="tokenizer-fertility" />).
 
 ## Picture
 
-<Figure kind="data" caption="A byte-level BPE trained on English only (chapters I–XI of Alice's Adventures in Wonderland, 3,000 merges). English words are single tokens; ï and é, whose bytes the training text never merged, fall back to two bytes each; the Hindi word costs one token per byte (18 tokens for 6 characters) and the emoji four. Below: GPT-2's pre-splitting keeps merges inside a word. Without it, about a third of the first 300 merges glue a word to the space or punctuation after it.">
+<Figure kind="corpus" caption="A byte-level BPE trained on English only (chapters I–XI of Alice's Adventures in Wonderland, 3,000 merges). The words of this sentence, all frequent in Alice, are single tokens (rarer English words still split); ï and é, whose bytes never occur in the training text, fall back to two bytes each; the Hindi word costs one token per byte (18 tokens for 6 code points) and the emoji four. Below: GPT-2's pre-splitting keeps merges inside a word. Without it, about a third of the first 300 merges glue a word to the space or punctuation after it. (Text from NLTK's copy of Project Gutenberg.)">
   <ByteFallback />
 </Figure>
 
@@ -56,13 +56,13 @@ Where the analogy breaks: a character the training text never contained costs on
 
 Two details make it work in practice. First, text is pre-split before any merge is counted. GPT-2 uses a regular expression that separates letters, digits and other symbols, and attaches a leading space to the word after it ("␣cat"); without that, BPE spends merges on variants such as "dog.", "dog!" and "dog?" (Radford et al., 2019; the pattern is in openai/gpt-2's encoder.py). Second, GPT-2's code maps each byte to a printable character before running BPE, so whitespace and control bytes never confuse the merge code (openai/gpt-2).
 
-**Worked example.** "The Cheshire Cat grinned." becomes 5 tokens (The · ␣Cheshire · ␣Cat · ␣grinned · .). The Hindi greeting नमस्ते is 6 characters and 18 bytes; with no Devanagari merges it becomes 18 tokens.
+**Worked example.** "The Cheshire Cat grinned." becomes 5 tokens (The · ␣Cheshire · ␣Cat · ␣grinned · .). The Hindi greeting नमस्ते is 6 code points and 18 bytes; with no Devanagari merges it becomes 18 tokens.
 
 ## What it does in training
 
 <WidgetFrame
   question="What does a byte-level tokenizer do with text unlike its training data?"
-  tryThis="Pick French, then Hindi, then the emoji sample, and compare tokens per byte. Slide the merges to 0: everything becomes one token per byte."
+  tryThis="Pick French, then Hindi, then the emoji sample, and compare bytes per token. Slide the merges to 0: everything becomes one token per byte."
   fidelity="model"
 >
   <TokenizerPlayground
@@ -109,7 +109,8 @@ Each token stands for a fixed byte sequence, and the tokens of an input are just
 import re
 from collections import Counter
 
-SPLIT = re.compile(r" ?[A-Za-z]+| ?[0-9]+| ?[^\sA-Za-z0-9]+|\s+")   # a simplified GPT-2 pattern
+SPLIT = re.compile(r" ?[A-Za-z]+| ?[0-9]+| ?[^\sA-Za-z0-9]+|\s+")   # simplified GPT-2 pattern: ASCII letters
+                                                                    # only, so é splits off as a symbol
 
 def train(text, n):
     chunks = Counter(c.encode("utf-8") for c in SPLIT.findall(text))

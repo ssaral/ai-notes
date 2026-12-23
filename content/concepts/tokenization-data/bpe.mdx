@@ -36,7 +36,7 @@ Where the analogy breaks: BPE counts pairs inside words only. Text is first cut 
 
 ## Picture
 
-<Figure kind="data" caption="The first 20 merges a byte-level BPE learns from Alice's Adventures in Wonderland. A space glued to a following t, h with e, and by merge 6 the whole of ' the' come first; ' and' arrives by merge 20. The counts fall quickly: each later merge shortens less text.">
+<Figure kind="corpus" caption="The first 20 merges a byte-level BPE learns from Alice's Adventures in Wonderland. A space glued to a following t, h with e, and by merge 6 the whole of ' the' come first; ' and' arrives by merge 20. The counts fall quickly: each later merge shortens less text. (Text from NLTK's copy of Project Gutenberg.)">
   <FirstMerges />
 </Figure>
 
@@ -45,23 +45,23 @@ Where the analogy breaks: BPE counts pairs inside words only. Text is first cut 
 **Training** repeats one step: count every pair of adjacent symbols across the training words, weighted by how often each word occurs, and merge the most frequent pair everywhere.
 
 <Eq
-  tex="(a, b)^{*} = \arg\max_{(a,\,b)} \text{count}(a\,b), \qquad \ta{V} = V_0 + \tb{n_{\text{merge}}}"
+  tex="(a, b)^{*} = \arg\max_{(a,\,b)} \text{count}(a\,b), \qquad \ta{V} = \text{starting symbols} + \tb{n_{\text{merge}}}"
   read="pick the most frequent adjacent pair and glue it into one new symbol; after all merges, the vocabulary is the starting symbols plus one token per merge."
   terms={[
-    { tex: 'V', symbol: 'V', meaning: 'the final vocabulary size; V₀ is the number of starting symbols' },
+    { tex: 'V', symbol: 'V', meaning: 'the final vocabulary size' },
     { tex: 'n_{\\text{merge}}', symbol: 'n_merge', meaning: 'the number of merges learned, the only setting' },
   ]}
 />
 
 **Encoding** new text replays the merges in the order they were learned: in each word, find the adjacent pair whose merge was learned earliest, merge it, and repeat until no learned pair is left. The final vocabulary size is the starting symbols plus the number of merges, and the number of merges is the algorithm's only hyperparameter (Sennrich et al., 2016).
 
-**Worked example.** On Sennrich et al.'s toy corpus (low ×5, lower ×2, newest ×6, widest ×3, with an end-of-word marker &lt;/w&gt;), the first ten merges include t + &lt;/w&gt;, s + t&lt;/w&gt;, e + st&lt;/w&gt;, o + w and l + ow. The unseen word "lowest" then encodes as low + est&lt;/w&gt;, and "wide" as wi + d + e + &lt;/w&gt;.
+**Worked example.** On Sennrich et al.'s toy corpus (low ×5, lower ×2, newest ×6, widest ×3, with an end-of-word marker &lt;/w&gt;), the first step is a three-way tie at count 9 (e + s, s + t and t + &lt;/w&gt;). Breaking ties by the pair that sorts last, as the code below does, the first ten merges include t + &lt;/w&gt;, s + t&lt;/w&gt;, e + st&lt;/w&gt;, o + w and l + ow; the paper's own code breaks the tie the other way and learns e + s first. The unseen word "lowest" then encodes as low + est&lt;/w&gt;, and "wide" as wi + d + e + &lt;/w&gt;.
 
 ## What it does in training
 
 <WidgetFrame
   question="What does each merge add?"
-  tryThis="Press + 1 merge a few times and read which pair was merged and how often it occurred. Edit the corpus to repeat one rare word many times and watch it become a token early."
+  tryThis="Press + 1 merge a few times and read which pair was merged and how often it occurred. Edit the corpus to repeat one rare word many times and watch it become a token early. (The widget marks the start of each word with ▁ instead of an end-of-word &lt;/w&gt;; either works.)"
   fidelity="real"
 >
   <BpeStepper client:visible />
@@ -74,7 +74,7 @@ Where the analogy breaks: BPE counts pairs inside words only. Text is first cut 
 
 <Deeper title="From characters to bytes, and fast implementations">
 
-Character-level BPE still needs every character in its starting alphabet; for all of Unicode that would be over 130,000 symbols. GPT-2 runs BPE over UTF-8 bytes instead, so the starting alphabet is 256 symbols and nothing is ever unknown (Radford et al., 2019; <C id="byte-level-bpe" />). Production tokenizers such as OpenAI's tiktoken implement the same merges far faster; on average one token covers about 4 bytes of typical text (tiktoken README).
+Character-level BPE still needs every character in its starting alphabet; for all of Unicode that would be over 130,000 symbols. GPT-2 runs BPE over UTF-8 bytes instead, so the starting alphabet is 256 symbols and nothing is ever unknown (Radford et al., 2019; <C id="byte-level-bpe" />). OpenAI's tiktoken encodes with OpenAI's own BPE vocabularies 3 to 6 times faster than a comparable open-source tokenizer, and on average one of its tokens covers about 4 bytes of text (tiktoken README).
 
 </Deeper>
 
