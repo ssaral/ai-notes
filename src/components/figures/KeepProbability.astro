@@ -1,0 +1,28 @@
+---
+// GPT-3's quality filter kept a document when a Pareto draw beat
+// 1 − score (Brown et al., 2020, Appendix A). With numpy's Lomax draw this is
+// P(keep) = (2 − score)^−α. At α = 9 high scorers are nearly always kept and
+// low scorers rarely, but never never.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { paretoKeep } from '../../lib/datapipe';
+
+const S = Array.from({ length: 101 }, (_, i) => i / 100);
+const series = [9, 3].map((a, i) => ({
+  label: `α_par = ${a}${a === 9 ? ' (GPT-3)' : ''}`,
+  points: S.map((s) => [s, paretoKeep(s, a)] as [number, number]),
+  color: RUN_COLORS[i],
+  dashed: a !== 9,
+}));
+---
+
+<LineChart
+  series={series}
+  xLabel="classifier score s_cls"
+  yLabel="probability the document is kept"
+  xDomain={[0, 1]}
+  yDomain={[0, 1]}
+  xTicks={[0, 0.25, 0.5, 0.75, 1]}
+  yTicks={[0, 0.25, 0.5, 0.75, 1]}
+  height={250}
+/>

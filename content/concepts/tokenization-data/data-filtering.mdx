@@ -3,7 +3,7 @@ id: data-filtering
 title: Quality filtering
 summary: Remove spam, boilerplate and low-quality text with rules and learned classifiers.
 region: tokenization-data
-status: stub
+status: draft
 requires: [pretraining-data-sources]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,116 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [quality-filtering, data-quality]
+sources: [dodge-2021-c4, soldaini-2024-dolma, raffel-2020-t5, rae-2021-gopher, wenzek-2020-ccnet, brown-2020-gpt3, numpy-pareto, dubey-2024-llama3, penedo-2024-fineweb, li-2024-dclm]
+last_reviewed: 2026-12-23
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import KeepProbability from '@/components/figures/KeepProbability.astro';
+
+## Why it exists
+
+Raw web crawls are mostly not the text you want a model to imitate: navigation menus, cookie notices, product listings, keyword spam, machine-generated pages and broken encodings (<C id="pretraining-data-sources" />). Training on them wastes compute and teaches the model to produce them. Quality filtering decides, document by document, what to keep. It has become the step that matters most: in the DataComp-LM benchmark of data recipes, model-based filtering was the single most important part of building a good training set (Li et al., 2024).
+
+## Plain-words intuition
+
+Filtering is like sorting a mountain of mail. Simple rules remove the obvious junk fast: envelopes with no address, flyers, pages of nothing but numbers. Then a trained eye looks at what remains and keeps the letters that read like the letters you value most.
+
+Where the analogy breaks: the "trained eye" is a classifier trained to recognize text similar to a reference set chosen by people, such as Wikipedia or educational pages. It keeps what resembles that set, which is not the same as what is true or useful, and it can quietly drop styles, dialects and topics the reference set lacks.
+
+## Picture
+
+<Figure caption="GPT-3's quality filter did not keep a fixed top share: it kept each document with a probability that rises steeply with its classifier score, so a little lower-scoring text survives. With the shape GPT-3 used (α_par = 9), a document scoring 0.9 is kept 42% of the time, one scoring 0.5 about 2.6%, and one scoring 0 about 0.2%. A smaller shape (dashed) keeps more of the low scorers.">
+  <KeepProbability />
+</Figure>
+
+## The equation, decoded
+
+GPT-3 kept a document when a random draw from numpy's Pareto distribution exceeded one minus the document's score (Brown et al., 2020, Appendix A). numpy's Pareto is the Lomax distribution, whose chance of exceeding x is (1 + x) to the power −α (numpy documentation), so:
+
+<Eq
+  tex="P(\text{keep} \mid \ta{s_{\text{cls}}}) = P\big(X > 1 - \ta{s_{\text{cls}}}\big) = (2 - \ta{s_{\text{cls}}})^{-\tb{\alpha_{\text{par}}}}"
+  read="the chance of keeping a document is two minus its score, raised to the power minus alpha: 1 for a perfect score, falling steeply below it."
+  terms={[
+    { tex: 's_{\\text{cls}}', symbol: 's_cls, α_par', meaning: 'the classifier score, from 0 (unlike the reference text) to 1 (like it)' },
+    { tex: '\\alpha_{\\text{par}}', symbol: 's_cls, α_par', meaning: 'the Pareto shape; larger means a sharper preference for high scores (GPT-3 used 9)' },
+  ]}
+/>
+
+GPT-3's classifier was a logistic regression trained to tell curated text (WebText, Wikipedia and web books) from raw Common Crawl. The random keep, rather than a hard threshold, lets some text unlike the reference set through, so the training data does not collapse onto one style.
+
+**Worked example.** With α_par = 9: a score of 0.9 gives 1.1⁻⁹ ≈ 0.42; a score of 0.5 gives 1.5⁻⁹ ≈ 0.026; a score of 0 gives 2⁻⁹ ≈ 0.002.
+
+## What it does in training
+
+- **Rules remove the obvious.** C4 kept only lines ending in punctuation with at least five words, dropped pages under three sentences or containing "lorem ipsum", a curly bracket or a listed bad word, and kept English pages only (Raffel et al., 2020). Gopher's rules drop documents outside 50 to 100,000 words, with odd mean word lengths, too many symbols, bullets or ellipses, under 80% of words with a letter, or fewer than two common English stop words (Rae et al., 2021).
+- **Reference models rank the rest.** CCNet scores text by its perplexity under a language model trained on Wikipedia and splits each language into thirds (Wenzek et al., 2020). Classifiers do the same job more directly: Llama 3 used a fastText classifier for text likely to be cited by Wikipedia and RoBERTa-based classifiers trained on Llama 2's quality judgments (Dubey et al., 2024).
+- **Aiming the classifier changes the model.** FineWeb-Edu keeps 1.3 trillion tokens of educational text from FineWeb's 15 trillion, and models trained on it do much better on knowledge and reasoning benchmarks such as MMLU and ARC (Penedo et al., 2024).
+- **Every filter also removes good text.** C4's bad-word blocklist disproportionately removed text from and about minority individuals (Dodge et al., 2021), and English-only rules drop every other language. What a filter removes, the model never learns.
+
+<Deeper title="Filtering and deduplication work together">
+
+Filters judge one document at a time; they cannot see that a fine page appears ten thousand times. Pipelines therefore pair them with deduplication (<C id="deduplication" />), and the order matters for cost: cheap rules and exact deduplication first, expensive classifiers on what remains. Llama 3's pipeline ran URL, document and line-level deduplication alongside its heuristic and model-based filters (Dubey et al., 2024).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Why might a pipeline keep a document with probability (2 − score)^−α instead of keeping every document above a fixed score?</summary>
+
+A hard cut keeps only text that looks like the reference set and drops everything else. The random keep favours high scores but lets some different text through, which preserves variety.
+</details>
+
+<details>
+<summary>A classifier trained to recognize Wikipedia-like text is used to filter the web. Name one kind of good text it may remove.</summary>
+
+Anything unlike Wikipedia's style may score low despite being useful, for example conversational forum answers, fiction, informal how-to guides or pages heavy with code.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+STOP = {"the", "be", "to", "of", "and", "that", "have", "with"}
+
+def gopher(doc):                       # four of Gopher's rules (Rae et al., 2021)
+    words = doc.split()
+    letters = [w for w in words if any(c.isalpha() for c in w)]
+    mean_len = sum(len(w) for w in words) / len(words)
+    stops = len(STOP & {w.lower().strip(".,;:!?") for w in words})
+    checks = {
+        "50-100,000 words": 50 <= len(words) <= 100_000,
+        "mean word length 3-10": 3 <= mean_len <= 10,
+        "80% of words have a letter": len(letters) / len(words) >= 0.8,
+        "2+ stop words": stops >= 2,
+    }
+    return [k for k, ok in checks.items() if not ok]
+
+prose = ("Alice was beginning to get very tired of sitting by her sister on the bank, and of having "
+         "nothing to do: once or twice she had peeped into the book her sister was reading, but it had "
+         "no pictures or conversations in it, and what is the use of a book, thought Alice, without "
+         "pictures or conversations? So she was considering in her own mind, as well as she could, "
+         "whether the pleasure of making a daisy-chain would be worth the trouble.")
+menu = "Home | About | Shop | Cart (0) | Login | 2024 © | Privacy | Terms | 1 2 3 4 5 >> "
+spam = " ".join(["cheap", "watches", "best", "price", "buy", "now", "$$$", "100%"] * 8)
+for name, doc in [("prose", prose), ("menu", menu), ("spam", spam)]:
+    failed = gopher(doc)
+    print(name, "keep" if not failed else f"drop {failed}")
+# prose keep
+# menu drop ['50-100,000 words', 'mean word length 3-10', '80% of words have a letter', '2+ stop words']
+# spam drop ['80% of words have a letter', '2+ stop words']
+
+rng = np.random.default_rng(0)
+for s in [0.9, 0.5]:                   # GPT-3's random keep, alpha = 9
+    print(s, round((2 - s) ** -9, 4), round((rng.pareto(9, 1_000_000) > 1 - s).mean(), 4))
+# 0.9 0.4241 0.4238
+# 0.5 0.026 0.026
+```
+
+In practice: open data-curation toolkits, such as the one released with Dolma, implement rules like these, language identification and classifier filters at scale (Soldaini et al., 2024).
