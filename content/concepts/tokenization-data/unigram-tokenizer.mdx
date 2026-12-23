@@ -3,7 +3,7 @@ id: unigram-tokenizer
 title: Unigram tokenization
 summary: Start from a large vocabulary and prune it under a unigram language model; used through SentencePiece.
 region: tokenization-data
-status: stub
+status: draft
 requires: [subword-tokenization, maximum-likelihood]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,133 @@ generalizes: []
 alternative_to: [bpe]
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [unigram, sentencepiece]
+sources: [kudo-2018, kudo-richardson-2018, hf-course-unigram, conneau-2020-xlmr, radford-2019, touvron-2023-llama2, nltk-data]
+last_reviewed: 2026-12-23
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import UnigramSplits from '@/components/figures/UnigramSplits.astro';
+import UnigramLattice from '@/widgets/UnigramLattice';
+import { aliceUnigram } from '@/lib/tokcache';
+
+## Why it exists
+
+BPE and WordPiece build a vocabulary bottom-up, one merge at a time, and each word gets exactly one split (<C id="bpe" />, <C id="wordpiece" />). Kudo (2018) turned this around. Give every token a probability, so that each possible split of a word has a probability too, and choose the vocabulary that makes the training text most probable (<C id="maximum-likelihood" />). Two things follow: the tokenizer can find the most probable split of any word, and it can also sample other plausible splits, which made translation models more robust. Through the SentencePiece library, unigram tokenizers are used by T5, ALBERT, XLNet, mBART and XLM-R (Kudo and Richardson, 2018; Hugging Face course; Conneau et al., 2020).
+
+## Plain-words intuition
+
+Imagine a bag of word pieces, each with a price that reflects how rare it is. To write a word you may combine any pieces that spell it, and you pay the total price. The tokenizer picks the cheapest way. Training starts with far too many pieces in the bag and keeps throwing out the ones the text could most easily do without, until the bag is the right size.
+
+Where the analogy breaks: pieces are not independent in real text; "un" is more likely before "happy" than before "cat". The unigram model ignores that on purpose, which is what makes the best split fast to find.
+
+## Picture
+
+<Figure kind="data" caption="A unigram tokenizer with 1,000 tokens trained on chapters I–XI of Alice's Adventures in Wonderland, splitting 'jurymen', a word those chapters never contain. There are 18 ways to spell it from the vocabulary; the most probable has 81% of the probability and the next 15%. Subword regularization would sometimes train on the second split instead of always on the first.">
+  <UnigramSplits />
+</Figure>
+
+## The equation, decoded
+
+A split of a word into tokens u₁, …, u_M has probability equal to the product of the tokens' probabilities, and the tokenizer returns the most probable split:
+
+<Eq
+  tex="P(\ta{u_1}, \dots, \ta{u_M}) = \prod_{i=1}^{M} \tb{p_{\text{uni}}(u_i)}, \qquad \text{split}^{*} = \arg\max_{\text{splits}} P(\text{split})"
+  read="multiply the probabilities of the pieces; among all ways to spell the word with vocabulary pieces, keep the one with the highest product."
+  terms={[
+    { tex: 'u_1', symbol: 'p_uni(·), u_i', meaning: 'the pieces of one candidate split, u₁ to u_M' },
+    { tex: 'p_{\\text{uni}}(u_i)', symbol: 'p_uni(·), u_i', meaning: 'the probability the unigram model gives one piece' },
+  ]}
+/>
+
+The best split is found with the Viterbi algorithm: for each position in the word, keep the best way to reach it, then trace back. Because every piece costs a factor below one, the best split usually has few pieces (Hugging Face course).
+
+**Training** starts from a large set of candidate pieces (for example all frequent substrings), fits the probabilities with the EM algorithm, then removes the 10–20% of pieces whose removal lowers the likelihood of the training text least, never single characters, and repeats until the target size remains (Kudo, 2018; Hugging Face course).
+
+**Worked example.** With toy probabilities un 0.08, happy 0.05, u 0.02, n 0.04, hap 0.02, py 0.01 and single letters, "unhappy" has 10 possible splits; un + happy has 98.6% of the total probability, u + n + happy 1.0%.
+
+## What it does in training
+
+<WidgetFrame
+  question="How many ways can a word be split, and how often does each come up when sampling?"
+  tryThis="Try 'jurymen', then a long word such as 'uncomfortably'. Lower α and press Sample again: the less probable splits start to appear."
+  fidelity="model"
+>
+  <UnigramLattice client:visible vocab={aliceUnigram()} initial="jurymen" />
+</WidgetFrame>
+
+- **Subword regularization.** Instead of always training on the best split, sample a split each time a sentence is seen, with probability proportional to P(split)^α. The model sees "jury men" and "ju ry men" and learns that both mean the same thing; Kudo (2018) found the largest gains in low-resource and out-of-domain translation.
+- **Pruning is global.** Every piece is judged by its effect on the likelihood of the whole training text, not by one pair count, so the vocabulary is chosen as a set.
+- **Language-independent with SentencePiece.** SentencePiece trains directly on raw sentences, spaces included, so the same recipe works for languages with or without spaces between words (Kudo and Richardson, 2018).
+- **Many large decoder-only models use BPE instead,** GPT-2 and Llama among them (Radford et al., 2019; Touvron et al., 2023). At inference both methods return one deterministic split; the sampling advantage is a training-time one, and Kudo's gains were largest where data was scarce.
+
+<Deeper title="Expected counts with forward–backward">
+
+The E-step of EM needs, for each piece, how often it is used, averaged over all splits weighted by their probability. Listing the splits is exponential in the word length, but the forward–backward algorithm sums over them position by position: the probability of reaching each position from the start, and of finishing from it. The widget's sampler uses the same forward pass, then walks back choosing each piece in proportion to its share.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Why does the unigram model usually prefer splits with fewer pieces?</summary>
+
+Each piece contributes a probability below one to the product, so every extra piece makes the product smaller unless the shorter pieces are much more probable.
+</details>
+
+<details>
+<summary>Why are single characters never pruned from the vocabulary?</summary>
+
+So that every word can still be spelled. Without its single characters, a word containing an unusual combination might have no split at all.
+</details>
+
+## Minimal code
+
+```python
+import math, random
+
+p = {"un": 0.08, "u": 0.02, "n": 0.04, "happy": 0.05, "hap": 0.02, "py": 0.01,
+     "h": 0.03, "a": 0.06, "p": 0.03, "y": 0.02}                 # toy token probabilities
+lp = {t: math.log(v) for t, v in p.items()}
+
+def viterbi(word):
+    best = [0.0] + [-math.inf] * len(word)
+    back = [0] * (len(word) + 1)
+    for e in range(1, len(word) + 1):
+        for s in range(e):
+            t = word[s:e]
+            if t in lp and best[s] + lp[t] > best[e]:
+                best[e], back[e] = best[s] + lp[t], s
+    out, e = [], len(word)
+    while e > 0:
+        out.insert(0, word[back[e]:e]); e = back[e]
+    return out
+
+def all_splits(word):
+    if not word:
+        return [[]]
+    return [[word[:e]] + rest for e in range(1, len(word) + 1) if word[:e] in lp
+            for rest in all_splits(word[e:])]
+
+splits = all_splits("unhappy")
+probs = [math.prod(p[t] for t in s) for s in splits]
+z = sum(probs)
+for s, q in sorted(zip(splits, probs), key=lambda x: -x[1])[:3]:
+    print(" ".join(s), f"{q / z:.3f}")
+# un happy 0.986
+# u n happy 0.010
+# un hap py 0.004
+print(len(splits), "splits; best:", viterbi("unhappy"))   # 10 splits; best: ['un', 'happy']
+
+random.seed(0)
+alpha = 0.3                                                # subword regularization
+draws = random.choices(splits, weights=[q ** alpha for q in probs], k=5)
+print([" ".join(d) for d in draws])
+# ['un happy', 'un happy', 'un happy', 'un hap p y', 'un happy']
+```
+
+In practice: `sentencepiece.SentencePieceTrainer.train(input="corpus.txt", model_type="unigram", vocab_size=32000)`; encode with `enable_sampling=True, alpha=0.1` for subword regularization.

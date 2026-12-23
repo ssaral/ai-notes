@@ -1,0 +1,30 @@
+---
+// A unigram tokenizer trained on chapters I–XI of Alice's Adventures in
+// Wonderland (1,000 tokens): the most probable ways to split "jurymen", a
+// word those chapters never contain, as shares of the probability of all splits.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { aliceUnigram } from '../../lib/tokcache';
+import { allSegmentations, WORD_START } from '../../lib/tokenizers';
+
+const word = Astro.props.word ?? 'jurymen';
+const segs = allSegmentations(WORD_START + word, aliceUnigram(), 5000);
+const z = segs.reduce((a, s) => a + Math.exp(s.logp), 0);
+const top = segs.slice(0, 6);
+---
+
+<div class="chart-fig">
+  <p class="fig-panel-title">"{word}": {segs.length} possible splits into vocabulary tokens; the six most probable</p>
+  <HBars
+    ariaLabel={`Probabilities of the most likely unigram segmentations of ${word}`}
+    max={100}
+    left={190}
+    ticks={[0, 25, 50, 75, 100]}
+    tickText={(v) => `${v}%`}
+    label="share of the probability of all splits"
+    rows={top.map((s, i) => {
+      const p = (100 * Math.exp(s.logp)) / z;
+      return { name: s.tokens.join(' · '), bars: [{ v: p, color: i === 0 ? RUN_COLORS[0] : '#c9c5bb', text: `${p.toFixed(1)}%` }] };
+    })}
+  />
+</div>
