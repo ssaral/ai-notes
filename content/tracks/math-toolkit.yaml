@@ -1,0 +1,34 @@
+# A track is an ordered walk through the graph. This file is the single source of
+# truth for which concepts belong to the track and in what order.
+id: math-toolkit
+title: The math toolkit
+goal: By the end you can read every equation on this site, from shapes and dot products through gradients, curvature and constraints to probability, entropy and KL, and say what each tool is for in training, with the numbers checked in code.
+entry: []
+status: draft
+concepts:
+- vectors-and-matrices
+- dot-product
+- matrix-multiplication
+- norms
+- eigendecomposition
+- svd
+- low-rank-approximation
+- derivatives
+- chain-rule
+- gradient
+- jacobian-hessian
+- taylor-expansion
+- convexity
+- lagrange-multipliers
+- probability-basics
+- conditional-probability-bayes
+- common-distributions
+- expectation-variance
+- averaging-reduces-variance
+- monte-carlo-estimation
+- entropy
+- kl-divergence
+- mutual-information
+- softmax
+- log-sum-exp
+- floating-point
