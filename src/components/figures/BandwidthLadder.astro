@@ -1,14 +1,16 @@
 ---
 // How fast data moves at each level a training step touches, on a log
-// scale. Numbers from NVIDIA's H100 specifications and, for on-chip SRAM,
-// the A100 estimate in Dao et al. (2022).
+// scale. Numbers from NVIDIA's H100 and A100 specifications and, for on-chip
+// SRAM, the A100 estimate in Dao et al. (2022). NVLink and PCIe are totals
+// over both directions, as NVIDIA quotes them.
 import { RUN_COLORS } from '../../lib/palette';
 
 const rows = [
   { name: 'on-chip SRAM (A100, ~20 MB)', gbs: 19000 },
+  { name: 'HBM2e memory (A100, 80 GB)', gbs: 2039 },
   { name: 'HBM3 memory (H100, 80 GB)', gbs: 3350 },
-  { name: 'NVLink to another GPU (H100)', gbs: 900 },
-  { name: 'PCIe Gen5 to the CPU (H100)', gbs: 128 },
+  { name: 'NVLink, both directions (H100)', gbs: 900 },
+  { name: 'PCIe Gen5, both directions (H100)', gbs: 128 },
 ];
 const W = 600;
 const left = 230;
@@ -18,11 +20,11 @@ const sx = (v: number) => left + ((Math.log10(v) - lo) / (hi - lo)) * (W - left 
 ---
 
 <div class="chart-fig">
-  <svg viewBox={`0 0 ${W} ${rows.length * 40 + 34}`} width="100%" role="img" aria-label="Bandwidth of on-chip SRAM, HBM, NVLink and PCIe on a log scale">
+  <svg viewBox={`0 0 ${W} ${rows.length * 40 + 34}`} width="100%" role="img" aria-label="Bandwidth of on-chip SRAM, A100 and H100 HBM, NVLink and PCIe on a log scale">
     {rows.map((r, i) => (
       <g>
         <text x={left - 8} y={i * 40 + 26} text-anchor="end" class="fig-node-text">{r.name}</text>
-        <rect x={left} y={i * 40 + 12} width={sx(r.gbs) - left} height="20" rx="3" fill={RUN_COLORS[0]} opacity={1 - i * 0.18} />
+        <rect x={left} y={i * 40 + 12} width={sx(r.gbs) - left} height="20" rx="3" fill={RUN_COLORS[0]} opacity={1 - i * 0.15} />
         <text x={sx(r.gbs) + 6} y={i * 40 + 27} class="fig-tick">{r.gbs >= 1000 ? `${(r.gbs / 1000).toFixed(r.gbs >= 10000 ? 0 : 2)} TB/s` : `${r.gbs} GB/s`}</text>
       </g>
     ))}

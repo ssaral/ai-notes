@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: [compute-for-memory]
 aliases: [roofline, arithmetic-intensity, memory-bound, compute-bound, hbm]
-sources: [nvidia-h100, nvidia-a100, williams-2009-roofline, dao-2022-flashattention, dubey-2024-llama3, narayanan-2021]
+sources: [nvidia-h100, nvidia-a100, nvidia-hopper-arch, williams-2009-roofline, dao-2022-flashattention, dubey-2024-llama3, narayanan-2021, korthikanti-2022]
 last_reviewed: 2026-12-17
 ---
 
@@ -26,17 +26,17 @@ import Roofline from '@/widgets/Roofline';
 
 ## Why it exists
 
-A GPU's headline number is its arithmetic speed: an H100 does 989 trillion BF16 operations per second on dense matrices. But every number it computes on has to be fetched from memory first, and its main memory delivers 3.35 TB per second (NVIDIA). Divide one by the other: to keep the arithmetic busy, a computation must do about 295 operations for every byte it reads or writes. Many operations in a training step, such as additions, normalizations and softmaxes, do one or two. They spend their time waiting for memory. Knowing which side of that line an operation is on explains most of what training systems do: fusing operations, FlashAttention, larger batches, and lower precision.
+A GPU's headline number is its arithmetic speed: an H100 SXM does 989 trillion BF16 operations per second on dense matrices (half NVIDIA's with-sparsity figure of 1,979). But every number it computes on has to be fetched from memory first, and its main memory delivers 3.35 TB per second (NVIDIA). Divide one by the other: to keep the arithmetic busy, a computation must do about 295 operations for every byte it reads or writes. Many operations in a training step, such as additions, normalizations and softmaxes, do one or two per element, well under one per byte. They spend their time waiting for memory. Knowing which side of that line an operation is on explains most of what training systems do: fusing operations, FlashAttention, larger batches, and lower precision.
 
 ## Plain-words intuition
 
 A chef who can chop incredibly fast but has to walk to the store room for every ingredient. If each trip brings back one carrot, the knife sits idle most of the time; speed comes from bringing many ingredients per trip and doing a lot of work with each. The kitchen counter (on-chip memory) is small but right there; the store room (HBM) is big but a walk away; the shop across town (another GPU, or the CPU) is further still.
 
-Where the analogy breaks: a GPU runs thousands of these chefs at once, so it can hide some of the walking by having others work in the meantime, but only if there is enough independent work to go around.
+Where the analogy breaks: a GPU runs thousands of these chefs at once, so it can hide the wait for each trip by having others work in the meantime, if there is enough independent work to go around. That does not widen the door: the total delivered per second (bandwidth) still caps memory-bound work.
 
 ## Picture
 
-<Figure kind="data" caption="Each level further from the arithmetic units is larger and slower. On an A100, on-chip SRAM moves data roughly 10 times faster than HBM (Dao et al., 2022). On an H100, HBM is about 4 times faster than NVLink to another GPU, which is 7 times faster than PCIe to the CPU (NVIDIA).">
+<Figure kind="data" caption="Each level further from the arithmetic units is larger and slower. On an A100, on-chip SRAM (Dao et al.'s estimate) moves data roughly 10 times faster than the A100's HBM (Dao et al., 2022). On an H100, HBM is about 7 times faster than a one-way NVLink transfer to another GPU (450 GB/s, half the two-way total shown), and NVLink is 7 times faster than PCIe to the CPU (NVIDIA).">
   <BandwidthLadder />
 </Figure>
 
@@ -52,13 +52,13 @@ Where the analogy breaks: a GPU runs thousands of these chefs at once, so it can
   ]}
 />
 
-This is the roofline model (Williams et al., 2009). The ridge point F_peak / BW, about 295 FLOPs per byte on an H100 and 153 on an A100, separates memory-bound operations from compute-bound ones.
+This is the roofline model (Williams et al., 2009). The ridge point F_peak / BW, about 295 FLOPs per byte on an H100 SXM and 153 on an A100 80GB SXM, separates memory-bound operations from compute-bound ones.
 
 **Worked example.** Multiplying a batch of tokens by a 4096 × 4096 weight matrix in BF16: with 1 token (as in generating text one token at a time), the intensity is 1 FLOP per byte and the H100 can reach at most 0.3% of its peak; with 16 tokens, 5.4%; with 512 or more, the multiply is compute-bound. Adding two vectors does 1 FLOP per 6 bytes and can never use more than 0.06% of peak.
 
 <Deeper title="Why the levels matter for training">
 
-The same arithmetic can be fast or slow depending on how often data goes back to HBM. Running layer norm, then a bias add, then an activation as three separate operations reads and writes the whole tensor three times; fusing them into one kernel reads and writes it once. FlashAttention applies this to attention: it keeps blocks of the computation in on-chip SRAM instead of writing the N × N attention matrix to HBM (<C id="flash-attention" />). Training throughput is usually reported as model FLOPs utilization (MFU): the fraction of peak that the model's useful FLOPs achieve (<C id="parameter-count-flops" />). Llama 3 405B trained at 38–43% (Dubey et al., 2024); a 1-trillion-parameter Megatron run reached 52% (Narayanan et al., 2021).
+The same arithmetic can be fast or slow depending on how often data goes back to HBM. Running layer norm, then a bias add, then an activation as three separate operations reads and writes the whole tensor three times; fusing them into one kernel reads and writes it once, at inference or when the backward pass recomputes the intermediates instead of storing them (in training they otherwise still go to HBM; Dao et al., 2022). FlashAttention applies this to attention: it keeps blocks of the computation in on-chip SRAM instead of writing the T × T attention matrix to HBM (<C id="flash-attention" />). Training throughput is usually reported as model FLOPs utilization (MFU): the fraction of peak that the model's useful FLOPs achieve (<C id="parameter-count-flops" />). Llama 3 405B trained at 38–43% (Dubey et al., 2024); Megatron-LM's 530B model reached 54.2% MFU with selective recomputation (Korthikanti et al., 2022). Some papers report hardware FLOPs utilization instead, which also counts recomputed FLOPs: Narayanan et al.'s (2021) 1-trillion-parameter run reached 52% that way.
 
 </Deeper>
 
@@ -66,13 +66,13 @@ The same arithmetic can be fast or slow depending on how often data goes back to
 
 <WidgetFrame
   question="Which operations can keep an H100 busy?"
-  tryThis="Start with 1 token: memory-bound, a tiny fraction of peak. Slide to 512 tokens: the point climbs the slope and reaches the flat roof. Switch to 'add two vectors': it never leaves the floor. Compare the A100's lower ridge."
+  tryThis="Start with 1 token: memory-bound, a tiny fraction of peak. Slide to 512 tokens: the point climbs the slope and reaches the flat roof. Switch to 'add two vectors': it stays far down the memory-bound slope, whatever you do. Compare the A100's lower ridge."
   fidelity="model"
 >
   <Roofline client:visible />
 </WidgetFrame>
 
-- **Big matrix multiplies are compute-bound;** almost everything else is memory-bound. Training spends most FLOPs in matmuls but a surprising share of time in the rest.
+- **Big matrix multiplies are compute-bound;** almost everything else is memory-bound. Training spends most FLOPs in matmuls, but the rest can take a share of time far larger than its share of FLOPs.
 - **Batching raises intensity.** Each weight read from memory is reused for every token in the batch, which is why training on many tokens at once is efficient and generating one token at a time is not.
 - **Lower precision helps twice:** fewer bytes per number to move, and faster tensor cores (<C id="mixed-precision" />, <C id="fp8-training" />).
 - **Memory capacity is the other constraint:** 80 GB must hold weights, gradients, optimizer state and activations, which is what <C id="zero-fsdp" />, <C id="activation-checkpointing" /> and the parallelism methods address.
@@ -88,7 +88,7 @@ No. The ridge is about 295 FLOPs per byte, so at 50 it is memory-bound: at most 
 <details>
 <summary>Why does generating text one token at a time use so little of a GPU's compute?</summary>
 
-Each step multiplies a single token's vector by every weight matrix, so each weight is read once and used once: about 1 FLOP per byte. The GPU spends the step waiting for weights to arrive from memory.
+Each step multiplies a single token's vector by every weight matrix, so for a single sequence (batch of one) each weight is read once and used once: about 1 FLOP per byte. The GPU spends the step waiting for weights to arrive from memory.
 </details>
 
 ## Minimal code
