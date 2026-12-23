@@ -3,7 +3,7 @@ id: contrastive-learning
 title: Contrastive learning and InfoNCE
 summary: Pull matching pairs together and push mismatched pairs apart, scored as a softmax over candidates.
 region: losses
-status: stub
+status: draft
 requires: [cross-entropy-loss, dot-product, self-supervised-learning, mutual-information]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,107 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: [softmax-temperature]
-aliases: []
-sources: []
+aliases: [infonce]
+sources: [oord-2018-cpc, chen-2020-simclr, radford-2021-clip, karpukhin-2020-dpr]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import InfoNceMatrix from '@/components/figures/InfoNceMatrix.astro';
+
+## Why it exists
+
+Many useful representations are learned without labels saying what anything is. What is often available instead is pairs that belong together: two crops of the same photo, an image and its caption, a question and the passage that answers it. Contrastive learning turns those pairs into a training signal: embed both sides, and train so that each item's partner scores higher than every other item in the batch (<C id="self-supervised-learning" />). Van den Oord et al. (2018) named the loss InfoNCE and showed that it bounds the mutual information between the two sides. It is behind SimCLR's image features (Chen et al., 2020), CLIP's shared space for images and text (Radford et al., 2021; <C id="clip" />) and dense retrievers (Karpukhin et al., 2020).
+
+## Plain-words intuition
+
+A matching game at a party. Everyone writes a fact about themselves on a card, the cards are shuffled, and each person has to find their own among all of them. You get good at the game by learning what makes your card distinctive compared with everyone else's, not by describing yourself in general.
+
+Where the analogy breaks: the other cards in the batch are assumed to be wrong matches. If two people at the party wrote nearly the same fact, one of them is penalized for picking a card that is arguably also right. In contrastive learning these false negatives are a real source of noise, for example two captions that both describe a dog.
+
+## Picture
+
+<Figure kind="synthetic" caption="One batch of 8 matching pairs, each pair a random vector and a noisy copy of it. Each row is one first view's softmax over all 8 second views; the true match is on the diagonal. At temperature 0.1 the rows concentrate on the diagonal. At temperature 1 the same similarities still put the most weight on the diagonal in every row, but the softmax is far less confident, so the loss is much closer to chance: the temperature changes confidence, not the ranking.">
+  <InfoNceMatrix />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\mathcal{L} = -\log \frac{\exp\big(\ta{\mathrm{sim}(x_i, y_i)}/\tb{\tau}\big)}{\sum_{j=1}^{\tc{N}} \exp\big(\ta{\mathrm{sim}(x_i, y_j)}/\tb{\tau}\big)}"
+  read="softmax over the similarities between one item and every candidate in the batch, and take cross-entropy with the true partner as the label."
+  terms={[
+    { tex: '\\mathrm{sim}(x_i, y_i)', symbol: 'sim(·, ·)', meaning: 'the similarity between two embeddings, usually the cosine; (x_i, y_i) is a matching pair, y_j for j ≠ i are the negatives' },
+    { tex: '\\tau', symbol: 'τ', meaning: 'the temperature: smaller values make the softmax sharper and focus the loss on the hardest negatives' },
+    { tex: 'N', symbol: 'N', meaning: 'here the number of candidates each item is compared with, usually the batch size' },
+  ]}
+/>
+
+This is exactly <C id="cross-entropy-loss" /> over $N$ classes, where the classes are the items in the batch. Van den Oord et al. allowed any positive score in place of $\exp(\mathrm{sim}/\tau)$ and used a log-bilinear one; the cosine-over-temperature form shown is the one SimCLR and CLIP use. They derived, with an approximation that improves as $N$ grows, that $\log N$ minus the expected loss is a lower bound on the mutual information between the two sides, tighter with more candidates (<C id="mutual-information" />): a loss of $\log N$ means the model is guessing, and the bound can never exceed $\log N$, however good the model. CLIP uses the loss in both directions, images choosing among captions and captions among images.
+
+**Worked example.** In the code below, 64 pairs of noisy views have their loss computed at four temperatures from the same similarities: 0.189 at 0.05, 0.595 at 0.1, 3.039 at 0.5 and 3.579 at 1, against 4.159 for guessing among 64 (log 64). At temperature 0.1, batches of 8, 64 and 512 give bounds of 2.04, 3.55 and 4.42 nats: the same kind of data supports a higher bound when there are more candidates to tell apart.
+
+## What it does in training
+
+- **Bigger batches help.** Every other item in the batch is a free negative, and the bound grows with $\log N$. SimCLR found that contrastive learning benefits from larger batches and longer training than supervised learning (Chen et al., 2020).
+- **The temperature matters a lot.** It sets how sharply the loss focuses on the hardest negatives (<C id="softmax" />). SimCLR's linear evaluation reached 64.4% at τ = 0.1 against 59.7% at 0.05, 60.7% at 0.5 and 58.0% at 1 (Chen et al., 2020, Table 5). Too high and every candidate looks alike; lower values weight the hardest negatives more, and that includes false negatives.
+- **The augmentations define what is learned.** Two views count as the same thing exactly when the augmentation says so, so the model learns to ignore whatever the augmentation changes. SimCLR found that combining several augmentations was critical, and that a small nonlinear projection head between the features and the loss helped; a linear classifier on its features reached 76.5% top-1 on ImageNet with a ResNet-50 four times wider than standard (69.3% with the standard ResNet-50).
+- **Pairs from the world are a rich source.** CLIP trained on 400 million image-text pairs from the internet and could then classify images zero-shot by comparing them with the text of class names, matching the original ResNet-50's ImageNet accuracy without using any of its training examples (Radford et al., 2021). Dense retrieval trains question and passage encoders the same way (<C id="retrieval-augmented-generation" />).
+
+## Check yourself
+
+<details>
+<summary>With a batch of 256 pairs, what loss does a model that cannot tell the candidates apart get?</summary>
+
+log 256 ≈ 5.55 (printed by the code below): its softmax is uniform, so the true partner gets probability 1/256.
+</details>
+
+<details>
+<summary>Why does the mutual-information bound log N − L stop being informative when the loss is already near zero?</summary>
+
+When the loss is near zero, the bound is just log N: it is capped by the batch size, not by how much the two sides really share. To measure more, you need more candidates.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+d = 32
+
+def normalize(v):
+    return v / np.linalg.norm(v, axis=1, keepdims=True)
+
+def info_nce(a, b, tau):
+    """a[i] and b[i] are a matching pair; every other b[j] in the batch is a negative."""
+    logits = a @ b.T / tau                         # cosine similarities, sharpened by the temperature
+    logits -= logits.max(1, keepdims=True)
+    log_p = logits - np.log(np.exp(logits).sum(1, keepdims=True))
+    return -np.mean(np.diag(log_p))                # cross-entropy with the diagonal as the labels
+
+def batch(n, noise=0.8):
+    x = normalize(rng.normal(size=(n, d)))         # n items
+    view = lambda: normalize(x + noise / np.sqrt(d) * rng.normal(size=(n, d)))
+    return view(), view()                          # two noisy views of each
+
+a, b = batch(64)
+for tau in (0.05, 0.1, 0.5, 1.0):
+    print(f'tau {tau}: loss {info_nce(a, b, tau):.3f}')
+print('chance with 64 candidates: log 64 =', round(np.log(64), 3), ' with 256: log 256 =', round(np.log(256), 2))
+
+for n in (8, 64, 512):                             # bigger batches allow a higher bound
+    a, b = batch(n)
+    L = info_nce(a, b, 0.1)
+    print(f'batch {n:3d}: loss {L:.3f}, mutual-information bound log N - L = {np.log(n) - L:.2f} nats')
+# tau 0.05: loss 0.189
+# tau 0.1: loss 0.595
+# tau 0.5: loss 3.039
+# tau 1.0: loss 3.579
+# chance with 64 candidates: log 64 = 4.159  with 256: log 256 = 5.55
+# batch   8: loss 0.043, mutual-information bound log N - L = 2.04 nats
+# batch  64: loss 0.609, mutual-information bound log N - L = 3.55 nats
+# batch 512: loss 1.820, mutual-information bound log N - L = 4.42 nats
+```

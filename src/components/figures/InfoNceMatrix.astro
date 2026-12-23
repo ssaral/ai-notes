@@ -1,0 +1,23 @@
+---
+// A batch of 8 matching pairs (a random vector and a noisy copy of it,
+// seeded): each row is one first view's softmax over all 8 second views, at
+// two temperatures. The diagonal holds the matches (src/lib/dynamics.ts).
+import { RUN_COLORS } from '../../lib/palette';
+import { infoNceBatch } from '../../lib/dynamics';
+
+const runs = [0.1, 1].map((tau) => ({ tau, ...infoNceBatch(8, 16, 0.6, tau) }));
+const cell = 22;
+---
+
+<div>
+  <svg viewBox="0 0 600 230" width="100%" role="img" aria-label="Two 8 by 8 grids of softmax weights; the diagonal is dark at temperature 0.1 and faint at temperature 1">
+    {runs.map((r, k) => (
+      <g transform={`translate(${30 + k * 300} 24)`}>
+        <text x="0" y="-8" class="fig-panel-title">{`τ = ${r.tau}: loss ${r.loss.toFixed(2)}`}</text>
+        {r.P.map((row, i) => row.map((v, j) => <rect x={j * cell} y={i * cell} width={cell - 2} height={cell - 2} rx="2" fill={RUN_COLORS[0]} fill-opacity={Math.max(0.04, v).toFixed(3)} />))}
+        <text x={4 * cell} y={8 * cell + 16} text-anchor="middle" class="fig-tick">second views (candidates)</text>
+      </g>
+    ))}
+  </svg>
+  <p class="fig-note">Mean weight on the true match: {runs.map((r) => `${(r.P.reduce((s, row, i) => s + row[i], 0) / 8).toFixed(2)} at τ = ${r.tau}`).join(', ')}. Chance would be 1/8 = 0.125 (a loss of log 8 = {Math.log(8).toFixed(2)}).</p>
+</div>
