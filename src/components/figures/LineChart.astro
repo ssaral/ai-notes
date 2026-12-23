@@ -27,9 +27,11 @@ interface Props {
   width?: number;
   height?: number;
   title?: string;
+  /** Optional points drawn as dots, e.g. each curve's minimum. */
+  markers?: { x: number; y: number; color: string }[];
 }
 
-const { series, xLabel, yLabel, xLog = false, yLog = false, width = 560, height = 300, title, xTickLabels, yTickLabels } = Astro.props;
+const { series, xLabel, yLabel, xLog = false, yLog = false, width = 560, height = 300, title, xTickLabels, yTickLabels, markers = [] } = Astro.props;
 const left = 56;
 const right = 16;
 const top = 14;
@@ -82,6 +84,9 @@ const clipId = `lc-clip-${hash.toString(36)}`;
     <g clip-path={`url(#${clipId})`}>
       {paths.map((s) => (
         <path d={s.d} fill="none" stroke={s.color} stroke-width="2.2" stroke-dasharray={s.dashed ? '5 4' : undefined} stroke-linejoin="round" />
+      ))}
+      {markers.map((m) => (
+        <circle cx={sx(m.x)} cy={sy(m.y)} r="4.5" fill={m.color} stroke="var(--bg, #fff)" stroke-width="1.5" />
       ))}
     </g>
   </svg>
