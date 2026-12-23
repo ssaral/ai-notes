@@ -36,7 +36,7 @@ Where the analogy breaks: "similar" here means sharing many short word sequences
 
 ## Picture
 
-<Figure caption="The chance that two documents become a candidate pair, against how similar they really are, for the four band settings the datasketch library picks from 128 hash values for thresholds 0.3, 0.5, 0.7 and 0.9. Each setting gives an S-curve: pairs well above its threshold are almost always compared, pairs well below almost never, so billions of documents can be deduplicated without comparing every pair.">
+<Figure caption="The chance that two documents become a candidate pair, against how similar they really are, for the four band settings the datasketch library picks from 128 hash values for thresholds 0.3, 0.5, 0.7 and 0.9. Each setting gives an S-curve: pairs well above where it rises are almost always compared, pairs well below almost never, so billions of documents can be deduplicated without comparing every pair. The threshold is where datasketch balances missed and extra pairs, not the middle of the curve: with 5 bands × 25 rows a pair at 0.9 is caught only 31% of the time.">
   <LshCurves />
 </Figure>
 
@@ -56,7 +56,7 @@ Similarity is measured on sets of shingles, the overlapping runs of k words (or 
 
 **MinHash.** Hash every shingle and keep the smallest hash. Two documents keep the same minimum exactly when the smallest hash of their combined shingles belongs to a shared shingle, which happens with probability J (Broder, 1997). Repeating with many hash functions gives a signature, and the share of positions where two signatures agree estimates J.
 
-**Banding.** A band agrees with probability J^n_row, since all its rows must match; the pair is compared if at least one of n_band bands agrees. That gives the S-curve, which rises around a similarity of about (1/n_band)^(1/n_row) (datasketch documentation). Candidates are then checked against the real similarity.
+**Banding.** A band agrees with probability J^n_row, since all its rows must match; the pair is compared if at least one of n_band bands agrees. That gives the S-curve, which rises around the similarity where J^n_row = 1/n_band, that is (1/n_band)^(1/n_row). datasketch picks n_band and n_row by balancing missed and extra pairs around the chosen threshold (datasketch documentation), and candidates are then checked against the real similarity.
 
 **Worked example.** With 25 bands of 5 rows the curve rises around 0.53: pairs with J = 0.3 become candidates 5.9% of the time, J = 0.5 55%, J = 0.7 99%. With 14 bands of 9 rows it rises around 0.75.
 
@@ -77,7 +77,7 @@ Similarity is measured on sets of shingles, the overlapping runs of k words (or 
 
 <Deeper title="Exact substrings with suffix arrays">
 
-MinHash catches near-duplicate documents but not a paragraph copied into many otherwise different pages. Lee et al. (2022) also built a suffix array of the whole corpus, a sorted list of every suffix, in which all repeats of a substring sit next to each other, and removed every span of 50 or more tokens that appeared more than once. Their near-duplicate pass used 5-grams and 9,000 hash values in 20 bands, then confirmed candidates by edit similarity above 0.8.
+MinHash catches near-duplicate documents but not a paragraph copied into many otherwise different pages. Lee et al. (2022) also built a suffix array of the whole corpus, a sorted list of every suffix, in which all repeats of a substring sit next to each other, and removed the repeated copies of every span of 50 or more tokens that appeared more than once, keeping one. Their near-duplicate pass used 5-grams and 9,000 hash values in 20 bands, then confirmed candidates by edit similarity above 0.8.
 
 </Deeper>
 
@@ -121,6 +121,8 @@ b = shingles("Alice was beginning to get very tired of sitting beside her sister
 sa, sb = minhash(a), minhash(b)
 est = sum(x == y for x, y in zip(sa, sb)) / len(sa)
 print(f"exact {jaccard(a, b):.3f}, MinHash estimate {est:.3f}")   # exact 0.538, MinHash estimate 0.461
+j = jaccard(a, b)
+print(f"standard error with 128 hashes: {(j * (1 - j) / 128) ** 0.5:.3f}")   # 0.044: the gap is chance
 
 for bands, rows in [(25, 5), (14, 9)]:
     print(bands, rows, f"threshold ~{(1 / bands) ** (1 / rows):.2f}",

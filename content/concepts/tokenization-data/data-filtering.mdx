@@ -24,7 +24,7 @@ import KeepProbability from '@/components/figures/KeepProbability.astro';
 
 ## Why it exists
 
-Raw web crawls are mostly not the text you want a model to imitate: navigation menus, cookie notices, product listings, keyword spam, machine-generated pages and broken encodings (<C id="pretraining-data-sources" />). Training on them wastes compute and teaches the model to produce them. Quality filtering decides, document by document, what to keep. It has become the step that matters most: in the DataComp-LM benchmark of data recipes, model-based filtering was the single most important part of building a good training set (Li et al., 2024).
+Raw web crawls are mostly not the text you want a model to imitate: navigation menus, cookie notices, product listings, keyword spam, machine-generated pages and broken encodings (<C id="pretraining-data-sources" />). Training on them wastes compute and teaches the model to produce them. Quality filtering decides, document by document, what to keep. It can matter as much as anything else in the recipe: in the DataComp-LM benchmark of data recipes, model-based filtering was the key step in building a good training set (Li et al., 2024).
 
 ## Plain-words intuition
 
@@ -51,13 +51,13 @@ GPT-3 kept a document when a random draw from numpy's Pareto distribution exceed
   ]}
 />
 
-GPT-3's classifier was a logistic regression trained to tell curated text (WebText, Wikipedia and web books) from raw Common Crawl. The random keep, rather than a hard threshold, lets some text unlike the reference set through, so the training data does not collapse onto one style.
+GPT-3's classifier was a logistic regression trained to tell curated text (WebText, Wikipedia and web books) from raw Common Crawl. Brown et al. chose α = 9 so that the filter takes mostly documents the classifier scored high but still includes some unlike the reference set, matching the spread of scores on WebText itself; a random keep rather than a hard threshold also keeps the data from narrowing to one style.
 
 **Worked example.** With α_par = 9: a score of 0.9 gives 1.1⁻⁹ ≈ 0.42; a score of 0.5 gives 1.5⁻⁹ ≈ 0.026; a score of 0 gives 2⁻⁹ ≈ 0.002.
 
 ## What it does in training
 
-- **Rules remove the obvious.** C4 kept only lines ending in punctuation with at least five words, dropped pages under three sentences or containing "lorem ipsum", a curly bracket or a listed bad word, and kept English pages only (Raffel et al., 2020). Gopher's rules drop documents outside 50 to 100,000 words, with odd mean word lengths, too many symbols, bullets or ellipses, under 80% of words with a letter, or fewer than two common English stop words (Rae et al., 2021).
+- **Rules remove the obvious.** C4 kept only lines ending in a terminal punctuation mark (period, exclamation mark, question mark or closing quote) with at least five words, dropped pages under three sentences or containing "lorem ipsum", a curly bracket or a listed bad word, and kept English pages only (Raffel et al., 2020). Gopher's rules drop documents outside 50 to 100,000 words, with odd mean word lengths, too many hash symbols or ellipses, mostly bullet lines, under 80% of words with a letter, or fewer than two common English stop words (Rae et al., 2021).
 - **Reference models rank the rest.** CCNet scores text by its perplexity under a language model trained on Wikipedia and splits each language into thirds (Wenzek et al., 2020). Classifiers do the same job more directly: Llama 3 used a fastText classifier for text likely to be cited by Wikipedia and RoBERTa-based classifiers trained on Llama 2's quality judgments (Dubey et al., 2024).
 - **Aiming the classifier changes the model.** FineWeb-Edu keeps 1.3 trillion tokens of educational text from FineWeb's 15 trillion, and models trained on it do much better on knowledge and reasoning benchmarks such as MMLU and ARC (Penedo et al., 2024).
 - **Every filter also removes good text.** C4's bad-word blocklist disproportionately removed text from and about minority individuals (Dodge et al., 2021), and English-only rules drop every other language. What a filter removes, the model never learns.
@@ -117,10 +117,11 @@ for name, doc in [("prose", prose), ("menu", menu), ("spam", spam)]:
 # spam drop ['80% of words have a letter', '2+ stop words']
 
 rng = np.random.default_rng(0)
-for s in [0.9, 0.5]:                   # GPT-3's random keep, alpha = 9
+for s in [0.9, 0.5, 0.0]:              # GPT-3's random keep, alpha = 9
     print(s, round((2 - s) ** -9, 4), round((rng.pareto(9, 1_000_000) > 1 - s).mean(), 4))
 # 0.9 0.4241 0.4238
 # 0.5 0.026 0.026
+# 0.0 0.002 0.002
 ```
 
 In practice: open data-curation toolkits, such as the one released with Dolma, implement rules like these, language identification and classifier filters at scale (Soldaini et al., 2024).
