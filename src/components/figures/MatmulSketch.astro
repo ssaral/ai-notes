@@ -13,16 +13,16 @@ const C = draw(340, 50, 3, 2, (i, j) => i === 1 && j === 1);
 ---
 
 <div class="chart-fig">
-  <svg viewBox="0 0 600 170" width="100%" role="img" aria-label="Matrix A with its second row highlighted times matrix B with its second column highlighted gives matrix C with one entry highlighted">
+  <svg viewBox="0 0 640 170" width="100%" role="img" aria-label="Matrix A with its second row highlighted times matrix B with its second column highlighted gives matrix C with one entry highlighted">
     {[...A, ...B, ...C].map((q) => <rect x={q.x} y={q.y} width={c - 2} height={c - 2} rx="3" fill={q.on ? '#f28e2b' : '#a0cbe8'} />)}
     <text x="84" y="135" text-anchor="middle" class="fig-label">A: 3 × 4</text>
     <text x="221" y="135" text-anchor="middle" class="fig-label">B: 4 × 2</text>
     <text x="361" y="135" text-anchor="middle" class="fig-label">C = AB: 3 × 2</text>
     <text x="175" y="88" text-anchor="middle" class="fig-label">×</text>
     <text x="300" y="88" text-anchor="middle" class="fig-label">=</text>
-    <text x="420" y="70" class="fig-tick">C₂₂ = row 2 of A · column 2 of B</text>
-    <text x="420" y="88" class="fig-tick">= A₂₁B₁₂ + A₂₂B₂₂ + A₂₃B₃₂ + A₂₄B₄₂</text>
-    <text x="420" y="106" class="fig-tick">4 multiplications and 3 additions</text>
-    <text x="300" y="160" text-anchor="middle" class="fig-tick">the inner sizes (4 and 4) must match; the outer sizes (3 and 2) give the result's shape</text>
+    <text x="400" y="70" class="fig-tick">C₂₂ = row 2 of A · column 2 of B</text>
+    <text x="400" y="88" class="fig-tick">= A₂₁B₁₂ + A₂₂B₂₂ + A₂₃B₃₂ + A₂₄B₄₂</text>
+    <text x="400" y="106" class="fig-tick">4 multiplications and 3 additions</text>
+    <text x="320" y="160" text-anchor="middle" class="fig-tick">the inner sizes (4 and 4) must match; the outer sizes (3 and 2) give the result's shape</text>
   </svg>
 </div>
