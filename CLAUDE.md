@@ -208,7 +208,13 @@ were written and reviewed the same day, each with a figure computed at build tim
 `src/lib/toys.ts`; no reality check is a stub now. The "Inside the transformer" track (18 former
 stubs: queries, keys and values through positions, RoPE, normalization, feed-forward blocks,
 SwiGLU, the residual stream, the output layer, attention's cost, MQA, GQA and mixture of experts)
-was written and reviewed on 2026-12-24: 11 `stable`, 7 `evolving`, track `evolving`. Still to
-do: the remaining stub concepts (133), then the site redesign. The site redesign comes last and is mostly the landing page; the
+was written and reviewed on 2026-12-24: 11 `stable`, 7 `evolving`, track `evolving`. The same day,
+21 more stubs were written and reviewed: training dynamics (cosine decay, batch-size ramp, learning
+rate and batch size, clipping, loss curves, hyperparameter search, epochs, grokking), losses (MAE,
+Huber, focal, label smoothing, z-loss, contrastive) and the road to the transformer (n-grams, word
+embeddings, BPTT, LSTM/GRU, seq2seq, teacher forcing, the 2017 transformer): 12 `stable`, 9
+`evolving`. Their figures compute from `src/lib/dynamics.ts`; a new track, Before the transformer,
+walks the last group and is `evolving`. Still to
+do: the remaining stub concepts (112), then the site redesign. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
