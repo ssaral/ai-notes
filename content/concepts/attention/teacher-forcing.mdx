@@ -3,7 +3,7 @@ id: teacher-forcing
 title: Teacher forcing
 summary: During training, feed the decoder the true previous tokens rather than its own guesses.
 region: attention
-status: stub
+status: draft
 requires: [language-modeling, seq2seq]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,106 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [exposure-bias, scheduled-sampling]
+sources: [bengio-2015-scheduled-sampling, sutskever-2014]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import ExposureBias from '@/components/figures/ExposureBias.astro';
+
+## Why it exists
+
+A sequence model generates one token at a time, each conditioned on the ones before it (<C id="autoregressive-decoding" />). During training, which earlier tokens should it condition on: its own guesses, or the true ones from the training text? Feeding it its own guesses is slow, since each step must wait for the one before, and early in training those guesses are nonsense, so later steps learn from garbage. Teacher forcing feeds the true previous tokens instead. Every position then gets a clean context and a clean target, and in a model without recurrence, such as a transformer, the whole sequence can be trained at once. Recurrent encoder-decoders were trained by maximum likelihood on reference outputs, which is teacher forcing (<C id="seq2seq" />), and it is exactly what next-token pretraining of language models does.
+
+## Plain-words intuition
+
+Learning to sight-read music with a teacher who plays along. Whenever you hit a wrong note, the teacher's playing carries you back to the right place, so you practise every bar from a correct starting point.
+
+Where the analogy breaks: on stage, nobody corrects you. A model trained only with a teacher has never practised recovering from its own wrong note, and one mistake can put it in a situation it never saw in training. That mismatch is called exposure bias.
+
+## Picture
+
+<Figure kind="synthetic" caption="A toy of exposure bias. A model whose next token is wrong 2% of the time when its context is correct; once its context contains a mistake, errors become five times likelier. With teacher forcing the context is always the true text, so the error rate stays at 2%. Generating freely, its own mistakes enter the context and the error rate climbs along the sequence.">
+  <ExposureBias />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{L} = -\sum_{t=1}^{\tb{T}} \log \tc{P}\big(\td{y_t} \mid \td{y_1}, \dots, \td{y_{t-1}}\big)"
+  read="the loss is the sum, over positions, of the negative log-probability of each true token given the true tokens before it (and the source, in an encoder-decoder)."
+  terms={[
+    { tex: 'L', symbol: 'L', meaning: 'the training loss for one sequence' },
+    { tex: 'T', symbol: 'T', meaning: 'the sequence length' },
+    { tex: 'P', symbol: 'P(·)', meaning: "the model's predicted probability for the next token" },
+    { tex: 'y_t', symbol: 'y', meaning: 'the true token at position t; the context is also the true tokens, never the model’s own outputs' },
+  ]}
+/>
+
+Because every context is known in advance, the terms do not depend on each other and can be computed together. In a transformer, one forward pass over the sequence with a causal mask produces all $T$ predictions at once (<C id="causal-masking" />). This is the main reason training a transformer on long sequences is fast while generation, which must go one token at a time, is slow.
+
+**Worked example.** The code below simulates the figure's toy 20,000 times. With teacher forcing, the error rate is about 0.02 at every position and a 100-token sequence has 2.00 errors on average. Free running, the simulated error rate is 0.070 by token 50 and 0.091 by token 100, with 6.49 errors per sequence; the exact values, computed at the end of the code, are 0.070, 0.089 and 6.53, the differences being sampling noise. The share of sequences with no mistake at all (0.131 and 0.136, the same up to sampling noise) does not change: everything differs only after the first mistake.
+
+## What it does in training
+
+- **Fast, stable training.** In a transformer all positions are trained in parallel from clean contexts (an RNN still steps through its hidden state, but no longer waits for its own sampled tokens), and early in training the model learns from correct histories rather than from its own noise.
+- **A mismatch at test time.** In generation the model sees only its own tokens. Bengio et al. (2015) argued that this mismatch can make errors accumulate, and proposed scheduled sampling: during training, gradually replace some true previous tokens with the model's own predictions, so it learns to continue from its mistakes. They reported significant gains on several tasks.
+- **Large language models mostly live with it.** Pretraining is pure teacher forcing on vast text. Sampling methods (<C id="top-k-top-p" />) keep generation away from low-probability paths, and post-training with reinforcement learning (<C id="rlhf" />) does train the model on text it generated itself.
+
+## Check yourself
+
+<details>
+<summary>Why can't free-running training be parallelized across positions the way teacher forcing can?</summary>
+
+Each position's input is the model's output at the position before, so the positions must be computed one after another; with teacher forcing every input is known before the forward pass starts, so a transformer can compute all positions at once. (An RNN is sequential either way, because of its hidden state.)
+</details>
+
+<details>
+<summary>In the toy above, why is the chance of a perfect sequence the same with and without teacher forcing?</summary>
+
+Until the first mistake, the free-running context is identical to the true text, so the two regimes behave the same. They differ only in what happens after a mistake, which a perfect sequence never has.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+e, m, T, runs = 0.02, 5, 100, 20_000     # error rate with a clean context; x5 once the context has an error
+
+def generate(teacher_forcing):
+    """Return, for each run, which of the T positions were wrong."""
+    wrong = np.zeros((runs, T), bool)
+    derailed = np.zeros(runs, bool)               # has the context already gone wrong?
+    for t in range(T):
+        p_err = np.where(derailed, e * m, e)
+        wrong[:, t] = rng.random(runs) < p_err
+        if not teacher_forcing:                   # free running: own mistakes enter the context
+            derailed |= wrong[:, t]
+        # with teacher forcing the next context is the true text, so derailed stays False
+    return wrong
+
+for name, tf in (('teacher forcing', True), ('free running', False)):
+    w = generate(tf)
+    print(f'{name:15s}: error at token 1 {w[:, 0].mean():.3f}, at token 50 {w[:, 49].mean():.3f}, '
+          f'at token 100 {w[:, 99].mean():.3f}; errors per sequence {w.sum(1).mean():.2f}; no error at all {np.mean(~w.any(1)):.3f}')
+
+# The free-running numbers exactly, by tracking the chance the context is still clean
+clean, total = 1.0, 0.0
+for t in range(1, T + 1):
+    p = clean * e + (1 - clean) * e * m
+    total += p
+    if t in (50, 100):
+        print(f'exact free running: error at token {t} {p:.3f}')
+    clean *= 1 - e
+print(f'exact free running: errors per sequence {total:.2f}')
+# teacher forcing: error at token 1 0.019, at token 50 0.019, at token 100 0.020; errors per sequence 2.00; no error at all 0.131
+# free running   : error at token 1 0.019, at token 50 0.070, at token 100 0.091; errors per sequence 6.49; no error at all 0.136
+# exact free running: error at token 50 0.070
+# exact free running: error at token 100 0.089
+# exact free running: errors per sequence 6.53
+```

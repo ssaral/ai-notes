@@ -1,0 +1,23 @@
+---
+// A toy of exposure bias (src/lib/dynamics.ts): a model whose next token is
+// wrong 2% of the time when its context is right. Trained with teacher
+// forcing, its context is always right. Generating freely, its own mistakes
+// enter the context; here a mistake makes further mistakes five times likelier.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { freeRunAccuracy } from '../../lib/dynamics';
+
+const T = 100;
+const e = 0.02;
+const r = freeRunAccuracy(e, 5, T);
+const ts = Array.from({ length: T }, (_, i) => i + 1);
+const series = [
+  { label: 'context = true text (as in training)', color: RUN_COLORS[0], points: ts.map((t) => [t, e] as [number, number]) },
+  { label: 'free running: error per token', color: RUN_COLORS[2], points: ts.map((t, i) => [t, r.perToken[i]] as [number, number]) },
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="position in the generated sequence" yLabel="chance this token is wrong" xDomain={[1, 100]} yDomain={[0, 0.1]} xTicks={[1, 25, 50, 75, 100]} yTicks={[0, 0.025, 0.05, 0.075, 0.1]} width={560} height={240} />
+  <p class="fig-note">Free running, the error per token rises from {(100 * r.perToken[0]).toFixed(0)}% to {(100 * r.perToken[T - 1]).toFixed(1)}% by token {T}. The chance of a 100-token sequence with no mistake at all, {(100 * r.allRight[T - 1]).toFixed(0)}%, is the same either way: what changes is how many mistakes follow the first. These rates are invented to show the mechanism.</p>
+</div>
