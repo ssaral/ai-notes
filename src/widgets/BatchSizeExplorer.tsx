@@ -4,25 +4,15 @@
 // found by search, unless "fixed learning rate" is chosen.
 import { useMemo, useState } from 'react';
 import { RUN_COLORS } from '../lib/palette';
+import { NQM_H, nqmLoss } from '../lib/toys';
 
-// Curvatures h_i = 1/i over 100 directions; per-example gradient noise has
-// covariance sigma2 * H. Starting point: E[theta_i^2] = 1 in every direction.
-const H = Array.from({ length: 100 }, (_, i) => 1 / (i + 1));
-const L0 = 0.5 * H.reduce((s, h) => s + h, 0);
+// The noisy quadratic model's curvatures and exact expected loss live in
+// src/lib/toys.ts, shared with the learning-rate figure on lr-batch-coupling.
+const L0 = 0.5 * NQM_H.reduce((s, h) => s + h, 0);
 const BATCHES = [1, 4, 16, 64, 256, 1024, 4096, 16384];
 const SHOWN = [4, 64, 1024, 16384];
 const ETAS = Array.from({ length: 70 }, (_, k) => 10 ** (-4 + (k * Math.log10(1.95 / 1e-4)) / 69));
-
-function expectedLoss(t: number, eta: number, B: number, sigma2: number): number {
-  let L = 0;
-  for (const h of H) {
-    const a = (1 - eta * h) ** 2;
-    if (a >= 1) return Infinity;
-    const floor = (eta * eta * sigma2 * h) / (B * (1 - a));
-    L += 0.5 * h * (a ** t * (1 - floor) + floor);
-  }
-  return L;
-}
+const expectedLoss = nqmLoss;
 
 function stepsTo(target: number, eta: number, B: number, sigma2: number): number {
   if (expectedLoss(1e9, eta, B, sigma2) >= target) return Infinity;
