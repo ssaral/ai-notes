@@ -1,0 +1,22 @@
+---
+// Adding the same number c to every logit changes no probability, so
+// cross-entropy is flat in c; log Z moves with c, so a z-loss α_z·log²Z pins
+// the offset near the value that makes log Z = 0. Four logits, exact.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { offsetLoss } from '../../lib/dynamics';
+
+const z = [2, 1, 0.5, -1];
+const alpha = 0.01;
+const cs = Array.from({ length: 161 }, (_, i) => -8 + i * 0.1);
+const series = [
+  { label: 'cross-entropy (first class)', color: RUN_COLORS[0], points: cs.map((c) => [c, offsetLoss(z, c).ce] as [number, number]) },
+  { label: `cross-entropy + ${alpha}·log²Z`, color: RUN_COLORS[1], points: cs.map((c) => [c, offsetLoss(z, c).ce + alpha * offsetLoss(z, c).logZ ** 2] as [number, number]) },
+];
+const c0 = -offsetLoss(z, 0).logZ;
+---
+
+<div>
+  <LineChart series={series} xLabel="shared offset c added to every logit" yLabel="loss" xDomain={[-8, 8]} yDomain={[0, 1.6]} xTicks={[-8, -4, 0, 4, 8]} yTicks={[0, 0.4, 0.8, 1.2, 1.6]} width={560} height={240} />
+  <p class="fig-note">Cross-entropy is {offsetLoss(z, 0).ce.toFixed(3)} at every offset. With the z-loss (weight {alpha}, larger than PaLM's 10⁻⁴ so it shows), the minimum is at c = {c0.toFixed(2)}, where log Z = 0.</p>
+</div>

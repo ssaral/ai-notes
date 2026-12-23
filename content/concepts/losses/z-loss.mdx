@@ -3,7 +3,7 @@ id: z-loss
 title: Z-loss
 summary: A small penalty on the log of the softmax normalizer that keeps output logits from drifting to huge values.
 region: losses
-status: stub
+status: draft
 requires: [cross-entropy-loss, log-sum-exp]
 fixes:
 - node: cross-entropy-loss
@@ -14,5 +14,95 @@ alternative_to: []
 tension: []
 threads: [numerical-precision]
 aliases: []
-sources: []
+sources: [chowdhery-2022, wortsman-2023]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import ZLossOffset from '@/components/figures/ZLossOffset.astro';
+
+## Why it exists
+
+A softmax only cares about the differences between logits: add the same number to all of them and every probability stays the same (<C id="softmax" />). So cross-entropy puts no pressure at all on the overall level of the output logits, and that level is free to drift. In practice it can: Wortsman et al. (2023) saw output logits diverge from the log-probabilities in unstable runs, becoming very negative. PaLM added a tiny extra loss that gently pins the level, the z-loss, and reported that it made training more stable (Chowdhery et al., 2022). One way a drifting level can hurt, illustrated on this page rather than taken from those papers, is precision: in low-precision arithmetic a number far from zero is stored with less absolute precision, so logits far from zero lose the small differences that carry the prediction (<C id="floating-point" />, <C id="mixed-precision" />).
+
+## Plain-words intuition
+
+A ruler that only measures differences. Whether you lay it with zero at the floor or zero at the ceiling, the distance between two marks reads the same, so nothing stops it from slowly sliding up the wall. The z-loss is a light spring that pulls the ruler back towards the floor.
+
+Where the analogy breaks: the spring has a specific target. The z-loss pulls the logits to the level where the softmax normalizer is exactly 1, so the log-probabilities equal the logits themselves; that makes the logits directly readable, which is a side benefit rather than the main purpose.
+
+## Picture
+
+<Figure kind="computed" caption="Loss against a constant offset added to all four logits [2, 1, 0.5, −1]. Cross-entropy is perfectly flat: it gives the offset no direction. Adding a z-loss turns the flat line into a shallow valley with its bottom where log Z = 0. The weight here is 0.01, a hundred times PaLM's, so that the valley is visible.">
+  <ZLossOffset />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\mathcal{L}_{z} = \tb{\alpha_z}\,\log^2 \tc{Z}, \qquad \tc{Z} = \sum_{v} e^{\ta{z_v}}"
+  read="square the log of the softmax's normalizer and add a small multiple of it to the loss."
+  terms={[
+    { tex: 'z_v', symbol: 'z', meaning: 'the output logit for vocabulary entry v at one position' },
+    { tex: '\\alpha_z', symbol: 'α_z', meaning: 'the z-loss weight; PaLM used 10⁻⁴' },
+    { tex: 'Z', symbol: 'Z', meaning: 'the softmax normalizer, the sum of the exponentiated logits' },
+  ]}
+/>
+
+$\log Z$ is the <C id="log-sum-exp" /> of the logits, and it moves one for one with any constant added to them. Penalizing its square pulls it towards 0. The gradient with respect to each logit is $2\alpha_z \log Z \cdot p_v$, where $p_v$ is the softmax probability: when $\log Z$ is positive, every logit is nudged down, the likely ones the most, which lowers the level without changing the differences much.
+
+**Worked example.** In the code below, four logits are shifted by 0, 30 and 300. The exact loss on the first class is 0.5812 every time, since the shift changes nothing. But if the logits are first rounded to bfloat16, as low-precision training stores them, the loss is 0.5805 at shift 0, 0.5705 at 30 and 0.7672 at 300: at large values the rounding steps are coarse enough to scramble the differences. At shift 30 the z-loss gradient with weight 10⁻⁴ is 0.00364 on the largest logit and 0.00016 on the smallest, a gentle downward push.
+
+## What it does in training
+
+- **A cheap stabilizer for large runs.** PaLM added it with weight 10⁻⁴ to keep $\log Z$ close to 0, and found it increased training stability (Chowdhery et al., 2022). Wortsman et al. (2023) found that output-logit divergence appears in small models trained at high learning rates without weight decay, where the z-loss fixes it, and weight decay helps too (<C id="loss-spikes" />).
+- **It is a small pull.** At $\alpha_z = 10^{-4}$, the penalty is tiny next to cross-entropy unless $\log Z$ grows large. It mostly acts on the overall logit level, which cross-entropy ignores, with a small pull toward less extreme gaps, since its gradient is largest on the likeliest logits.
+
+## Check yourself
+
+<details>
+<summary>The logits at one position are all shifted up by 5. What happens to the cross-entropy, to log Z, and to the z-loss?</summary>
+
+Cross-entropy is unchanged. log Z rises by exactly 5. The z-loss changes from α_z (log Z)² to α_z (log Z + 5)², so it grows unless log Z was below −2.5 (then the shift moves it toward 0).
+</details>
+
+<details>
+<summary>Why not just subtract the mean logit after every step to stop the drift?</summary>
+
+The drift lives in the weights of the output layer, not in any single forward pass. Recentring in the forward pass does not stop the weights themselves growing; a loss term shapes the weights through their gradient. (Implementations do subtract the maximum inside the softmax, but only for numerical safety in that one computation.)
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def log_softmax(z):
+    m = z.max()
+    return z - m - np.log(np.exp(z - m).sum())
+
+def to_bf16(x):
+    """Round float32 values to bfloat16 (8 significant bits), as mixed-precision training stores them."""
+    b = np.asarray(x, np.float32).view(np.uint32)
+    b = ((b + 0x7FFF + ((b >> 16) & 1)) & 0xFFFF0000).astype(np.uint32)
+    return b.view(np.float32)
+
+z = np.array([2.0, 1.3, 0.6, -1.1])
+for c in (0.0, 30.0, 300.0):                       # the same logits, shifted by a constant
+    exact = log_softmax(z + c)
+    stored = log_softmax(to_bf16(z + c).astype(np.float64))
+    logZ = np.log(np.exp(z + c).sum())
+    print(f'shift {c:5}: log Z {logZ:7.2f}  loss on class 0 exact {-exact[0]:.4f}  from bf16 logits {-stored[0]:.4f}')
+
+# z-loss gradient: d/dz of (log Z)^2 is 2 log Z * softmax(z); it pushes every logit down when log Z > 0
+alpha = 1e-4
+zc = z + 30
+p = np.exp(log_softmax(zc))
+print('z-loss gradient at shift 30:', (alpha * 2 * np.log(np.exp(zc).sum()) * p).round(5))
+# shift   0.0: log Z    2.58  loss on class 0 exact 0.5812  from bf16 logits 0.5805
+# shift  30.0: log Z   32.58  loss on class 0 exact 0.5812  from bf16 logits 0.5705
+# shift 300.0: log Z  302.58  loss on class 0 exact 0.5812  from bf16 logits 0.7672
+# z-loss gradient at shift 30: [0.00364 0.00181 0.0009  0.00016]
+```
