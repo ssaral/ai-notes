@@ -24,7 +24,7 @@ import JudgeBias from '@/components/figures/JudgeBias.astro';
 
 ## Why it exists
 
-Most of what people ask an assistant has no single right answer: an explanation, an email, a plan. Benchmarks with checkable answers cannot score these, and human raters are slow and expensive. A strong model can be asked instead: "Which of these two answers is better, and why?" or "Score this answer from 1 to 10 against these criteria." Zheng et al. (2023) found that GPT-4 as a judge agreed with human preferences over 80% of the time, the same level at which humans agree with each other. That made model-graded evaluation the standard way to measure open-ended quality cheaply.
+Most of what people ask an assistant has no single right answer: an explanation, an email, a plan. Benchmarks with checkable answers cannot score these, and human raters are slow and expensive. A strong model can be asked instead: "Which of these two answers is better, and why?" or "Score this answer from 1 to 10 against these criteria." Zheng et al. (2023) found that GPT-4 as a judge agreed with human preferences over 80% of the time when ties are excluded (85%, against 81% between humans; 66% against 63% with ties), about the level at which humans agree with each other. Model-graded evaluation is now widely used to measure open-ended quality cheaply.
 
 ## Plain-words intuition
 
@@ -34,13 +34,13 @@ Where the analogy breaks: the model's habits are systematic, so they do not aver
 
 ## Picture
 
-<Figure caption="A judge that favours the first answer it reads (a bonus of 1 in logits). If answer A is always shown first, a true 50-50 looks like a 73% win for A. Judging both orders and averaging brings the tie back to 50% and removes most of the distortion elsewhere." kind="synthetic">
+<Figure caption="A judge that favours the first answer it reads (a bonus of 1 in logits). If answer A is always shown first, a true 50-50 looks like a 73% win for A. Judging both orders and averaging brings the tie back to 50% and shrinks the distortion elsewhere, but leaves win rates pulled toward 50%, most visibly for lopsided pairs. (Zheng et al. instead count a win only if it holds in both orders.)" kind="synthetic">
   <JudgeBias />
 </Figure>
 
 ## The equation, decoded
 
-Agreement between a judge and humans is reported beyond what chance would give:
+Agreement between a judge and humans can also be reported beyond what chance would give, as Cohen's kappa (Zheng et al. report raw agreement):
 
 <Eq
   tex="\ta{\kappa_C} = \frac{p_o - p_e}{1 - p_e}"
@@ -56,7 +56,7 @@ On a two-way choice where both raters pick each side half the time, chance agree
 
 ## What it does in training
 
-- **Known biases.** Zheng et al. (2023) documented position bias (favouring the first or second slot), verbosity bias (favouring longer answers), self-enhancement bias (favouring the judge's own style) and limited ability to grade maths and reasoning. Swapping positions, giving the judge a reference answer and asking it to reason before its verdict reduce some of them.
+- **Known biases.** Zheng et al. (2023) documented position bias (favouring the first or second slot), verbosity bias (favouring longer answers), self-enhancement bias (favouring its own answers; suggested but not confirmed on their limited data) and limited ability to grade maths and reasoning. Swapping positions, giving the judge a reference answer and asking it to reason before its verdict reduce some of them.
 - **Length control.** Dubois et al. (2024) fit a model of the judge's preferences that includes the length difference, then read off the preference at equal length; this raised AlpacaEval's Spearman correlation with Chatbot Arena from 0.94 to 0.98.
 - **The judge is a reward model in disguise.** Anything trained or selected against a judge's scores will find what the judge over-rewards, as with any learned reward (<C id="reward-hacking" />). AI feedback for training, rather than evaluation, is the same idea (<C id="rlaif" />).
 - **Validate against people.** Measure the judge's agreement with human ratings on a sample of the actual task before trusting it there, and re-check when the judge model changes.
@@ -103,7 +103,7 @@ def judge_win_rate(true_pref, bias=1.0, both_orders=False):
 for p in (0.5, 0.7):
     print(p, round(float(judge_win_rate(p)), 3), round(float(judge_win_rate(p, both_orders=True)), 3))
 # 0.5 0.731 0.5    a tie looks like a clear win when A is always first
-# 0.7 0.864 0.663  averaging both orders removes most of the bias
+# 0.7 0.864 0.663  averaging both orders shrinks the bias, pulling toward 0.5
 ```
 
-Frameworks such as MT-Bench and AlpacaEval provide judge prompts, reference answers and position swapping.
+MT-Bench, from Zheng et al. (2023), provides judge prompts, reference answers for maths and reasoning, and position swapping; other frameworks make different choices.

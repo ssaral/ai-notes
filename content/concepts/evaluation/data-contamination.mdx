@@ -41,23 +41,23 @@ Where the analogy breaks: a model rarely "cheats" on purpose. Contamination is u
 ## The equation, decoded
 
 <Eq
-  tex="\text{flagged}(\tb{x}) = \ta{\mathbb{1}}\Big[\ \text{ngrams}_{13}(\tb{x}) \,\cap\, \text{ngrams}_{13}(\text{training data}) \neq \varnothing\ \Big]"
+  tex="\text{flagged}(\tb{x}) = \ta{\mathbf{1}}\Big[\ \text{ngrams}_{13}(\tb{x}) \,\cap\, \text{ngrams}_{13}(\text{training data}) \neq \varnothing\ \Big]"
   read="a test item is suspect if any run of 13 consecutive words in it also appears somewhere in the training data."
   terms={[
-    { tex: '\\mathbb{1}', symbol: '𝟙[·]', meaning: '1 if the condition holds, 0 if not' },
+    { tex: '\\mathbf{1}', symbol: '𝟙[·]', meaning: '1 if the condition holds, 0 if not' },
     { tex: 'x', symbol: 'x', meaning: 'one test item' },
   ]}
 />
 
-GPT-3's authors used 13-gram overlap to filter training data and then compared each benchmark's score on all items with its score on the items that had no overlap. In most cases the difference was negligible, but a bug in the filtering left some overlaps in, and several benchmarks were dropped from the paper (Brown et al., 2020).
+GPT-3's authors filtered training data by 13-gram overlap, then compared each benchmark's score on all items with its score on items with no overlap, using an n-gram length of 8 to 13 words set per benchmark. In most cases the difference was negligible, but a bug in the filtering left some overlaps in; several benchmarks with near-complete overlap were left out of the paper, and some results were flagged (Brown et al., 2020).
 
-**Worked example.** In the code below, the first test question shares a 13-word run with a homework-help page in the training data and is flagged; the second is not. A toy model that memorized the test set's order gives that order a log-likelihood of 24.5, while 999 shuffles reach at most 2.5: a p-value of 0.001.
+**Worked example.** In the code below, the first test question shares a run of 13 or more words with a homework-help page in the training data and is flagged; the second is not. A toy model that memorized the test set's order gives that order a toy log-likelihood score of 24.5, while 999 shuffles reach at most 2.5: p = 0.001, the smallest value 999 shuffles can give.
 
 ## What it does in training
 
 - **Decontaminate before training.** Remove documents that overlap with the benchmarks you will report, with the same tools used for deduplication (<C id="deduplication" />). This only works for benchmarks known when the data is built.
 - **Fresh test sets reveal it.** Zhang et al. (2024) wrote GSM1k, new problems in the style and difficulty of GSM8K. Some models scored up to 8% lower on it, several model families showed systematic overfitting, and the gap grew with how likely a model found GSM8K's own examples (Spearman r² = 0.36). Many frontier models showed little sign of it.
-- **Black-box tests are possible.** Oren et al. (2024) showed that without contamination every ordering of a benchmark's examples should be equally likely; a model that prefers the published order has seen it. The test needs no training data or weights, and found little evidence of pervasive contamination in five public models.
+- **Black-box tests are possible.** Oren et al. (2024) showed that, for a benchmark whose order carries no meaning (exchangeable), every ordering should be equally likely without contamination; a model that prefers the published order has likely seen it. The test needs no training data or weights, only the model's log-probabilities, and found little evidence of pervasive contamination in five public models.
 - **Fitting a benchmark is not only contamination.** Choosing data, prompts and checkpoints by a benchmark's score also inflates it, without any test question leaking (<C id="evaluating-language-models" />).
 
 <Deeper title="Why n-gram checks miss a lot">
@@ -77,7 +77,7 @@ Contamination or overfitting to the original benchmark, which inflates the 90%; 
 <details>
 <summary>Why does the order test of Oren et al. not need the training data?</summary>
 
-It compares the model's own likelihoods of the same examples in different orders. If the model had never seen the published order, shuffles would be just as likely; a strong preference for the published order can only come from having seen it.
+It compares the model's own likelihoods of the same examples in different orders. If the examples are exchangeable (their published order carries no meaning) and the model had never seen that order, shuffles would be just as likely; a significant preference for the published order then points to having seen it.
 </details>
 
 ## Minimal code
