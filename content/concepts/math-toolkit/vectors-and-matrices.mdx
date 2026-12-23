@@ -3,7 +3,7 @@ id: vectors-and-matrices
 title: Vectors and matrices
 summary: 'Lists and grids of numbers: how every input, weight and activation in a model is stored.'
 region: math-toolkit
-status: stub
+status: draft
 requires: []
 fixes: []
 same_idea_as: []
@@ -12,5 +12,92 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, mml-book-2020, radford-2019]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import TensorShapes from '@/components/figures/TensorShapes.astro';
+
+## Why it exists
+
+A model cannot work with words, pixels or sounds directly; it works with numbers. Everything it touches is stored as an array of numbers: an input is a list of features, a word becomes a list of a few thousand numbers, a layer's weights are a grid of them. Vectors and matrices are the names for those lists and grids, and the rules for combining them are the language every page on this site is written in.
+
+## Plain-words intuition
+
+A vector is a row in a spreadsheet: a fixed number of columns, each holding one number, each column meaning the same thing for every row. A matrix is the whole sheet. A tensor is a stack of sheets, a whole workbook, and the number of axes says how many indices you need to point at one cell.
+
+Where the analogy breaks: spreadsheet columns have names; a model's features mostly do not. The 768 numbers that represent a word in GPT-2 small are not labelled "colour" or "tense", and what each one means, if anything, has to be discovered (<C id="superposition" />).
+
+## Picture
+
+<Figure kind="sketch" caption="The same idea at four sizes. A scalar is one number; a vector is a list (one token's features); a matrix is a grid (a sequence of tokens); a three-axis tensor is a stack of grids (a batch of sequences). Shapes are written as the size along each axis.">
+  <TensorShapes />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\mathbf{u}} = (u_1, u_2, \dots, u_n) \in \mathbb{R}^n, \qquad \tb{A} = \begin{pmatrix} A_{11} & \cdots & A_{1n} \\ \vdots & & \vdots \\ A_{m1} & \cdots & A_{mn} \end{pmatrix} \in \mathbb{R}^{m \times n}"
+  read="a vector is n real numbers in order; a matrix is m rows of n numbers, and A with indices i, j is the entry in row i, column j."
+  terms={[
+    { tex: '\\mathbf{u}', symbol: 'u_vec', meaning: 'a vector; its entries are u_1 to u_n' },
+    { tex: 'A', symbol: 'A_mat', meaning: 'a matrix with m rows and n columns' },
+  ]}
+/>
+
+Shapes are the bookkeeping that keeps a model's code correct: two arrays can be added only if their shapes agree, and a matrix can multiply a vector only if its number of columns equals the vector's length (<C id="matrix-multiplication" />). The rule that relaxes the first condition is *broadcasting*: adding a vector of length $d$ to an array of shape $[B, T, d]$ adds it to every one of the $B \times T$ positions, which is how a bias is added to a whole batch at once (Goodfellow et al., 2016, chapter 2).
+
+**Worked example.** In the code below, a batch of 4 sequences, each of 16 positions with 8 features, has shape (4, 16, 8); adding a bias of length 8 broadcasts it to every position. GPT-2 small's token-embedding table, one row of 768 numbers for each of its 50,257 tokens, holds 38,597,376 numbers: 147.2 MiB in 32-bit floats or 73.6 MiB in 16-bit.
+
+## What it does in training
+
+- **Everything is a tensor.** Inputs, activations, weights, gradients and optimizer state are all arrays, and frameworks such as PyTorch call them tensors whatever their number of axes (<C id="tensors-and-batching" />).
+- **Batches add an axis.** A model written for one example runs on a batch by adding a leading axis; the same weights are applied to every row, which keeps the hardware busy.
+- **Shape errors are the most common bug.** Most mistakes in model code are an axis in the wrong place or a silently broadcast dimension; printing shapes at each step is the first debugging move.
+- **Memory is counting.** The memory an array needs is its number of entries times the bytes per entry (<C id="floating-point" />), which is how the memory of a model and its optimizer is estimated (<C id="gpu-memory-and-bandwidth" />).
+
+## Check yourself
+
+<details>
+<summary>A batch of 32 sequences of 1,024 tokens, each token a vector of 4,096 features. What is its shape, and how many numbers is that?</summary>
+
+[32, 1024, 4096]: 32 × 1,024 × 4,096 = 134,217,728 numbers, 0.5 GiB in 32-bit floats (computed at the end of the code below).
+</details>
+
+<details>
+<summary>Can you add an array of shape [4, 16, 8] to one of shape [16, 1]?</summary>
+
+Yes, by broadcasting: the [16, 1] array lines up with the last two axes, its single column is repeated across the 8 features, and the whole thing is repeated across the batch of 4. The result has shape [4, 16, 8].
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+u = np.array([0.5, -1.0, 2.0])                 # a vector: 3 numbers
+A = np.arange(6.0).reshape(2, 3)               # a matrix: 2 rows, 3 columns
+print('u', u.shape, ' A', A.shape, ' A[1, 2] =', A[1, 2])
+
+B, T, d = 4, 16, 8                             # batch, positions, features
+x = np.zeros((B, T, d))                        # a batch of token vectors
+bias = np.arange(d, dtype=float)               # one number per feature
+y = x + bias                                   # broadcasting: the bias is added at every (b, t)
+print('x', x.shape, ' y', y.shape, ' y[3, 15] =', y[3, 15])
+
+# How much memory a weight matrix takes: GPT-2 small's token embedding table
+V_vocab, d_model = 50_257, 768
+n = V_vocab * d_model
+print(f'{n:,} numbers: {n * 4 / 2**20:.1f} MiB in 32-bit floats, {n * 2 / 2**20:.1f} MiB in 16-bit')
+
+# Check yourself: a batch of 32 sequences of 1,024 tokens with 4,096 features each
+n = 32 * 1024 * 4096
+print(f'check-yourself: {n:,} numbers, {n * 4 / 2**30:.1f} GiB in 32-bit floats;', (np.zeros((4, 16, 8)) + np.zeros((16, 1))).shape)
+# u (3,)  A (2, 3)  A[1, 2] = 5.0
+# x (4, 16, 8)  y (4, 16, 8)  y[3, 15] = [0. 1. 2. 3. 4. 5. 6. 7.]
+# 38,597,376 numbers: 147.2 MiB in 32-bit floats, 73.6 MiB in 16-bit
+# check-yourself: 134,217,728 numbers, 0.5 GiB in 32-bit floats; (4, 16, 8)
+```

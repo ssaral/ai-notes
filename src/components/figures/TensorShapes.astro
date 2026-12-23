@@ -1,0 +1,27 @@
+---
+// Scalars, vectors, matrices and a three-axis tensor, drawn as grids of
+// cells, with the shapes a language model uses: one token's feature vector,
+// a sequence of them, and a batch of sequences.
+const cell = 16;
+const grid = (x: number, y: number, rows: number, cols: number, fill: string) =>
+  Array.from({ length: rows * cols }, (_, k) => ({ x: x + (k % cols) * cell, y: y + Math.floor(k / cols) * cell, fill }));
+const vec = grid(110, 60, 1, 6, '#a0cbe8');
+const mat = grid(250, 30, 4, 6, '#a0cbe8');
+const layers = [2, 1, 0].map((l) => grid(420 + l * 12, 30 - l * 12 + 24, 4, 6, ['#4e79a7', '#76a2cf', '#a0cbe8'][l]));
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 170" width="100%" role="img" aria-label="A single number, a row of six numbers, a grid of four rows by six columns, and three such grids stacked into a block">
+    <rect x="40" y="60" width={cell} height={cell} fill="#a0cbe8" stroke="var(--bg, #fff)" />
+    {[...vec, ...mat, ...layers.flat()].map((c) => <rect x={c.x} y={c.y} width={cell} height={cell} fill={c.fill} stroke="var(--bg, #fff)" />)}
+    <text x="48" y="112" text-anchor="middle" class="fig-label">scalar</text>
+    <text x="48" y="128" text-anchor="middle" class="fig-tick">shape ()</text>
+    <text x="158" y="112" text-anchor="middle" class="fig-label">vector</text>
+    <text x="158" y="128" text-anchor="middle" class="fig-tick">[d]: one token</text>
+    <text x="298" y="112" text-anchor="middle" class="fig-label">matrix</text>
+    <text x="298" y="128" text-anchor="middle" class="fig-tick">[T, d]: a sequence</text>
+    <text x="480" y="112" text-anchor="middle" class="fig-label">3-axis tensor</text>
+    <text x="480" y="128" text-anchor="middle" class="fig-tick">[B, T, d]: a batch</text>
+    <text x="300" y="160" text-anchor="middle" class="fig-tick">here d = 6 features, T = 4 positions, B = 3 sequences; real models use d in the thousands</text>
+  </svg>
+</div>
