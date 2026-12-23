@@ -1,0 +1,44 @@
+---
+// One token's 8 features before normalization, after LayerNorm and after
+// RMSNorm (no learned gain or shift). Hand-picked numbers with a large
+// shared offset; exact arithmetic.
+import { RUN_COLORS } from '../../lib/palette';
+import { layerNorm, rmsNorm } from '../../lib/transformer';
+
+const x = [3.2, 2.1, 4.0, 2.6, 3.5, 1.8, 2.9, 3.9];
+const ln = layerNorm(x);
+const rms = rmsNorm(x);
+const sets = [
+  { name: 'input x', v: x, color: '#8a867d' },
+  { name: 'LayerNorm(x)', v: ln, color: RUN_COLORS[0] },
+  { name: 'RMSNorm(x)', v: rms, color: RUN_COLORS[1] },
+];
+const W = 600;
+const y0 = 110;
+const sc = 22;
+const bw = 14;
+const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+const rmsOf = (v: number[]) => Math.sqrt(v.reduce((a, b) => a + b * b, 0) / v.length);
+---
+
+<div>
+  <svg viewBox={`0 0 ${W} 170`} width="100%" role="img" aria-label="Eight features before normalization, after LayerNorm and after RMSNorm">
+    <line x1="30" x2={W - 10} y1={y0} y2={y0} class="fig-grid" />
+    <text x="24" y={y0 + 4} text-anchor="end" class="fig-tick">0</text>
+    <text x="24" y={y0 - 4 * sc + 4} text-anchor="end" class="fig-tick">4</text>
+    <text x="24" y={y0 + 2 * sc + 4} text-anchor="end" class="fig-tick">−2</text>
+    {x.map((_, j) => (
+      <g>
+        {sets.map((s, k) => {
+          const v = s.v[j];
+          const h = Math.abs(v) * sc;
+          return <rect x={40 + j * 70 + k * (bw + 2)} y={v >= 0 ? y0 - h : y0} width={bw} height={Math.max(1, h)} fill={s.color} />;
+        })}
+      </g>
+    ))}
+  </svg>
+  <ul class="fig-legend">
+    {sets.map((s) => <li><span class="swatch" style={`background:${s.color}`}></span>{s.name}</li>)}
+  </ul>
+  <p class="fig-note">Mean and root mean square — input: {mean(x).toFixed(2)}, {rmsOf(x).toFixed(2)}; LayerNorm: {Math.abs(mean(ln)).toFixed(2)}, {rmsOf(ln).toFixed(2)}; RMSNorm: {mean(rms).toFixed(2)}, {rmsOf(rms).toFixed(2)}. RMSNorm keeps the shared offset; LayerNorm removes it.</p>
+</div>
