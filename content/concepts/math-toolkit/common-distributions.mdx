@@ -3,7 +3,7 @@ id: common-distributions
 title: Gaussian, Bernoulli and categorical distributions
 summary: The three distributions behind regression, binary classification and next-token prediction.
 region: math-toolkit
-status: stub
+status: draft
 requires: [probability-basics]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,97 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, mml-book-2020]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import TwoDistributions from '@/components/figures/TwoDistributions.astro';
+
+## Why it exists
+
+Three distributions do most of the work in machine learning. The Bernoulli describes a yes-or-no outcome, the categorical one of K choices, the Gaussian a real number with noise. They are not only descriptions of data: choosing one for a model's output fixes its loss. A Gaussian output gives squared error, a Bernoulli gives binary cross-entropy, a categorical gives the cross-entropy that trains every language model (<C id="maximum-likelihood" />).
+
+## Plain-words intuition
+
+A coin (Bernoulli), a loaded die with as many faces as you like (categorical), and the scatter of darts around a bull's-eye (Gaussian): most throws land near the centre, fewer far away, equally in every direction.
+
+Where the analogy breaks: real noise is rarely exactly Gaussian, and real outcomes are rarely independent coin flips. The distributions are chosen because they are simple, have convenient losses and are often good enough, not because the world follows them.
+
+## Picture
+
+<Figure kind="computed" caption="Left: Gaussian densities with mean 0 and three standard deviations; a wider bell is lower, since its area stays 1. Right: a categorical distribution over five next tokens, the softmax of the logits 2, 1, 0.5, 0 and −1.">
+  <TwoDistributions />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{P}(x = 1) = \tb{\phi}, \qquad \ta{P}(x = k) = p_k, \qquad \tc{\mathcal{N}(\mu, \sigma^2)}:\ p(x) = \frac{1}{\sigma\sqrt{2\pi}}\, e^{-(x - \mu)^2 / 2\sigma^2}"
+  read="a Bernoulli gives 1 with probability phi; a categorical gives each of K outcomes its own probability; a Gaussian has a bell-shaped density centred on mu with spread sigma."
+  terms={[
+    { tex: 'P', symbol: 'P(·)', meaning: 'a probability' },
+    { tex: '\\phi', symbol: '𝒩(μ, σ²), φ_b', meaning: 'the Bernoulli parameter, the probability of a 1' },
+    { tex: '\\mathcal{N}(\\mu, \\sigma^2)', symbol: '𝒩(μ, σ²), φ_b', meaning: 'the Gaussian with mean μ and variance σ²' },
+  ]}
+/>
+
+The Bernoulli has mean $\phi$ and variance $\phi(1-\phi)$; the categorical's K probabilities sum to 1; the Gaussian has mean $\mu$ and variance $\sigma^2$. The Gaussian is a good default for two reasons: sums of many independent effects are close to Gaussian (the central limit theorem), and among all distributions with a given variance it assumes the least, having the most entropy (Goodfellow et al., 2016, chapter 3). The Laplace distribution, with $e^{-|x - \mu|}$ in place of the squared exponent, is the heavier-tailed alternative behind absolute error (<C id="mae-loss" />).
+
+**Worked example.** In the code below, 100,000 Bernoulli draws with $\phi = 0.3$ have mean 0.299 and variance 0.210, matching $\phi(1-\phi)$. Categorical samples from the softmax of five logits match its probabilities (0.563, 0.207, 0.126, 0.076, 0.028). Gaussian samples with mean 1 and standard deviation 2 put 68.3% within one standard deviation and 95.4% within two. The Gaussian's negative log-likelihood is half the squared error plus a constant (0.1250 + 0.9189 = 1.0439), and the categorical's is the cross-entropy (0.5744 for the first outcome).
+
+## What it does in training
+
+- **Output layer, distribution and loss come as a set.** Regression with a Gaussian output trains with squared error, binary classification with a sigmoid and Bernoulli with binary cross-entropy, multi-class and next-token prediction with a softmax and categorical with cross-entropy (<C id="mse-loss" />, <C id="logistic-regression" />, <C id="cross-entropy-loss" />).
+- **Gaussians initialize and perturb.** Weights are commonly initialized from scaled Gaussians, and Gaussian noise appears in the analysis of SGD and in diffusion models (<C id="weight-initialization" />).
+- **Sampling draws from a categorical.** Text generation samples the next token from the model's categorical distribution, reshaped by temperature, top-k or top-p (<C id="sampling-temperature" />, <C id="top-k-top-p" />).
+
+## Check yourself
+
+<details>
+<summary>A Bernoulli has φ = 0.5. What are its mean and variance, and why is this the largest possible variance?</summary>
+
+Mean 0.5, variance 0.25. φ(1 − φ) is largest at φ = 0.5, where the outcome is most uncertain.
+</details>
+
+<details>
+<summary>Why does assuming Gaussian noise lead to squared-error loss?</summary>
+
+The negative log of a Gaussian density is (y − μ)²/2σ² plus a constant, so maximizing the likelihood means minimizing the squared error.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+
+# Bernoulli: one coin with P(1) = phi; mean phi, variance phi (1 - phi)
+phi = 0.3
+x = rng.random(100_000) < phi
+print(f'Bernoulli: mean {x.mean():.3f} (phi = {phi}), variance {x.var():.3f} (phi(1-phi) = {phi * (1 - phi):.3f})')
+
+# Categorical: one of K outcomes, here from a softmax over logits
+z = np.array([2.0, 1.0, 0.5, 0.0, -1.0])
+p = np.exp(z) / np.exp(z).sum()
+draws = rng.choice(5, size=100_000, p=p)
+print('categorical p:', p.round(3), ' sampled shares:', (np.bincount(draws, minlength=5) / 100_000).round(3))
+
+# Gaussian: about 68% within one standard deviation, 95% within two
+g = rng.normal(loc=1.0, scale=2.0, size=100_000)
+print(f'Gaussian: mean {g.mean():.3f}, sd {g.std():.3f}, within 1 sd {np.mean(abs(g - 1) < 2):.3f}, within 2 sd {np.mean(abs(g - 1) < 4):.3f}')
+
+# Their negative log-likelihoods are the familiar losses
+y, mu, sigma = 2.5, 2.0, 1.0
+nll_gauss = 0.5 * ((y - mu) / sigma) ** 2 + np.log(sigma * np.sqrt(2 * np.pi))
+print(f'Gaussian NLL {nll_gauss:.4f} = squared error / 2 {0.5 * (y - mu) ** 2:.4f} + constant {np.log(np.sqrt(2 * np.pi)):.4f}')
+print(f'categorical NLL of outcome 0: {-np.log(p[0]):.4f} (cross-entropy)')
+# Bernoulli: mean 0.299 (phi = 0.3), variance 0.210 (phi(1-phi) = 0.210)
+# categorical p: [0.563 0.207 0.126 0.076 0.028]  sampled shares: [0.565 0.207 0.125 0.075 0.028]
+# Gaussian: mean 1.002, sd 2.000, within 1 sd 0.683, within 2 sd 0.954
+# Gaussian NLL 1.0439 = squared error / 2 0.1250 + constant 0.9189
+# categorical NLL of outcome 0: 0.5744 (cross-entropy)
+```

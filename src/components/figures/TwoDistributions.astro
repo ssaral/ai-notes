@@ -1,0 +1,28 @@
+---
+// Left: Gaussian densities with mean 0 and standard deviations 0.5, 1 and 2.
+// Right: a categorical distribution over five next tokens (a softmax of the
+// logits 2, 1, 0.5, 0, −1). Exact.
+import LineChart from './LineChart.astro';
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const pdf = (x: number, s: number) => Math.exp(-(x * x) / (2 * s * s)) / (s * Math.sqrt(2 * Math.PI));
+const xs = Array.from({ length: 161 }, (_, i) => -5 + i * 0.0625);
+const gauss = [0.5, 1, 2].map((s, i) => ({ label: `σ = ${s}`, color: RUN_COLORS[i], points: xs.map((x) => [x, pdf(x, s)] as [number, number]) }));
+const z = [2, 1, 0.5, 0, -1];
+const tokens = ['cat', 'dog', 'mat', 'hat', 'the'];
+const e = z.map(Math.exp);
+const Z = e.reduce((a, b) => a + b, 0);
+const rows = tokens.map((t, i) => ({ name: t, bars: [{ v: e[i] / Z, color: RUN_COLORS[0], text: (e[i] / Z).toFixed(3) }] }));
+---
+
+<div class="fig-grid-2">
+  <div>
+    <p class="fig-panel-title">Gaussian: a bell around the mean</p>
+    <LineChart series={gauss} xLabel="x" yLabel="density" xDomain={[-5, 5]} yDomain={[0, 0.85]} xTicks={[-4, -2, 0, 2, 4]} yTicks={[0, 0.4, 0.8]} width={300} height={220} />
+  </div>
+  <div>
+    <p class="fig-panel-title">Categorical: one probability per token</p>
+    <HBars rows={rows} max={0.6} left={50} width={300} label="probability" ticks={[0, 0.2, 0.4, 0.6]} ariaLabel="Probabilities of five tokens" />
+  </div>
+</div>
