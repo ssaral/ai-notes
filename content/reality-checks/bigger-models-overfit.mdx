@@ -1,9 +1,53 @@
 ---
 id: bigger-models-overfit
 title: Bigger models do not simply overfit more
-summary: Past the point where a model fits its training data, growing it further can lower test error again (double descent).
+summary: Past the point where a model fits its training data exactly, growing it further can lower test error again (double descent); the worst size is the one that only just fits.
 claim: Bigger models overfit more.
 confidence: established
-status: stub
-sources: []
+status: draft
+sources: [belkin-2019-double-descent, nakkiran-2019-deep-double-descent, nakkiran-2020-optimal-regularization, kaplan-2020]
+last_reviewed: 2026-12-23
 ---
+
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import DoubleDescentCurve from '@/components/figures/DoubleDescentCurve.astro';
+
+## What actually happens
+
+The textbook picture is a U: as a model grows, test error first falls (less underfitting) and then rises (more overfitting), so there is a best size in the middle (<C id="bias-variance-tradeoff" />, <C id="overfitting-underfitting" />). Much of modern deep learning, image classifiers for example, trains models big enough to fit their training data perfectly, and they still generalize well. (Single-epoch language-model pretraining is different: it does not fit its data exactly.) Belkin et al. (2019) reconciled the two with the double-descent curve: the classical U holds up to the *interpolation threshold*, the size at which the model can just fit every training example, and past it test error falls again, often below the bottom of the U (<C id="double-descent" />). Nakkiran et al. (2019) found the same shape in modern deep networks (CNNs, ResNets and transformers) as the model grows, and in some of them also as training goes on.
+
+## Why
+
+At the threshold there is exactly one way, or barely any way, to fit every training point, noise included, so the fit is forced to bend wildly between them: tiny changes in the data move it a lot, and test error spikes. A model much bigger than that has many ways to fit the same points. Gradient descent started from zero on a linear least-squares model picks the one with the smallest weights, the minimum-norm solution. With more features to spread the fit over, that smallest-weight fit can be smoother, which is the mechanism Belkin et al. propose: size beyond the threshold buys freedom to fit the noise *gently*, not more overfitting.
+
+So "bigger" is not one knob. Near the threshold, more parameters hurt; well past it, they help. Which side a model is on depends on its size relative to the data, which is why Nakkiran et al. also found that more data can hurt: adding examples moves the threshold, and can push a model that was just past it back onto the peak.
+
+## The resolving picture
+
+<Figure kind="synthetic" caption="Test error (against the noise-free target) against width for random ReLU features fitted to 100 noisy training points (a toy computed on this site; medians over 20 seeds). Without regularization (blue), the error follows a U, spikes where the width equals the number of training points and falls again past it, ending below the best narrow model (the two dots). With a ridge penalty picked from five values on held-out data (orange), the spike disappears and wider is never much worse.">
+  <DoubleDescentCurve />
+</Figure>
+
+Read the U and the second descent as two regimes of one curve. The danger zone is a model that can only just fit its training set. With the regularization tuned, the peak flattens: for ridge regression on random projections of isotropic Gaussian data, Nakkiran et al. (2020) proved that optimally tuned L2 regularization makes test error never rise as the model grows, and in CNNs they found the curve largely monotone (<C id="l2-regularization" />).
+
+## When the textbook claim still holds
+
+- **Below and near the interpolation threshold.** There, growing the model does raise test error, as the U predicts. A model trained to zero error on a small, noisy dataset is often sitting near the peak.
+- **Partly, for a fixed dataset.** With early stopping, Kaplan et al. (2020) found that language models' loss keeps falling as they grow on fixed data, but by less and less: the shortfall relative to unlimited data grows with the ratio N^0.74 / D, so each eightfold increase in model size needs about five times more data to keep it fixed. Bigger is not worse there, but it stops paying.
+- **With label noise and no regularization.** Nakkiran et al. saw every form of double descent most strongly when training labels were noisy; without noise the critical region was often a plateau rather than a peak.
+
+## Watch out for
+
+- **Choosing model size on a curve sampled too coarsely.** A sweep that stops at the peak will conclude that bigger is worse; one more point past it can reverse the conclusion.
+- **Comparing sizes without tuning regularization for each.** With a fixed, untuned penalty, a mid-sized model can look worst; with each tuned, the ranking is usually monotone.
+- **Treating "training error reached zero" as the signal to stop growing.** For large models that is where the second descent starts, not where it ends.
+
+## Evidence
+
+- Belkin, Hsu, Ma and Mandal (2019), *Reconciling modern machine-learning practice and the classical bias–variance trade-off* (PNAS): names the double-descent curve and shows it across a range of models and datasets.
+- Nakkiran, Kaplun, Bansal, Yang, Barak and Sutskever (2019), *Deep Double Descent*: model-wise and epoch-wise double descent in modern deep networks, and regimes where more data hurts.
+- Nakkiran, Venkat, Kakade and Ma (2020), *Optimal Regularization Can Mitigate Double Descent*: a proof for ridge on isotropic Gaussian data, and experiments for neural networks.
+- Kaplan et al. (2020), *Scaling Laws for Neural Language Models*: at fixed data, diminishing returns from size, with a shortfall that depends on N^0.74 / D; larger language models are more sample-efficient.
+
+**Confidence: established.** The double-descent shape is reproduced across model families; how large the peak is in a given setting depends on noise, regularization and training time.

@@ -1,0 +1,29 @@
+---
+// Double descent in a small random-features model (src/lib/toys.ts): test
+// error against width, for the minimum-norm fit (which interpolates once the
+// width reaches the number of training points) and for ridge with a penalty
+// picked on a validation set. Computed at build time; medians over 20 seeds.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { doubleDescent } from '../../lib/toys';
+
+const n = 100;
+const widths = [2, 4, 8, 15, 25, 40, 60, 80, 92, 100, 108, 125, 160, 250, 500, 1000, 2000];
+const pts = doubleDescent({ widths, n });
+const small = pts.filter((q) => q.p < n);
+const bestSmall = small.reduce((a, b) => (b.plain < a.plain ? b : a));
+const widest = pts[pts.length - 1];
+const peak = pts.find((q) => q.p === n)!;
+const series = [
+  { label: 'minimum-norm fit (no regularization)', color: RUN_COLORS[0], points: pts.map((q) => [q.p, q.plain] as [number, number]) },
+  { label: 'ridge, penalty picked on held-out data', color: RUN_COLORS[1], points: pts.map((q) => [q.p, q.tuned] as [number, number]) },
+  { label: `width = number of training points (${n})`, color: '#8a867d', dashed: true, points: [[n, 0.04], [n, 30]] as [number, number][] },
+];
+const f = (v: number) => v.toFixed(2);
+---
+
+<div>
+<LineChart series={series} xLabel="width: number of random features" yLabel="test error, noise-free target (log)" xLog yLog xDomain={[2, 2000]} yDomain={[0.04, 30]} yTicks={[0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20]} width={560} height={300}
+  markers={[{ x: bestSmall.p, y: bestSmall.plain, color: RUN_COLORS[0] }, { x: widest.p, y: widest.plain, color: RUN_COLORS[0] }]} />
+<p class="fig-note">Without regularization: best narrow model (width {bestSmall.p}) {f(bestSmall.plain)}; at the threshold {peak.plain.toFixed(1)}; widest (width {widest.p}) {f(widest.plain)}. With ridge (penalty picked on held-out data): {f(pts[0].tuned)} at width {pts[0].p}, {f(widest.tuned)} at width {widest.p}, never above {f(Math.max(...pts.filter((q) => q.p >= 25).map((q) => q.tuned)))} from width 25 on.</p>
+</div>
