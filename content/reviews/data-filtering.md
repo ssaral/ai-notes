@@ -1,0 +1,22 @@
+---
+page: data-filtering
+kind: concept
+reviewed: 2026-12-23
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | imprecise | "It has become the step that matters most" | Generalizes one study to all pipelines. DCLM's abstract only says model-based filtering is "key"; the stronger ranking ("most influential step") is in its Table 13 caption and is about DCLM's own recipe. The next clause is supported; the general opening is not. | Now "It can matter as much as anything else in the recipe: ... model-based filtering was the key step". |
+| 2 | imprecise | "Gopher's rules drop documents ... too many symbols" | Gopher's symbol rule covers only the hash symbol and the ellipsis (ratio to words above 0.1), not symbols in general (Rae et al., 2021, App. A.1.1). | Now "too many hash symbols or ellipses, mostly bullet lines". |
+| 3 | nit | "C4 kept only lines ending in punctuation" | Raffel et al. specify a terminal punctuation mark (period, exclamation mark, question mark or end quotation mark); a comma or colon does not count. | Now "a terminal punctuation mark (period, exclamation mark, question mark or closing quote)". |
+| 4 | nit | "so the training data does not collapse onto one style" | GPT-3's stated reason is narrower: α = 9 takes mostly high-scoring documents but still includes some out-of-distribution ones, and α was chosen to match the classifier's score distribution on WebText (App. A). "Collapse onto one style" is the author's gloss. | Now attributes Brown et al.'s stated reason for α = 9 (mostly high scorers, some out of distribution, matched to WebText's score spread); source note extended. |
+| 5 | nit | "and one scoring 0 about 0.2%" | Correct (2⁻⁹ = 0.00195), but this value and "2⁻⁹ ≈ 0.002" are not printed by the page's Python block, which loops over 0.9 and 0.5 only (the figure's paretoKeep does compute it). | Code loop now includes s = 0.0 and prints 0.002. |
+
+Sources opened: brown-2020-gpt3: arXiv PDF, Table 2.2 and Appendix A checked (logistic regression on HashingTF features, positives WebText/Wikipedia/web books, negatives raw Common Crawl, keep iff np.random.pareto(α) > 1 − score, α = 9 so mostly high scorers are kept but some out-of-distribution text gets through; fuzzy dedup cut sizes by about 10%); numpy-pareto: docs page checked (Pareto II / Lomax, density a/(x+1)^(a+1), so the survival function is (1+x)^−a); li-2024-dclm: abstract and PDF checked (abstract says model-based filtering is "key"; the Table 13 caption calls it the most influential step in their dataset design); raffel-2020-t5: PDF Section 2.2 checked (all listed C4 rules match); rae-2021-gopher: PDF Appendix A.1.1 checked (all listed thresholds match); wenzek-2020-ccnet: PDF checked (5-gram KenLM per language trained on Wikipedia, head/middle/tail thirds, nothing deleted); dubey-2024-llama3: PDF Section 3.1 checked (fastText "referenced by Wikipedia" classifier, DistilRoberta classifiers on Llama 2 chat judgments, URL/document/line dedup); penedo-2024-fineweb: abstract checked (15T tokens, FineWeb-Edu 1.3T, much better MMLU and ARC); dodge-2021-c4: abstract checked (blocklist disproportionately removes text from and about minority individuals); soldaini-2024-dolma: abstract and PDF checked (toolkit released; pipeline uses fastText language ID, all Gopher rules, C4 punctuation rule, fastText classifiers; runs at scale).
+
+Checks run: Python block with python3 -I from /tmp, all printed lines match the comments (prose keep; menu drops 4 rules; spam drops 2; 0.9 → 0.4241 / 0.4238; 0.5 → 0.026 / 0.026). paretoKeep from src/lib/datapipe.ts via tsx: s = 0, 0.5, 0.9 at α = 9 give 0.00195, 0.0260, 0.4241, matching the caption (0.2%, 2.6%, 42%) and worked example; dashed α = 3 curve is above the α = 9 curve everywhere below s = 1, as the caption says. Equation derived symbol by symbol: P(X > 1 − s) = (1 + 1 − s)^−α = (2 − s)^−α, correct; both terms use the registered symbol "s_cls, α_par". No quotation of 15+ words from a source. The page makes no corpus-provenance claims (its Python sample prose is an edited Alice excerpt, not presented as a quotation); tokcache.ts is not used.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.
