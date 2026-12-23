@@ -1,0 +1,30 @@
+---
+// The spread (standard deviation) of an average of n independent draws, each
+// with standard deviation 1, measured over 2,000 repeats per n (seeded),
+// against the prediction 1/√n.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { mulberry32, gaussian } from '../../lib/datapipe';
+
+const ns = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
+const r = mulberry32(21);
+const measured = ns.map((n) => {
+  let s2 = 0;
+  for (let k = 0; k < 2000; k++) {
+    let m = 0;
+    for (let i = 0; i < n; i++) m += gaussian(r);
+    m /= n;
+    s2 += m * m;
+  }
+  return [n, Math.sqrt(s2 / 2000)] as [number, number];
+});
+const series = [
+  { label: 'measured spread of the average (dots)', color: RUN_COLORS[0], points: [] as [number, number][] },
+  { label: '1 / √n', color: '#8a867d', dashed: true, points: ns.map((n) => [n, 1 / Math.sqrt(n)] as [number, number]) },
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="number of draws averaged, n (log scale)" yLabel="spread of the average (log scale)" xLog yLog xDomain={[1, 1024]} yDomain={[0.02, 1.5]} yTicks={[0.03, 0.1, 0.3, 1]} width={560} height={240} markers={measured.map(([x, y]) => ({ x, y, color: RUN_COLORS[0] }))} />
+  <p class="fig-note">Averaging 4 draws halves the spread ({measured[2][1].toFixed(3)}); averaging 100 times more draws cuts it only tenfold: {measured[0][1].toFixed(3)} for 1 draw, {measured[7][1].toFixed(3)} for 128, {measured[10][1].toFixed(4)} for 1,024.</p>
+</div>

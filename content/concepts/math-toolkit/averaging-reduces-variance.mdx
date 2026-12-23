@@ -3,7 +3,7 @@ id: averaging-reduces-variance
 title: Why averages are less noisy
 summary: The average of n independent samples has variance shrinking like 1/n, so its error shrinks like 1/sqrt(n).
 region: math-toolkit
-status: stub
+status: draft
 requires: [expectation-variance]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,95 @@ alternative_to: []
 tension: []
 threads: [noise-as-regularizer]
 aliases: []
-sources: []
+sources: [goodfellow-2016, mccandlish-2018]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import AveragingCurve from '@/components/figures/AveragingCurve.astro';
+
+## Why it exists
+
+One example's gradient is a poor guide to the whole dataset's; one evaluation question says little about a model's ability; one sampled answer is a noisy judgement. Averaging many independent noisy measurements cancels much of their noise, and the rate at which it does so is the same everywhere: the error shrinks like one over the square root of the number averaged. That law sets the economics of batch sizes, benchmark sizes and the number of samples in reinforcement learning.
+
+## Plain-words intuition
+
+Asking a crowd to guess the number of sweets in a jar. Individual guesses are all over the place, but the errors point in different directions and partly cancel, so the crowd's average is closer than most individuals. Asking more people helps, but with diminishing returns: to halve the error you need four times as many people.
+
+Where the analogy breaks: the cancelling needs independent errors. If everyone copied the same wrong hint, averaging them would remove nothing, and the error would stay at the shared part however many people you asked.
+
+## Picture
+
+<Figure kind="synthetic" caption="The spread of an average of n independent draws, each with standard deviation 1, measured over 2,000 repeats for each n (seeded), against 1/√n. On log-log axes it is a straight line with slope −½.">
+  <AveragingCurve />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\mathrm{Var}\big[\tb{\bar{x}_n}\big] = \frac{\sigma^2}{\tb{n}}, \qquad \text{spread of } \tb{\bar{x}_n} = \frac{\sigma}{\sqrt{\tb{n}}}"
+  read="the average of n independent draws with variance sigma squared has variance sigma squared over n, so its typical error shrinks like one over the square root of n."
+  terms={[
+    { tex: '\\bar{x}_n', symbol: 'n_avg, x̄_n', meaning: 'the average of n independent draws' },
+    { tex: 'n', symbol: 'n_avg, x̄_n', meaning: 'the number of draws averaged' },
+  ]}
+/>
+
+It follows from two facts about variance (<C id="expectation-variance" />): variances of independent quantities add, and dividing by $n$ divides the variance by $n^2$, so $n \cdot \sigma^2 / n^2 = \sigma^2 / n$ (Goodfellow et al., 2016, chapter 17). If the draws are correlated with correlation $\rho$, the variance instead approaches $\rho\,\sigma^2$, a floor that no amount of averaging gets below.
+
+**Worked example.** In the code below, averages of draws with standard deviation 2 have spreads 1.9921, 1.0036, 0.5014, 0.2488 and 0.1243 for 1, 4, 16, 64 and 256 draws, against predicted 2, 1, 0.5, 0.25 and 0.125. With correlation 0.25 between draws, averaging 256 of them leaves a spread of 1.0091, stuck at the floor $\sigma\sqrt{\rho} = 1$. A per-example gradient with mean 1 and standard deviation 3, averaged over batches of 8 and 128, has spreads 1.063 and 0.267.
+
+## What it does in training
+
+- **Bigger batches give cleaner gradients, at a price.** Sixteen times the batch cuts the gradient noise only fourfold, which is why larger batches stop paying off past the critical batch size (<C id="batch-size" />, <C id="critical-batch-size" />; McCandlish et al., 2018).
+- **Benchmarks need many questions.** A score on 100 questions has a standard error of about 5 percentage points near 50% accuracy; telling two models one point apart needs thousands (<C id="benchmarks" />).
+- **RL averages over samples.** Group-based methods such as GRPO sample several answers per prompt partly to average away the noise of single rewards (<C id="grpo" />).
+- **Ensembles and weight averaging.** Averaging predictions of several models, or several checkpoints' weights, cancels part of their independent errors (<C id="ema-of-weights" />, <C id="model-merging" />).
+
+## Check yourself
+
+<details>
+<summary>A benchmark score has standard error 2 points with 500 questions. How many questions would bring it to 1 point?</summary>
+
+2,000: halving the error needs four times as many questions.
+</details>
+
+<details>
+<summary>Why does averaging 256 correlated draws in the code leave a spread of about 1 rather than 0.125?</summary>
+
+A quarter of each draw's variance is shared by all of them, and the shared part does not cancel: its standard deviation, σ√ρ = 2 × 0.5 = 1, stays in the average however many draws are added.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+sigma = 2.0                                        # spread of one draw
+for n in (1, 4, 16, 64, 256):
+    means = rng.normal(0, sigma, size=(20_000, n)).mean(axis=1)
+    print(f'n = {n:3d}: spread of the average {means.std():.4f}, predicted sigma / sqrt(n) = {sigma / np.sqrt(n):.4f}')
+
+# Correlated draws average less well: with correlation rho, the spread never falls below sigma * sqrt(rho)
+rho, n = 0.25, 256
+shared = rng.normal(0, sigma * np.sqrt(rho), size=(20_000, 1))
+own = rng.normal(0, sigma * np.sqrt(1 - rho), size=(20_000, n))
+print(f'correlated (rho = {rho}), n = {n}: spread {(shared + own).mean(axis=1).std():.4f}, floor sigma*sqrt(rho) = {sigma * np.sqrt(rho):.4f}')
+
+# A minibatch gradient is an average: its noise falls like 1 / sqrt(batch size)
+grads = rng.normal(1.0, 3.0, size=1_000_000)       # per-example gradients of one weight
+for B in (8, 128):
+    batch_means = grads[: (len(grads) // B) * B].reshape(-1, B).mean(axis=1)
+    print(f'batch {B:3d}: gradient estimate {batch_means.mean():.3f} +/- {batch_means.std():.3f}')
+# n =   1: spread of the average 1.9921, predicted sigma / sqrt(n) = 2.0000
+# n =   4: spread of the average 1.0036, predicted sigma / sqrt(n) = 1.0000
+# n =  16: spread of the average 0.5014, predicted sigma / sqrt(n) = 0.5000
+# n =  64: spread of the average 0.2488, predicted sigma / sqrt(n) = 0.2500
+# n = 256: spread of the average 0.1243, predicted sigma / sqrt(n) = 0.1250
+# correlated (rho = 0.25), n = 256: spread 1.0091, floor sigma*sqrt(rho) = 1.0000
+# batch   8: gradient estimate 0.999 +/- 1.063
+# batch 128: gradient estimate 0.999 +/- 0.267
+```
