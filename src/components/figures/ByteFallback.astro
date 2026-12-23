@@ -1,0 +1,36 @@
+---
+// A byte-level BPE trained on English text only (chapters I–XI of Alice's
+// Adventures in Wonderland, 3,000 merges, GPT-2's pre-splitting) still
+// encodes anything: characters it never merged fall back to their UTF-8
+// bytes, shown in hex. Below, the merges learned with and without
+// pre-splitting.
+import { aliceByteBpe, aliceByteBpeNoSplit } from '../../lib/tokcache';
+import { encodeByteBpe, showToken } from '../../lib/tokenizers';
+
+const merges = aliceByteBpe();
+const samples = ['The Cheshire Cat grinned.', 'a naïve café', 'नमस्ते', '😀'];
+const PALETTE = ['#dbe7f3', '#fbe3cf', '#f7d9d9', '#dcebd9', '#eadff0', '#ece2d8'];
+const rows = samples.map((s) => ({ s, toks: encodeByteBpe(s, merges).map(showToken) }));
+// Tokens that join letters to a following space or punctuation mark: merges across a word boundary.
+const crosses = (t: string) => /\p{L}/u.test(t) && /[^\p{L}]/u.test(t.replace(/^␣/, '').replace(/^'|'(?=\p{L}+$)/u, ''));
+const noSplit = aliceByteBpeNoSplit().map((m) => showToken(m.a + m.b));
+const split = merges.slice(0, noSplit.length).map((m) => showToken(m.a + m.b));
+const nsCross = noSplit.filter(crosses);
+const spCross = split.filter(crosses);
+---
+
+<div class="chart-fig">
+  {rows.map((r) => (
+    <div>
+      <p class="fig-panel-title">{r.s}: {r.toks.length} tokens</p>
+      <div class="bpe-chips">
+        {r.toks.map((t, i) => <span class="bpe-chip" style={`background:${PALETTE[i % PALETTE.length]}`}>{t}</span>)}
+      </div>
+    </div>
+  ))}
+  <p class="fig-panel-title">First {noSplit.length} merges without pre-splitting: {nsCross.length} join a word to a space or punctuation mark, for example</p>
+  <div class="bpe-chips">
+    {nsCross.slice(0, 14).map((t, i) => <span class="bpe-chip" style={`background:${PALETTE[i % PALETTE.length]}`}>{t}</span>)}
+  </div>
+  <p class="fig-panel-title">With GPT-2's pre-splitting: {spCross.length} of {split.length}.</p>
+</div>
