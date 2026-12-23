@@ -3,7 +3,7 @@ id: synthetic-data
 title: Synthetic data
 summary: Training data written by other models, and how to keep it useful.
 region: tokenization-data
-status: stub
+status: draft
 requires: [data-filtering]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,100 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [model-generated-data, model-collapse]
+sources: [dodge-2021-c4, gunasekar-2023-phi1, wang-2023-self-instruct, dubey-2024-llama3, shumailov-2023-collapse, gerstgrasser-2024]
+last_reviewed: 2026-12-23
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import CollapseCurves from '@/components/figures/CollapseCurves.astro';
+
+## Why it exists
+
+Good human-written text is limited, and for some skills, such as step-by-step solutions, coding exercises or following unusual instructions, there is very little of it. A strong model can write more on demand, in exactly the format wanted. phi-1, a 1.3B-parameter code model, was trained on about 6B tokens of filtered web data plus 1B tokens of textbooks and exercises written by GPT-3.5, and reached 50.6% on HumanEval (Gunasekar et al., 2023). Self-Instruct had GPT-3 write its own instructions and answers, and fine-tuning on them lifted it 33 points on Super-NaturalInstructions (Wang et al., 2023). The catch is that a model's output carries its mistakes and its blind spots, and training on it without care can make the next model worse.
+
+## Plain-words intuition
+
+Think of photocopying a photocopy. One copy of a good original is nearly as good as the original, and you can make as many as you like. But copy the copy, then copy that, and each round loses a little detail, first in the faint edges, until only the bold shapes are left. Synthetic data works the same way: useful when anchored to something real, harmful when each generation learns only from the last.
+
+Where the analogy breaks: a model can also check its copies. Code can be run, math answers verified, and outputs filtered by a judge, so good synthetic pipelines keep only copies that pass a test, which a photocopier cannot do.
+
+## Picture
+
+<Figure caption="Model collapse in its simplest form. Fit a Gaussian to 20 points, draw 20 new points from the fit, refit, and repeat. If each generation trains only on the previous one's samples (replace), the fitted spread shrinks towards zero and the tails disappear; if the original data and every generation are kept (accumulate), the spread stays near where it started. Average of 50 seeded runs; the true standard deviation is 1.">
+  <CollapseCurves />
+</Figure>
+
+## The equation, decoded
+
+The shrinkage in the picture has a one-line cause. The maximum-likelihood variance of N samples underestimates the true variance on average:
+
+<Eq
+  tex="\mathbb{E}\big[\hat\sigma^2_{\text{next}}\big] = \frac{\ta{N} - 1}{\ta{N}}\ \tb{\sigma^2}, \qquad \text{after } g \text{ generations: } \Big(\frac{\ta{N} - 1}{\ta{N}}\Big)^{g}\ \tb{\sigma^2}"
+  read="fitting the spread of N samples gives, on average, a little less than the true spread; refit on samples from that fit, generation after generation, and the losses multiply."
+  terms={[
+    { tex: 'N', symbol: 'N', meaning: 'the number of samples each generation is trained on' },
+    { tex: '\\sigma^2', symbol: 'σ²', meaning: 'the variance of the original data' },
+  ]}
+/>
+
+Each generation also adds sampling noise, and rare values are the first to be missed: with few samples from the tails, the next fit has thinner tails still. Shumailov et al. (2023) describe the same process for language models, Gaussian mixtures and VAEs: trained recursively on generated content, models lose the tails of the original distribution. Gerstgrasser et al. (2024) showed that the collapse depends on throwing the real data away: if synthetic data is added to the real data rather than replacing it, the error stays bounded.
+
+**Worked example.** With N = 20 and replacement, the expected variance falls to 0.95²⁰ ≈ 0.36 of the original after 20 generations; a simulation of 20,000 runs gives 0.35. Keeping all the data instead, it stays at about 0.92.
+
+## What it does in training
+
+- **Verified synthetic data works best.** Llama 3's authors found that training the 405B model on its own generated code was not helpful and could even hurt. Adding execution feedback, with static checks, generated unit tests and self-correction, produced about a million synthetic coding dialogues that did help (Dubey et al., 2024; <C id="rl-verifiable-rewards" />).
+- **A stronger model teaching a weaker one.** Synthetic data is often written by a stronger model than the one being trained, the setting of distillation (<C id="knowledge-distillation" />). phi-1's textbooks came from GPT-3.5 (Gunasekar et al., 2023).
+- **A model can write its own instruction data.** Self-Instruct generated instructions, inputs and outputs with GPT-3, filtered out invalid and near-duplicate ones, and fine-tuned GPT-3 on the rest (Wang et al., 2023; <C id="instruction-data" />).
+- **Keep the real data.** Mixing synthetic text into real data, rather than replacing it, avoids the collapse in the picture (Gerstgrasser et al., 2024). Web crawls already contain machine-generated text, such as machine translations (Dodge et al., 2021), so a crawl is not purely human data either.
+
+<Deeper title="Why diversity is the hard part">
+
+Sampling from a model favours its most probable outputs, so synthetic data tends to be blander and more uniform than human text (<C id="greedy-and-beam-search" />). Ways to push against that include varying the prompts, topics and difficulty, sampling at a higher temperature, and deduplicating the results (<C id="deduplication" />). Without them, a large synthetic set can repeat itself far more than its size suggests.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>In the Gaussian example, why does keeping the original data stop the spread from collapsing?</summary>
+
+The real samples never go away, so every fit still sees the original spread; new synthetic points add a little noise but cannot drag the estimate far from what the real data shows.
+</details>
+
+<details>
+<summary>Why did execution feedback make Llama 3's self-generated code useful when plain self-generated code was not?</summary>
+
+Running the code and its tests filters out wrong solutions, so the model trains only on code that works. Without that filter it trains on its own mistakes as often as on its successes.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+N, runs, gens = 20, 20000, 20
+
+mu, var = np.zeros(runs), np.ones(runs)          # each run starts from the true N(0, 1)
+for g in range(gens):                            # replace: fit only the newest samples
+    x = rng.normal(mu[:, None], np.sqrt(var)[:, None], (runs, N))
+    mu, var = x.mean(1), x.var(1)                # maximum-likelihood fit
+print("replace:", round(var.mean(), 3), "formula:", round((1 - 1 / N) ** gens, 3))
+# replace: 0.348 formula: 0.358
+
+real = rng.normal(0, 1, (runs, N))
+pool = real.copy()
+mu, var = real.mean(1), real.var(1)
+for g in range(gens):                            # accumulate: keep the real data and all samples
+    x = rng.normal(mu[:, None], np.sqrt(var)[:, None], (runs, N))
+    pool = np.concatenate([pool, x], axis=1)
+    mu, var = pool.mean(1), pool.var(1)
+print("accumulate:", round(var.mean(), 3))      # accumulate: 0.918
+```
+
+In practice: generate with a strong model, verify what can be verified (tests, answers, a judge model), deduplicate, and mix the result into real data rather than replacing it.

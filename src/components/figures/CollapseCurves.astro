@@ -1,0 +1,26 @@
+---
+// Model collapse in one dimension: fit a Gaussian to 20 points, sample 20 new
+// points from the fit, refit, and so on. Replacing the data each generation
+// shrinks the fitted spread towards zero; accumulating all generations keeps
+// it near the start. Average of 50 seeded runs (src/lib/datapipe.ts).
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { collapseCurves } from '../../lib/datapipe';
+
+const { replace, accumulate } = collapseCurves();
+const pts = (a: number[]) => a.map((v, g) => [g, v] as [number, number]);
+---
+
+<LineChart
+  series={[
+    { label: 'replace: train each generation on the last one\'s samples', points: pts(replace), color: RUN_COLORS[1] },
+    { label: 'accumulate: keep the real data and every generation', points: pts(accumulate), color: RUN_COLORS[0] },
+  ]}
+  xLabel="generation"
+  yLabel="fitted standard deviation (true value 1)"
+  xDomain={[0, 200]}
+  yDomain={[0, 1.1]}
+  xTicks={[0, 50, 100, 150, 200]}
+  yTicks={[0, 0.25, 0.5, 0.75, 1]}
+  height={260}
+/>
