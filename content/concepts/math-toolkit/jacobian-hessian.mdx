@@ -3,7 +3,7 @@ id: jacobian-hessian
 title: Jacobians and Hessians
 summary: Matrices of first and second derivatives, describing how outputs move and how curved a function is.
 region: math-toolkit
-status: stub
+status: draft
 requires: [gradient, matrix-multiplication]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,105 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, mml-book-2020, baydin-2018]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import CurvatureKinds from '@/components/figures/CurvatureKinds.astro';
+
+## Why it exists
+
+The gradient describes a scalar function's slope. Two things are still missing. When a function has many outputs, such as a layer mapping a vector to a vector, we need how every output responds to every input: that grid of derivatives is the Jacobian. And to know whether a slope will continue, steepen or turn, we need second derivatives: how the gradient itself changes. That grid is the Hessian. The Jacobian is what backpropagation multiplies through; the Hessian is what makes optimization easy or hard.
+
+## Plain-words intuition
+
+The Jacobian is a mixing desk's wiring chart: for every slider and every speaker, how much nudging that slider changes that speaker's volume. The Hessian is the shape of a landscape under your feet: not just which way is downhill, but whether the ground is a bowl that curves up on all sides, a narrow gorge, or a saddle that rises one way and falls the other.
+
+Where the analogy breaks: both are local. They describe the function at one point, and for a neural network they change from point to point, so they are rarely written down in full: for a model with N parameters the Hessian has N² entries.
+
+## Picture
+
+<Figure kind="computed" caption="Contours of three quadratics whose Hessians have eigenvalues (1, 1), (10, 1) and (1, −1). A round bowl is easy to descend; a narrow valley has a steep direction and a flat one; a saddle curves up along one axis and down along the other, so its centre is flat but not a minimum.">
+  <CurvatureKinds />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{J}_{ij} = \frac{\partial f_i}{\partial x_j}, \qquad \tb{H}_{ij} = \frac{\partial^2 f}{\partial x_i\,\partial x_j}"
+  read="the Jacobian holds the derivative of each output with respect to each input; the Hessian holds the second derivatives of a scalar function, the derivative of its gradient."
+  terms={[
+    { tex: 'J', symbol: 'J, H_f', meaning: 'the Jacobian: one row per output, one column per input' },
+    { tex: 'H', symbol: 'J, H_f', meaning: 'the Hessian of a scalar function; symmetric when its second derivatives are continuous' },
+  ]}
+/>
+
+The Hessian is the Jacobian of the gradient (Goodfellow et al., 2016, chapter 4). Its eigenvalues are the curvatures along its eigenvectors (<C id="eigendecomposition" />). Along any unit direction $\mathbf{d}$ the curvature is $\mathbf{d}^{\top} H \mathbf{d}$, which always lies between the smallest and largest eigenvalue. All eigenvalues positive at a point where the gradient is zero means a minimum; mixed signs mean a saddle.
+
+**Worked example.** In the code below, the Jacobian of $(x_1 x_2,\ \sin x_1 + x_2^2)$ at (1, 2), computed by finite differences, matches the exact matrix with rows (2, 1) and (cos 1, 4). A quadratic's Hessian has eigenvalues 0.8902 and 10.1098, a condition number of 11.36, and the curvature along five random directions (4.279, 10.084, 6.255, 7.843, 3.975) stays between them. A Hessian-vector product computed by differentiating the gradient along $\mathbf{v}$ matches $H\mathbf{v}$ without forming $H$.
+
+## What it does in training
+
+- **Backpropagation multiplies Jacobians.** Each layer's Jacobian maps the gradient at its output to the gradient at its input; the product over all layers is what vanishes or explodes in deep networks (<C id="chain-rule" />, <C id="vanishing-exploding-gradients" />).
+- **The Hessian sets the step size.** Gradient descent is stable only for learning rates below $2/\lambda_{\max}$, and the ratio of largest to smallest eigenvalue, the condition number, sets how slowly the flattest direction is learned (<C id="conditioning" />, <C id="learning-rate" />).
+- **Second-order optimizers approximate it.** Newton's method uses the Hessian's inverse; practical methods use cheap approximations of it or of its square root, from Adam's per-coordinate scaling to Shampoo's per-layer matrices (<C id="second-order-methods" />, <C id="shampoo" />).
+- **Sharpness is curvature.** Flat and sharp minima are distinguished by the Hessian's top eigenvalues (<C id="sharp-flat-minima" />).
+
+## Check yourself
+
+<details>
+<summary>What is the Hessian of f(x, y) = x² + 3xy + 5y²?</summary>
+
+Rows (2, 3) and (3, 10). Both eigenvalues are positive (determinant 11, trace 12), so it is a bowl.
+</details>
+
+<details>
+<summary>Why are Hessian-vector products used instead of the Hessian itself for large models?</summary>
+
+The full Hessian of a model with N parameters has N² entries, impossible to store for millions of parameters. A Hessian-vector product costs about as much as a couple of gradient computations and is enough for eigenvalue estimates and many second-order methods.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+# Jacobian of a vector function: one row per output, one column per input
+F = lambda x: np.array([x[0] * x[1], np.sin(x[0]) + x[1] ** 2])
+def jacobian(F, x, h=1e-6):
+    return np.stack([(F(x + h * e) - F(x - h * e)) / (2 * h) for e in np.eye(len(x))], axis=1)
+x = np.array([1.0, 2.0])
+print('Jacobian at (1, 2):\n', jacobian(F, x).round(4), '\n exact:\n', np.array([[2.0, 1.0], [np.cos(1.0), 4.0]]).round(4))
+
+# Hessian of a scalar function = Jacobian of its gradient
+f = lambda p: 0.5 * (10 * p[0] ** 2 + p[1] ** 2) + p[0] * p[1]
+grad = lambda p: np.array([10 * p[0] + p[1], p[1] + p[0]])
+H = jacobian(grad, np.array([0.3, -0.7]))
+lam = np.linalg.eigvalsh(H)
+print('Hessian\n', H.round(4), '\n eigenvalues', lam.round(4), ' condition number', round(lam.max() / lam.min(), 2))
+
+# Curvature along a direction d (unit length) is d^T H d, always between the extreme eigenvalues
+rng = np.random.default_rng(0)
+d = rng.normal(size=(5, 2)); d /= np.linalg.norm(d, axis=1, keepdims=True)
+print('d^T H d for 5 random directions:', np.einsum('ij,jk,ik->i', d, H, d).round(3))
+
+# A Hessian-vector product without forming H: differentiate the gradient along v
+v, eps = np.array([1.0, 0.0]), 1e-6
+p = np.array([0.3, -0.7])
+print('H v by finite differences:', ((grad(p + eps * v) - grad(p - eps * v)) / (2 * eps)).round(4), ' exact:', (H @ v).round(4))
+# Jacobian at (1, 2):
+#  [[2.     1.    ]
+#  [0.5403 4.    ]] 
+#  exact:
+#  [[2.     1.    ]
+#  [0.5403 4.    ]]
+# Hessian
+#  [[10.  1.]
+#  [ 1.  1.]] 
+#  eigenvalues [ 0.8902 10.1098]  condition number 11.36
+# d^T H d for 5 random directions: [ 4.279 10.084  6.255  7.843  3.975]
+# H v by finite differences: [10.  1.]  exact: [10.  1.]
+```

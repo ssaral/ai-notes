@@ -1,0 +1,50 @@
+---
+// Contours of three quadratics f = ½(λ₁x² + λ₂y²), whose Hessian is diagonal
+// with eigenvalues λ₁ and λ₂: a round bowl (1, 1), a narrow valley (10, 1)
+// and a saddle (1, −1). Exact.
+import { RUN_COLORS } from '../../lib/palette';
+
+const panels = [
+  { title: 'bowl: λ = 1 and 1', l1: 1, l2: 1 },
+  { title: 'narrow valley: λ = 10 and 1', l1: 10, l2: 1 },
+  { title: 'saddle: λ = 1 and −1', l1: 1, l2: -1 },
+];
+const S = 30, R = 2.6;
+// Contours on a grid by marching squares would be heavy; draw level sets parametrically.
+const curve = (l1: number, l2: number, c: number, x0: number, y0: number): string[] => {
+  const P = (x: number, y: number) => `${(x0 + S * x).toFixed(1)} ${(y0 - S * y).toFixed(1)}`;
+  if (l2 > 0) {
+    const pts = Array.from({ length: 101 }, (_, k) => { const t = (k / 100) * 2 * Math.PI; return P(Math.sqrt((2 * c) / l1) * Math.cos(t), Math.sqrt((2 * c) / l2) * Math.sin(t)); });
+    return ['M' + pts.join(' L')];
+  }
+  // saddle: x² − y² = ±2c, four hyperbola branches, clipped to the panel
+  const out: string[] = [];
+  for (const sgn of [1, -1]) for (const side of [1, -1]) {
+    const pts: string[] = [];
+    for (let k = -60; k <= 60; k++) {
+      const s = k / 20;
+      const [x, y] = sgn > 0 ? [side * Math.sqrt(2 * c) * Math.cosh(s), Math.sqrt(2 * c) * Math.sinh(s)] : [Math.sqrt(2 * c) * Math.sinh(s), side * Math.sqrt(2 * c) * Math.cosh(s)];
+      if (Math.abs(x) <= R && Math.abs(y) <= R) pts.push(P(x, y));
+    }
+    if (pts.length > 1) out.push('M' + pts.join(' L'));
+  }
+  return out;
+};
+const levels = [0.25, 1, 2];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 220" width="100%" role="img" aria-label="Three panels of contour lines: concentric circles, long thin ellipses, and crossing hyperbolas of a saddle">
+    {panels.map((p, i) => {
+      const x0 = 100 + i * 200, y0 = 115;
+      return (
+        <g>
+          <text x={x0} y="22" text-anchor="middle" class="fig-panel-title">{p.title}</text>
+          <rect x={x0 - S * R} y={y0 - S * R} width={2 * S * R} height={2 * S * R} fill="none" stroke="var(--border)" />
+          {levels.flatMap((c) => curve(p.l1, p.l2, c, x0, y0)).map((d) => <path d={d} fill="none" stroke={p.l2 > 0 ? RUN_COLORS[0] : RUN_COLORS[2]} stroke-width="1.5" />)}
+          <circle cx={x0} cy={y0} r="2.5" fill="#333" />
+        </g>
+      );
+    })}
+  </svg>
+</div>
