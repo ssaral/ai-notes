@@ -3,7 +3,7 @@ id: data-mixtures
 title: Data mixtures
 summary: Choose how much of each domain and language goes into training.
 region: tokenization-data
-status: stub
+status: draft
 requires: [pretraining-data-sources, data-filtering]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,105 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [data-mix, domain-weights, temperature-sampling]
+sources: [brown-2020-gpt3, lample-conneau-2019, conneau-2020-xlmr, xie-2023-doremi, dubey-2024-llama3, muennighoff-2023-data-constrained]
+last_reviewed: 2026-12-23
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import MixWeights from '@/components/figures/MixWeights.astro';
+import MixTemperature from '@/widgets/MixTemperature';
+
+## Why it exists
+
+A training set is built from many sources: web pages, books, code, papers, encyclopedias, and many languages (<C id="pretraining-data-sources" />). If you simply concatenate them, each source's influence is set by its size, and the web, by far the largest, dominates everything. A mixture sets how much of the training budget goes to each source instead. It is one of the most consequential choices in pretraining: Llama 3's final mix was about half general knowledge, a quarter math and reasoning, 17% code and 8% multilingual text (Dubey et al., 2024), and DoReMi showed that better domain weights alone reached the same accuracy in 2.6 times fewer steps (Xie et al., 2023).
+
+## Plain-words intuition
+
+Think of a diet. What is most available, the web, is cheap and plentiful but not the most nourishing; the best foods, books, papers and curated reference text, are scarce. A good diet eats more of the scarce good food than its share of the pantry, and less of the plentiful one, without eating the same small dish so often that it stops doing any good.
+
+Where the analogy breaks: the "nutritional value" of each source is not known in advance. It is found by training models and measuring them, which is why mixtures are tuned on small proxy models first.
+
+## Picture
+
+<Figure kind="data" caption="GPT-3's mix against its sources' sizes (Brown et al., 2020, Table 2.2). Common Crawl was 82% of the available tokens but 60% of training; WebText2 was under 4% of the tokens but 22% of training, and Wikipedia under 1% but 3%. Smaller, higher-quality sources were deliberately sampled more often than their size.">
+  <MixWeights />
+</Figure>
+
+## The equation, decoded
+
+A common rule for many sources, especially many languages, is temperature sampling: raise each source's size to a power below one before normalizing.
+
+<Eq
+  tex="\tb{q_i} = \frac{\ta{n_i}^{\tc{\alpha_{\text{mix}}}}}{\sum_j \ta{n_j}^{\tc{\alpha_{\text{mix}}}}}"
+  read="the share of training drawn from source i is its size raised to alpha, divided by the same for all sources."
+  terms={[
+    { tex: 'n_i', symbol: 'n_i, q_i, e_i', meaning: 'the tokens source or language i has' },
+    { tex: 'q_i', symbol: 'n_i, q_i, e_i', meaning: 'the share of training tokens drawn from it' },
+    { tex: '\\alpha_{\\text{mix}}', symbol: 'α_mix', meaning: 'the exponent: 1 keeps natural shares, smaller values flatten them, 0 makes all sources equal' },
+  ]}
+/>
+
+Lample and Conneau (2019) sampled languages this way with α = 0.5, to raise the share of low-resource languages; XLM-R used α = 0.3 for 100 languages (Conneau et al., 2020). The price is repetition: a small source given a larger share is seen many more times (eᵢ = qᵢ D / nᵢ, <C id="pretraining-data-sources" />).
+
+**Worked example.** Six sources of 1,000B, 200B, 50B, 10B, 2B and 0.5B tokens, and a 500B-token budget. At α_mix = 1 the smallest gets 0.04% of training and is seen 0.4 times. At 0.5 it gets 1.2% and is seen 12 times; at 0.3, 4.0% and 40 times, while the largest falls from 79% to 40% of training.
+
+## What it does in training
+
+<WidgetFrame
+  question="What does flattening the mixture cost?"
+  tryThis="Slide α_mix from 1 down to 0 and watch the small sources' shares and epochs grow. Raise the budget and see the small sources pass dozens of epochs."
+  fidelity="model"
+>
+  <MixTemperature client:visible />
+</WidgetFrame>
+
+- **Upweight quality, within limits.** Raising a small high-quality source helps until it is repeated too often: up to about 4 epochs repeated data is nearly as good as fresh, but far beyond that it stops helping (Muennighoff et al., 2023).
+- **Weights can be learned on a small model.** Changing the mix of a full-size run is too expensive to try often. DoReMi trains a 280M-parameter proxy model with Group DRO, an objective that concentrates on the domains where the model does worst, reads off domain weights, and uses them for an 8B model; on The Pile this improved perplexity in every domain and few-shot accuracy by 6.5 points (Xie et al., 2023).
+- **The mix can change over training.** Llama 3 ended its run by annealing on high-quality data over its final tokens (Dubey et al., 2024; <C id="mid-training" />).
+
+<Deeper title="Mixtures and multilingual capacity">
+
+A fixed model has to share its capacity between languages. Giving low-resource languages more of the training (lower α_mix) helps them, at the price of fewer tokens for the large ones, and the tokenizer needs a similar mix or the small languages still cost many tokens each (<C id="tokenizer-fertility" />). Choosing α_mix is a trade between those, not a fixed best value: XLM's two settings, 0.5 for its tokenizer data and 0.7 for training batches, already differ (Lample and Conneau, 2019).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>With α_mix = 0, what share does each of six sources get, and what goes wrong?</summary>
+
+One sixth each, whatever their size. The tiny sources are then repeated dozens or hundreds of times while most of the large ones is never seen.
+</details>
+
+<details>
+<summary>GPT-3 trained 22% of its tokens on WebText2, which had 19B tokens. Why might that be worth repeating it about 3 times?</summary>
+
+WebText2 was judged higher quality than filtered Common Crawl, and a few epochs of repetition cost little compared with fresh data, so moving training tokens from the web to WebText2 raised the average quality of what the model saw.
+</details>
+
+## Minimal code
+
+```python
+sizes = {"A": 1000, "B": 200, "C": 50, "D": 10, "E": 2, "F": 0.5}   # billions of tokens
+
+def shares(alpha):
+    w = {k: n ** alpha for k, n in sizes.items()}
+    z = sum(w.values())
+    return {k: v / z for k, v in w.items()}
+
+budget = 500                                                        # billions of training tokens
+for alpha in [1.0, 0.5, 0.3]:
+    q = shares(alpha)
+    print(f"alpha {alpha}: A {100 * q['A']:.1f}%, F {100 * q['F']:.2f}%, "
+          f"F seen {q['F'] * budget / sizes['F']:.1f} times")
+# alpha 1.0: A 79.2%, F 0.04%, F seen 0.4 times
+# alpha 0.5: A 54.4%, F 1.22%, F seen 12.2 times
+# alpha 0.3: A 39.5%, F 4.04%, F seen 40.4 times
+```
+
+In practice: data loaders take per-source weights directly (for example interleaving several datasets with given probabilities), so a mixture is a list of numbers, not a new dataset.
