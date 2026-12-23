@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [agentic-reinforcement-learning, agent-training, multi-turn-rl, tool-use-rl, long-horizon-rl]
-sources: [wei-2025-swe-rl, jin-2025-search-r1, openai-2025-deep-research, kwa-2025-time-horizon, jimenez-2024-swebench]
+sources: [wei-2025-swe-rl, jin-2025-search-r1, openai-2025-deep-research, kwa-2025-time-horizon, jimenez-2024-swebench, openai-2024-swebench-verified]
 last_reviewed: 2026-12-18
 ---
 
@@ -30,7 +30,7 @@ Reinforcement learning with verifiable rewards trains a model on single response
 
 Learning to cook by being handed a kitchen and judged only on the meal, not on each knife stroke. Over many meals you learn which sequences of actions tend to end well, including when to taste and adjust.
 
-Where the analogy breaks: the "kitchen" is software, so every episode can be run, reset and scored automatically, thousands at a time, and the model sees only text: its own actions and the tools' replies.
+Where the analogy breaks: the "kitchen" is software, so every episode can be run, reset and scored automatically, thousands at a time, and the model usually sees only text: its own actions and the tools' replies (computer-use agents also see screenshots).
 
 ## Picture
 
@@ -43,13 +43,13 @@ Where the analogy breaks: the "kitchen" is software, so every episode can be run
 The objective is the same as in any policy-gradient method, but an action is a whole turn of text and the state includes every observation so far (<C id="policy-gradient" />):
 
 <Eq
-  tex="\max_{\tc{\theta}}\ \ta{\mathbb{E}}_{\text{episodes} \sim \tb{\pi}_{\tc{\theta}}}\big[\, \td{G_t} \,\big], \qquad \text{episode} = (s_0, a_0, o_1, a_1, o_2, \dots, a_T)"
-  read="maximize the expected return of whole episodes, in which the policy's actions a (text, including tool calls) alternate with the environment's observations o; usually the only reward is the final one."
+  tex="\max_{\tc{\theta}}\ \ta{\mathbb{E}}_{\text{episodes} \sim \tb{\pi}_{\tc{\theta}}}\big[\, \td{G_0} \,\big], \qquad \text{episode} = (s_0, a_0, o_1, a_1, o_2, \dots)"
+  read="maximize the expected return of whole episodes, in which the policy's actions a (text, including tool calls) alternate with the environment's observations o (here a subscript counts turns, not tokens); usually the only reward is the final one."
   terms={[
     { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'expectation over episodes the policy produces' },
     { tex: '\\pi', symbol: 'π, π_ref', meaning: 'the model acting as a policy' },
     { tex: '\\theta', symbol: 'θ', meaning: "the model's parameters" },
-    { tex: 'G_t', symbol: 'G_t', meaning: 'the return: here, mostly the reward at the end of the episode' },
+    { tex: 'G_0', symbol: 'G_t', meaning: 'the return of the whole episode, from its start: here, mostly the reward at the end' },
   ]}
 />
 
@@ -59,11 +59,12 @@ The gradient only flows through the model's own tokens. Search-R1 masks retrieve
 
 ## What it does in training
 
-- **Rewards from the environment.** Tests passing, the answer matching, a page found. SWE-RL trained Llama 3 70B on open-source software history with a simple rule-based reward, the similarity of the generated patch to the real one, and reached 41.0% on SWE-bench Verified (Wei et al., 2025; <C id="benchmarks" />).
-- **Learning when to use tools.** Search-R1 trained models to issue search queries in the middle of reasoning, with only an outcome reward, and beat retrieval-augmented baselines by 41% (Qwen2.5-7B) and 20% (3B) (Jin et al., 2025; <C id="retrieval-augmented-generation" />).
-- **Credit assignment over long horizons.** With one reward at the end of dozens of steps, it is hard to tell which step mattered; group-relative baselines, as in GRPO, and value models help (<C id="grpo" />, <C id="value-functions" />).
-- **Infrastructure is most of the work.** Sandboxes that can be reset, tools that behave the same way in training and use, and many episodes in parallel, each lasting minutes.
-- **Measuring progress.** METR measures the length of tasks, in human time, that models complete half the time: about 50 minutes for Claude 3.7 Sonnet, doubling roughly every seven months since 2019 (Kwa et al., 2025).
+- **Rewards from the environment.** Tests passing, the answer matching, a page found.
+- **Cheaper proxies also work.** SWE-RL trained Llama-3.3-70B-Instruct with single-turn RL, with no tool calls or code execution, on open-source software history; the reward was a rule, the similarity of the generated patch to the real one. It reached 41.0% on SWE-bench Verified, a human-validated 500-issue subset of SWE-bench (Wei et al., 2025; OpenAI, 2024; <C id="benchmarks" />).
+- **Learning when to use tools.** Search-R1 trained models to issue search queries in the middle of reasoning, with only an outcome reward, and beat retrieval-augmented baselines by 41% (Qwen2.5-7B) and 20% (3B) relative, in average exact match (Jin et al., 2025, v5 of August 2025; <C id="retrieval-augmented-generation" />).
+- **Credit assignment over long horizons.** With one reward at the end of dozens of steps, it is hard to tell which step mattered; group-relative baselines, as in GRPO, reduce the variance of the episode-level signal, but telling which step mattered needs a value model or per-step rewards (<C id="grpo" />, <C id="value-functions" />).
+- **Infrastructure is most of the work.** Sandboxes that can be reset, tools that behave the same way in training and use, and many episodes in parallel, each possibly long.
+- **Measuring progress.** METR measures the length of tasks, in human time, that models complete half the time: on software and research tasks, about 50 minutes for Claude 3.7 Sonnet as of early 2025, doubling roughly every seven months since 2019, perhaps faster in 2024 (Kwa et al., 2025).
 
 <Deeper title="Reward hacking gets easier with tools">
 
@@ -96,7 +97,7 @@ baseline, lr = 0.0, 0.5
 for episode in range(1, 1001):
     p_search = 1 / (1 + np.exp(-theta))
     search = rng.random() < p_search                    # action 1: search or not
-    correct = rng.random() < (0.9 if search else 0.3)   # action 2: answer; right more often with evidence
+    correct = rng.random() < (0.9 if search else 0.3)   # outcome: right more often with evidence
     reward = float(correct) - (0.05 if search else 0.0) # reward only at the end, small cost per tool call
     grad_logp = (1 - p_search) if search else -p_search # REINFORCE: push up actions that beat the baseline
     theta += lr * (reward - baseline) * grad_logp

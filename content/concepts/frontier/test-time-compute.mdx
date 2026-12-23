@@ -28,13 +28,13 @@ Scaling laws describe how loss falls with training compute (<C id="scaling-laws"
 
 ## Plain-words intuition
 
-An exam where you may hand in several attempts per question, or take longer over each. More attempts help most on questions you can usually almost solve; no amount of re-trying helps on a question you have no idea how to approach.
+An exam where you may hand in several attempts per question, or take longer over each. More attempts help most on questions you get right now and then; no amount of re-trying helps on a question you have no idea how to approach.
 
 Where the analogy breaks: someone has to pick the right attempt. With unit tests or a checkable answer that is easy; without them, picking is its own hard problem.
 
 ## Picture
 
-<Figure caption="Coverage, the share of 100 synthetic problems solved by at least one sample, against compute for a small model (cost 1 per sample) and a model 10 times larger (cost 10). At small budgets, many samples from the small model win; beyond about 40 units the large model wins, because the small one never solves the hardest 40% of problems however often it tries." kind="synthetic">
+<Figure caption="Coverage, the share of 100 synthetic problems solved by at least one sample, against compute for a small model (cost 1 per sample) and a model 10 times larger (cost 10). At small budgets, many samples from the small model win; beyond about 35–40 units the large model wins, because the small one never solves the hardest 40% of problems however often it tries." kind="synthetic">
   <SamplingCompute />
 </Figure>
 
@@ -43,7 +43,7 @@ Where the analogy breaks: someone has to pick the right attempt. With unit tests
 With a perfect checker, the value of k independent samples on a set of problems is the expected coverage:
 
 <Eq
-  tex="\text{coverage}(\tb{k}) = \frac{1}{n} \sum_{i=1}^{n} \Big(1 - (1 - \ta{p_i})^{\tb{k}}\Big), \qquad \text{compute} = \tb{k} \times \text{cost per sample}"
+  tex="\text{coverage}(\tb{k}) = \operatorname*{mean}_{\text{problems } i} \Big(1 - (1 - \ta{p_i})^{\tb{k}}\Big), \qquad \text{compute} = \tb{k} \times \text{cost per sample}"
   read="each problem is solved by at least one of k tries unless every try fails; averaged over problems. Problems the model can never solve (p_i = 0) cap coverage however large k gets."
   terms={[
     { tex: 'p_i', symbol: 'p_i', meaning: 'chance one sample solves problem i' },
@@ -57,10 +57,10 @@ It is pass@k averaged over a benchmark (<C id="pass-at-k" />). Brown et al. (202
 
 ## What it does at inference
 
-- **Parallel: sample and select.** Draw many answers and keep the majority (<C id="chain-of-thought" />, self-consistency) or the one a verifier scores best (<C id="best-of-n-sampling" />). With DeepSeek-Coder-V2-Instruct on SWE-bench Lite, solved issues rose from 15.9% with one sample to 56% with 250, where tests can check each attempt (Brown et al., 2024).
+- **Parallel: sample and select.** Draw many answers and keep the majority (<C id="chain-of-thought" />, self-consistency) or the one a verifier scores best (<C id="best-of-n-sampling" />). With DeepSeek-Coder-V2-Instruct on SWE-bench Lite, coverage, the share of issues where at least one sample passes the benchmark's tests, rose from 15.9% with one sample to 56% with 250 (Brown et al., 2024); a deployed system must still pick one patch without those hidden tests.
 - **Selection is the bottleneck.** Without an automatic checker, majority voting and reward models plateau after several hundred samples while coverage keeps rising (Brown et al., 2024).
 - **Sequential: think longer or revise.** Reasoning models are trained with RL to write long chains of thought before answering, so a single sample already spends far more compute (<C id="reasoning-models" />).
-- **Compute-optimal allocation.** Snell et al. (2024) found that choosing the strategy per prompt, by difficulty, was over 4 times more efficient than best-of-N, and that on problems where a small model has non-trivial success, extra test-time compute could beat a 14 times larger model at equal FLOPs. On the hardest problems, scaling the model was better.
+- **Compute-optimal allocation.** Snell et al. (2024) found that choosing the strategy per prompt, by difficulty, was over 4 times more efficient than best-of-N, and that on problems where a small model has non-trivial success, extra test-time compute could beat a 14 times larger model at equal FLOPs (PaLM 2-S* on MATH), when the model serves few queries relative to its pretraining; with heavy inference load, pretraining was often the better spend. On the hardest problems, scaling the model was better.
 
 <Deeper title="Why it changes the economics">
 
@@ -79,7 +79,7 @@ The right answer is often among the samples but not the most common one. The bot
 <details>
 <summary>When does a larger model beat a smaller one given many more samples at the same compute?</summary>
 
-On problems the small model essentially never solves: if its chance per sample is zero, more samples cannot help, while the larger model has some chance. That is the regime in which Snell et al. found scaling the model better.
+Mainly on problems the small model essentially never solves: if its chance per sample is zero, more samples cannot help, while the larger model has some chance. That is the regime in which Snell et al. found scaling the model better; they also found pretraining preferable when a model will serve many queries.
 </details>
 
 ## Minimal code
@@ -100,4 +100,4 @@ for budget in (10, 100, 1000):                                  # compute in sma
 print(round(coverage(p_small, 10**6), 3), round(coverage(p_large, 10**6), 3))   # 0.6 0.9: the ceilings
 ```
 
-Repeated sampling needs only n > 1 in any generation API; the hard part, the checker, is task-specific.
+Repeated sampling needs only a setting for several samples per prompt in any generation API; the hard part, the checker, is task-specific.
