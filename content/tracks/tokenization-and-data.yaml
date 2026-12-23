@@ -4,7 +4,7 @@ id: tokenization-and-data
 title: Tokenization and data
 goal: By the end you can explain how raw text from many languages becomes the token streams a model trains on.
 entry: []
-status: stub
+status: draft
 concepts:
 - tokenization
 - unicode-utf8
