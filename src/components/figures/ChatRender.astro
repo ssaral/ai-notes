@@ -1,0 +1,25 @@
+---
+// A short conversation rendered in Llama 3's chat format (Meta's prompt
+// format; src/lib/tokenizers.ts), with the special tokens marked and the
+// parts a fine-tuning loss counts underlined.
+import { renderChat } from '../../lib/tokenizers';
+
+const segs = renderChat(
+  [
+    { role: 'system', content: 'You are a helpful assistant.' },
+    { role: 'user', content: 'What is 2 + 2?' },
+    { role: 'assistant', content: '2 + 2 = 4.' },
+  ],
+  'llama3',
+  false,
+);
+const nSpecial = segs.filter((s) => s.special).length;
+---
+
+<div class="chart-fig">
+  <pre class="chat-render">{segs.map((s) => <span class={(s.special ? 'chat-special' : '') + (s.loss ? ' chat-loss' : '')}>{s.text}</span>)}</pre>
+  <ul class="fig-legend">
+    <li><span class="chat-special">special token</span> {nSpecial} here, one id each</li>
+    <li><span class="chat-loss">underlined</span> counted by the fine-tuning loss</li>
+  </ul>
+</div>
