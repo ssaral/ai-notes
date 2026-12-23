@@ -1,0 +1,31 @@
+---
+// Article 1 of the Universal Declaration of Human Rights in 16 languages:
+// UTF-8 bytes per character, and the whole article's size in bytes relative
+// to English. Latin scripts take about one byte per character; Greek,
+// Cyrillic, Arabic and Hebrew two; Indic and East Asian scripts three.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { UDHR_ARTICLE1 } from '../../lib/tokcache';
+import { utf8Bytes } from '../../lib/tokenizers';
+
+const eng = utf8Bytes(UDHR_ARTICLE1.English).length;
+const rows = Object.entries(UDHR_ARTICLE1).map(([name, t]) => {
+  const chars = [...t].length;
+  const bytes = utf8Bytes(t).length;
+  return { name, bpc: bytes / chars, rel: bytes / eng, bytes, chars };
+});
+---
+
+<div class="chart-fig">
+  <HBars
+    ariaLabel="UTF-8 bytes per character for Article 1 of the UDHR in 16 languages"
+    max={4.4}
+    left={110}
+    ticks={[0, 1, 2, 3]}
+    label="UTF-8 bytes per character"
+    rows={rows.map((r) => ({
+      name: r.name,
+      bars: [{ v: r.bpc, color: RUN_COLORS[0], text: `${r.bpc.toFixed(2)} · ${r.bytes} bytes (${r.rel.toFixed(2)}× English)` }],
+    }))}
+  />
+</div>

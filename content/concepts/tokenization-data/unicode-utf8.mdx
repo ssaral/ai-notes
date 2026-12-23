@@ -3,7 +3,7 @@ id: unicode-utf8
 title: Unicode and UTF-8
 summary: How every character in every script is written as one to four bytes.
 region: tokenization-data
-status: stub
+status: draft
 requires: [tokenization]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,103 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [utf-8, unicode]
+sources: [rfc3629, python-unicodedata, radford-2019, nltk-data]
+last_reviewed: 2026-12-23
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import Utf8PerLanguage from '@/components/figures/Utf8PerLanguage.astro';
+import Utf8Inspector from '@/widgets/Utf8Inspector';
+
+## Why it exists
+
+Before a tokenizer can split text, the text has to exist as numbers. Unicode gives every character in every writing system a number, its code point, from U+0000 to U+10FFFF. UTF-8 then writes each code point as one to four bytes (Yergeau, 2003). Byte-level tokenizers, starting with GPT-2's, read text as these bytes (Radford et al., 2019), so how characters become bytes decides what a byte-level tokenizer starts from (<C id="byte-level-bpe" />) and why some languages cost more bytes than others (<C id="tokenizer-fertility" />).
+
+## Plain-words intuition
+
+Think of Unicode as a giant numbered catalogue of every character, and UTF-8 as a postal code system for writing those numbers down. Small numbers, which happen to be the English letters, digits and punctuation, fit on one byte. Larger numbers need a longer code: accented Latin letters, Greek, Cyrillic, Arabic and Hebrew take two bytes, most other scripts three, and emoji four.
+
+Where the analogy breaks: one character on screen is not always one code point. An "é" can be stored as a single code point or as a plain "e" followed by a combining accent; both look identical but are different bytes (Python documentation, unicodedata).
+
+## Picture
+
+<Figure kind="data" caption="The same sentence, Article 1 of the Universal Declaration of Human Rights, in 16 languages. English and the other Latin-script languages take about one byte per character; Russian, Greek and Arabic about two; Hindi, Bengali, Tamil, Chinese and Japanese about three. Bytes per character is only half the story: Chinese needs 2.91 bytes per character, but uses so few characters that the whole article is 0.74 times the size of the English one. (Texts from NLTK's copy of the declaration.)">
+  <Utf8PerLanguage />
+</Figure>
+
+## The equation, decoded
+
+UTF-8 chooses the length from the size of the code point (RFC 3629, section 3):
+
+<Eq
+  tex="\text{bytes}(\ta{c_{\text{u}}}) = \begin{cases} 1 & \ta{c_{\text{u}}} < \text{0x80} \\ 2 & \ta{c_{\text{u}}} < \text{0x800} \\ 3 & \ta{c_{\text{u}}} < \text{0x10000} \\ 4 & \text{otherwise, up to 0x10FFFF} \end{cases}"
+  read="a code point below 128 takes one byte, below 2,048 two bytes, below 65,536 three bytes, and anything larger four."
+  terms={[
+    { tex: 'c_{\\text{u}}', symbol: 'c_u', meaning: 'the code point: the number Unicode gives the character' },
+  ]}
+/>
+
+The first byte says how long the sequence is: 0xxxxxxx for one byte, 110xxxxx for two, 1110xxxx for three, 11110xxx for four; every following byte starts with 10. So the bytes 00 to 7F mean exactly what they mean in ASCII, and a plain ASCII file is already valid UTF-8 (RFC 3629).
+
+**Worked example.** "A" is U+0041: one byte. "é" is U+00E9: two. "€" is U+20AC: three. "😀" is U+1F600: four. In all there are 1,114,112 possible code points (0 to 0x10FFFF).
+
+<Deeper title="Why tokenizers start from bytes and not from code points">
+
+A tokenizer that started from code points would need a symbol for every character it might ever see; GPT-2's authors note that this would mean a base vocabulary of over 130,000 before any merges. Starting from the 256 possible byte values instead covers every string with a base vocabulary of 256 (Radford et al., 2019). The price is that a character outside ASCII starts life as two to four separate symbols, which the tokenizer must learn to merge back together. See <C id="byte-level-bpe" />.
+
+</Deeper>
+
+## What it does in training
+
+<WidgetFrame
+  question="How many bytes does each character take?"
+  tryThis="Type in any script and watch the byte counts. Then try the last sample, 'e' plus a combining accent against 'é': they look the same and are different code points and bytes."
+  fidelity="real"
+>
+  <Utf8Inspector client:visible />
+</WidgetFrame>
+
+- **The byte count is the honest size of a text.** Characters and words are counted differently across scripts; bytes are not. That is why losses are sometimes reported in bits per byte (<C id="perplexity" />).
+- **Some scripts start out more expensive.** A sentence in Hindi or Tamil is roughly three times as many bytes per character as English. A tokenizer that learned few merges for those scripts turns that directly into more tokens (<C id="tokenizer-fertility" />).
+- **Invisible differences become different tokens.** Two strings that look the same but use different code points (a precomposed "é" or "e" plus a combining accent) tokenize differently unless the pipeline normalizes them first, for example to NFC (Python documentation, unicodedata).
+- **A cut between bytes can split a character.** If a tokenizer, or a model generating byte by byte, stops in the middle of a multi-byte sequence, the bytes so far do not decode to text yet.
+
+## Check yourself
+
+<details>
+<summary>Why can a decoder always find where the next character begins, even if it starts reading in the middle of a text?</summary>
+
+Every byte that continues a character starts with the bits 10, and no first byte does. So the decoder skips bytes starting with 10 until it reaches one that does not.
+</details>
+
+<details>
+<summary>The Chinese article needs about three bytes per character, yet fewer bytes than the English one. How?</summary>
+
+Each Chinese character carries far more of the meaning than an English letter, so the article uses only 43 characters against 170. 43 characters at about three bytes each is still fewer bytes than 170 at one.
+</details>
+
+## Minimal code
+
+```python
+import unicodedata
+
+for ch in ["A", "é", "€", "😀"]:
+    print(ch, f"U+{ord(ch):04X}", len(ch.encode("utf-8")), "bytes")
+# A U+0041 1 bytes
+# é U+00E9 2 bytes
+# € U+20AC 3 bytes
+# 😀 U+1F600 4 bytes
+
+a = "caf\u00e9"            # é as one code point
+b = "cafe\u0301"           # e + combining acute accent
+print(a == b, len(a.encode()), len(b.encode()))   # False 5 6
+print(unicodedata.normalize("NFC", b) == a)        # True
+print(0x10FFFF + 1)                                # 1114112 possible code points
+```
+
+In practice: Python strings are sequences of code points; `text.encode("utf-8")` gives the bytes a byte-level tokenizer starts from.

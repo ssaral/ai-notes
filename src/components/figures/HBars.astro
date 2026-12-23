@@ -1,0 +1,62 @@
+---
+// Horizontal bar rows drawn at build time: each row has a name and one or
+// more bars (drawn as thin stacked lines within the row), each with its own
+// colour and an optional label at its end. Used by the figures of the
+// tokenization and data pages; callers compute the values.
+interface Bar {
+  v: number;
+  color: string;
+  text?: string;
+}
+interface Row {
+  name: string;
+  bars: Bar[];
+  muted?: boolean;
+}
+interface Props {
+  rows: Row[];
+  max: number;
+  left?: number;
+  width?: number;
+  rowH?: number;
+  label?: string;
+  log?: [number, number];
+  ticks?: number[];
+  tickText?: (v: number) => string;
+  ariaLabel: string;
+}
+const { rows, max, left = 150, width = 600, label, log, ticks, tickText = (v: number) => String(v), ariaLabel } = Astro.props;
+const nb = Math.max(...rows.map((r) => r.bars.length));
+const barH = nb === 1 ? 16 : 10;
+const rowH = Astro.props.rowH ?? (nb === 1 ? 26 : 12 * nb + 10);
+const plotW = width - left - 90;
+const x = (v: number) =>
+  log ? ((Math.log10(Math.max(v, log[0])) - Math.log10(log[0])) / (Math.log10(log[1]) - Math.log10(log[0]))) * plotW : (v / max) * plotW;
+const top = 6;
+const axisY = top + rows.length * rowH + 4;
+const H = axisY + (ticks ? 18 : 0) + (label ? 18 : 2);
+---
+
+<svg viewBox={`0 0 ${width} ${H}`} width="100%" role="img" aria-label={ariaLabel}>
+  {ticks && ticks.map((t) => (
+    <g>
+      <line x1={left + x(t)} x2={left + x(t)} y1={top} y2={axisY} class="fig-grid" />
+      <text x={left + x(t)} y={axisY + 14} text-anchor="middle" class="fig-tick">{tickText(t)}</text>
+    </g>
+  ))}
+  {rows.map((r, i) => {
+    const y0 = top + i * rowH + (rowH - (nb * (barH + 2) - 2)) / 2;
+    return (
+      <g>
+        <text x={left - 8} y={top + i * rowH + rowH / 2 + 4} text-anchor="end" class="fig-node-text" opacity={r.muted ? 0.6 : 1}>{r.name}</text>
+        {r.bars.map((b, j) => (
+          <g>
+            <rect x={left} y={y0 + j * (barH + 2)} width={Math.max(1, x(b.v))} height={barH} rx="2" fill={b.color} />
+            {b.text && <text x={left + Math.max(1, x(b.v)) + 5} y={y0 + j * (barH + 2) + barH - 2} class="fig-tick">{b.text}</text>}
+          </g>
+        ))}
+      </g>
+    );
+  })}
+  {label && <text x={left + plotW / 2} y={H - 4} text-anchor="middle" class="fig-label">{label}</text>}
+</svg>
