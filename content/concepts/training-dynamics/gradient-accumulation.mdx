@@ -10,9 +10,8 @@ same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
-threads: [compute-for-memory]
 aliases: [micro-batching, accumulation-steps]
-sources: [huang-2019-gpipe, narayanan-2021]
+sources: [huang-2019-gpipe, narayanan-2021, li-2020-ddp]
 last_reviewed: 2026-12-17
 ---
 
@@ -24,7 +23,7 @@ import AccumulationTimeline from '@/components/figures/AccumulationTimeline.astr
 
 ## Why it exists
 
-The batch size is a training choice: it affects how noisy each update is and how well the run uses its data (<C id="batch-size" />). How many examples fit through a GPU at once is a hardware limit, set by activation memory. Gradient accumulation separates the two. Run several small micro-batches one after another, add their gradients into the same buffer, and take a single optimizer step at the end. The update is the same as for one big batch; only the memory needed is that of one micro-batch.
+The batch size is a training choice: it affects how noisy each update is and how well the run uses its data (<C id="batch-size" />). How many examples fit through a GPU at once is a hardware limit, set by activation memory. Gradient accumulation separates the two. Run several small micro-batches one after another, add their gradients into the same buffer, and take a single optimizer step at the end. The update is the same as for one big batch; only the activation memory needed is that of one micro-batch.
 
 ## Plain-words intuition
 
@@ -52,7 +51,7 @@ Where the analogy breaks: the trips are not free. Each micro-batch runs at a sma
 
 The effective batch size is the micro-batch size times the number of accumulated micro-batches times the number of data-parallel GPUs (<C id="data-parallelism" />).
 
-**Worked example.** Eight micro-batches of 64 examples, each gradient divided by 8 and added up, give exactly the gradient of one batch of 512. The pitfall comes with variable-length text: if two micro-batches have 100 and 10 tokens and losses summing to 50 and 9, the average of their per-micro-batch means is 0.7, but the true mean over all tokens is 0.536. Normalize by the total number of tokens in the whole accumulated batch, not per micro-batch.
+**Worked example.** Eight micro-batches of 64 examples, each gradient divided by 8 and added up, give the gradient of one batch of 512, up to rounding. The pitfall comes with variable-length text: if two micro-batches have 100 and 10 tokens and losses summing to 50 and 9, the average of their per-micro-batch means is 0.7, but the true mean over all tokens is 0.536. Normalize by the total number of tokens in the whole global batch, across micro-batches and data-parallel GPUs (all-reduce the token count first), not per micro-batch.
 
 <Deeper title="The same idea inside pipelines">
 
@@ -64,7 +63,7 @@ Pipeline parallelism also splits a batch into micro-batches, to keep its stages 
 
 - **Reaches a target batch size on fewer or smaller GPUs,** at the cost of more time per update.
 - **Batch-dependent layers see only the micro-batch.** Batch normalization statistics come from each micro-batch, not the full batch; transformers use layer norm, which is unaffected (<C id="layer-normalization" />).
-- **Skip communication until the last micro-batch.** With data parallelism, gradients need to be all-reduced only once per update; DDP's `no_sync()` skips it for the earlier micro-batches.
+- **Skip communication until the last micro-batch.** With data parallelism, gradients need to be all-reduced only once per update; DDP's `no_sync()` skips it for the earlier micro-batches (Li et al., 2020).
 - **Normalize by the right count:** the total number of examples or tokens in the accumulated batch.
 
 ## Check yourself
@@ -104,4 +103,4 @@ print(round(float(np.mean([s / t for s, t in zip(sums, tokens)])), 3), round(sum
 # 0.7 vs 0.536: averaging per-micro-batch means over-weights the short one
 ```
 
-In PyTorch: call `loss.backward()` on each micro-batch (scaled by 1/n_mb) and `optimizer.step(); optimizer.zero_grad()` only after the last.
+In PyTorch: call `loss.backward()` on each micro-batch, with the summed loss scaled by 1 / (total tokens in the accumulated batch), or the mean loss by 1/n_mb when every micro-batch has the same number of examples, and `optimizer.step(); optimizer.zero_grad()` only after the last.

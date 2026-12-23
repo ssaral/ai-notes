@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [ddp, distributed-data-parallel, all-reduce, ring-all-reduce]
-sources: [li-2020-ddp, nccl-tests-performance, goyal-2017, rajbhandari-2020]
+sources: [li-2020-ddp, nccl-tests-performance, goyal-2017, rajbhandari-2020, dubey-2024-llama3]
 last_reviewed: 2026-12-17
 ---
 
@@ -24,7 +24,7 @@ import RingAllReduce from '@/components/figures/RingAllReduce.astro';
 
 ## Why it exists
 
-One GPU processes a batch only so fast. If the model fits on a single GPU, the simplest way to train faster is to run several copies at once: each GPU takes a different slice of the batch, computes its gradient, and the GPUs average their gradients before every update so all copies stay identical. The result is exactly the update one huge GPU would have made on the whole batch. Every large training run uses data parallelism as its outermost layer, usually combined with the others.
+One GPU processes a batch only so fast. If the model fits on a single GPU, the simplest way to train faster is to run several copies at once: each GPU takes a different slice of the batch, computes its gradient, and the GPUs average their gradients before every update so all copies stay identical. When each GPU gets an equal share of examples (or tokens: <C id="gradient-accumulation" />), the result is the update one huge GPU would have made on the whole batch, up to rounding. Large training runs typically use data parallelism, often sharded, as the outermost layer, combined with the others (Llama 3 405B did: Dubey et al., 2024).
 
 ## Plain-words intuition
 
@@ -34,7 +34,7 @@ Where the analogy breaks: pooling the notes is the expensive part. Every step, e
 
 ## Picture
 
-<Figure kind="sketch" caption="Ring all-reduce: the GPUs pass chunks of their gradients round a ring, first adding them up, then sharing the sums. Each GPU sends about twice the gradient's size per step, however many GPUs there are.">
+<Figure kind="sketch" caption="Ring all-reduce: the GPUs pass chunks of their gradients round a ring, first adding them up, then sharing the sums. Each GPU sends 2(n − 1)/n times the gradient's size per step (1.5 times for the four shown), approaching twice however many GPUs there are.">
   <RingAllReduce />
 </Figure>
 
@@ -56,7 +56,7 @@ The average of the slice gradients equals the gradient of the whole batch, becau
 
 <Deeper title="Hiding the communication, and the memory problem">
 
-PyTorch's DistributedDataParallel groups gradients into buckets and starts all-reducing a bucket as soon as the backward pass has produced it, overlapping communication with the rest of the backward pass; configured well, it scaled almost linearly to 256 GPUs (Li et al., 2020). The limit of plain data parallelism is memory: every GPU holds a full copy of the weights, gradients and optimizer state, 16 bytes per parameter with mixed-precision Adam. Sharding that state across the data-parallel GPUs removes the redundancy (<C id="zero-fsdp" />; Rajbhandari et al., 2020).
+PyTorch's DistributedDataParallel groups gradients into buckets and starts all-reducing a bucket as soon as the backward pass has produced it, overlapping communication with the rest of the backward pass. That hides much of the communication; Li et al. (2020) reached near-linear scaling on 256 GPUs only by also skipping synchronization on some iterations (accumulating gradients locally, which enlarges the batch). The limit of plain data parallelism is memory: every GPU holds a full copy of the weights, gradients and optimizer state, 16 bytes per parameter with mixed-precision Adam. Sharding that state across the data-parallel GPUs removes the redundancy (<C id="zero-fsdp" />; Rajbhandari et al., 2020).
 
 </Deeper>
 
@@ -64,8 +64,8 @@ PyTorch's DistributedDataParallel groups gradients into buckets and starts all-r
 
 - **The global batch grows with the number of GPUs,** so scaling data parallelism also means training with larger batches, which only helps up to the critical batch size (<C id="critical-batch-size" />). Learning rates are usually adjusted as the batch grows (Goyal et al., 2017; <C id="lr-batch-scaling" />).
 - **It needs the model to fit on one GPU,** or to be combined with sharding, tensor or pipeline parallelism.
-- **Communication is overlapped** with the backward pass; fast interconnects and large buckets keep it hidden.
-- **All copies must stay identical:** same initialization, same averaged gradient, same optimizer state. Different random seeds per GPU are used only for data order and dropout.
+- **Communication is overlapped** with the backward pass; fast interconnects and a well-chosen bucket size (DDP's default is 25 MB; too small and too large both hurt) keep it hidden (Li et al., 2020).
+- **All copies must stay identical:** same initialization, same averaged gradient, same optimizer state. Each GPU reads a different shard of the data (in PyTorch's DistributedSampler all ranks share one shuffle seed and take disjoint slices); random operations such as dropout may use per-GPU seeds.
 
 ## Check yourself
 
@@ -78,7 +78,7 @@ The batch loss is the mean of the examples' losses, so its gradient is the mean 
 <details>
 <summary>Doubling the GPUs from 512 to 1,024 barely changes each GPU's all-reduce traffic. Why does scaling still get harder?</summary>
 
-Each GPU's share of the batch halves, so there is less computation to hide the same communication behind; and the global batch doubles, which can exceed the size where larger batches still help.
+Two cases. If the global batch is fixed, each GPU's share halves, leaving less computation to hide the same communication behind. If the per-GPU batch is fixed, the global batch doubles and may pass the size where larger batches still help. Either way, the ring's 2(n − 1) sequential steps add latency that grows with the number of GPUs.
 </details>
 
 ## Minimal code
@@ -104,4 +104,4 @@ print([round(allreduce_traffic(14.0, n), 1) for n in (2, 8, 64, 1024)])
 # 14 GB of BF16 gradients (a 7B model): 14.0, 24.5, 27.6, 28.0 GB per GPU per step
 ```
 
-In PyTorch: `model = torch.nn.parallel.DistributedDataParallel(model)`, launched with `torchrun --nproc_per_node=8 train.py`.
+In PyTorch, after `torch.distributed.init_process_group(...)`: `model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[local_rank])`, launched with `torchrun --nproc_per_node=8 train.py`.
