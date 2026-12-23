@@ -1,0 +1,24 @@
+---
+// Key-value cache per token, and for one 128K-token sequence, for Llama 3
+// 70B's shape (80 layers, head width 128, 16-bit cache) with 64 key-value
+// heads (multi-head), 8 (grouped-query, as released) or 1 (multi-query).
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { MODELS, kvBytesPerToken } from '../../lib/inference';
+
+const m = MODELS.find((x) => x.id === 'l3-70b')!;
+const opts = [
+  { name: 'multi-head (64)', kv: 64, color: '#8a867d' },
+  { name: 'grouped (8)', kv: 8, color: RUN_COLORS[0] },
+  { name: 'multi-query (1)', kv: 1, color: RUN_COLORS[1] },
+];
+const ctx = 131072;
+const rows = opts.map((o) => {
+  const b = kvBytesPerToken(m, o.kv);
+  return { name: o.name, bars: [{ v: b / 1e6, color: o.color, text: `${(b / 1e6).toFixed(2)} MB/token · ${((b * ctx) / 1e9).toFixed(1)} GB at 128K` }] };
+});
+---
+
+<div>
+  <HBars rows={rows} max={3.6} left={120} width={600} label="key-value cache per token (MB, 16-bit)" ticks={[0, 1, 2, 3]} ariaLabel="Key-value cache per token for Llama 3 70B's shape with 64, 8 or 1 key-value heads" />
+</div>

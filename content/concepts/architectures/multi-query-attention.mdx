@@ -3,7 +3,7 @@ id: multi-query-attention
 title: Multi-query attention (MQA)
 summary: All query heads share a single key-value head, shrinking the KV cache.
 region: architectures
-status: stub
+status: draft
 requires: [multi-head-attention, kv-cache]
 fixes:
 - node: multi-head-attention
@@ -13,6 +13,97 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [mqa]
+sources: [shazeer-2019-mqa, pope-2022, ainslie-2023-gqa]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import KvHeadsCache from '@/components/figures/KvHeadsCache.astro';
+
+## Why it exists
+
+When a transformer generates text, each new token attends to the keys and values of every earlier token, which are kept in a cache (<C id="kv-cache" />). With <C id="multi-head-attention" />, every head has its own keys and values, so each step must read all of them from memory, and at long contexts that reading, not the arithmetic, sets the speed. Shazeer (2019) kept all the query heads but gave them one shared set of keys and values. The cache, and the key-value part of the memory traffic per step, shrink by the number of heads, and he found decoding became much faster with only a minor loss in quality.
+
+## Plain-words intuition
+
+A library where every reader used to keep a personal copy of the whole catalogue. Multi-query attention gives the readers one shared catalogue: each still asks their own question, but all of them look things up in the same place, so far less has to be carried around.
+
+Where the analogy breaks: the heads lose something real. With their own keys and values, two heads can look for different things *and* see different summaries of each token; sharing keeps the first freedom and removes the second.
+
+## Picture
+
+<Figure kind="computed" caption="Key-value cache per token for Llama 3 70B's shape (80 layers, head width 128, 16-bit numbers), with as many key-value heads as query heads, with 8 (as released), and with one. Multi-query attention cuts the cache 64-fold; for a single 128K-token sequence, from hundreds of gigabytes to a few.">
+  <KvHeadsCache />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{cache bytes per token} = 2 \cdot \ta{n_{\text{layers}}} \cdot \tb{h_{\text{kv}}} \cdot d_k \cdot (\text{bytes per number})"
+  read="for every layer, keep one key and one value vector, of width d_k, for each key-value head; multi-head attention has h of them, multi-query attention one."
+  terms={[
+    { tex: 'n_{\\text{layers}}', symbol: 'n_layers', meaning: 'the number of layers, each with its own cache' },
+    { tex: 'h_{\\text{kv}}', symbol: 'h_kv', meaning: 'the number of key-value heads: h for multi-head attention, 1 for multi-query' },
+  ]}
+/>
+
+The queries are unchanged: there are still $h$ query heads, each scoring the shared keys in its own way. Only $W_K$ and $W_V$ shrink, from $d \times d$ to $d \times d_k$, so the model also loses a few parameters. The compute of the attention scores is the same; what changes is how many bytes each decoding step must read.
+
+**Worked example.** With Llama 3 70B's shape, a cache with 64 key-value heads would hold 2.62 MB per token, 344 GB for one 128K-token sequence; with one it holds 41 kB per token (40,960 bytes), 5.4 GB. Pope et al. (2022) found that multi-query attention, with the cache suitably partitioned across chips, let them serve PaLM with contexts up to 32 times longer. The Minimal code computes the sizes.
+
+<Deeper title="Why reading memory, not arithmetic, is the problem">
+
+In decoding, each step produces one token per sequence, so each key and value read from memory is used in only a few multiply-adds: one query per head. That ratio, arithmetic per byte, is far below what a GPU can sustain, so the step waits on memory (<C id="arithmetic-intensity" />). Sharing keys and values across heads makes every byte read serve $h$ queries instead of one, which is exactly the kind of change that speeds up a memory-bound step. Shazeer's analysis was framed this way.
+
+</Deeper>
+
+## What it does in training
+
+- **Little change to training cost,** which is dominated by the full-sequence matrix products; the benefit is at inference.
+- **A small quality cost:** Shazeer reported minor degradation, and Ainslie et al. (2023) note that multi-query attention can lose quality, which motivated a middle ground (<C id="grouped-query-attention" />).
+- **Existing models can be converted:** Ainslie et al. turned multi-head checkpoints into multi-query ones and continued training them with about 5% of the original pre-training compute.
+- **Bigger batches and longer contexts fit** in the memory the cache no longer uses, a second gain on top of the faster steps (<C id="latency-and-throughput" />).
+
+## Check yourself
+
+<details>
+<summary>A model has 32 heads. By how much does multi-query attention shrink its cache?</summary>
+
+By 32: from 32 key-value heads per layer to 1. The weights and the score computation barely change.
+</details>
+
+<details>
+<summary>Does multi-query attention make the attention scores cheaper to compute?</summary>
+
+No. Every query head still scores every cached key. It reduces how much has to be stored and read, which is what limits decoding speed.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+layers, d_k, bytes_ = 80, 128, 2                      # Llama 3 70B's shape, 16-bit cache
+def cache_per_token(h_kv):
+    return 2 * layers * h_kv * d_k * bytes_
+
+for h_kv in [64, 8, 1]:
+    b = cache_per_token(h_kv)
+    print(h_kv, b, round(b * 131072 / 1e9, 1))      # bytes per token, GB for 128K tokens
+# 64 2621440 343.6
+# 8 327680 42.9
+# 1 40960 5.4
+
+rng = np.random.default_rng(0)                        # 4 query heads sharing one key and value head
+T, h = 6, 4
+Q = rng.normal(size=(h, T, d_k)); K = rng.normal(size=(T, d_k)); V = rng.normal(size=(T, d_k))
+S = Q @ K.T / np.sqrt(d_k)                            # [h, T, T]: every head scores the same keys
+W = np.exp(S - S.max(-1, keepdims=True)); W /= W.sum(-1, keepdims=True)
+print((W @ V).shape)                                  # (4, 6, 128): different weights, shared values
+```
+
+In PyTorch implementations the single key and value head is broadcast across the query heads, exactly as `Q @ K.T` broadcasts above; copying it h times in memory would bring back much of the traffic it saves.
