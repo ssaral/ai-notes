@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [structured-generation, guided-generation, grammar-constrained-decoding, json-mode, structured-outputs]
-sources: [willard-2023]
+sources: [willard-2023, tam-2024-format]
 last_reviewed: 2026-12-17
 ---
 
@@ -41,11 +41,11 @@ Where the analogy breaks: the model's tokens are not characters. A single token 
 ## The equation, decoded
 
 <Eq
-  tex="\ta{P}'(x \mid \text{state}) = \frac{\ta{P}(x)\;\tb{\mathbb{1}}[x \text{ allowed in state}]}{\sum_{x'} \ta{P}(x')\;\tb{\mathbb{1}}[x' \text{ allowed in state}]}"
+  tex="\ta{P}'(x \mid \text{state}) = \frac{\ta{P}(x)\;\tb{\mathbf{1}}[x \text{ allowed in state}]}{\sum_{x'} \ta{P}(x')\;\tb{\mathbf{1}}[x' \text{ allowed in state}]}"
   read="zero out every disallowed token and renormalize what is left; then sample or take the maximum as usual, and move the state machine forward by the chosen token."
   terms={[
     { tex: 'P', symbol: 'P(·)', meaning: "the model's next-token probability" },
-    { tex: '\\mathbb{1}', symbol: '𝟙[·]', meaning: '1 if the token keeps the output valid, 0 if not' },
+    { tex: '\\mathbf{1}', symbol: '𝟙[·]', meaning: '1 if the token keeps the output valid, 0 if not' },
   ]}
 />
 
@@ -55,14 +55,14 @@ In practice the mask is applied to the logits, by setting disallowed ones to min
 
 ## What it does at inference
 
-- **Guarantees the format, not the content.** The JSON will parse; whether its values are right is still up to the model.
+- **Guarantees the format, not the content.** The JSON will parse, as long as generation is not cut off by the length limit; whether its values are right is still up to the model.
 - **Cheap when precompiled.** Willard and Louf (2023) build, once per constraint, an index of which vocabulary tokens are allowed in each state of the machine, so each step is a lookup rather than a scan of the vocabulary.
-- **Can cost quality if it forces the model's hand.** A constraint that makes the model commit to an answer field before it has worked anything out removes room it might have used. Letting the model write freely first and constraining only the final part avoids that.
-- **Underlies tool calls and structured outputs** in serving engines and APIs, usually specified as a JSON schema (<C id="tool-use" />).
+- **Can cost quality if it forces the model's hand.** A constraint that makes the model commit to an answer field before it has worked anything out removes room it might have used; Tam et al. (2024) found reasoning declines under format restrictions, more so for stricter ones, though how much depends on how the constraint is set up. Letting the model write freely first and constraining only the final part reduces the problem.
+- **Used for tool calls and structured outputs** in serving engines and APIs, where it can enforce a JSON schema (<C id="tool-use" />).
 
 <Deeper title="Tokenization makes it harder than it looks">
 
-The same valid string can be spelled with different token sequences: `{"ok"` as `{"` + `ok` + `"` or as `{` + `"` + `ok` + `"`. Training text uses the tokenizer's usual spelling, so forcing an unusual one puts the model on inputs it rarely saw (<C id="bpe" />). Constraints on context-free grammars, such as arbitrary nested JSON, need a stack as well as states; Willard and Louf (2023) extend the same indexing to grammars.
+The same valid string can be spelled with different token sequences: `{"ok"` as `{"` + `ok` + `"` or as `{` + `"` + `ok` + `"`. Training text uses the tokenizer's usual spelling, so forcing an unusual one can put the model on inputs it rarely saw (<C id="bpe" />). Constraints on context-free grammars, such as arbitrary nested JSON, need a stack as well as states; Willard and Louf (2023) extend the same indexing to grammars.
 
 </Deeper>
 
@@ -77,7 +77,7 @@ It is the model's preference between the two allowed options, renormalized, whic
 <details>
 <summary>Why not just generate freely and retry until the output parses?</summary>
 
-Retries cost a full generation each, and the failure rate is unknown in advance; some prompts fail repeatedly. Masking guarantees a valid result in one pass at almost no extra cost.
+Retries cost a full generation each, and the failure rate is unknown in advance; some prompts fail repeatedly. Masking guarantees a valid result in one pass, provided generation finishes within the length limit, at little cost per step (the index is built ahead of time, once per constraint).
 </details>
 
 ## Minimal code
@@ -107,4 +107,4 @@ for _ in range(3):
     print(text)                                               # always valid
 ```
 
-The Outlines library implements this approach; vLLM, SGLang and llama.cpp offer grammar- or schema-constrained generation.
+The Outlines library implements this approach (Willard and Louf, 2023); serving engines such as vLLM, SGLang and llama.cpp also offered grammar- or schema-constrained generation as of 2026.

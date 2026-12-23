@@ -3,7 +3,7 @@
 // {"ok": false}. In each state only some tokens are allowed; the rest get
 // probability zero before sampling.
 const states = [
-  { s: 'start', allowed: '{"ok": ', masked: 'Sure, · Here · {"' },
+  { s: 'start', allowed: '{ · {"', masked: 'Sure, · Here · [' },
   { s: 'value', allowed: 'true · false', masked: 'yes · "true" · maybe' },
   { s: 'close', allowed: '}', masked: ', · } and more · \\n' },
 ];
