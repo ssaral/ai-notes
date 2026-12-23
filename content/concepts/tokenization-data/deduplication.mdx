@@ -3,7 +3,7 @@ id: deduplication
 title: Deduplication
 summary: Remove exact and near-duplicate documents so the model does not overweight repeated text.
 region: tokenization-data
-status: stub
+status: draft
 requires: [pretraining-data-sources]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,122 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [dedup, minhash, near-duplicate-detection]
+sources: [lee-2022-dedup, broder-1997, datasketch-lsh, brown-2020-gpt3, dubey-2024-llama3, raffel-2020-t5]
+last_reviewed: 2026-12-23
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import LshCurves from '@/components/figures/LshCurves.astro';
+import LshCurve from '@/widgets/LshCurve';
+
+## Why it exists
+
+The web repeats itself: mirrors, templates, copied articles, boilerplate legal text, the same product description on a thousand shops. Lee et al. (2022) found a single 61-word English sentence more than 60,000 times in C4. Duplicates waste compute, and worse, they push the model to memorize: models trained on deduplicated data emitted memorized text ten times less often. Duplicates also leak evaluation data into training; over 4% of the validation sets of standard datasets overlapped with their training sets (Lee et al., 2022). So every large pipeline deduplicates, usually at several levels.
+
+## Plain-words intuition
+
+Finding exact copies is easy: give each document a fingerprint and look for repeats. Near-copies are harder, such as the same article with a different header, or a template filled in with different names. Comparing every pair of billions of documents is impossible. MinHash gives each document a short signature such that similar documents get similar signatures, and locality-sensitive hashing (LSH) groups the signatures so that only documents that are probably similar are ever compared.
+
+Where the analogy breaks: "similar" here means sharing many short word sequences, not meaning the same thing. A paraphrase with different words is not a near-duplicate to MinHash.
+
+## Picture
+
+<Figure caption="The chance that two documents become a candidate pair, against how similar they really are, for the four band settings the datasketch library picks from 128 hash values for thresholds 0.3, 0.5, 0.7 and 0.9. Each setting gives an S-curve: pairs well above its threshold are almost always compared, pairs well below almost never, so billions of documents can be deduplicated without comparing every pair.">
+  <LshCurves />
+</Figure>
+
+## The equation, decoded
+
+Similarity is measured on sets of shingles, the overlapping runs of k words (or k tokens) in each document:
+
+<Eq
+  tex="\ta{J(A, B)} = \frac{|A \cap B|}{|A \cup B|}, \qquad P(\text{same MinHash}) = \ta{J(A, B)}, \qquad P(\text{candidate}) = 1 - \big(1 - \ta{J}^{\tc{n_{\text{row}}}}\big)^{\tb{n_{\text{band}}}}"
+  read="the Jaccard similarity is the shared shingles over all shingles; one MinHash value agrees with exactly that probability; split the signature into bands of rows, and a pair is compared if any one band agrees completely."
+  terms={[
+    { tex: 'J(A, B)', symbol: 'J(A, B)', meaning: 'the Jaccard similarity of the two documents’ shingle sets' },
+    { tex: 'n_{\\text{band}}', symbol: 'n_band, n_row', meaning: 'the number of bands the signature is cut into' },
+    { tex: 'n_{\\text{row}}', symbol: 'n_band, n_row', meaning: 'the number of hash values in each band' },
+  ]}
+/>
+
+**MinHash.** Hash every shingle and keep the smallest hash. Two documents keep the same minimum exactly when the smallest hash of their combined shingles belongs to a shared shingle, which happens with probability J (Broder, 1997). Repeating with many hash functions gives a signature, and the share of positions where two signatures agree estimates J.
+
+**Banding.** A band agrees with probability J^n_row, since all its rows must match; the pair is compared if at least one of n_band bands agrees. That gives the S-curve, which rises around a similarity of about (1/n_band)^(1/n_row) (datasketch documentation). Candidates are then checked against the real similarity.
+
+**Worked example.** With 25 bands of 5 rows the curve rises around 0.53: pairs with J = 0.3 become candidates 5.9% of the time, J = 0.5 55%, J = 0.7 99%. With 14 bands of 9 rows it rises around 0.75.
+
+## What it does in training
+
+<WidgetFrame
+  question="How do bands and rows set which pairs get compared?"
+  tryThis="Raise the rows per band and watch the curve move right and sharpen; raise the bands and watch it move left. Edit text B to see the Jaccard similarity and its MinHash estimate change."
+  fidelity="real"
+>
+  <LshCurve client:visible />
+</WidgetFrame>
+
+- **Exact, then near, then substrings.** Pipelines combine levels. Llama 3 removed repeated URLs, then near-duplicate documents with MinHash across the whole corpus, then lines that appear more than six times in any bucket of 30 million documents (Dubey et al., 2024). C4 kept one copy of any repeated three-sentence span (Raffel et al., 2020).
+- **It removes more than you might expect.** Lee et al.'s MinHash pass removed 3.04% of C4's documents, and 7.18% of C4's tokens sat in exact duplicate spans of 50 or more tokens. GPT-3's fuzzy deduplication cut its datasets by about 10% on average (Brown et al., 2020).
+- **Less memorization, cleaner evaluation.** Deduplicated training cut memorized output tenfold, and removing training copies of test examples makes benchmark scores more honest (Lee et al., 2022; <C id="data-contamination" />).
+- **Duplicates are not always bad.** A deliberately repeated high-quality source is a mixing choice (<C id="data-mixtures" />); deduplication removes accidental repetition so that such choices are made on purpose.
+
+<Deeper title="Exact substrings with suffix arrays">
+
+MinHash catches near-duplicate documents but not a paragraph copied into many otherwise different pages. Lee et al. (2022) also built a suffix array of the whole corpus, a sorted list of every suffix, in which all repeats of a substring sit next to each other, and removed every span of 50 or more tokens that appeared more than once. Their near-duplicate pass used 5-grams and 9,000 hash values in 20 bands, then confirmed candidates by edit similarity above 0.8.
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Two documents share half of their shingles. What is the probability that a single MinHash value agrees?</summary>
+
+It depends on the Jaccard similarity, not on "half": if each has 100 shingles and 50 are shared, the union has 150, so J = 50/150 ≈ 0.33, and one MinHash value agrees with probability 0.33.
+</details>
+
+<details>
+<summary>You want to catch pairs above 0.9 similarity and almost never compare pairs below 0.7. Should you use more rows per band or more bands?</summary>
+
+More rows per band: that moves the curve to the right and makes it steeper, so lower-similarity pairs rarely match a whole band. Add bands only as needed to keep the chance of catching true 0.9 pairs high.
+</details>
+
+## Minimal code
+
+```python
+import hashlib
+
+def shingles(text, k=3):
+    w = text.lower().split()
+    return {" ".join(w[i:i + k]) for i in range(len(w) - k + 1)}
+
+def jaccard(a, b):
+    return len(a & b) / len(a | b)
+
+def minhash(s, num_perm=128):            # one salted hash per "permutation"; keep each minimum
+    return [min(int.from_bytes(hashlib.blake2b(f"{i}:{x}".encode(), digest_size=8).digest(), "big")
+                for x in s) for i in range(num_perm)]
+
+def lsh_prob(j, bands, rows):
+    return 1 - (1 - j ** rows) ** bands
+
+a = shingles("Alice was beginning to get very tired of sitting by her sister on the bank "
+             "and of having nothing to do")
+b = shingles("Alice was beginning to get very tired of sitting beside her sister on the bank "
+             "and of having nothing at all to do")
+sa, sb = minhash(a), minhash(b)
+est = sum(x == y for x, y in zip(sa, sb)) / len(sa)
+print(f"exact {jaccard(a, b):.3f}, MinHash estimate {est:.3f}")   # exact 0.538, MinHash estimate 0.461
+
+for bands, rows in [(25, 5), (14, 9)]:
+    print(bands, rows, f"threshold ~{(1 / bands) ** (1 / rows):.2f}",
+          [round(lsh_prob(s, bands, rows), 3) for s in (0.3, 0.5, 0.7, 0.9)])
+# 25 5 threshold ~0.53 [0.059, 0.548, 0.99, 1.0]
+# 14 9 threshold ~0.75 [0.0, 0.027, 0.438, 0.999]
+```
+
+In practice: the `datasketch` library (`MinHash`, `MinHashLSH`) for millions of documents; distributed pipelines run the same steps over billions.

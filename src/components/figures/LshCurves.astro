@@ -1,0 +1,27 @@
+---
+// MinHash LSH: the chance a pair of documents becomes a candidate,
+// 1 − (1 − J^n_row)^n_band, for the (bands, rows) settings the datasketch
+// library picks from 128 hash values for thresholds 0.3, 0.5, 0.7 and 0.9.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { lshProb } from '../../lib/datapipe';
+
+const S = Array.from({ length: 101 }, (_, i) => i / 100);
+const settings: [number, number][] = [[37, 3], [25, 5], [14, 9], [5, 25]];
+const series = settings.map(([b, r], i) => ({
+  label: `${b} bands × ${r} rows`,
+  points: S.map((s) => [s, lshProb(s, b, r)] as [number, number]),
+  color: RUN_COLORS[i % RUN_COLORS.length],
+}));
+---
+
+<LineChart
+  series={series}
+  xLabel="Jaccard similarity J(A, B)"
+  yLabel="probability of becoming a candidate pair"
+  xDomain={[0, 1]}
+  yDomain={[0, 1]}
+  xTicks={[0, 0.25, 0.5, 0.75, 1]}
+  yTicks={[0, 0.25, 0.5, 0.75, 1]}
+  height={260}
+/>
