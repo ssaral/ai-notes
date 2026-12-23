@@ -3,7 +3,7 @@ id: batch-size-ramp
 title: Batch-size ramp-up
 summary: Start training with smaller batches and grow them as the critical batch size rises.
 region: training-dynamics
-status: stub
+status: draft
 requires: [critical-batch-size]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,96 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [brown-2020-gpt3, chowdhery-2022, dubey-2024-llama3, smith-2018-increase-batch, mccandlish-2018]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import BatchRampSchedules from '@/components/figures/BatchRampSchedules.astro';
+
+## Why it exists
+
+The batch size worth using is not fixed for a whole run. Early on, the gradient points clearly downhill and a small batch already estimates it well; later, the true gradient shrinks while the disagreement between examples does not, so a bigger batch is needed to see the direction through the noise (<C id="critical-batch-size" />). A batch that suits the end of training wastes data at the start, and one that suits the start wastes steps at the end. Ramping the batch size up during the run follows the useful batch size as it grows. GPT-3, PaLM and Llama 3 all did some version of it.
+
+## Plain-words intuition
+
+Polling a town about which way the river is. At the top of the hill almost everyone points the same way, so asking five people is enough. Down in the flat valley opinions scatter, and you need to ask fifty to get a reliable answer. Asking fifty on the hilltop would have wasted everyone's time.
+
+Where the analogy breaks: in training, the size of the poll also changes how far you should walk after it. A bigger batch gives a less noisy direction, which has the same calming effect as taking shorter steps; that link is what makes a batch ramp and a learning-rate decay partly interchangeable.
+
+## Picture
+
+<Figure kind="data" caption="Batch size against tokens processed for two published runs. PaLM 540B used 512 sequences of 2,048 tokens until step 50,000, then 1,024 until step 115,000, then 2,048 until the end at step 255,000 (Chowdhery et al., 2022). Llama 3 405B started at 4 million tokens per batch, doubled to 8 million after 252 million tokens and to 16 million after 2.87 trillion, and trained on 15.6 trillion in all (Llama Team, 2024). Token counts for PaLM are computed from its steps and batch sizes.">
+  <BatchRampSchedules />
+</Figure>
+
+## The equation, decoded
+
+An SGD step moves by the learning rate times the batch's average gradient. With examples drawn independently, that average is centred on the true gradient, and its covariance shrinks with the batch:
+
+<Eq
+  tex="\ta{\theta_{t+1}} = \ta{\theta_t} - \tb{\eta}\,\td{g_B}, \qquad \mathbb{E}[\td{g_B}] = \tc{\nabla L}, \quad \operatorname{Cov}(\td{g_B}) = \frac{\te{\Sigma}}{\tf{B}}"
+  read="each step follows the batch gradient, which is the true gradient on average; averaging over B examples divides its covariance by B."
+  terms={[
+    { tex: '\\theta', symbol: 'θ', meaning: 'the parameters' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate' },
+    { tex: '\\nabla L', symbol: '∇L', meaning: 'the true gradient over all the data' },
+    { tex: 'g_B', symbol: 'g_B', meaning: 'the gradient averaged over this batch of B examples' },
+    { tex: '\\Sigma', symbol: 'Σ', meaning: 'the covariance of single-example gradients' },
+    { tex: 'B', symbol: 'B', meaning: 'the batch size' },
+  ]}
+/>
+
+To travel a given distance takes about $1/\eta$ steps, each adding noise of covariance $\eta^2\Sigma/B$, so the noise picked up along the way is about $\eta\,\Sigma/B$: it depends on the ratio of learning rate to batch size. Halving the learning rate and doubling the batch both halve it. Smith et al. (2018) showed this in practice: increasing the batch size during training usually gives the same learning curves, after the same number of epochs, as decaying the learning rate, with fewer parameter updates. They showed it for SGD with and without momentum and for Adam.
+
+**Worked example.** In the code below, SGD on a noisy quadratic sees 120,000 examples in three phases. Halving the learning rate twice, at a batch of 4, ends at a loss of 0.0120 in 30,000 steps. Doubling the batch twice at a fixed rate instead ends at 0.0126 in 17,500 steps, 42% fewer. Changing neither ends at 0.0502.
+
+## What it does in training
+
+- **Early small batches save data, not steps.** At the start of training the critical batch size is small, so a small batch makes nearly as much progress per step as a large one while using far fewer tokens. GPT-3 ramped its batch linearly from 32,000 tokens to its full size over the first 4 to 12 billion tokens, depending on model size (Brown et al., 2020).
+- **Later large batches save steps.** Once the critical batch size has grown, doubling a batch that is still well below it nearly halves the steps for the same progress, which matters when steps are what take wall-clock time across thousands of GPUs (<C id="data-parallelism" />). Llama 3's report cites stability for the small start and efficiency for the large finish (Llama Team, 2024).
+- **The switch points are usually set by hand.** PaLM and Llama 3 changed the batch at a few fixed points rather than following a measured noise scale. Measuring it during training is possible (<C id="critical-batch-size" />), but published recipes rarely describe doing so.
+- **The learning rate may need to move with it.** Because a bigger batch lowers the noise, it can also support a bigger learning rate, and the best rate shifts with the batch (<C id="lr-batch-scaling" />).
+
+## Check yourself
+
+<details>
+<summary>Why not simply train at the final, largest batch from step one?</summary>
+
+Early in training the critical batch size is small, so most examples in a huge batch add almost nothing to that step's direction. You would spend many more tokens to reach the same loss.
+</details>
+
+<details>
+<summary>By the argument above, what change to the learning rate has about the same effect on gradient noise as quadrupling the batch size?</summary>
+
+Dividing the learning rate by four: the noise picked up per distance travelled goes as η/B. The difference is that the bigger batch takes a quarter as many steps.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+lam = np.logspace(-3, 0, 50)                   # curvatures of a noisy quadratic
+noise = 0.5                                    # per-example gradient-noise variance
+
+def run(phases):
+    """phases: list of (learning rate, batch size, examples). Exact expected loss."""
+    x2, steps = np.ones_like(lam), 0
+    for eta, B, examples in phases:
+        for _ in range(examples // B):
+            x2 = (1 - eta * lam) ** 2 * x2 + eta ** 2 * noise * lam / B
+            steps += 1
+    return round(0.5 * float(lam @ x2), 4), steps
+
+start = (0.2, 4, 40_000)                       # same first phase for both
+print('decay the rate  ', run([start, (0.1, 4, 40_000), (0.05, 4, 40_000)]))
+grow = run([start, (0.2, 8, 40_000), (0.2, 16, 40_000)])
+print('grow the batch  ', grow, f'{1 - grow[1] / 30_000:.0%} fewer steps')
+print('neither         ', run([start, (0.2, 4, 40_000), (0.2, 4, 40_000)]))
+# decay the rate   (0.012, 30000)
+# grow the batch   (0.0126, 17500) 42% fewer steps
+# neither          (0.0502, 30000)
+```

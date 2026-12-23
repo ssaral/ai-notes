@@ -1,0 +1,33 @@
+---
+// Published batch-size schedules, as batch size against tokens processed:
+// PaLM 540B (Chowdhery et al., 2022: 512, then 1,024, then 2,048 sequences of
+// 2,048 tokens, switching at steps 50K and 115K, ending at 255K) and Llama 3
+// 405B (Dubey et al., 2024: 4M tokens, 8M after 252M tokens, 16M after 2.87T,
+// to its 15.6T total).
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const seq = 2048;
+const palmSteps = [[0, 512], [50000, 1024], [115000, 2048], [255000, 2048]];
+const palm: [number, number][] = [];
+let tok = 0;
+for (let i = 0; i < palmSteps.length - 1; i++) {
+  const [s0, b] = palmSteps[i];
+  const s1 = palmSteps[i + 1][0];
+  palm.push([Math.max(tok, 1e8), (b * seq) / 1e6]);
+  tok += (s1 - s0) * b * seq;
+  palm.push([tok, (b * seq) / 1e6]);
+}
+const palmTotal = tok;
+const llama: [number, number][] = [[1e8, 4], [252e6, 4], [252e6, 8], [2.87e12, 8], [2.87e12, 16], [15.6e12, 16]];
+const series = [
+  { label: 'PaLM 540B', color: RUN_COLORS[0], points: palm },
+  { label: 'Llama 3 405B', color: RUN_COLORS[1], points: llama },
+];
+const B = (x: number) => (x >= 1e12 ? `${(x / 1e12).toFixed(2)}T` : `${(x / 1e9).toFixed(0)}B`);
+---
+
+<div>
+  <LineChart series={series} xLabel="tokens processed (log scale)" yLabel="batch size (million tokens)" xLog xDomain={[1e8, 2e13]} yDomain={[0, 18]} xTicks={[1e8, 1e9, 1e10, 1e11, 1e12, 1e13]} xTickLabels={['100M', '1B', '10B', '100B', '1T', '10T']} yTicks={[0, 4, 8, 12, 16]} width={560} height={260} />
+  <p class="fig-note">PaLM 540B switches at {B(50000 * 512 * seq)} and {B(50000 * 512 * seq + 65000 * 1024 * seq)} tokens and ends at {B(palmTotal)}; Llama 3 405B at 252M and 2.87T, ending at 15.6T.</p>
+</div>
