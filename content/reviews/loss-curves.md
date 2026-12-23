@@ -1,0 +1,23 @@
+---
+page: loss-curves
+kind: concept
+reviewed: 2026-12-24
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | misleading | "A sudden jump that recovers within a few hundred steps is common in large runs" | The only cited source on spikes, PaLM (chowdhery-2022, Sec. 5.1), says the opposite about recovery: its roughly 20 spikes happened even with gradient clipping on, did not recover on their own, and were handled by restarting from a checkpoint about 100 steps before the spike and skipping about 200–500 batches. As written, the page suggests that in large runs spikes usually go away by themselves. The figure caption ("a sudden jump that the run recovers from") reinforces this. | Bullet rewritten: some spikes recover on their own, others do not; PaLM 540B's ~20 did not and were handled by rewinding ~100 steps and skipping 200–500 batches. |
+| 2 | imprecise | "Check the gradient norm, which usually rises first" | None of the page's sources supports this. PaLM's instability section says nothing about the gradient norm rising before its spikes. | Now "The gradient norm is worth logging alongside the loss; it often moves with a spike". |
+| 3 | imprecise | "{ tex: 'a', symbol: 'a', meaning: 'how far above the floor…" | Notation clash. In notation.yaml, `a` is "the activations of a hidden layer" (a vector), but here it is a scalar coefficient. `α` is taken from the `E, A, B, α, β` entry, whose meaning is the constants of L = E + A/N^α + B/D^β, but here it is an exponent in steps for a single run, a different quantity. The floor `L_∞` is mapped to plain `L` (the loss), while the registry's irreducible-loss constant is `E`. | New notation entry L_∞, a_L, α_L for the per-run fit; the equation and terms use it. |
+| 4 | nit | "{ tex: 't', symbol: 't', meaning: 'the step (or the tokens seen)'" | The registry defines `t` only as the optimization step counter. "Or the tokens seen" goes beyond that entry. Kaplan's step law also uses S_min, an adjusted step count, not raw steps. | Now "the step (the same form is also fitted against tokens seen)". |
+| 5 | nit | "It is plotted every few steps, it costs nothing" | The validation curve, which the page says most diagnoses depend on, needs forward passes on held-out data, so it is cheap but not free. | Now "The training loss is plotted every few steps at almost no cost, the validation loss costs a few extra forward passes". |
+| 6 | nit | "From only the first 300 steps the forecast is 2.004: close here" | 2.004 is within 0.031 of the true 2.035. But the true loss at step 30,000 is only 0.035 above the floor, and the 300-step fit puts the floor at 1.97 rather than 2.0 (code output). So "close" in absolute loss hides that the floor estimate is off by about as much as the gap that remains. | Added that the short fit puts the floor at 1.97 instead of 2.0, the usual way such forecasts go wrong. |
+
+Sources opened: chowdhery-2022: arXiv PDF, Section 5.1 (training instability: about 20 spikes, clipping at 1.0 enabled, handled by restarting about 100 steps before the spike and skipping 200–500 batches; nothing on gradient norm rising first); hagele-2024: arXiv abstract and PDF (Fig. 3 and Fig. 15 captions: the cooldown "initiates a sharp decrease in loss"); kaplan-2020: arXiv PDF (Eq. 1.6 L(N,S) with S_min and alpha_S ≈ 0.76; the introduction says extrapolating the early part of a training curve roughly predicts later loss; no fitted constant floor, the floor is the model-size term).
+
+Checks run: Python block with `python3 -I` from /tmp: all four printed lines match the comments exactly (0.139 / 0.015; floor 1.99, exponent 0.50, 2.028; floor 1.97, exponent 0.49, 2.004; true 2.035), and every number in the worked-example prose comes from that output. LossShapes against `lossStories()` in src/lib/dynamics.ts (run with `npx tsx`): healthy = 2 + 6 t^-0.5 plus noise, validation 0.05 above it; the overfit validation curve has its minimum near step 150–190 and rises from about 2.67 (steps 80–100) to 2.94 (steps 280–300) while training reaches 2.36; the too-high curve is 2.6 + 4 t^-0.4 + 0.35|N|, which averages 3.25 over the last 50 steps against 2.37 for the healthy run; the spike jumps from 2.45 to 4.95 at step 180 and is back near trend by about step 200. The caption describes all four panels correctly. Eq terms checked against content/notation.yaml. No quotation of 15 or more words from a source.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

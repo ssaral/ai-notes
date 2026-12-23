@@ -1,0 +1,18 @@
+# A track is an ordered walk through the graph. This file is the single source of
+# truth for which concepts belong to the track and in what order.
+id: before-the-transformer
+title: Before the transformer
+goal: By the end you can explain how language modelling got from counting word sequences to attention, what each step fixed and what it left broken, and why the 2017 transformer took the shape it did. The order is conceptual rather than strictly chronological.
+entry: [regression-to-transformer, inside-the-transformer]
+status: evolving
+concepts:
+- n-gram-models
+- neural-language-models
+- word-embeddings
+- rnn
+- backprop-through-time
+- lstm-gru
+- seq2seq
+- teacher-forcing
+- attention-mechanism
+- transformer-architecture

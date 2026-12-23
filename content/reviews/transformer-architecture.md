@@ -1,0 +1,21 @@
+---
+page: transformer-architecture
+kind: concept
+reviewed: 2026-12-24
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: stable
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | misleading | "By 2017, the best translation systems were recurrent encoder-decoders with attention" | The cited paper's own Table 2 contradicts this. The best prior results on both benchmarks are from ConvS2S, a convolutional encoder-decoder (ensemble 26.36 EN-DE and 41.29 EN-FR, against GNMT+RL ensemble 26.30 and 41.16; single model 25.16 and 40.46, against GNMT+RL 24.6 and 39.92). The paper's Background section presents ByteNet and ConvS2S as earlier models that had already removed recurrence to cut sequential computation. The page's framing, that Vaswani et al. "asked whether the recurrence was needed at all", leads the reader to believe the transformer was the first to drop recurrence. Its real step was relying on attention alone. | Now "encoder-decoders with attention, mostly recurrent, though convolutional ones such as ByteNet and ConvS2S had begun to drop recurrence and held the best published results"; the vaswani-2017 note records Table 2 and the Background section. |
+| 2 | imprecise | "the model has no built-in sense of word order at all" | This is true of the encoder's unmasked self-attention. The decoder's causal mask, however, breaks the permutation symmetry. The site's own positional-information page says this ("in a causal language model the bowl is not quite orderless") and cites Haviv et al. (2022). As written, the sentence contradicts a linked page. | Now "the encoder has no built-in sense of word order (the decoder's mask gives only a weak hint)". |
+| 3 | nit | "W_Q, W_K, W_V, W_O with biases" (Minimal code comment) | The paper's multi-head equations have no bias terms (head_i = Attention(QW_i^Q, KW_i^K, VW_i^V), output = Concat(…)W^O). Only the FFN has b₁ and b₂. The effect on the count is tiny (about 0.04M of 63.1M), but the comment states something the paper does not. | Attention biases removed from the count (attn = 4·d·d, 'no biases in the paper's equations'); the total is now 63.0M. |
+| 4 | nit | "and 41.8 on English to French" | This matches the abstract and Table 2, but Section 6.1 of the same paper gives 41.0 for the big EN-FR model, an inconsistency in the source. | Added the paper's 41.0 (Section 6.1) against 41.8 (abstract and Table 2). |
+
+Sources opened: vaswani-2017: arXiv PDF 1706.03762 opened. Checked the following against the paper: Table 3 (base: N = 6, d_model 512, d_ff 2,048, h = 8, d_k = d_v = 64, dropout 0.1, 65M parameters; big: d_model 1,024, d_ff 4,096, h = 16, dropout 0.3, 213M); training time (12 h and 3.5 days on 8 P100s); Table 2 (28.4 and 41.8, plus the prior systems' scores); Adam β₂ = 0.98; the lrate formula with warmup 4,000; label smoothing 0.1; the shared BPE vocabulary of about 37,000 tokens; one weight matrix shared between both embeddings and the pre-softmax layer; no bias terms in the multi-head projections; cross-attention Q from the decoder and K, V from the encoder; LayerNorm(x + Sublayer(x)); and the Background section on ByteNet and ConvS2S.
+
+Checks run: Python block run with `python3 -I` from /tmp. The output (encoder 18.9M, decoder 25.2M, embeddings 18.9M, total 63.1M; lr 1.75e-05, 6.99e-04, 3.49e-04, 1.40e-04) matches the comments and the prose. I recomputed the lr values by hand from the paper's formula, and they agree. Figure EncoderDecoderDiagram.astro is a static sketch: 6× encoder (self-attention, feed-forward, each + add & norm), 6× decoder (masked self-attention, cross-attention fed from the encoder top, feed-forward), sinusoidal positions, linear + softmax. It matches the caption and the paper's Figure 1. Eq terms x, LN(·), 𝐐/𝐊/𝐕 and d (for d_k) checked against notation.yaml: consistent. I also cross-checked the claims about the linked pages positional-information and transformer-block (finding 2). No quotation of 15 or more words.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

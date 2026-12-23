@@ -1,0 +1,22 @@
+---
+page: mae-loss
+kind: concept
+reviewed: 2026-12-24
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: stable
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | error | "seven prices are 2.1 to 3.2 plus one typo of 41.0" | The array in the Minimal code has seven values in total: six real prices (2.1, 2.4, 2.5, 2.7, 3.0, 3.2) plus the typo 41.0. The sentence describes eight values. The median 2.7 is the 4th of 7, so the code is right and the prose is wrong. | Now "six prices from 2.1 to 3.2 come with one typo of 41.0". |
+| 2 | error | "moving toward the far house shortens one walk but lengthens six" | Starting from the middle house (4th of 7) and moving toward the lone far house shortens the walks of every house on that side, which is 3 houses, and lengthens 4 (the middle house and the 3 on the other side). I checked this numerically. The marginal count of 3 against 4 is exactly why the median is optimal. "One against six" holds only if the stop already sits at the last house before the far one, which is not the middle house. | Now "shortens three walks but lengthens four". |
+| 3 | imprecise | "the typo pulls on MSE's gradient with a force of 76.6" | The code prints 2(c − y), the gradient of that example's squared error. The contribution to the gradient of MSE (the mean) is 76.6/7 ≈ 10.9. Likewise, "every point pulls with force 1" is the per-example gradient of \|e\|, not of MAE (1/7). The ratios are unaffected, but the stated quantity is wrong. | Now stated per example: the typo's squared error has gradient 76.6, against 1.2 or less for each other point; under absolute error each point's gradient has size 1 (0 for the point at 2.7). |
+| 4 | imprecise | "Where the analogy breaks: with absolute error, any spot between" | The protocol requires "Where the analogy breaks" to name a real limit of the analogy. A bus stop for houses on a line is exactly one-dimensional MAE, and the non-unique optimum is a property of MAE that the analogy shares, so this is not a place where the analogy breaks. | The analogy's limit is now that a model predicts per input, so MAE aims at the median for each input; the non-uniqueness remark moved to the equation section. |
+| 5 | nit | "Minimizing MAE is maximum likelihood when the noise has a Laplace" | The claim is correct mathematics, but neither cited source states it in the text I could open (Goodfellow ch. 5 and 6 mention no Laplace likelihood for absolute error). girshick-2015-fast-rcnn is listed in sources but supports nothing on this page. | Added the one-line derivation (−log of a Laplace density is ∣y − ŷ∣/b plus a constant); girshick-2015-fast-rcnn dropped from this page's sources and huber-1964 (mean-to-median robust estimation) added. |
+
+Sources opened: goodfellow-2016: opened deeplearningbook.org, chapter 6 (mlp.html, §6.2.1.2: minimizing mean absolute error predicts the median of y for each x, which confirms the page) and chapter 5 (ml.html, §5.5.1: MSE as maximum likelihood under a Gaussian). Neither visible chapter text links absolute error to a Laplace likelihood (both pages were cut off in the fetch, so a later mention cannot be ruled out). girshick-2015-fast-rcnn: opened the arXiv PDF. It defines smooth L1 (Eq. 3) but says nothing about MAE itself; this page only uses it through the link to huber-loss.
+
+Checks run: Ran the Python block with `python3 -I` from /tmp. All four output lines match the comments exactly (8.129 / 8.129, 2.7 / 2.7, the MSE pulls ending in -76.6, the MAE pulls ±1/0). Ran the RobustFits figure through `npx tsx` on src/lib/dynamics.ts (outlierData, fitLine): 34 points (30 plus 4 outliers set 6 below the line at x = 7.5 to 9.4). Slopes are MSE 0.236, MAE 0.462 and Huber 0.421, so the caption is correct ("tilts toward", "stays close", "lands between"), as is the rendered fig-note in dist (0.24 and 0.46). Check-yourself 1 (mean 26.5; any value in [2, 3]) is correct. Check-yourself 2 is correct. The equation symbols N, y and ŷ match notation.yaml. I counted the bus-stop analogy numerically (houses at 0 to 5 and 40, stop at the middle house, moved toward 40): 3 walks get shorter and 4 get longer. No quotation of 15 or more words.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

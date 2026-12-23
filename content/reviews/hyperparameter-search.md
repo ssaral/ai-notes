@@ -1,0 +1,22 @@
+---
+page: hyperparameter-search
+kind: concept
+reviewed: 2026-12-24
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | misleading | "random search beats the grid in 90% of repeats" | The 90% depends on where the peak was put. At x = 0.62 it sits between the grid values 0.5 and 0.833, close to the worst case for the grid. Averaged over the peak's position, random search wins about 59% of the time; when the peak falls on a grid value, the grid nearly always wins (3% at worst; my sweep above). A reader is likely to take 90% as a general rate. The finding that holds up is the next line of the page, the number of distinct x values (28% / 61% / 94%). | The worked example now says the peak sits between grid values, near the grid's worst case; the code averages over peak positions (61%, from 3% to 96%) and the prose quotes it. |
+| 2 | imprecise | "showed that picking settings at random usually beats laying them out on a grid" | The paper's claims are narrower: random search is "more efficient"; for neural networks it found models as good or better in a fraction of the compute; for deep belief networks (against manual plus grid) it was equal on 4 of 7 datasets and better on 1; and in low-dimensional spaces it gives up a little efficiency. "Usually beats" overstates the evidence. | Now "random trials are more efficient than a grid, finding models as good or better with a fraction of the runs, especially when only a few hyperparameters matter". |
+| 3 | imprecise | "a bad choice can cost more than any architecture change" | Neither cited source makes this claim, and it is a sweeping comparison. | Now "a bad choice can cost as much as a worse architecture". |
+| 4 | nit | "With $n$ trials on a grid over $k$ hyperparameters" | Notation: in notation.yaml, bare `n` is best-of-n and `k` is pass@k attempts, and CLAUDE.md says to use one notation throughout. | The counting argument is now in words with a 16-trial, 4-hyperparameter example; no n or k. |
+| 5 | nit | "depends strongly on x and barely on y" | The y factor 0.9 + 0.1 cos(3y) on [0, 1] runs from 0.80 to 1.00, a 20% effect. That is small next to x but not "barely". | Now "much less on y" in the caption and the code comment. |
+
+Sources opened: bergstra-bengio-2012: JMLR abstract page and PDF (random trials are more efficient than grid trials, empirically and in theory; for neural networks, random search found models "as good or better" than grid search in a small fraction of the computation; against manual plus grid search for deep belief networks it was statistically equal on 4 of 7 datasets and better on 1; few hyperparameters matter, and which ones differs by dataset; random search is a natural baseline for adaptive methods; the introduction notes a small efficiency loss in low-dimensional spaces; the Figure 1 caption says grid search tests g(x) in three distinct places and random search in nine); yang-2022-mup: arXiv abstract (μP keeps many optimal hyperparameters stable as model size changes; μTransfer tunes a small proxy and transfers to the full model zero-shot).
+
+Checks run: Python block with `python3 -I` from /tmp: all seven printed lines match the comments (0.363; median 0.802, 90%; 28%, 61%, 94%; 91%, 50%). Every number in the prose and in the Check-yourself answers comes from that output, except the counting answers (2 and 16), which are exact. The code's `score` lambda is identical to `searchScore` in src/lib/dynamics.ts. `gridAndRandom()` (run with `npx tsx`) puts the grid at x = 1/6, 1/2, 5/6 (best 0.3634, matching the page) and nine random points with nine distinct x (best 0.8469). The rendered fig-note in dist ("grid 0.36 (with 3 …), random 0.85 (with 9)") and the caption ("all three miss the peak") match the code. RUN_COLORS[1] is #f28e2b, so "orange curve" is right. My own check: I moved the peak of the same score uniformly over [0.15, 0.85] (4,000 repeats each). Random search then beats the 3×3 grid in 59% of repeats on average, anywhere from 3% to 97% depending on where the peak lands. At 0.62 it is 90%, as the page says. No quotation of 15 or more words from a source.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.
