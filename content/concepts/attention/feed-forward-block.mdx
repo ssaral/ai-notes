@@ -3,7 +3,7 @@ id: feed-forward-block
 title: The feed-forward block
 summary: The per-token MLP inside each transformer layer, which holds most of its parameters.
 region: attention
-status: stub
+status: draft
 requires: [mlp]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,97 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [ffn, mlp-block, position-wise-feed-forward]
+sources: [vaswani-2017, geva-2021-ffn-memories, openai-gpt2-code, touvron-2023-llama, dubey-2024-llama3]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import FfnShare from '@/components/figures/FfnShare.astro';
+
+## Why it exists
+
+Attention moves information between tokens, but what it computes for each token is a weighted average of value vectors: a mostly linear mix. A transformer layer therefore follows attention with a small <C id="mlp" /> applied to every token separately, which gives the layer room to transform what each token now holds, nonlinearly. Vaswani et al. (2017) called it the position-wise feed-forward network: the same two-layer network at every position, with its own weights in each layer.
+
+## Plain-words intuition
+
+After a meeting where everyone has exchanged notes (attention), each person goes back to their desk and thinks on their own about what they heard (the feed-forward block). Nobody talks at the desk; all the thinking there is private, but everyone uses the same way of thinking.
+
+Where the analogy breaks: the "thinking" is a wide layer of simple units, and studies of trained models suggest much of it works like looking things up. Geva et al. (2021) found that the first layer's units respond to recognizable patterns in the input and, mainly in the upper layers, the second layer's matching columns push the output toward the tokens that tend to come next, much like keys and values in a memory.
+
+## Picture
+
+<Figure kind="data" caption="Where each layer's weights are, from published configurations (GPT-2 small: OpenAI's released hyperparameters; Llama 3: Dubey et al., 2024, Table 3). The feed-forward block holds two-thirds of a GPT-2 layer and about four-fifths of a Llama 3 layer, where attention also shares keys and values across heads.">
+  <FfnShare />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\mathrm{FFN}(x) = W_2\, \ta{\phi}(W_1 x + b_1) + b_2, \qquad W_1 \in \mathbb{R}^{\tb{d_{\text{ff}}} \times d}, \quad W_2 \in \mathbb{R}^{d \times \tb{d_{\text{ff}}}}"
+  read="widen each token's vector to d_ff numbers, apply a nonlinearity to each, and project back down to d; the same weights are used at every position."
+  terms={[
+    { tex: '\\phi', symbol: 'φ', meaning: 'the activation function: ReLU in the original transformer, GELU in GPT-2; Llama replaces this form with a gated block (see SwiGLU)' },
+    { tex: 'd_{\\text{ff}}', symbol: 'd_ff', meaning: 'the hidden width, usually about 4d for a plain block (2,048 for d = 512 in the original; 3,072 for d = 768 in GPT-2)' },
+  ]}
+/>
+
+Its input is a normalized copy of the token's residual stream, and its output is added back to it (<C id="residual-stream" />). It never mixes tokens: running it on a sequence is one matrix product per weight matrix with all tokens stacked as rows.
+
+**Worked example.** In GPT-2 small ($d = 768$, $d_{\text{ff}} = 3{,}072$) the block has $2 \times 768 \times 3{,}072 = 4{,}718{,}592$ weights per layer, against $4 \times 768^2 = 2{,}359{,}296$ in attention: exactly two-thirds of the layer's weight matrices. In Llama 3 8B, with a gated block of three matrices and $d_{\text{ff}} = 14{,}336$, it is 176 million weights per layer, about 81%. The Minimal code computes both.
+
+<Deeper title="A memory, read one token at a time">
+
+Write $W_1$'s rows as keys $k_i$ and $W_2$'s columns as values $v_i$. Then, ignoring the biases, $\mathrm{FFN}(x) = \sum_i \phi(k_i \cdot x)\, v_i$: each hidden unit checks how well the token matches its key and, if it does, adds its value. This is attention's form with the keys and values fixed in the weights instead of computed from the context, and with $\phi$ in place of a softmax. Geva et al. (2021) read many such keys as detectors of textual patterns, shallow ones in low layers and more semantic ones higher up, and the values, especially in upper layers, as nudges toward the tokens that tend to follow.
+
+</Deeper>
+
+## What it does in training
+
+- **Most of each layer's compute and parameters** (embeddings aside; counting them, GPT-2 small's feed-forward blocks hold under half its weights). Since every weight costs about 2 FLOPs per token, the block's share of the weights is also roughly its share of the forward compute at short contexts (<C id="attention-cost" />).
+- **It is where width is cheapest to add.** Growing $d_{\text{ff}}$ grows only this block; mixture-of-experts models go further and keep many feed-forward blocks per layer, using only a few per token (<C id="mixture-of-experts" />).
+- **The activation changed over time:** ReLU, then GELU (<C id="gelu-silu" />), then gated variants, which split the first matrix in two and multiply the halves (<C id="swiglu" />).
+- **Its hidden units are a common unit of analysis,** and the target of many interpretability methods, although single units often mix several features (<C id="superposition" />).
+
+## Check yourself
+
+<details>
+<summary>Does the feed-forward block of one token ever see another token's vector?</summary>
+
+No. It is applied to each position on its own; all mixing between tokens happens in attention.
+</details>
+
+<details>
+<summary>A model doubles d_ff and keeps everything else. By how much does the block's parameter count change, and the layer's?</summary>
+
+The block's doubles. In a GPT-2-style layer, where the block was two-thirds of the layer, the layer grows by two-thirds: from 3 units to 5, or 1.67 times.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def ffn(X, W1, b1, W2, b2):                          # X: [T, d], one row per token
+    return np.maximum(0, X @ W1 + b1) @ W2 + b2      # ReLU, as in the original transformer
+
+rng = np.random.default_rng(0)
+T, d, d_ff = 5, 8, 32
+W1, b1 = rng.normal(size=(d, d_ff)) / np.sqrt(d), np.zeros(d_ff)
+W2, b2 = rng.normal(size=(d_ff, d)) / np.sqrt(d_ff), np.zeros(d)
+X = rng.normal(size=(T, d))
+Y = ffn(X, W1, b1, W2, b2)
+print(Y.shape, np.allclose(Y[2], ffn(X[2:3], W1, b1, W2, b2)[0]))   # (5, 8) True: tokens are independent
+
+d, d_ff = 768, 3072                                  # GPT-2 small
+print(2 * d * d_ff, 4 * d * d, round(2 * d * d_ff / (2 * d * d_ff + 4 * d * d), 3))   # 4718592 2359296 0.667
+print(round(12 * 2 * d * d_ff / (12 * (2 * d * d_ff + 4 * d * d) + 50257 * d), 3))  # 0.458: with the embeddings counted
+d, d_ff, kv = 4096, 14336, 1024                      # Llama 3 8B: gated block, 8 key-value heads of 128
+ffn_w, attn_w = 3 * d * d_ff, 2 * d * d + 2 * d * kv
+print(ffn_w, attn_w, round(ffn_w / (ffn_w + attn_w), 3))          # 176160768 41943040 0.808
+```
+
+In PyTorch: `nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d))`.

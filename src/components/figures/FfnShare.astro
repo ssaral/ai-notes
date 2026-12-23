@@ -1,0 +1,24 @@
+---
+// Where a layer's weights are: attention projections against the
+// feed-forward block, per layer, from published configurations (GPT-2 small:
+// OpenAI's released hyperparameters; Llama 3: Dubey et al., 2024, Table 3).
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { CONFIGS, paramBreakdown } from '../../lib/transformer';
+
+const rows = CONFIGS.map((c) => {
+  const p = paramBreakdown(c);
+  const a = p.attn / p.perLayer;
+  return {
+    name: c.name,
+    bars: [
+      { v: 1 - a, color: RUN_COLORS[1], text: `FFN ${(100 * (1 - a)).toFixed(0)}% (${(p.ffn / 1e6).toFixed(p.ffn < 1e7 ? 1 : 0)}M)` },
+      { v: a, color: RUN_COLORS[0], text: `attention ${(100 * a).toFixed(0)}% (${(p.attn / 1e6).toFixed(p.attn < 1e7 ? 1 : 0)}M)` },
+    ],
+  };
+});
+---
+
+<div>
+  <HBars rows={rows} max={1} left={110} width={600} label="share of one layer's weights" ticks={[0, 0.25, 0.5, 0.75, 1]} tickText={(v) => `${v * 100}%`} ariaLabel="Share of each layer's weights in the feed-forward block and in attention, for four models" />
+</div>
