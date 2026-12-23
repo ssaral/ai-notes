@@ -23,7 +23,7 @@ A model learns from a token it has seen before only what it did not already take
 
 ## The resolving picture
 
-<Figure kind="data" caption="Effective data against epochs, from Muennighoff et al.'s (2023) fitted formula (Equation 5, with their constant R*_D = 15.39), in units of the unique data: a fit, not measurements. The dashed line is what the epochs would be worth if each repeated token were as good as a new one. The curves part slowly at first and then the fit flattens toward its ceiling.">
+<Figure kind="computed" caption="Effective data against epochs, from Muennighoff et al.'s (2023) fitted formula (Equation 5, with their constant R*_D = 15.39), in units of the unique data: a fit, not measurements. The dashed line is what the epochs would be worth if each repeated token were as good as a new one. The curves part slowly at first and then the fit flattens toward its ceiling.">
   <EffectiveData />
 </Figure>
 
@@ -32,7 +32,7 @@ So the rule is "repeat with care", not "never repeat". With a fixed pool of good
 ## When the textbook claim still holds
 
 - **Repeating a small slice many times.** Hernandez et al. (2022) trained models where 0.1% of the data was repeated 100 times while the other 90% of tokens stayed unique: an 800M-parameter model fell to the performance of a 400M one. The damage was worst in a middle range of repetition, which the authors suggest is where the repeated slice can be memorized and use up much of the model's capacity, and it hit copying and induction heads (<C id="induction-heads" />). Near-duplicates in a web crawl are this case, which is one reason to deduplicate (<C id="deduplication" />).
-- **Many epochs.** By the fit, each pass past about 16 epochs is worth well under half of fresh data, and the fit can only level off, never rise. Real runs can do worse than that: a 44-epoch run in Muennighoff et al.'s study diverged, and Xue et al. (2023) found that repeating pretraining data for more epochs led to overfitting and worse models, with dataset size, model size and training objective among the factors that mattered most.
+- **Many epochs.** By the fit, each pass past about 16 epochs is worth well under half of fresh data, and the fit can only level off, never rise. Real runs can do worse than that: in Muennighoff et al.'s study, models trained for 44 epochs failed, their loss rising midway through training, and Xue et al. (2023) found that repeating pretraining data for more epochs led to overfitting and worse models, with dataset size, model size and training objective among the factors that mattered most.
 - **When new data is available.** A repeated token is never worth more than a new one of the same quality, so repetition is a fallback for when unique data runs out, not a substitute.
 
 ## Watch out for
