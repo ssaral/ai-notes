@@ -1,0 +1,43 @@
+---
+// Maximize f(x, y) = x + 2y on the unit circle x² + y² = 1. The level lines
+// of f are parallel lines; the best point on the circle is where a level line
+// just touches it, so the gradients of f and of the constraint are parallel
+// there. The optimum is (1, 2)/√5, with f = √5. Exact.
+import { RUN_COLORS } from '../../lib/palette';
+
+const S = 80, cx = 260, cy = 135;
+const P = (x: number, y: number) => [cx + S * x, cy - S * y];
+const circle = Array.from({ length: 181 }, (_, k) => { const t = (k / 180) * 2 * Math.PI; return P(Math.cos(t), Math.sin(t)); })
+  .map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`).join(' ');
+const levels = [-2, -1, 0, 1, 2, Math.sqrt(5), 3];
+const line = (c: number) => { const [a, b] = P(-2.5, (c + 2.5) / 2); const [d, e] = P(2.5, (c - 2.5) / 2); return { a, b, d, e }; };
+const opt = [1 / Math.sqrt(5), 2 / Math.sqrt(5)];
+const [ox, oy] = P(opt[0], opt[1]);
+const arrow = (dx: number, dy: number, len: number) => { const n = Math.hypot(dx, dy); return [ox + (len * dx) / n, oy - (len * dy) / n]; };
+const [fx, fy] = arrow(1, 2, 60);
+const [gx, gy] = arrow(2 * opt[0], 2 * opt[1], 40);
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 560 270" width="100%" role="img" aria-label="A circle crossed by parallel lines; the line f equals root 5 just touches the circle, where the two gradient arrows point the same way">
+    <defs>
+      <clipPath id="lg-clip"><rect x="40" y="10" width="440" height="250" /></clipPath>
+      <marker id="lg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke" /></marker>
+    </defs>
+    <g clip-path="url(#lg-clip)">
+      {levels.map((c) => { const l = line(c); return <line x1={l.a} y1={l.b} x2={l.d} y2={l.e} stroke={Math.abs(c - Math.sqrt(5)) < 1e-9 ? RUN_COLORS[1] : '#c9c5bb'} stroke-width={Math.abs(c - Math.sqrt(5)) < 1e-9 ? 2.4 : 1.2} />; })}
+    </g>
+    <path d={circle} fill="none" stroke={RUN_COLORS[0]} stroke-width="2.2" />
+    <line x1={ox} y1={oy} x2={fx} y2={fy} stroke={RUN_COLORS[2]} stroke-width="2.2" marker-end="url(#lg-arrow)" />
+    <line x1={ox} y1={oy} x2={gx} y2={gy} stroke={RUN_COLORS[3]} stroke-width="2.2" marker-end="url(#lg-arrow)" />
+    <circle cx={ox} cy={oy} r="4" fill="#333" />
+    <text x="490" y="40" class="fig-tick">grey: f = x + 2y</text>
+    <text x="490" y="56" class="fig-tick">constant</text>
+    <text x="490" y="80" class="fig-tick">blue: the</text>
+    <text x="490" y="96" class="fig-tick">constraint</text>
+    <text x="490" y="120" class="fig-tick">orange: f = √5</text>
+    <text x="490" y="144" class="fig-tick">red: ∇f</text>
+    <text x="490" y="160" class="fig-tick">green: ∇c</text>
+  </svg>
+  <p class="fig-note">At the optimum ({opt.map((v) => v.toFixed(3)).join(', ')}), f = {Math.sqrt(5).toFixed(3)} and ∇f = (1, 2) is {(Math.sqrt(5) / 2).toFixed(3)} times ∇c = 2(x, y).</p>
+</div>
