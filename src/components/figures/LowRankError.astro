@@ -1,0 +1,22 @@
+---
+// Relative error (Frobenius norm) of the best rank-k approximation of the
+// same 60 × 40 matrix, and of the noise alone, from their singular values
+// (the Eckart–Young theorem). Seeded, exact given the matrices.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { lowRankPlusNoise, singularValues, lowRankRelError, randn } from '../../lib/mathkit';
+
+const sv = singularValues(lowRankPlusNoise());
+const nv = singularValues(randn(60, 40, 5));
+const ks = Array.from({ length: 41 }, (_, k) => k);
+const series = [
+  { label: 'rank-5 signal + noise', color: RUN_COLORS[0], points: ks.map((k) => [k, lowRankRelError(sv, k)] as [number, number]) },
+  { label: 'pure noise', color: '#8a867d', dashed: true, points: ks.map((k) => [k, lowRankRelError(nv, k)] as [number, number]) },
+];
+const params = (k: number) => k * (60 + 40);
+---
+
+<div>
+  <LineChart series={series} xLabel="rank k kept" yLabel="relative error ‖A − Aₖ‖ / ‖A‖" xDomain={[0, 40]} yDomain={[0, 1]} xTicks={[0, 5, 10, 20, 30, 40]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={560} height={250} />
+  <p class="fig-note">At rank 5 the structured matrix is within {(100 * lowRankRelError(sv, 5)).toFixed(1)}% of the original, stored as {params(5)} numbers instead of {60 * 40}; the noise at rank 5 is still {(100 * lowRankRelError(nv, 5)).toFixed(0)}% off.</p>
+</div>

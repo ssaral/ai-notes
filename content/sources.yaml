@@ -828,6 +828,12 @@
   venue: ACM Computing Surveys (March 1991)
   url: https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html
   note: Rounding error is the characteristic feature of floating-point computation; rounding to nearest has relative error at most machine epsilon; catastrophic cancellation when subtracting rounded operands; IEEE 754 single precision uses 1 sign bit, 8 exponent bits and 23 stored significand bits (24 with the hidden bit); an example where a computed sum differs from the exact one because of ordering.
+- id: hu-2021-lora
+  title: "LoRA: Low-Rank Adaptation of Large Language Models"
+  authors: Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang, Weizhu Chen
+  year: 2021
+  url: https://arxiv.org/abs/2106.09685
+  note: Freezes the pretrained weights and trains low-rank decomposition matrices injected into each transformer layer; against full fine-tuning of GPT-3 175B with Adam, 10,000 times fewer trainable parameters and 3 times less GPU memory, with no added inference latency.
 - id: brants-2007
   title: Large Language Models in Machine Translation
   authors: Thorsten Brants, Ashok C. Popat, Peng Xu, Franz J. Och, Jeffrey Dean

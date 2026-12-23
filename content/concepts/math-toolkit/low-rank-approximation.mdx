@@ -3,7 +3,7 @@ id: low-rank-approximation
 title: Low-rank approximation
 summary: Keep only a matrix's few most important directions to store or compute it far more cheaply.
 region: math-toolkit
-status: stub
+status: draft
 requires: [svd]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,103 @@ alternative_to: []
 tension: []
 threads: [low-rank]
 aliases: []
-sources: []
+sources: [mml-book-2020, goodfellow-2016, hu-2021-lora]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import LowRankError from '@/components/figures/LowRankError.astro';
+
+## Why it exists
+
+A 4,096 × 4,096 matrix holds almost 17 million numbers. If what it does is mostly a few dozen directions, storing and multiplying all 17 million is waste. A low-rank approximation keeps only the most important directions, writes the matrix as a tall thin matrix times a short wide one, and spends far fewer numbers. The singular value decomposition says exactly how to do that best and how much is lost (<C id="svd" />).
+
+## Plain-words intuition
+
+Summarizing a big spreadsheet of film ratings. Thousands of people times thousands of films, but most of the pattern is explained by a handful of tastes (action, romance, arthouse) and how much each person likes each taste. Store each person's taste profile and each film's taste profile, a few numbers each, and you can rebuild nearly the whole table.
+
+Where the analogy breaks: the "tastes" an SVD finds are whatever directions explain the most, not named categories, and the summary is only good if the singular values really do fall off. A matrix of pure noise has no handful of directions that explain it.
+
+## Picture
+
+<Figure kind="computed" caption="Relative error of the best rank-k approximation, for the 60 × 40 matrix on the SVD page (a 5-dimensional structure plus noise) and for pure noise of the same size, computed from their singular values. The structured matrix is almost fully captured by rank 5; the noise needs nearly every direction.">
+  <LowRankError />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tb{A_k} = \sum_{i=1}^{k} \tc{\sigma_i}\, \mathbf{u}_i \mathbf{v}_i^{\top}, \qquad \|\ta{A} - \tb{A_k}\|_F = \sqrt{\tc{\sigma_{k+1}}^2 + \tc{\sigma_{k+2}}^2 + \cdots}"
+  read="keep the first k terms of the SVD; the error is exactly the size of the singular values you dropped, and no other rank-k matrix does better."
+  terms={[
+    { tex: 'A', symbol: 'A_mat', meaning: 'the matrix to approximate' },
+    { tex: 'A_k', symbol: 'A_k', meaning: 'its truncated SVD, a matrix of rank k' },
+    { tex: '\\sigma_i', symbol: 'U_svd, D_svd, V_svd, σ_k', meaning: 'the singular values of A, largest first' },
+  ]}
+/>
+
+That no rank-$k$ matrix beats the truncated SVD is the Eckart–Young theorem (Deisenroth et al., 2020, section 4.6). Stored as two factors, an $m \times k$ and a $k \times n$ matrix, $A_k$ needs $k(m + n)$ numbers instead of $mn$, and multiplying a vector by it costs proportionally less.
+
+**Worked example.** In the code below, a 60 × 40 matrix built from a 5-dimensional structure plus noise has relative error 0.709 at rank 1, 0.351 at rank 3, 0.097 at rank 5 and 0.076 at rank 10; at every rank the error equals the square root of the sum of the dropped squared singular values. Rank 5 stores 500 numbers instead of 2,400. The best of 200 random rank-5 fits has error 199.151, against 21.471 for the truncated SVD. A rank-8 update to a 4,096 × 4,096 matrix needs 65,536 numbers, 0.39% of the 16,777,216 a full update would.
+
+## What it does in training
+
+- **LoRA fine-tunes in low rank.** Instead of updating a whole weight matrix, LoRA freezes it and trains a low-rank update, two thin matrices whose product is added on. Against full fine-tuning of GPT-3 175B with Adam, Hu et al. (2021) report 10,000 times fewer trainable parameters and a third of the GPU memory (<C id="lora" />).
+- **Attention caches can be compressed.** Multi-head latent attention stores a low-rank projection of the keys and values rather than the full vectors (<C id="multi-head-latent-attention" />).
+- **Compression and analysis.** Low-rank structure in weights, gradients and activations is used to compress models and to see how many directions a layer actually uses.
+- **The limit is the spectrum.** It only works as well as the singular values fall off; when they do not, cutting rank discards real information.
+
+## Check yourself
+
+<details>
+<summary>A 1,000 × 1,000 matrix is approximated at rank 20. How many numbers are stored, and what fraction is that?</summary>
+
+20 × (1,000 + 1,000) = 40,000 numbers, 4% of the million (printed in the code below).
+</details>
+
+<details>
+<summary>The dropped singular values of a matrix are 3, 2, 2 and 1, and the rest are zero. What is the Frobenius error of the approximation?</summary>
+
+√(9 + 4 + 4 + 1) = √18 ≈ 4.24 (printed in the code below).
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+m, n, r = 60, 40, 5
+signal = rng.normal(size=(m, r)) @ np.diag([40, 25, 16, 11, 8]) @ rng.normal(size=(r, n)) / 10
+A = signal + 0.5 * rng.normal(size=(m, n))             # a rank-5 structure plus noise
+
+U, s, Vt = np.linalg.svd(A, full_matrices=False)
+def best_rank(k):                                      # keep the k largest singular values
+    return U[:, :k] @ np.diag(s[:k]) @ Vt[:k]
+
+for k in (1, 3, 5, 10):
+    err = np.linalg.norm(A - best_rank(k))
+    print(f'rank {k:2d}: error {err:7.3f} = sqrt(sum of the dropped s^2) {np.sqrt(np.sum(s[k:] ** 2)):7.3f};'
+          f' relative {err / np.linalg.norm(A):.3f}; stored numbers {k * (m + n):5d} of {m * n}')
+
+# Eckart-Young: no rank-5 matrix does better than the truncated SVD. Try a few random ones (fitted by least squares).
+def random_rank5_fit():
+    P = rng.normal(size=(m, 5))                        # a random 5-dimensional column space
+    return np.linalg.norm(A - P @ np.linalg.lstsq(P, A, rcond=None)[0])
+best_random = min(random_rank5_fit() for _ in range(200))
+print('best of 200 random rank-5 fits:', round(best_random, 3), ' truncated SVD:', round(np.linalg.norm(A - best_rank(5)), 3))
+
+# A LoRA-style update to a 4,096 x 4,096 weight matrix at rank 8
+d, k = 4096, 8
+print(f'full update {d * d:,} numbers; rank-{k} update {2 * d * k:,} ({2 * d * k / (d * d):.2%})')
+print('check-yourself:', 20 * (1000 + 1000), f'numbers, {20 * 2000 / 1e6:.0%};', 'error', round(np.sqrt(9 + 4 + 4 + 1), 2))
+# rank  1: error 156.294 = sqrt(sum of the dropped s^2) 156.294; relative 0.709; stored numbers   100 of 2400
+# rank  3: error  77.474 = sqrt(sum of the dropped s^2)  77.474; relative 0.351; stored numbers   300 of 2400
+# rank  5: error  21.471 = sqrt(sum of the dropped s^2)  21.471; relative 0.097; stored numbers   500 of 2400
+# rank 10: error  16.771 = sqrt(sum of the dropped s^2)  16.771; relative 0.076; stored numbers  1000 of 2400
+# best of 200 random rank-5 fits: 199.151  truncated SVD: 21.471
+# full update 16,777,216 numbers; rank-8 update 65,536 (0.39%)
+# check-yourself: 40000 numbers, 4%; error 4.24
+```
