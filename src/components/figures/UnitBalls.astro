@@ -1,0 +1,37 @@
+---
+// The unit "circles" of three norms in two dimensions: every point at
+// distance 1 from the origin under L1 (a diamond), L2 (a circle) and L∞ (a
+// square). Exact.
+import { RUN_COLORS } from '../../lib/palette';
+
+const S = 90;
+const cx = 300, cy = 120;
+const pts = (p: number) => Array.from({ length: 721 }, (_, k) => {
+  const t = (k / 720) * 2 * Math.PI;
+  const x = Math.cos(t), y = Math.sin(t);
+  const n = p === Infinity ? Math.max(Math.abs(x), Math.abs(y)) : (Math.abs(x) ** p + Math.abs(y) ** p) ** (1 / p);
+  return [cx + (S * x) / n, cy - (S * y) / n];
+});
+const path = (p: number) => pts(p).map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ') + 'Z';
+const balls = [
+  { p: 1, label: 'L1: |u₁| + |u₂| = 1', color: RUN_COLORS[2] },
+  { p: 2, label: 'L2: √(u₁² + u₂²) = 1', color: RUN_COLORS[0] },
+  { p: Infinity, label: 'L∞: max(|u₁|, |u₂|) = 1', color: RUN_COLORS[1] },
+];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 240" width="100%" role="img" aria-label="A diamond inside a circle inside a square, the unit balls of the L1, L2 and max norms">
+    <line x1={cx - 120} x2={cx + 120} y1={cy} y2={cy} class="fig-grid" />
+    <line x1={cx} x2={cx} y1={cy - 115} y2={cy + 115} class="fig-grid" />
+    {balls.map((b) => <path d={path(b.p)} fill="none" stroke={b.color} stroke-width="2.4" />)}
+    {balls.map((b, i) => (
+      <g>
+        <rect x="430" y={70 + i * 26} width="12" height="12" fill={b.color} />
+        <text x="448" y={80 + i * 26} class="fig-tick">{b.label}</text>
+      </g>
+    ))}
+    <text x={cx + S + 4} y={cy + 14} class="fig-tick">1</text>
+    <text x={cx + 4} y={cy - S - 4} class="fig-tick">1</text>
+  </svg>
+</div>

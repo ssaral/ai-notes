@@ -3,7 +3,7 @@ id: norms
 title: Vector and matrix norms
 summary: Ways to measure the size of a vector or matrix, used for distances, regularization and clipping.
 region: math-toolkit
-status: stub
+status: draft
 requires: [vectors-and-matrices]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,97 @@ alternative_to: []
 tension: []
 threads: [normalization]
 aliases: []
-sources: []
+sources: [goodfellow-2016, mml-book-2020]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import UnitBalls from '@/components/figures/UnitBalls.astro';
+
+## Why it exists
+
+Training keeps asking "how big is this?" How far is the prediction from the target, how large are the weights, how long is the gradient, is this activation vector growing out of control? A norm is a rule that turns a vector or matrix into a single non-negative size. Different rules measure size differently, and the choice matters: penalizing one norm of the weights makes them small and spread out, another makes many of them exactly zero.
+
+## Plain-words intuition
+
+Measuring a trip across a city. As the crow flies is the straight-line distance (L2). Walking along a street grid, you add up the blocks east and the blocks north (L1). If all that matters is the longest single leg of the journey, you take the biggest of the two (L∞). Same trip, three honest answers.
+
+Where the analogy breaks: a trip has two or three directions; a model's vectors have thousands. In high dimensions the three norms of the same vector can differ by large factors, and the right one depends on what the size is being used for.
+
+## Picture
+
+<Figure kind="computed" caption="All the points at distance 1 from the origin, in two dimensions, under three norms: a diamond for L1, a circle for L2, a square for L∞. The corners of the L1 diamond sit on the axes, where one coordinate is exactly zero, which is why an L1 penalty tends to produce exact zeros.">
+  <UnitBalls />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tb{\|\mathbf{u}\|_p} = \Big(\sum_{i=1}^{n} |u_i|^p\Big)^{1/p}, \qquad \|\mathbf{u}\|_\infty = \max_i |u_i|"
+  read="raise the size of each entry to the power p, add them up, and take the p-th root; as p grows the largest entry dominates, giving the max norm."
+  terms={[
+    { tex: '\\|\\mathbf{u}\\|_p', symbol: '‖·‖_p', meaning: 'the Lp norm; p = 1 adds absolute values, p = 2 is the usual Euclidean length' },
+    { tex: '\\mathbf{u}', symbol: 'u_vec', meaning: 'the vector being measured' },
+  ]}
+/>
+
+Any norm is zero only for the zero vector, scales with the vector ($\|\alpha\mathbf{u}\| = |\alpha|\,\|\mathbf{u}\|$) and obeys the triangle inequality (Goodfellow et al., 2016, chapter 2). For matrices, the Frobenius norm $\|A\|_F$ is the L2 norm of all entries in one list; the spectral norm is the largest factor by which $A$ can stretch a unit vector, its largest singular value (<C id="svd" />).
+
+**Worked example.** In the code below, $(3, −4, 0, 1)$ has L1 norm 8, L2 norm 5.099 and L∞ norm 4. A 2 × 2 matrix has Frobenius norm 3.162 and spectral norm 2.236. Two gradient tensors together have a global L2 norm of 2.345, the number gradient clipping compares with its threshold. Starting from (1.0, 0.1) and removing 0.1 from either entry lowers the L1 norm by the same 0.10, but lowers the squared L2 norm by only 0.01 when the small entry is zeroed against 0.19 when the big one shrinks: L2 barely cares about small entries, L1 rewards zeroing them just as much.
+
+## What it does in training
+
+- **Losses are norms of errors.** Mean squared error is a squared L2 norm, mean absolute error an L1 norm (<C id="mse-loss" />, <C id="mae-loss" />).
+- **Regularizers are norms of weights.** An L2 penalty (weight decay) keeps weights small and spread out; an L1 penalty pushes many of them to exactly zero (<C id="l2-regularization" />, <C id="l1-regularization" />, <C id="weight-decay" />).
+- **Clipping uses the global L2 norm.** The gradient is rescaled when its length over all parameters exceeds a threshold (<C id="gradient-clipping" />).
+- **Normalization layers divide by a norm.** RMSNorm divides each token's vector by its root mean square, an L2 norm scaled by $1/\sqrt{d}$ (<C id="rmsnorm" />, <C id="layer-normalization" />).
+
+## Check yourself
+
+<details>
+<summary>What are the L1, L2 and L∞ norms of (1, 1, 1, 1)?</summary>
+
+4, 2 and 1. For a vector of n equal entries of size 1, they are n, √n and 1.
+</details>
+
+<details>
+<summary>Why is the squared L2 norm, not the L2 norm itself, the usual weight penalty?</summary>
+
+Its derivative is simply 2w, entry by entry, so its gradient is cheap and smooth everywhere; the L2 norm itself has a derivative that depends on the whole vector and is undefined at zero.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+u = np.array([3.0, -4.0, 0.0, 1.0])
+for p in (1, 2, np.inf):
+    print(f'L{p} norm:', round(np.linalg.norm(u, ord=p), 3))
+
+# The Frobenius norm of a matrix is the L2 norm of all its entries in one list
+W = np.array([[1.0, 2.0], [2.0, -1.0]])
+print('Frobenius:', round(np.linalg.norm(W), 3), '= L2 of the flattened entries:', round(np.linalg.norm(W.ravel()), 3))
+print('spectral (largest stretch of any unit vector):', round(np.linalg.norm(W, 2), 3))
+
+# Gradient clipping uses one global L2 norm over every parameter tensor
+grads = [np.full((2, 3), 0.5), np.full(4, -1.0)]
+global_norm = np.sqrt(sum(np.sum(g ** 2) for g in grads))
+print('global gradient norm:', round(global_norm, 3))
+
+# Why L1 favours exact zeros: start from (1.0, 0.1) and remove 0.1 from one entry
+a = np.array([1.0, 0.1])
+small_to_zero, big_shrunk = np.array([1.0, 0.0]), np.array([0.9, 0.1])
+for name, v in (('zero the small entry', small_to_zero), ('shrink the big entry', big_shrunk)):
+    print(f'{name}: L1 falls by {np.abs(a).sum() - np.abs(v).sum():.2f}, squared L2 by {(a ** 2).sum() - (v ** 2).sum():.2f}')
+# L1 norm: 8.0
+# L2 norm: 5.099
+# Linf norm: 4.0
+# Frobenius: 3.162 = L2 of the flattened entries: 3.162
+# spectral (largest stretch of any unit vector): 2.236
+# global gradient norm: 2.345
+# zero the small entry: L1 falls by 0.10, squared L2 by 0.01
+# shrink the big entry: L1 falls by 0.10, squared L2 by 0.19
+```
