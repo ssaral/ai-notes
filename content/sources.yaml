@@ -591,7 +591,7 @@
   year: 2025
   venue: Nature 645, 633–638 (2025)
   url: https://arxiv.org/abs/2501.12948v2
-  note: R1-Zero trained with GRPO and rule-based accuracy and format rewards straight from the base model (AIME 2024 pass@1 15.6% to 77.9%); R1 adds cold-start SFT, rejection sampling and a second RL stage; distilled models beat RL on small bases.
+  note: R1-Zero trained with GRPO and rule-based accuracy and format rewards straight from the base model (AIME 2024 pass@1 15.6% to 77.9%); R1 adds cold-start SFT, rejection sampling and a second RL stage; distilled models beat RL on small bases. Supplementary D.1 reports that greedy decoding of long-output reasoning models gives higher repetition rates and variability across checkpoints, so evaluation samples at temperature 0.6, top-p 0.95.
 - id: liu-2025-drgrpo
   title: "Understanding R1-Zero-Like Training: A Critical Perspective"
   authors: Zichen Liu et al.
@@ -654,12 +654,18 @@
   venue: ICLR 2024 (arXiv 2023)
   url: https://arxiv.org/abs/2306.13649
   note: "Generalized knowledge distillation: the student generates its own sequences and the teacher scores them, fixing the mismatch between training and inference inputs."
+- id: nvidia-hopper-arch
+  title: NVIDIA Hopper Architecture
+  authors: NVIDIA
+  year: 2022
+  url: https://www.nvidia.com/en-gb/technologies/hopper-architecture/
+  note: Fourth-generation NVLink gives 900 GB/s bidirectional per GPU, over 7 times the bandwidth of PCIe Gen5.
 - id: nvidia-h100
   title: NVIDIA H100 Tensor Core GPU (product specifications)
   authors: NVIDIA
   year: 2022
   url: https://www.nvidia.com/en-us/data-center/h100/
-  note: "H100 SXM: 989 TFLOP/s dense BF16 (1,979 with sparsity), 80 GB HBM3 at 3.35 TB/s, NVLink 900 GB/s."
+  note: "H100 SXM: 989 TFLOP/s dense BF16 (1,979 with sparsity), 1,979 dense FP8 (3,958 with sparsity), 80 GB HBM3 at 3.35 TB/s, NVLink 900 GB/s."
 - id: nvidia-a100
   title: NVIDIA A100 Tensor Core GPU (product specifications)
   authors: NVIDIA
@@ -764,6 +770,12 @@
   year: 2024
   url: https://arxiv.org/abs/2412.19437
   note: 671B-parameter MoE (37B active) trained on 14.8T tokens in 2.788M H800 GPU hours; FP8 GEMMs with 1×128 activation tiles and 128×128 weight blocks, loss within 0.25% of BF16; 64-way expert parallelism, 16-way pipeline, ZeRO-1, no tensor parallelism.
+- id: yang-hu-2021
+  title: Feature Learning in Infinite-Width Neural Networks
+  authors: Greg Yang, Edward J. Hu
+  year: 2021
+  url: https://arxiv.org/abs/2011.14522
+  note: ICML 2021. Proposes modifications to the standard parametrization that allow feature learning in the infinite-width limit (the maximal update parametrization, μP, named in the body), within a space generalizing standard, NTK and mean-field parametrizations; derived for gradient descent.
 - id: yang-2022-mup
   title: "Tensor Programs V: Tuning Large Neural Networks via Zero-Shot Hyperparameter Transfer"
   authors: Greg Yang et al.
@@ -782,7 +794,20 @@
   year: 2020
   venue: ICLR 2020 (arXiv 2019)
   url: https://arxiv.org/abs/1904.09751
-  note: Maximizing likelihood when decoding gives bland, repetitive text; beam search gets stuck in repetition loops, and human text is much less probable token by token. Nucleus (top-p) sampling keeps the smallest set of tokens with cumulative probability at least p (0.95 in the main comparison).
+  note: Maximizing likelihood when decoding gives bland, repetitive text; beam search gets stuck in repetition loops, and human text is much less probable token by token. Table 1 (GPT-2 Large, WebText, 5,000 passages per method) — perplexity human 12.38, greedy 1.50, beam b=16 1.48, pure sampling 22.73, nucleus p=0.95 13.13; repetition human 0.28%, greedy 73.66%, beam 28.94%, pure sampling 0.22%, nucleus 0.36%. Nucleus (top-p) sampling keeps the smallest set of tokens with cumulative probability at least p (0.95 in the main comparison).
+- id: stahlberg-byrne-2019
+  title: "On NMT Search Errors and Model Errors: Cat Got Your Tongue?"
+  authors: Felix Stahlberg, Bill Byrne
+  year: 2019
+  venue: EMNLP-IJCNLP 2019
+  url: https://arxiv.org/abs/1908.10090
+  note: Exact search shows that for more than 50% of sentences the translation model assigns its global best score to the empty translation; beam search fails to find these global best scores in most cases, even with a beam of 100.
+- id: welleck-2019-unlikelihood
+  title: Neural Text Generation with Unlikelihood Training
+  authors: Sean Welleck, Ilia Kulikov, Stephen Roller, Emily Dinan, Kyunghyun Cho, Jason Weston
+  year: 2019
+  url: https://arxiv.org/abs/1908.04319
+  note: Argues the likelihood objective itself is at fault for dull, repetitive generations, since it gives too much probability to repeats and frequent words; unlikelihood training reduces repetition at similar perplexity.
 - id: fan-2018
   title: Hierarchical Neural Story Generation
   authors: Angela Fan, Mike Lewis, Yann Dauphin
@@ -1189,6 +1214,12 @@
   year: 2025
   url: https://docs.pytorch.org/docs/2.15/generated/torch.optim.Adam.html
   note: weight_decay (default 0) is added to the gradient before the moment estimates, an L2 penalty; decoupled_weight_decay (default False) makes it behave like AdamW.
+- id: pytorch-sdpa-docs
+  title: torch.nn.functional.scaled_dot_product_attention (PyTorch 2.16 documentation)
+  authors: PyTorch contributors
+  year: 2025
+  url: https://docs.pytorch.org/docs/2.16/generated/torch.nn.functional.scaled_dot_product_attention.html
+  note: Lists FlashAttention-2, memory-efficient attention and a C++ implementation; all are enabled by default and the function tries to select the most optimal one for the inputs; sdpa_kernel() restricts the choice.
 - id: pytorch-adamw-docs
   title: torch.optim.AdamW (PyTorch 2.16 documentation)
   authors: PyTorch contributors

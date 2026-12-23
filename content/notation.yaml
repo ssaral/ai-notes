@@ -432,6 +432,11 @@
   meaning: the number of micro-batches a batch is split into, for pipelining or gradient accumulation
   shape: integer
   introduced_in: gradient-accumulation
+- symbol: n_seg
+  latex: n_{\text{seg}}
+  meaning: the number of segments a network is cut into for activation checkpointing
+  shape: integer
+  introduced_in: activation-checkpointing
 - symbol: n_layers
   latex: n_{\text{layers}}
   meaning: the number of layers in the network
