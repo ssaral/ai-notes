@@ -45,14 +45,15 @@ Where the analogy breaks: the network's "board" is a vector space, and features 
 The toy model compresses n_feat features into d < n_feat dimensions and tries to recover them:
 
 <Eq
-  tex="\hat{x} = \mathrm{ReLU}\big(\ta{W}^{\top} \ta{W} \tb{x} + \tc{b}\big), \qquad \text{loss} = \sum_{i=1}^{\td{n_{\text{feat}}}} I_i\, (\tb{x}_i - \hat{x}_i)^2, \qquad \tb{x}_i \neq 0 \text{ with probability } \te{p_{\text{on}}}"
-  read="W squeezes the features into d dimensions and its transpose reads them back out; the ReLU and bias let the model clip away small interference. Each feature's error is weighted by its importance I_i."
+  tex="\hat{x} = \mathrm{ReLU}\big(\ta{W}^{\top} \ta{W} \tb{x} + \tc{b}\big), \qquad \text{loss} = \sum_{i=1}^{\td{n_{\text{feat}}}} \tf{\iota_i}\, (\tb{x}_i - \hat{x}_i)^2, \qquad \tb{x}_i \neq 0 \text{ with probability } \te{p_{\text{on}}}"
+  read="W squeezes the features into d dimensions and its transpose reads them back out; the ReLU and bias let the model clip away small interference. Each feature's error is weighted by its importance ι_i. An active feature takes a value drawn uniformly from [0, 1]."
   terms={[
     { tex: 'W', symbol: 'W', meaning: 'd × n_feat: column i is feature i\'s direction in the hidden space' },
     { tex: 'x', symbol: 'x', meaning: 'the feature values, mostly zero' },
     { tex: 'b', symbol: 'b', meaning: 'a bias per feature' },
     { tex: 'n_{\\text{feat}}', symbol: 'n_feat, p_on', meaning: 'number of features' },
     { tex: 'p_{\\text{on}}', symbol: 'n_feat, p_on', meaning: 'how often each feature is active' },
+    { tex: '\\iota_i', symbol: 'ι_i', meaning: 'importance of feature i (Elhage et al. write I_i)' },
   ]}
 />
 
@@ -64,7 +65,7 @@ Without the ReLU the best the model can do is principal components: keep d featu
 
 <WidgetFrame
   question="When does a network start packing extra features into the same dimensions?"
-  tryThis="Start with 'always': two orthogonal features. Step to 30%: more features appear at angles. At 3%: all five share the plane as a pentagon. The model is retrained each time, in your browser."
+  tryThis="Start with 'always': two orthogonal features. Step to 30%: four features fit, as two pairs pointing in opposite directions. At 3%: all five share the plane as a pentagon. The model is retrained each time, in your browser."
   fidelity="real"
 >
   <SuperpositionToy client:visible />
@@ -73,11 +74,11 @@ Without the ReLU the best the model can do is principal components: keep d featu
 - **Explaining polysemantic neurons.** If features are stored as directions that are not aligned with neurons, every neuron mixes several features, which is what interpretability researchers keep finding.
 - **Choosing the unit of analysis.** Superposition is the motivation for sparse autoencoders, which try to recover the many sparse features from the few dense dimensions (<C id="sparse-autoencoders" />). Bricken et al. (2023) found the features they recovered far more interpretable than the neurons of the same layer.
 - **A link to robustness.** Elhage et al. (2022) report evidence connecting superposition to adversarial examples: if many features share directions, small input changes aimed at one feature can move others.
-- **Geometry.** In the toy models, features arrange themselves into regular shapes such as pentagons and tetrahedra, with a phase change between storing a feature and not storing it.
+- **Geometry.** In the toy models, features arrange themselves into regular shapes such as pentagons and tetrahedra, with sharp phase changes between dropping a feature, superposing it and giving it its own dimension.
 
 <Deeper title="Why real models probably use it">
 
-Language models must track far more distinct concepts than their width: a 4,096-wide residual stream versus the vast number of names, facts, syntactic roles and topics a model handles. Most of these are rare in any given context, which is exactly the regime in which the toy model chooses superposition. The toy model is a demonstration of a possibility, not a proof about large models; sparse autoencoder results are the main evidence that large models do it too.
+Language models must track far more distinct concepts than their width: a 7B-class model's 4,096-wide residual stream versus the vast number of names, facts, syntactic roles and topics a model handles. Most of these are rare in any given context, which is exactly the regime in which the toy model chooses superposition. The toy model is a demonstration of a possibility, not a proof about large models; sparse autoencoder results are the main evidence that large models do it too.
 
 </Deeper>
 

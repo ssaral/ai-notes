@@ -57,7 +57,7 @@ export default function SuperpositionToy() {
       </div>
       <p className="opt-note">
         <strong>{kept}</strong> of 5 features get a direction in 2 dimensions.{' '}
-        {kept > 2 ? 'They share the plane at angles, so they interfere slightly; sparsity makes that interference rare.' : 'Two orthogonal directions for the two most important features; the rest are dropped.'}
+        {kept > 2 ? 'They share the plane, so they interfere; features pointing in opposite directions interfere only negatively, which the ReLU and bias clip, and sparsity makes the rest rare.' : 'Two orthogonal directions for the two most important features; the rest are dropped.'}
       </p>
       <p className="opt-about">Trained here, in your browser: x̂ = ReLU(WᵀWx + b) with W of size 2 × 5, loss weighted by importance 0.85^i, Adam, 2,500 steps.</p>
     </div>

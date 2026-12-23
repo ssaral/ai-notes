@@ -13,7 +13,7 @@ generalizes: []
 alternative_to: [probing]
 tension: []
 threads: []
-aliases: [sae, saes, dictionary-learning, transcoders, feature-steering, monosemanticity]
+aliases: [sae, saes, dictionary-learning, feature-steering, monosemanticity]
 sources: [bricken-2023-monosemanticity, templeton-2024-scaling, gao-2024-sae]
 last_reviewed: 2026-12-18
 ---
@@ -26,7 +26,7 @@ import SaeRecovery from '@/components/figures/SaeRecovery.astro';
 
 ## Why it exists
 
-If a model stores many sparse features as overlapping directions, its neurons are the wrong unit to read (<C id="superposition" />). A sparse autoencoder looks for the right units: it learns a dictionary of directions, many more than the activation has dimensions, such that every activation is well approximated by a few of them. Each dictionary direction is a candidate feature. Bricken et al. (2023) trained them on a one-layer transformer's 512-neuron MLP layer with dictionaries from 512 to 131,072 features; on their rubric the median neuron scored 0 and the median feature 12.
+If a model stores many sparse features as overlapping directions, its neurons are the wrong unit to read (<C id="superposition" />). A sparse autoencoder looks for the right units: it learns a dictionary of directions, many more than the activation has dimensions, such that every activation is well approximated by a few of them. Each dictionary direction is a candidate feature. Bricken et al. (2023) trained them on a one-layer transformer's 512-neuron MLP layer with dictionaries from 512 to 131,072 features; on their interpretability rubric, where above 8 counts as quite interpretable, the median neuron interval scored 0 and the median feature interval 12.
 
 ## Plain-words intuition
 
@@ -36,19 +36,19 @@ Where the analogy breaks: nobody gives the autoencoder a list of speakers. It de
 
 ## Picture
 
-<Figure caption="A sparse autoencoder with 10 latents trained on 2-D activations holding 5 superposed sparse features (grey dots). Its learned directions (blue) land on the true directions (dashed), though some features get split across two latents and the fit is not exact." kind="synthetic">
+<Figure caption="A sparse autoencoder with 10 latents trained on 2-D activations holding 5 superposed sparse features (grey dots). Its live learned directions (blue) point close to the true directions (dashed), though some features get split across two latents and the fit is not exact; three latents are dead, never firing, so their directions are untrained." kind="synthetic">
   <SaeRecovery />
 </Figure>
 
 ## The equation, decoded
 
 <Eq
-  tex="\ta{f} = \mathrm{ReLU}\big(\tb{W}_{\text{enc}}\, \tc{h_\ell} + \td{b}_{\text{enc}}\big), \qquad \ta{\hat{x}} = \tb{W}_{\text{dec}}\, \ta{f}, \qquad \text{loss} = \lVert \tc{h_\ell} - \ta{\hat{x}} \rVert^2 + \te{\lambda_{\text{sp}}} \lVert \ta{f} \rVert_1"
-  read="encode an activation into many non-negative feature strengths, decode it back as a sum of dictionary directions, and pay both for reconstruction error and for every unit of feature activity, which pushes most features to zero."
+  tex="\ta{f} = \mathrm{ReLU}\big(\tb{W}_{\text{enc}}\, \tc{h_\ell} + \td{b}_{\text{enc}}\big), \qquad \hat{x} = \tb{W}_{\text{dec}}\, \ta{f}, \qquad \text{loss} = \lVert \tc{h_\ell} - \hat{x} \rVert^2 + \te{\lambda_{\text{sp}}} \lVert \ta{f} \rVert_1"
+  read="encode an activation into many non-negative feature strengths, decode it back as a sum of dictionary directions (x̂ is the reconstruction; each decoder column is kept at unit length, or the penalty could be dodged by shrinking f and growing the decoder), and pay both for reconstruction error and for every unit of feature activity, which pushes most features to zero."
   terms={[
-    { tex: 'f', symbol: 'f, x̂', meaning: 'feature activations: many entries, mostly zero' },
+    { tex: 'f', symbol: 'f, x̂', meaning: 'feature activations: many entries, mostly zero (x̂, uncoloured, is the reconstruction of h_ℓ)' },
     { tex: 'W', symbol: 'W', meaning: 'encoder and decoder matrices; the decoder\'s columns are the dictionary' },
-    { tex: 'h_\\ell', symbol: 'h_ℓ', meaning: 'a model activation, such as the residual stream at layer ℓ' },
+    { tex: 'h_\\ell', symbol: 'h_ℓ', meaning: 'a model activation, here the residual stream at layer ℓ (Bricken et al. used MLP activations)' },
     { tex: 'b', symbol: 'b', meaning: 'encoder bias' },
     { tex: '\\lambda_{\\text{sp}}', symbol: 'λ_sp', meaning: 'how strongly sparsity is rewarded' },
   ]}
@@ -56,7 +56,7 @@ Where the analogy breaks: nobody gives the autoencoder a list of speakers. It de
 
 The L1 penalty is the same sparsity trick as in lasso regression (<C id="l1-regularization" />). Gao et al. (2024) instead keep exactly the k largest activations (a k-sparse or TopK autoencoder), which sets sparsity directly and simplifies tuning.
 
-**Worked example.** In the code below, 4,000 two-dimensional activations hold 5 superposed features. An autoencoder with 10 latents recovers every true direction with a cosine of 0.94 or more, uses 1.13 active latents per activation on average, and its reconstruction error is 0.3% of the activations’ squared size.
+**Worked example.** In the code below, 4,000 two-dimensional activations hold 5 superposed features. An autoencoder with 10 latents ends with only 5 that ever fire; four of them match a true direction with a cosine of 0.95 or more, while the fifth sits between two features (cosine 0.82 with the closer one). It uses 1.13 active latents per activation on average, and its reconstruction error is 0.3% of the activations’ squared size.
 
 ## What it is used for
 
@@ -82,7 +82,7 @@ Because the point is to undo superposition: if the model stores more features th
 <details>
 <summary>What goes wrong if the sparsity penalty is set very high?</summary>
 
-The autoencoder prefers to switch features off rather than reconstruct the activation: reconstruction error rises, many latents die, and the features that survive merge several real features into one.
+The autoencoder prefers to switch features off rather than reconstruct the activation: reconstruction error rises, many latents die, and the activations that survive are shrunk toward zero, which Gao et al. (2024) cite as one reason to prefer TopK.
 </details>
 
 ## Minimal code
@@ -115,7 +115,8 @@ for t in range(1, 5001):
 
 W_enc, b_enc, W_dec = params
 f_all = np.maximum(x @ W_enc + b_enc, 0)
-print(np.round((true_dirs @ W_dec.T).max(1), 3))                         # [1. 0.954 0.94 0.994 0.99]
+live = (f_all > 0).any(0)                                                # latents that ever fire
+print(live.sum(), np.round((true_dirs @ W_dec[live].T).max(1), 3))       # 5 [1. 0.954 0.822 0.994 0.959]
 print(round(float((f_all > 0).sum(1).mean()), 2), round(float(np.sum((f_all @ W_dec - x) ** 2) / np.sum(x**2)), 3))   # 1.13 0.003
 ```
 
