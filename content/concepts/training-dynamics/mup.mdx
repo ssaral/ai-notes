@@ -14,7 +14,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [mu-p, maximal-update-parametrization, mutransfer, hyperparameter-transfer]
-sources: [yang-2022-mup]
+sources: [yang-2022-mup, yang-hu-2021]
 last_reviewed: 2026-12-17
 ---
 
@@ -26,13 +26,13 @@ import MupUpdateSize from '@/components/figures/MupUpdateSize.astro';
 
 ## Why it exists
 
-Hyperparameters such as the learning rate are found by trying many values, which is affordable for a small model and not for a large one (<C id="hyperparameter-search" />). It would be convenient to tune a small model and reuse its settings, but in the standard parametrization the best learning rate shifts as the model gets wider: what was optimal at width 256 can make a width-8,192 model diverge. Yang et al. (2022) derived how initialization and per-layer learning rates should scale with width so that every layer's updates stay the same size relative to its activations. In this maximal update parametrization (μP), the best hyperparameters stay put as width grows, and can be tuned once on a small proxy.
+Hyperparameters such as the learning rate are found by trying many values, which is affordable for a small model and not for a large one (<C id="hyperparameter-search" />). It would be convenient to tune a small model and reuse its settings, but in the standard parametrization the best learning rate shifts as the model gets wider: what was optimal at width 256 can make a width-8,192 model diverge. Yang and Hu (2021) derived, for gradient descent, how initialization and per-layer learning rates should scale with width so that every layer's updates stay the same size relative to its activations. In this maximal update parametrization (μP), the best hyperparameters stay put as width grows. Yang et al. (2022) extended it to Adam and showed the tuned values can be found once on a small proxy and transferred.
 
 ## Plain-words intuition
 
 Adjusting a recipe from 4 servings to 400. If you multiply every ingredient by 100 the cooking still goes wrong: the oven time, the heat and the salt do not scale the same way. μP is the conversion table that says how each setting must change with size so the dish comes out the same.
 
-Where the analogy breaks: μP only covers width. Depth, batch size, training length and data still change the best settings and need their own rules or tuning.
+Where the analogy breaks: μP's theory covers width only. Yang et al. (2022) found the tuned values also carried over across depth (pre-LN Transformers only), batch size, sequence length and training time in their experiments, with small shifts; those dimensions have no such derivation behind them.
 
 ## Picture
 
@@ -44,7 +44,7 @@ Where the analogy breaks: μP only covers width. Depth, batch size, training len
 
 <Eq
   tex="\eta_{\text{hidden}}(\ta{d}) = \tb{\eta_{\text{base}}} \cdot \frac{\tc{d_{\text{base}}}}{\ta{d}}, \qquad \operatorname{Var}(W_{\text{hidden}}) \propto \frac{1}{\ta{d}}"
-  read="for Adam, scale the learning rate of each hidden weight matrix down in proportion to its width, relative to the small model it was tuned on; initialize with variance one over the fan-in."
+  read="for Adam, scale the learning rate of each hidden weight matrix down in proportion to its width, relative to the small model it was tuned on; initialize with variance one over the fan-in (unchanged from the standard parametrization)."
   terms={[
     { tex: 'd', symbol: 'd', meaning: 'the width (fan-in) of the layer in the large model' },
     { tex: '\\eta_{\\text{base}}', symbol: 'η', meaning: 'the learning rate tuned on the small proxy model' },
@@ -52,13 +52,13 @@ Where the analogy breaks: μP only covers width. Depth, batch size, training len
   ]}
 />
 
-The full μP rules for Adam also treat the input and output layers differently: input weights and biases keep a constant learning rate, and the output layer is multiplied by 1/width (or initialized with variance 1/fan-in²); attention uses 1/d instead of 1/√d (Yang et al., 2022).
+The full μP rules for Adam also treat the input and output layers differently: input weights and biases keep a constant learning rate, and the output layer gets a 1/width multiplier with a constant learning rate, or equivalently variance 1/fan-in² at initialization together with a 1/width Adam learning rate; attention logits are divided by d_k instead of √d_k (Yang et al., 2022).
 
-**Worked example.** Adam's first step moves each weight by about ±η, so a layer's output moves by about η times the sum of its input's magnitudes: in proportion to the width. In the code, with the same learning rate the relative change is 0.21, 0.84 and 3.23 at widths 256, 1,024 and 4,096; with μP's learning rate it is 0.20 at every width.
+**Worked example.** Adam's first step moves each weight by about ±η, so a layer's output moves by about η times the sum of its input's magnitudes: in proportion to the width. In the code, with the same learning rate the relative change is 0.21, 0.84 and 3.23 at widths 256, 1,024 and 4,096; with μP's learning rate it is about 0.2 at every width.
 
 <Deeper title="μTransfer in practice">
 
-Yang et al. (2022) tuned a 40M-parameter proxy and transferred its hyperparameters to a 6.7B GPT-3-style model, outperforming the published GPT-3 6.7B numbers for about 7% of the pretraining cost; from 13M to BERT-large, the transferred settings beat the published BERT-large results for the cost of one pretraining run. μP covers width; depth needs further rules, and batch size and training duration still shift the best learning rate (<C id="lr-batch-scaling" />).
+Yang et al. (2022) tuned a 40M-parameter proxy and transferred its hyperparameters to a 6.7B GPT-3-style model, outperforming the published GPT-3 6.7B numbers with a hyperparameter search that cost about 7% of one pretraining run; from 13M to BERT-large, the transferred settings beat the published BERT-large results for the cost of one pretraining run. μP's derivation covers width; transfer across depth, batch size and training length was found empirically, and how far it holds is still studied (<C id="lr-batch-scaling" />).
 
 </Deeper>
 
@@ -72,7 +72,7 @@ Yang et al. (2022) tuned a 40M-parameter proxy and transferred its hyperparamete
 ## Check yourself
 
 <details>
-<summary>Under the standard parametrization, why does the best learning rate fall as width grows?</summary>
+<summary>Under the standard parametrization with Adam, why does the best learning rate fall as width grows?</summary>
 
 Each step's change to a layer's output adds up contributions from every input, so it grows with width at a fixed learning rate. A wider model therefore needs a smaller learning rate to make the same-sized change, and the optimum moves.
 </details>
