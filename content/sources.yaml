@@ -501,6 +501,55 @@
   year: 2024
   url: https://github.com/nltk/nltk_data
   note: Source of the bundled corpora — gutenberg holds Project Gutenberg texts with headers removed (here Lewis Carroll's Alice's Adventures in Wonderland, 1865, public domain); udhr holds the Universal Declaration of Human Rights in over 300 languages (here Article 1 in 16).
+- id: anthropic-2025-tracing
+  title: Tracing the thoughts of a large language model
+  authors: Anthropic
+  year: 2025
+  url: https://www.anthropic.com/research/tracing-thoughts-language-model
+  note: 27 March 2025. Interpretability evidence that Claude plans ahead when writing rhyming poetry, choosing candidate rhyme words (such as "rabbit" for "grab it") before writing the line that ends on one.
+- id: he-2025-nondeterminism
+  title: Defeating Nondeterminism in LLM Inference
+  authors: Horace He, Thinking Machines Lab
+  year: 2025
+  url: https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/
+  note: 10 September 2025. Even at temperature 0, LLM APIs and self-hosted engines (vLLM, SGLang) are not deterministic in practice; the main cause is that kernels are not batch-invariant, and batch size varies with server load. 1,000 completions at temperature 0 gave 80 distinct outputs, and identical ones with batch-invariant kernels.
+- id: hf-how-to-generate
+  title: "How to generate text: using different decoding methods for language generation with Transformers"
+  authors: Patrick von Platen (Hugging Face)
+  year: 2020
+  url: https://huggingface.co/blog/how-to-generate
+  note: 1 March 2020 (edited July 2023). Its beam-search toy tree has greedy reach "The nice woman" at 0.5 × 0.4 = 0.2 and a beam of 2 find "The dog has" at 0.36.
+- id: tam-2024-format
+  title: "Let Me Speak Freely? A Study on the Impact of Format Restrictions on Performance of Large Language Models"
+  authors: Zhi Rui Tam, Cheng-Kuang Wu, Yi-Lin Tsai, Chieh-Yen Lin, Hung-yi Lee, Yun-Nung Chen
+  year: 2024
+  venue: EMNLP 2024 (Industry Track)
+  url: https://arxiv.org/abs/2408.02442
+  note: Reasoning ability declines significantly under format restrictions (format instructions, JSON mode and constrained generation), and stricter constraints generally degrade reasoning more.
+- id: wei-2023-icl-differently
+  title: Larger language models do in-context learning differently
+  authors: Jerry Wei, Jason Wei, Yi Tay, Dustin Tran, Albert Webson, Yifeng Lu, Xinyun Chen, Hanxiao Liu, Da Huang, Denny Zhou, Tengyu Ma
+  year: 2023
+  url: https://arxiv.org/abs/2303.03846
+  note: Small models ignore flipped in-context labels and rely on what they learned in pretraining; large models can follow the flipped labels, overriding those priors, an ability that emerges with scale.
+- id: arena-2026-rename
+  title: LMArena is now Arena
+  authors: Arena team
+  year: 2026
+  url: https://arena.ai/blog/lmarena-is-now-arena/
+  note: January 2026 announcement that LMArena (formerly Chatbot Arena) renamed itself Arena, at arena.ai.
+- id: syed-2023-attribution-patching
+  title: Attribution Patching Outperforms Automated Circuit Discovery
+  authors: Aaquib Syed, Can Rager, Arthur Conmy
+  year: 2023
+  url: https://arxiv.org/abs/2310.10348
+  note: Attribution patching applies a linear approximation to activation patching to estimate each component's importance, needing just two forward passes and a backward pass.
+- id: openai-2024-swebench-verified
+  title: Introducing SWE-bench Verified
+  authors: OpenAI
+  year: 2024
+  url: https://openai.com/index/introducing-swe-bench-verified/
+  note: A human-validated subset of 500 SWE-bench instances, released with the SWE-bench authors on 13 August 2024, in which annotators checked that problem statements are clear, tests are correct and tasks are solvable.
 - id: sennrich-2016
   title: Neural Machine Translation of Rare Words with Subword Units
   authors: Rico Sennrich, Barry Haddow, Alexandra Birch
@@ -1384,7 +1433,7 @@
   authors: Kevin Meng, David Bau, Alex Andonian, Yonatan Belinkov
   year: 2022
   url: https://arxiv.org/abs/2202.05262
-  note: A causal intervention (restoring clean activations in a corrupted run) locates factual recall in middle-layer feed-forward modules at the subject's tokens; ROME edits a fact with a rank-one weight change.
+  note: A causal intervention (restoring clean activations in a corrupted run) locates factual recall in middle-layer feed-forward modules at the last token of the subject (mainly GPT-2 XL); ROME edits a fact with a rank-one weight change.
 - id: snell-2024-test-time
   title: Scaling LLM Test-Time Compute Optimally can be More Effective than Scaling Model Parameters
   authors: Charlie Snell, Jaehoon Lee, Kelvin Xu, Aviral Kumar

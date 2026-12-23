@@ -79,7 +79,7 @@
   introduced_in: null
 - symbol: x
   latex: x
-  meaning: an input, or its vector of features
+  meaning: an input, or its vector of features; with a subscript t on a sequence page, x_t is the token at position t
   shape: vector, [number of input features] (often d)
   introduced_in: linear-regression
 - symbol: y
@@ -546,6 +546,11 @@
   latex: n_{\text{feat}}, p_{\text{on}}
   meaning: the number of features a toy model must represent, and the probability that any one of them is active
   shape: integer; scalar in [0, 1]
+  introduced_in: superposition
+- symbol: ι_i
+  latex: \iota_i
+  meaning: the importance of feature i in a toy model of superposition, the weight on its reconstruction error (Elhage et al. write I_i; renamed here because I is arithmetic intensity)
+  shape: scalar > 0
   introduced_in: superposition
 - symbol: f, x̂
   latex: f, \hat{x}
