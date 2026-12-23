@@ -159,7 +159,7 @@
   authors: Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Łukasz Kaiser, Illia Polosukhin
   year: 2017
   url: https://arxiv.org/abs/1706.03762
-  note: The transformer, trained with Adam and a linear-warmup, inverse-square-root learning-rate schedule. Section 3.2.1 — scores are divided by √d_k because, for large d_k, dot products grow large and push the softmax into regions with tiny gradients (footnote — with independent unit-variance components, q·k has variance d_k). The decoder masks later positions by setting their scores to −∞. Section 3.5 — sinusoidal encodings with wavelengths from 2π to 10000·2π, chosen in the hope that relative offsets are easy to learn and that they extrapolate; learned positions gave nearly identical results (Table 3, row E). FFN(x) = max(0, xW₁ + b₁)W₂ + b₂ with d_ff = 2,048 at d_model = 512; each sub-layer outputs LayerNorm(x + Sublayer(x)); self-attention costs O(n²·d) per layer (Table 1); the embeddings share weights with the pre-softmax layer, scaled by √d_model.
+  note: The transformer, trained with Adam and a linear-warmup, inverse-square-root learning-rate schedule. Section 3.2.1 — scores are divided by √d_k because, for large d_k, dot products grow large and push the softmax into regions with tiny gradients (footnote — with independent unit-variance components, q·k has variance d_k). The decoder masks later positions by setting their scores to −∞. Section 3.5 — sinusoidal encodings with wavelengths from 2π to 10000·2π, chosen in the hope that relative offsets are easy to learn and that they extrapolate; learned positions gave nearly identical results (Table 3, row E). FFN(x) = max(0, xW₁ + b₁)W₂ + b₂ with d_ff = 2,048 at d_model = 512; each sub-layer outputs LayerNorm(x + Sublayer(x)); self-attention costs O(n²·d) per layer (Table 1); the embeddings share weights with the pre-softmax layer, scaled by √d_model. Section 5.4 — label smoothing ε_ls = 0.1 hurts perplexity but improves accuracy and BLEU. Table 2 — the big model reaches 28.4 BLEU on English-German and 41.8 on English-French; it trained 3.5 days on 8 P100 GPUs (300K steps), the base model 12 hours (100K steps); encoder and decoder each have 6 layers; English-German uses a shared BPE vocabulary of about 37,000 tokens. Table 3 — base model, 8 heads, d_model 512, d_ff 2,048, d_k = d_v = 64, dropout 0.1, 65M parameters; big model, 16 heads, d_model 1,024, d_ff 4,096, dropout 0.3 (0.1 for English-French), 213M parameters. Section 5.3 — Adam with β₁ 0.9, β₂ 0.98, ε 10⁻⁹; lrate = d_model^−0.5 · min(step^−0.5, step · warmup^−1.5) with 4,000 warmup steps. Cross-attention takes queries from the previous decoder layer and keys and values from the encoder output; English-French uses 32,000 word pieces. Table 2 — the best earlier results on both tasks are ConvS2S's (a convolutional encoder-decoder; ensembles 26.36 and 41.29 BLEU); the Background section cites ByteNet and ConvS2S as earlier models that removed recurrence. Section 6.1 gives 41.0 for the big English-French model, the abstract and Table 2 41.8.
 - id: touvron-2023-llama
   title: "LLaMA: Open and Efficient Foundation Language Models"
   authors: Hugo Touvron et al.
@@ -226,7 +226,7 @@
   year: 2013
   venue: NeurIPS 2013
   url: https://arxiv.org/abs/1310.4546
-  note: Word2vec skip-gram with negative sampling; word vectors whose differences encode relations, such as Madrid − Spain + France ≈ Paris.
+  note: Word2vec skip-gram with negative sampling, a simpler alternative to the hierarchical softmax, with negatives drawn from the unigram distribution raised to the 3/4 power, and subsampling of frequent words, plus vectors for phrases; word vectors whose differences encode relations, such as Madrid − Spain + France ≈ Paris; the vectors ignore word order.
 - id: shannon-1951
   title: Prediction and Entropy of Printed English
   authors: Claude E. Shannon
@@ -261,14 +261,14 @@
   year: 2014
   venue: NeurIPS 2014
   url: https://arxiv.org/abs/1409.3215
-  note: Encoder-decoder LSTMs for translation, with the whole input compressed into one vector.
+  note: Encoder-decoder LSTMs for translation, with the whole input compressed into one vector of fixed dimensionality by a multilayered LSTM; 34.8 BLEU on WMT'14 English-French from an ensemble of five reversed deep LSTMs (a single one, 30.6) against 33.3 for a phrase-based system; only minor degradation on the longest sentences, 36.5 when reranking that system's 1,000 best hypotheses; reversing the order of the source words improved results markedly by creating short-term dependencies.
 - id: bahdanau-2014
   title: Neural Machine Translation by Jointly Learning to Align and Translate
   authors: Dzmitry Bahdanau, Kyunghyun Cho, Yoshua Bengio
   year: 2014
   venue: ICLR 2015
   url: https://arxiv.org/abs/1409.0473
-  note: Attention for translation; the decoder soft-searches the source sentence instead of relying on one fixed-length vector.
+  note: Attention for translation; the decoder soft-searches the source sentence instead of relying on one fixed-length vector; in Figure 2 the BLEU score of the basic encoder-decoder (RNNencdec) drops sharply as sentence length grows, while the attention model holds up.
 - id: muennighoff-2023-data-constrained
   title: Scaling Data-Constrained Language Models
   authors: Niklas Muennighoff, Alexander M. Rush, Boaz Barak, Teven Le Scao, Aleksandra Piktus, Nouamane Tazi, Sampo Pyysalo, Thomas Wolf, Colin Raffel
@@ -693,6 +693,127 @@
   year: 2016
   url: https://arxiv.org/abs/1603.05027
   note: With identity skip connections (and the activation moved out of the skip path), forward and backward signals propagate directly from any block to any other; ablations support it, and a pre-activation residual unit eases training.
+- id: pascanu-2013
+  title: On the difficulty of training Recurrent Neural Networks
+  authors: Razvan Pascanu, Tomas Mikolov, Yoshua Bengio
+  year: 2013
+  url: https://arxiv.org/abs/1211.5063
+  note: Analyses vanishing and exploding gradients in RNNs (following Bengio et al., 1994) from analytical, geometric and dynamical-systems views; proposes gradient norm clipping for exploding gradients (noting that Mikolov had used an element-wise version) and a soft constraint (a regularizer) for vanishing ones.
+- id: cho-2014-encdec
+  title: Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation
+  authors: Kyunghyun Cho, Bart van Merrienboer, Caglar Gulcehre, Dzmitry Bahdanau, Fethi Bougares, Holger Schwenk, Yoshua Bengio
+  year: 2014
+  venue: EMNLP 2014
+  url: https://arxiv.org/abs/1406.1078
+  note: An RNN encoder-decoder, one network encoding a sequence into a fixed-length vector and another decoding it, trained jointly. Section 2.3 introduces a gated hidden unit (later called the GRU) with a reset gate, which lets the state drop information that turns out irrelevant, and an update gate, which controls how much of the previous state carries over.
+- id: bengio-2015-scheduled-sampling
+  title: Scheduled Sampling for Sequence Prediction with Recurrent Neural Networks
+  authors: Samy Bengio, Oriol Vinyals, Navdeep Jaitly, Noam Shazeer
+  year: 2015
+  url: https://arxiv.org/abs/1506.03099
+  note: Training feeds the true previous token while inference feeds the model's own, a mismatch that can make errors accumulate; scheduled sampling gradually shifts training toward the model's own tokens, with significant gains on several tasks.
+- id: power-2022-grokking
+  title: "Grokking: Generalization Beyond Overfitting on Small Algorithmic Datasets"
+  authors: Alethea Power, Yuri Burda, Harri Edwards, Igor Babuschkin, Vedant Misra
+  year: 2022
+  url: https://arxiv.org/abs/2201.02177
+  note: On small algorithmic datasets (binary operations modulo 97), validation accuracy can jump from chance to near perfect long after training accuracy is perfect — in Figure 1's example (division mod 97, half the data for training), near-perfect training accuracy before 10³ steps and little sign of generalization until about 10⁵. Smaller training fractions need more optimization; weight decay has a very large effect on data efficiency, the largest of the interventions tried.
+- id: nanda-2023-progress
+  title: Progress measures for grokking via mechanistic interpretability
+  authors: Neel Nanda, Lawrence Chan, Tom Lieberum, Jess Smith, Jacob Steinhardt
+  year: 2023
+  url: https://arxiv.org/abs/2301.05217
+  note: A transformer trained on modular addition uses discrete Fourier transforms and trigonometric identities to turn addition into rotation around a circle; training has three continuous phases (memorization, circuit formation, cleanup), and grokking is the gradual amplification of the structured mechanism followed by removal of memorizing components. The main model — modulus 113, trained with AdamW (weight decay 1) on 30% of all pairs for 40,000 epochs — uses five key frequencies (k = 14, 35, 41, 42, 52) and generalizes after about 10,000 epochs.
+- id: liu-2022-omnigrok
+  title: "Omnigrok: Grokking Beyond Algorithmic Data"
+  authors: Ziming Liu, Eric J. Michaud, Max Tegmark
+  year: 2022
+  url: https://arxiv.org/abs/2210.01117
+  note: Explains grokking by a mismatch between training and test loss as functions of weight norm (L-shaped and U-shaped); accounts for the dependence on data size and weight decay, induces grokking on image, language and molecule tasks and removes it on algorithmic ones.
+- id: bergstra-bengio-2012
+  title: Random Search for Hyper-Parameter Optimization
+  authors: James Bergstra, Yoshua Bengio
+  year: 2012
+  venue: JMLR 13
+  url: https://jmlr.org/papers/v13/bergstra12a.html
+  note: Random trials are more efficient than a grid, empirically and in theory; most datasets depend on only a few hyperparameters, different ones for different datasets, so a grid wastes trials on the unimportant ones; random search should be the baseline for adaptive methods.
+- id: smith-2018-increase-batch
+  title: Don't Decay the Learning Rate, Increase the Batch Size
+  authors: Samuel L. Smith, Pieter-Jan Kindermans, Chris Ying, Quoc V. Le
+  year: 2017
+  url: https://arxiv.org/abs/1711.00489
+  note: Increasing the batch size during training usually gives the same learning curves as decaying the learning rate, after the same number of epochs but with fewer parameter updates; shown for SGD, momentum, Nesterov and Adam.
+- id: lin-2017-focal
+  title: Focal Loss for Dense Object Detection
+  authors: Tsung-Yi Lin, Priya Goyal, Ross Girshick, Kaiming He, Piotr Dollár
+  year: 2017
+  url: https://arxiv.org/abs/1708.02002
+  note: Extreme foreground-background imbalance holds back one-stage detectors; focal loss FL(p_t) = −(1 − p_t)^γ log(p_t) down-weights well-classified examples (with γ = 2, 100× lower loss at p_t = 0.9, 1,000× at p_t ≈ 0.968); the α-balanced form with γ = 2, α = 0.25 worked best; RetinaNet matched one-stage speed and beat two-stage accuracy.
+- id: muller-2019-label-smoothing
+  title: When Does Label Smoothing Help?
+  authors: Rafael Müller, Simon Kornblith, Geoffrey Hinton
+  year: 2019
+  url: https://arxiv.org/abs/1906.02629
+  note: Label smoothing (mixing hard targets with the uniform distribution) can improve generalization, learning speed and calibration, which helps beam search, but makes a teacher much worse for distillation, because it makes same-class representations cluster tightly and erases similarity information between classes.
+- id: oord-2018-cpc
+  title: Representation Learning with Contrastive Predictive Coding
+  authors: Aaron van den Oord, Yazhe Li, Oriol Vinyals
+  year: 2018
+  url: https://arxiv.org/abs/1807.03748
+  note: Contrastive Predictive Coding; the InfoNCE loss (Eq. 4) is the categorical cross-entropy of picking the one positive sample among N − 1 negatives, and minimizing it maximizes a lower bound on mutual information, I ≥ log N − L_N, tighter as N grows.
+- id: chen-2020-simclr
+  title: A Simple Framework for Contrastive Learning of Visual Representations
+  authors: Ting Chen, Simon Kornblith, Mohammad Norouzi, Geoffrey Hinton
+  year: 2020
+  url: https://arxiv.org/abs/2002.05709
+  note: SimCLR; composing data augmentations is critical, a learnable nonlinear projection head helps, and contrastive learning benefits from larger batches and longer training than supervised learning; a linear classifier on its features reaches 76.5% top-1 on ImageNet with a 4x wider ResNet-50 (69.3% with the standard one, Table 6); Table 5 — linear evaluation 64.4% at temperature 0.1 against 59.7% at 0.05, 60.7% at 0.5 and 58.0% at 1.
+- id: radford-2021-clip
+  title: Learning Transferable Visual Models From Natural Language Supervision
+  authors: Alec Radford, Jong Wook Kim, Chris Hallacy, et al.
+  year: 2021
+  url: https://arxiv.org/abs/2103.00020
+  note: CLIP; pre-trained to match images with their captions on 400 million image-text pairs from the internet; zero-shot transfer to over 30 vision datasets, matching the original ResNet-50's ImageNet accuracy without using its training examples.
+- id: girshick-2015-fast-rcnn
+  title: Fast R-CNN
+  authors: Ross Girshick
+  year: 2015
+  url: https://arxiv.org/abs/1504.08083
+  note: Eq. 3 — the smooth L1 loss, 0.5x² for |x| < 1 and |x| − 0.5 otherwise, a robust loss less sensitive to outliers than the L2 loss used before; with unbounded targets, L2 training can need careful learning-rate tuning to avoid exploding gradients.
+- id: levy-goldberg-2014
+  title: Neural Word Embedding as Implicit Matrix Factorization
+  authors: Omer Levy, Yoav Goldberg
+  year: 2014
+  venue: NeurIPS 2014
+  url: https://proceedings.neurips.cc/paper/2014/hash/b78666971ceae55a8e87efb7cbfd9ad4-Abstract.html
+  note: Skip-gram with negative sampling implicitly factorizes a word-context matrix of pointwise mutual information shifted by a constant; the derivation assumes enough dimensions to fit every pair; a sparse shifted positive PMI matrix, max(PMI − log k, 0), matches or beats SGNS on word similarity and on one of two analogy sets (Mixed), and SVD of it matches SGNS on similarity, though SGNS stays ahead of the SVD on analogies.
+- id: gers-2000
+  title: "Learning to Forget: Continual Prediction with LSTM"
+  authors: Felix A. Gers, Jürgen Schmidhuber, Fred Cummins
+  year: 2000
+  venue: Neural Computation 12(10)
+  url: https://doi.org/10.1162/089976600300015015
+  note: Adds the forget gate to the LSTM, so a cell can learn to reset its own state; without it, the cell state of the original LSTM can grow without bound on long continual input streams.
+- id: huber-1964
+  title: Robust Estimation of a Location Parameter
+  authors: Peter J. Huber
+  year: 1964
+  venue: The Annals of Mathematical Statistics 35(1)
+  url: https://doi.org/10.1214/aoms/1177703732
+  note: Founds robust estimation; for contaminated normal distributions it derives estimators of location intermediate between the sample mean and the sample median that are asymptotically most robust among translation-invariant estimators.
+- id: mukhoti-2020-focal-calibration
+  title: Calibrating Deep Neural Networks using Focal Loss
+  authors: Jishnu Mukhoti, Viveka Kulharia, Amartya Sanyal, Stuart Golodetz, Philip H. S. Torr, Puneet K. Dokania
+  year: 2020
+  venue: NeurIPS 2020
+  url: https://arxiv.org/abs/2002.09437
+  note: Training with focal loss instead of cross-entropy counters overconfidence; on a range of standard vision and NLP datasets it gives well-calibrated models without hurting accuracy in almost all cases.
+- id: brants-2007
+  title: Large Language Models in Machine Translation
+  authors: Thorsten Brants, Ashok C. Popat, Peng Xu, Franz J. Och, Jeffrey Dean
+  year: 2007
+  venue: EMNLP-CoNLL 2007
+  url: https://aclanthology.org/D07-1090/
+  note: N-gram models trained on up to 2 trillion tokens, a 5-gram model of about 300 billion n-grams; Stupid Backoff (raw relative frequencies, a fixed backoff factor of 0.4, no discounting) approaches Kneser-Ney's quality as data grows, while Kneser-Ney is better on small data; translation BLEU rose about 0.15 to 0.70 per doubling of data.
 - id: sennrich-2016
   title: Neural Machine Translation of Rare Words with Subword Units
   authors: Rico Sennrich, Barry Haddow, Alexandra Birch
@@ -745,7 +866,7 @@
   authors: Jordan Hoffmann, Sebastian Borgeaud, Arthur Mensch, et al.
   year: 2022
   url: https://arxiv.org/abs/2203.15556
-  note: Chinchilla. Parameters and training tokens should grow together; the 70B Chinchilla, trained on about four times Gopher's data with the same compute, beats the 280B Gopher.
+  note: Chinchilla. Parameters and training tokens should grow together; the 70B Chinchilla, trained on about four times Gopher's data with the same compute, beats the 280B Gopher. The cosine schedule length is set to match the number of training tokens (with a 10× decay); Appendix D.1 finds that overshooting the training length by more than 25% noticeably degrades performance, and argues Kaplan et al.'s fixed schedule for all models skewed their conclusions.
 - id: besiroglu-2024
   title: "Chinchilla Scaling: A replication attempt"
   authors: Tamay Besiroglu, Ege Erdil, Matthew Barnett, Josh You
@@ -795,7 +916,7 @@
   authors: Aakanksha Chowdhery, Sharan Narang, Jacob Devlin, et al.
   year: 2022
   url: https://arxiv.org/abs/2204.02311
-  note: The 540B model had about 20 loss spikes; restarting about 100 steps earlier and skipping 200 to 500 batches avoided them; not bad data alone but data and model state together.
+  note: The 540B model had about 20 loss spikes; restarting about 100 steps earlier and skipping 200 to 500 batches avoided them; not bad data alone but data and model state together. An auxiliary z-loss of 10⁻⁴ · log² Z keeps the softmax normalizer log Z close to 0 and increases training stability; global-norm gradient clipping at 1.0 for all models; the 540B model used batches of 512 sequences (about 1M tokens) to step 50K, 1,024 to step 115K and 2,048 (about 4M tokens) to the end at step 255K.
 - id: wortsman-2023
   title: Small-scale proxies for large-scale Transformer training instabilities
   authors: Mitchell Wortsman, Peter J. Liu, Lechao Xiao, Katie Everett, Alex Alemi, et al.
@@ -807,7 +928,7 @@
   authors: Llama Team, AI @ Meta
   year: 2024
   url: https://arxiv.org/abs/2407.21783
-  note: 405B trained on 15.6T tokens in three stages (initial, long-context, annealing); AdamW peak LR 8e-5, 8,000 warmup steps, cosine to 8e-7; batch 4M → 8M → 16M tokens; annealing to 0 over the last 40M tokens on high-quality data. Table 3 — 8B/70B/405B have 32/80/126 layers, model dimension 4,096/8,192/16,384 and a 128,000-token vocabulary. Section 3.1 — deduplication at URL level, document level (global MinHash) and line level (lines seen more than 6 times in a bucket of 30M documents); heuristic filters (duplicated n-gram coverage, dirty-word counts, token-distribution KL divergence); model-based quality filters (a fastText classifier for text Wikipedia would cite, and RoBERTa-based classifiers trained on Llama 2 predictions); final mix about 50% general knowledge, 25% mathematical and reasoning, 17% code, 8% multilingual tokens. Section 3.2 — 128K tokenizer = 100K tokens from tiktoken plus 28K for non-English languages; English compression rose from 3.17 to 3.94 characters per token over Llama 2's. Section 4.3.1 — training the 405B on its own generated code was not helpful and could degrade performance; execution feedback (static analysis, generated unit tests, self-correction) produced about one million synthetic coding dialogues, over 2.7M synthetic code examples in all. Table 3 also lists FFN dimension 14,336 / 28,672 / 53,248, attention heads 32 / 64 / 128 with 8 key-value heads at every size, SwiGLU, and RoPE with θ = 500,000; grouped-query attention with 8 key-value heads is used to improve inference speed and shrink the key-value cache; the larger RoPE base better supports longer contexts.
+  note: 405B trained on 15.6T tokens in three stages (initial, long-context, annealing); AdamW peak LR 8e-5, 8,000 warmup steps, cosine to 8e-7; batch 4M → 8M → 16M tokens; annealing to 0 over the last 40M tokens on high-quality data. Table 3 — 8B/70B/405B have 32/80/126 layers, model dimension 4,096/8,192/16,384 and a 128,000-token vocabulary. Section 3.1 — deduplication at URL level, document level (global MinHash) and line level (lines seen more than 6 times in a bucket of 30M documents); heuristic filters (duplicated n-gram coverage, dirty-word counts, token-distribution KL divergence); model-based quality filters (a fastText classifier for text Wikipedia would cite, and RoBERTa-based classifiers trained on Llama 2 predictions); final mix about 50% general knowledge, 25% mathematical and reasoning, 17% code, 8% multilingual tokens. Section 3.2 — 128K tokenizer = 100K tokens from tiktoken plus 28K for non-English languages; English compression rose from 3.17 to 3.94 characters per token over Llama 2's. Section 4.3.1 — training the 405B on its own generated code was not helpful and could degrade performance; execution feedback (static analysis, generated unit tests, self-correction) produced about one million synthetic coding dialogues, over 2.7M synthetic code examples in all. Table 3 also lists FFN dimension 14,336 / 28,672 / 53,248, attention heads 32 / 64 / 128 with 8 key-value heads at every size, SwiGLU, and RoPE with θ = 500,000; grouped-query attention with 8 key-value heads is used to improve inference speed and shrink the key-value cache; the larger RoPE base better supports longer contexts. Section 3.4.1 — the batch starts at 4M tokens in sequences of 4,096, doubles to 8M tokens (sequences of 8,192) after 252M training tokens and to 16M after 2.87T; the recipe was very stable, with few loss spikes.
 - id: olmo-2024
   title: 2 OLMo 2 Furious
   authors: Team OLMo, Pete Walsh, et al.
@@ -1326,7 +1447,7 @@
   authors: Tom B. Brown, Benjamin Mann, Nick Ryder, Melanie Subbiah, et al.
   year: 2020
   url: https://arxiv.org/abs/2005.14165
-  note: GPT-3 (175B) does tasks from instructions and demonstrations given purely as text, with no gradient updates; scaling greatly improves few-shot performance. Section 4 and Appendix C measure benchmark contamination with n-gram overlap and find little effect in most cases. Table 2.2 (300B training tokens) — Common Crawl filtered 410B tokens, weight 60%, 0.44 epochs; WebText2 19B, 22%, 2.9; Books1 12B, 8%, 1.9; Books2 55B, 8%, 0.43; Wikipedia 3B, 3%, 3.4; higher-quality datasets are sampled more often than their size. Appendix A — a logistic-regression quality classifier (HashingTF features; positives WebText, Wikipedia and web books, negatives unfiltered Common Crawl); a document is kept when np.random.pareto(α) > 1 − document_score with α = 9, chosen to take mostly high-scoring documents while still including some out of distribution, matching the classifier's score distribution on WebText; fuzzy deduplication with Spark's MinHashLSH (10 hashes) within each dataset, removing about 10% on average.
+  note: GPT-3 (175B) does tasks from instructions and demonstrations given purely as text, with no gradient updates; scaling greatly improves few-shot performance. Section 4 and Appendix C measure benchmark contamination with n-gram overlap and find little effect in most cases. Table 2.2 (300B training tokens) — Common Crawl filtered 410B tokens, weight 60%, 0.44 epochs; WebText2 19B, 22%, 2.9; Books1 12B, 8%, 1.9; Books2 55B, 8%, 0.43; Wikipedia 3B, 3%, 3.4; higher-quality datasets are sampled more often than their size. Appendix A — a logistic-regression quality classifier (HashingTF features; positives WebText, Wikipedia and web books, negatives unfiltered Common Crawl); a document is kept when np.random.pareto(α) > 1 − document_score with α = 9, chosen to take mostly high-scoring documents while still including some out of distribution, matching the classifier's score distribution on WebText; fuzzy deduplication with Spark's MinHashLSH (10 hashes) within each dataset, removing about 10% on average. Appendix B — the batch size ramps linearly from 32K tokens to its full value over the first 4 to 12 billion tokens, depending on model size; the learning rate warms up over 375 million tokens and decays on a cosine to 10% of its peak over 260 billion tokens, then stays there; global-norm gradient clipping at 1.0; weight decay 0.1.
 - id: min-2022-demonstrations
   title: "Rethinking the Role of Demonstrations: What Makes In-Context Learning Work?"
   authors: Sewon Min, Xinxi Lyu, Ari Holtzman, Mikel Artetxe, Mike Lewis, Hannaneh Hajishirzi, Luke Zettlemoyer

@@ -737,3 +737,103 @@
   meaning: the weight of the load-balancing loss in a mixture-of-experts model (10⁻² in Switch)
   shape: scalar
   introduced_in: mixture-of-experts
+- symbol: η_peak, η_min
+  latex: \eta_{\text{peak}}, \eta_{\min}
+  meaning: the peak and the final learning rate of a decaying schedule
+  shape: scalars
+  introduced_in: cosine-decay
+- symbol: c_clip
+  latex: c_{\text{clip}}
+  meaning: the gradient-clipping threshold, the largest gradient norm allowed through unchanged
+  shape: scalar > 0
+  introduced_in: gradient-clipping
+- symbol: γ_f
+  latex: \gamma_{\text{f}}
+  meaning: the focusing exponent of the focal loss; 0 gives plain cross-entropy
+  shape: scalar ≥ 0
+  introduced_in: focal-loss
+- symbol: p_t
+  latex: p_t
+  meaning: in the focal loss, the probability the model gives the true class (p for a positive example, 1 − p for a negative one)
+  shape: scalar in (0, 1)
+  introduced_in: focal-loss
+- symbol: ε_ls
+  latex: \varepsilon_{\text{ls}}
+  meaning: the label-smoothing weight, the share of target probability spread over all classes
+  shape: scalar in [0, 1)
+  introduced_in: label-smoothing
+- symbol: δ_H
+  latex: \delta_{\text{H}}
+  meaning: the Huber loss's threshold, where it switches from squared to absolute error
+  shape: scalar > 0
+  introduced_in: huber-loss
+- symbol: Z, α_z
+  latex: Z, \alpha_z
+  meaning: the softmax normalizer of the output logits, Z = Σ exp(z_v); and the weight of the z-loss on log² Z
+  shape: scalars per position
+  introduced_in: z-loss
+- symbol: sim(·, ·)
+  latex: \mathrm{sim}(\cdot, \cdot)
+  meaning: the similarity score between two embeddings, usually a cosine or a dot product
+  shape: scalar
+  introduced_in: contrastive-learning
+- symbol: c(·)
+  latex: c(\cdot)
+  meaning: how many times a word sequence occurs in the training text
+  shape: integer
+  introduced_in: n-gram-models
+- symbol: PMI(w, c)
+  latex: \mathrm{PMI}(w, c)
+  meaning: pointwise mutual information between a word w and a context word c, log of how much more often they occur together than if independent
+  shape: scalar
+  introduced_in: word-embeddings
+- symbol: f_t, i_t, o_t, c_t
+  latex: f_t, i_t, o_t, c_t
+  meaning: an LSTM's forget, input and output gates at step t (each between 0 and 1, per unit) and its cell state
+  shape: vectors, [hidden width]
+  introduced_in: lstm-gru
+- symbol: U_D, R_D, R*_D
+  latex: U_D, R_D, R^*_D
+  meaning: in Muennighoff et al.'s data-constrained scaling, the unique training tokens, how many times they are repeated beyond the first pass, and the fitted constant that sets how fast repeats lose value
+  shape: scalars
+  introduced_in: epochs-and-data-repetition
+- symbol: e
+  latex: e
+  meaning: the error of one prediction, the target minus the prediction (y − ŷ); not Euler's number, which appears only as a base, e^x
+  shape: scalar
+  introduced_in: huber-loss
+- symbol: v_w, u_c
+  latex: v_w, u_c
+  meaning: in word2vec, the vector of a word w and the separate vector of a word c when it appears as context
+  shape: vectors, [embedding width]
+  introduced_in: word-embeddings
+- symbol: k_neg
+  latex: k_{\text{neg}}
+  meaning: in word2vec's negative sampling, the number of random negative pairs drawn for each real pair
+  shape: integer
+  introduced_in: word-embeddings
+- symbol: q′
+  latex: q'
+  meaning: the smoothed target distribution over classes used by label smoothing; q′_k is its value for class k
+  shape: vector, [classes]
+  introduced_in: label-smoothing
+- symbol: u_t, c̃_t, h̃_t
+  latex: u_t, \tilde c_t, \tilde h_t
+  meaning: a GRU's update gate at step t, and the candidate contents an LSTM (c̃_t) or a GRU (h̃_t) may write at that step
+  shape: vectors, [hidden width]
+  introduced_in: lstm-gru
+- symbol: L_∞, a_L, α_L
+  latex: L_\infty, a_L, \alpha_L
+  meaning: in a power-law fit to one run's loss curve, L ≈ L_∞ + a_L t^(−α_L), the floor the loss approaches, how far above it the run starts, and how fast the gap closes
+  shape: scalars
+  introduced_in: loss-curves
+- symbol: n_1, n_2, n_c, p_mod, k_f, ω_f
+  latex: n_1, n_2, n_c, p_{\text{mod}}, k_f, \omega_f
+  meaning: in modular-arithmetic tasks (grokking), the two input numbers, a candidate answer, the modulus, a frequency index and its angular frequency ω_f = 2π k_f / p_mod
+  shape: integers; ω_f a scalar
+  introduced_in: grokking
+- symbol: n_gram
+  latex: n
+  meaning: the order of an n-gram model, the n in its name (2 for a bigram, 3 for a trigram); written as a plain n on n-gram pages only, where it cannot be confused with best-of-n
+  shape: integer ≥ 1
+  introduced_in: n-gram-models
