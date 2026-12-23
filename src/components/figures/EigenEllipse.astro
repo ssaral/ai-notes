@@ -1,0 +1,43 @@
+---
+// What a symmetric matrix does to the unit circle: A = [[2, 1], [1, 2]] maps
+// it to an ellipse whose axes are A's eigenvectors, stretched by the
+// eigenvalues 3 and 1. Two other vectors are shown with their images: they
+// change direction, the eigenvectors do not. Exact (eigenvalues from
+// src/lib/mathkit.ts).
+import { RUN_COLORS } from '../../lib/palette';
+import { symEig } from '../../lib/mathkit';
+
+const A = [[2, 1], [1, 2]];
+const { values, vectors } = symEig(A);
+const S = 40, cx = 300, cy = 130;
+const P = (x: number, y: number) => [cx + S * x, cy - S * y];
+const circle = Array.from({ length: 181 }, (_, k) => { const t = (k / 180) * 2 * Math.PI; return [Math.cos(t), Math.sin(t)]; });
+const map = ([x, y]: number[]) => [A[0][0] * x + A[0][1] * y, A[1][0] * x + A[1][1] * y];
+const line = (pts: number[][]) => pts.map(([x, y], i) => { const [a, b] = P(x, y); return `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`; }).join(' ');
+const others = [[1, 0], [0.2, 0.98]];
+const arrow = (from: number[], to: number[], color: string, w = 2.2, dash = '') => {
+  const [x1, y1] = P(from[0], from[1]); const [x2, y2] = P(to[0], to[1]);
+  return { x1, y1, x2, y2, color, w, dash };
+};
+const arrows = [
+  ...vectors.map((v, i) => arrow([0, 0], [v[0] * values[i], v[1] * values[i]], RUN_COLORS[i === 0 ? 1 : 3], 2.6)),
+  ...others.map((o) => arrow([0, 0], o, '#8a867d', 1.6, '3 3')),
+  ...others.map((o) => arrow([0, 0], map(o), RUN_COLORS[2], 1.8)),
+];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 260" width="100%" role="img" aria-label="The unit circle and its image, an ellipse tilted at 45 degrees; the eigenvector arrows lie along the ellipse's axes">
+    <defs><marker id="eig-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke" /></marker></defs>
+    <line x1={cx - 150} x2={cx + 150} y1={cy} y2={cy} class="fig-grid" />
+    <line x1={cx} x2={cx} y1={cy - 125} y2={cy + 125} class="fig-grid" />
+    <path d={line(circle)} fill="none" stroke="#8a867d" stroke-width="1.5" stroke-dasharray="4 3" />
+    <path d={line(circle.map(map))} fill="none" stroke={RUN_COLORS[0]} stroke-width="2.2" />
+    {arrows.map((a) => <line x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} stroke={a.color} stroke-width={a.w} stroke-dasharray={a.dash} marker-end="url(#eig-arrow)" />)}
+    <text x="470" y="60" class="fig-tick">dashed circle: all unit vectors</text>
+    <text x="470" y="78" class="fig-tick">blue ellipse: their images under A</text>
+    <text x="470" y="96" class="fig-tick">orange, red: eigenvectors × λ</text>
+    <text x="470" y="114" class="fig-tick">grey to green: other vectors turn</text>
+  </svg>
+  <p class="fig-note">Eigenvalues {values.map((v) => v.toFixed(2)).join(' and ')}, along the directions ({vectors[0].map((v) => v.toFixed(2)).join(', ')}) and ({vectors[1].map((v) => v.toFixed(2)).join(', ')}).</p>
+</div>

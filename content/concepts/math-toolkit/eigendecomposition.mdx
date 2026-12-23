@@ -3,7 +3,7 @@ id: eigendecomposition
 title: Eigenvalues and eigenvectors
 summary: The directions a matrix only stretches, and by how much; the key to curvature and conditioning.
 region: math-toolkit
-status: stub
+status: draft
 requires: [matrix-multiplication]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,98 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, mml-book-2020]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import EigenEllipse from '@/components/figures/EigenEllipse.astro';
+
+## Why it exists
+
+A matrix applied to a vector usually both turns and stretches it, which makes its effect hard to read off from a grid of numbers. But many matrices have special directions they only stretch, never turn. Find those directions and the stretch along each, and the matrix becomes simple: in that frame it just scales each axis. Those directions are eigenvectors and the stretch factors are eigenvalues. They explain why some loss surfaces are hard to optimize, why gradients through many layers vanish or explode, and which directions in data carry the most variance.
+
+## Plain-words intuition
+
+Kneading dough on a table. Pressing and pulling it in some fixed way, most lines you draw on the dough end up pointing a new way. A few special lines stay pointing where they were and just get longer or shorter: those are the eigen-directions, and how much each one stretches is its eigenvalue.
+
+Where the analogy breaks: dough is always stretched or squashed. A matrix can also flip a direction (a negative eigenvalue) or crush it to nothing (a zero eigenvalue), and a non-symmetric matrix may have no real directions it leaves unturned at all, such as a rotation.
+
+## Picture
+
+<Figure kind="computed" caption="The matrix with rows (2, 1) and (1, 2) applied to every unit vector. The circle becomes an ellipse whose axes are the two eigenvectors, stretched by the eigenvalues 3 and 1. Other vectors change direction as well as length.">
+  <EigenEllipse />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tb{A}\,\tc{\mathbf{q}} = \td{\lambda}\,\tc{\mathbf{q}}, \qquad \tb{A} = Q\,\mathrm{diag}(\td{\lambda_1}, \dots, \td{\lambda_n})\,Q^{\top}"
+  read="an eigenvector is only scaled by the matrix, by its eigenvalue; a symmetric matrix can be rebuilt from its orthogonal eigenvectors (the columns of Q) and its eigenvalues."
+  terms={[
+    { tex: 'A', symbol: 'A_mat', meaning: 'a square matrix; the second form needs it to be real and symmetric' },
+    { tex: '\\mathbf{q}', symbol: 'λ_eig, q_eig', meaning: 'an eigenvector: a nonzero direction A only stretches' },
+    { tex: '\\lambda', symbol: 'λ_eig, q_eig', meaning: 'its eigenvalue, the stretch factor (negative means a flip)' },
+  ]}
+/>
+
+Every real symmetric matrix has real eigenvalues and a full set of perpendicular eigenvectors, so it can be written as $Q\,\mathrm{diag}(\lambda)\,Q^{\top}$: rotate into the eigen-frame, scale each axis, rotate back (Goodfellow et al., 2016, chapter 2). If every eigenvalue is positive the matrix is positive definite, and $\mathbf{x}^{\top}A\mathbf{x} > 0$ for every nonzero $\mathbf{x}$. A matrix is singular, with no inverse, exactly when one eigenvalue is zero.
+
+**Worked example.** In the code below, the matrix with rows (2, 1) and (1, 2) has eigenvalues 1 and 3, with eigenvectors along the diagonals; multiplying the eigenvector for 3 just triples it, and the matrix is rebuilt exactly from its eigen-parts. Multiplying any starting vector by the matrix 20 times leaves it pointing along the top eigenvector, growing by a factor of 3 each step. A Hessian with eigenvalues 100 and 1 has condition number 100, and gradient descent on it is stable only for step sizes below $2/\lambda_{\max} = 0.02$.
+
+## What it does in training
+
+- **Curvature lives in the Hessian's eigenvalues.** Along each eigenvector of the loss's Hessian, the loss curves by the eigenvalue. The largest one caps the stable learning rate, and the ratio of largest to smallest, the condition number, sets how slowly the flattest direction is learned (<C id="jacobian-hessian" />, <C id="conditioning" />).
+- **Repeated multiplication explodes or vanishes.** Applying the same matrix again and again amplifies the top eigen-direction by its eigenvalue each time. That is why gradients through many layers or time steps grow or shrink exponentially (<C id="vanishing-exploding-gradients" />, <C id="backprop-through-time" />).
+- **PCA is an eigendecomposition.** The directions of greatest variance in data are the top eigenvectors of its covariance matrix (<C id="pca" />).
+- **Minima, maxima and saddles.** At a point where the gradient is zero, all positive eigenvalues mean a minimum, all negative a maximum, mixed signs a saddle point (<C id="saddle-points-local-minima" />).
+
+## Check yourself
+
+<details>
+<summary>What are the eigenvalues and eigenvectors of the diagonal matrix with entries 5 and 0.5?</summary>
+
+5 and 0.5, along the two coordinate axes: a diagonal matrix already scales each axis separately.
+</details>
+
+<details>
+<summary>A recurrent weight matrix has largest eigenvalue 0.9 in size. What happens to a signal passed through it 50 times?</summary>
+
+Its component along the top eigenvector shrinks by 0.9 each time, to 0.9⁵⁰ ≈ 0.005 of its size (printed in the code below), and every other component shrinks at least as fast: the signal vanishes.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+A = np.array([[2.0, 1.0], [1.0, 2.0]])
+vals, vecs = np.linalg.eigh(A)                   # for symmetric matrices: real values, orthogonal vectors
+print('eigenvalues', vals, ' eigenvectors (columns)\n', vecs.round(3))
+q = vecs[:, 1]
+print('A q =', (A @ q).round(3), ' = 3 q =', (3 * q).round(3))
+
+# A = Q diag(lambda) Q^T: rebuild the matrix from its eigen-parts
+print('rebuilt:', np.allclose(vecs @ np.diag(vals) @ vecs.T, A))
+
+# Repeated multiplication is dominated by the largest eigenvalue
+x = np.array([1.0, 0.0])
+for _ in range(20):
+    x = A @ x
+print('after 20 multiplications, direction', (x / np.linalg.norm(x)).round(4), ' growth per step', round((A @ x)[0] / x[0], 4))
+
+# The Hessian of f(w) = 0.5 w^T H w: curvature along each eigenvector, and the condition number
+H = np.diag([100.0, 1.0])
+print('condition number', np.linalg.cond(H), ' largest stable step size 2/lambda_max =', 2 / 100)
+print('check-yourself: 0.9 ** 50 =', round(0.9 ** 50, 4))
+# eigenvalues [1. 3.]  eigenvectors (columns)
+#  [[-0.707  0.707]
+#  [ 0.707  0.707]]
+# A q = [2.121 2.121]  = 3 q = [2.121 2.121]
+# rebuilt: True
+# after 20 multiplications, direction [0.7071 0.7071]  growth per step 3.0
+# condition number 100.0  largest stable step size 2/lambda_max = 0.02
+# check-yourself: 0.9 ** 50 = 0.0052
+```
