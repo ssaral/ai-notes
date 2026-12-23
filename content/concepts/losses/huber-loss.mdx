@@ -3,7 +3,7 @@ id: huber-loss
 title: Huber loss
 summary: 'Squared error for small mistakes, absolute error for big ones: robust to outliers but smooth near zero.'
 region: losses
-status: stub
+status: draft
 requires: [mae-loss]
 fixes:
 - node: mse-loss
@@ -13,6 +13,108 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [smooth-l1]
+sources: [huber-1964, girshick-2015-fast-rcnn, goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import HuberShapes from '@/components/figures/HuberShapes.astro';
+
+## Why it exists
+
+Squared error gives smooth, well-behaved gradients that shrink as a prediction approaches its target, but a single outlier with a huge error produces a huge gradient and can dominate a whole batch (<C id="mse-loss" />). Absolute error caps every example's pull at the same size, which makes it robust, but its gradient never shrinks, so training keeps bouncing around the answer (<C id="mae-loss" />). The Huber loss takes the best of each: squared error for small mistakes, absolute error for large ones. It comes from Peter Huber's (1964) work on robust estimation, which sought estimators between the mean and the median. Fast R-CNN used its threshold-1 version, under the name smooth L1, for regressing bounding boxes, where with unbounded regression targets squared error could need careful learning-rate tuning to avoid exploding gradients (Girshick, 2015).
+
+## Plain-words intuition
+
+A spring that turns into a rope. Near its resting point the spring pulls back harder the further you stretch it, and gently when you are close. Beyond a certain stretch it is a rope instead: it pulls with a fixed force however far you go. Small errors get the spring's proportional correction, big ones only a capped tug.
+
+Where the analogy breaks: the switch point is yours to choose. The threshold sets what counts as an outlier, in the units of the target, so the same threshold can be generous for one dataset and harsh for another.
+
+## Picture
+
+<Figure kind="computed" caption="Left: the Huber loss with threshold 1 follows half the squared error near zero and runs parallel to the absolute error beyond the threshold. Right: their gradients. Huber's equals the half-squared error's inside the threshold and is capped at ±1 outside, so a huge error pulls no harder than a moderate one.">
+  <HuberShapes />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ell_{\tb{\delta_{\text{H}}}}(\ta{e}) = \begin{cases} \tfrac{1}{2}\,\ta{e}^2 & |\ta{e}| \le \tb{\delta_{\text{H}}} \\[2pt] \tb{\delta_{\text{H}}}\big(|\ta{e}| - \tfrac{1}{2}\tb{\delta_{\text{H}}}\big) & |\ta{e}| > \tb{\delta_{\text{H}}} \end{cases}"
+  read="half the squared error while the error is small; beyond the threshold, a straight line that meets the parabola smoothly."
+  terms={[
+    { tex: 'e', symbol: 'e', meaning: 'the error y − ŷ for one example' },
+    { tex: '\\delta_{\\text{H}}', symbol: 'δ_H', meaning: 'the threshold where squared error hands over to absolute error' },
+  ]}
+/>
+
+The $-\tfrac12\delta_{\text{H}}$ term makes the two pieces meet, and their slopes also match at the threshold (both equal $\delta_{\text{H}}$), so the loss has a continuous gradient: $e$ inside, $\pm\delta_{\text{H}}$ outside. Smooth L1 is the case $\delta_{\text{H}} = 1$. As $\delta_{\text{H}}$ grows, Huber becomes squared error; as it shrinks, it becomes a scaled absolute error.
+
+**Worked example.** In the code below, an error of 30 costs 450 under half-squared error but 29.5 under Huber, and its gradient is 30 against Huber's 1. Fitting a line to 40 points with 4 outliers far below it (true line: intercept 1, slope 0.5), least squares gives intercept −0.637 and slope 0.71, Huber 0.548 and 0.574, absolute error 0.636 and 0.558.
+
+## What it does in training
+
+- **A default for regression with occasional bad targets.** Box regression in object detection used it for this reason (Girshick, 2015).
+- **Pick the threshold in target units.** It should sit around the size of a normal error: errors below it are trusted, errors above it treated as possible outliers. Standardizing the targets first (<C id="feature-scaling" />) makes a threshold of 1 a reasonable start.
+- **Robust to outliers in the targets, not the inputs.** An example with an unusual input and a wrong target can pull the fitted line toward itself, so its error stays small and it is never down-weighted. Huber only caps examples whose error is already large.
+
+## Check yourself
+
+<details>
+<summary>With δ_H = 2, what are the loss and gradient for an error of 1, and for an error of 5?</summary>
+
+Error 1: inside the threshold, loss ½ · 1² = 0.5, gradient 1. Error 5: loss 2 · (5 − 1) = 8, gradient 2, the cap.
+</details>
+
+<details>
+<summary>Why not simply use absolute error, which is even more robust?</summary>
+
+Its gradient has size 1 even for tiny errors, so with a fixed learning rate gradient descent keeps overshooting near the answer. Huber's gradient shrinks inside the threshold, so training settles smoothly, while still capping the pull of outliers.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+np.set_printoptions(suppress=True)
+
+def huber(e, delta=1.0):
+    return np.where(np.abs(e) <= delta, 0.5 * e ** 2, delta * (np.abs(e) - 0.5 * delta))
+
+def huber_grad(e, delta=1.0):
+    return np.clip(e, -delta, delta)               # e inside the threshold, +-delta outside
+
+e = np.array([0.1, 0.5, 1.0, 3.0, 30.0])
+print('error     ', e)
+print('huber loss', huber(e).round(3), '  squared/2', (0.5 * e ** 2).round(3))
+print('huber grad', huber_grad(e), '  squared grad', e)
+
+# Fit a line y = a + b x to data with outliers, by iteratively reweighted least squares.
+rng = np.random.default_rng(0)
+x = rng.uniform(0, 10, 40)
+y = 1 + 0.5 * x + 0.3 * rng.normal(size=40)
+y[:4] -= 6                                          # four outliers far below the line
+X = np.stack([np.ones_like(x), x], 1)
+
+def fit(weight_of_residual, iters=50):
+    w = np.linalg.lstsq(X, y, rcond=None)[0]        # start from least squares
+    for _ in range(iters):
+        r = y - X @ w
+        W = weight_of_residual(r)                   # each point's weight: grad(r) / r
+        w = np.linalg.solve(X.T @ (W[:, None] * X), X.T @ (W * y))
+    return w.round(3)
+
+print('least squares  ', fit(lambda r: np.ones_like(r), iters=0))
+print('huber, delta 1 ', fit(lambda r: np.minimum(1, 1 / np.maximum(np.abs(r), 1e-9))))
+print('absolute error ', fit(lambda r: 1 / np.maximum(np.abs(r), 1e-6)))
+print('true line       [1.  0.5]')
+# error      [ 0.1  0.5  1.   3.  30. ]
+# huber loss [ 0.005  0.125  0.5    2.5   29.5  ]   squared/2 [  0.005   0.125   0.5     4.5   450.   ]
+# huber grad [0.1 0.5 1.  1.  1. ]   squared grad [ 0.1  0.5  1.   3.  30. ]
+# least squares   [-0.637  0.71 ]
+# huber, delta 1  [0.548 0.574]
+# absolute error  [0.636 0.558]
+# true line       [1.  0.5]
+```

@@ -1,0 +1,31 @@
+---
+// Squared error (½e²), absolute error (|e|) and the Huber loss with threshold
+// 1, and their gradients: the Huber gradient is the squared error's inside the
+// threshold and the absolute error's (capped at ±1) outside.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { huber } from '../../lib/dynamics';
+
+const es = Array.from({ length: 161 }, (_, i) => -4 + i * 0.05);
+const loss = [
+  { label: 'squared, ½e²', color: RUN_COLORS[2], points: es.map((e) => [e, 0.5 * e * e] as [number, number]) },
+  { label: 'absolute, |e|', color: RUN_COLORS[0], points: es.map((e) => [e, Math.abs(e)] as [number, number]) },
+  { label: 'Huber, δ_H = 1', color: RUN_COLORS[3], points: es.map((e) => [e, huber(e)] as [number, number]) },
+];
+const grad = [
+  { label: 'squared', color: RUN_COLORS[2], points: es.map((e) => [e, e] as [number, number]) },
+  { label: 'absolute', color: RUN_COLORS[0], points: es.map((e) => [e, Math.sign(e)] as [number, number]) },
+  { label: 'Huber', color: RUN_COLORS[3], points: es.map((e) => [e, Math.max(-1, Math.min(1, e))] as [number, number]) },
+];
+---
+
+<div class="fig-grid-2">
+  <div>
+    <p class="fig-panel-title">Loss against the error e</p>
+    <LineChart series={loss} xLabel="error e" yLabel="loss" xDomain={[-4, 4]} yDomain={[0, 5]} xTicks={[-4, -2, 0, 2, 4]} yTicks={[0, 1, 2, 3, 4, 5]} width={300} height={220} />
+  </div>
+  <div>
+    <p class="fig-panel-title">Its gradient: how hard the error pulls</p>
+    <LineChart series={grad} xLabel="error e" yLabel="gradient" xDomain={[-4, 4]} yDomain={[-4, 4]} xTicks={[-4, -2, 0, 2, 4]} yTicks={[-4, -2, 0, 2, 4]} width={300} height={220} />
+  </div>
+</div>
