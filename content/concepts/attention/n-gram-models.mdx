@@ -3,7 +3,7 @@ id: n-gram-models
 title: N-gram language models
 summary: Predict the next word from counts of the previous few words.
 region: attention
-status: stub
+status: draft
 requires: [language-modeling, maximum-likelihood]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,106 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [brants-2007, bengio-2003, shannon-1951]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import NgramSparsity from '@/components/figures/NgramSparsity.astro';
+
+## Why it exists
+
+A language model gives a probability to the next word given the words before it (<C id="language-modeling" />). The simplest way to estimate that probability is to count: how often did "sat on the" continue with "mat" in a large body of text? An n-gram model makes this practical by looking back only a fixed number of words. For decades it was the standard language model, statistical machine translation among its uses, and by 2007 Brants et al. were counting n-grams in up to 2 trillion tokens of text. Its central weakness, that most longer word sequences have never been seen, is what neural language models were built to fix (<C id="neural-language-models" />).
+
+## Plain-words intuition
+
+Predicting the next word of a sentence by flipping through a huge pile of old newspapers, finding every place where the last two words appeared, and seeing what came next most often.
+
+Where the analogy breaks: the pile has to contain your exact two words. "The quick brown" appears often; a sentence about something new may contain a pair that appears nowhere, and then the pile says nothing at all. A person would generalize from similar phrases; a count-based model cannot, because to it "cat" and "dog" are just different strings.
+
+## Picture
+
+<Figure kind="corpus" caption="How sparse counts are on a small corpus: the share of the n-grams in the last chapter of Alice's Adventures in Wonderland that never occur in chapters I to XI (words lowercased, punctuation dropped). Nearly every single word has been seen before, but half of the word pairs have not, and almost no five-word sequence has.">
+  <NgramSparsity />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{P}(w_t \mid w_{t-\tb{n}+1}, \dots, w_{t-1}) = \frac{\tc{c}(w_{t-\tb{n}+1}, \dots, w_{t-1}, w_t)}{\tc{c}(w_{t-\tb{n}+1}, \dots, w_{t-1})}"
+  read="the probability of the next word is how often this exact sequence was followed by it, divided by how often the sequence appeared at all."
+  terms={[
+    { tex: 'P', symbol: 'P(·)', meaning: 'the probability of the next word given the previous n − 1' },
+    { tex: 'n', symbol: 'n_gram', meaning: 'the order: 2 for a bigram model (one word of context), 3 for a trigram, and so on' },
+    { tex: 'c', symbol: 'c(·)', meaning: 'how many times a word sequence occurs in the training text' },
+  ]}
+/>
+
+This ratio of counts is the <C id="maximum-likelihood" /> estimate: the probabilities that make the training text most likely. It gives probability zero to every sequence that never occurred, and a single zero makes the probability of a whole test sentence zero and its perplexity infinite (<C id="perplexity" />). So every practical n-gram model *smooths*: it moves a little probability onto unseen events. Add-k smoothing pretends every pair was seen $k$ extra times; interpolation mixes the n-gram estimate with lower-order ones; backoff falls back to a shorter context when the long one was never seen. Kneser-Ney smoothing, the baseline Brants et al. compared against, is a more refined method.
+
+**Worked example.** In the code below, a bigram model trained on five tiny sentences meets a test that contains two pairs it never saw ("a dog" and "saw a"). Maximum likelihood gives the test infinite perplexity. Add-0.1 smoothing gives 3.57, and interpolating with word frequencies gives 4.06. (The context counts include a word only where another word follows it, so each conditional distribution sums to 1.) The counts give $P(\text{sat} \mid \text{dog}) = 0.333$ and $P(\text{mat} \mid \text{the}) = 0.222$.
+
+## What it does in training
+
+- **Training is counting.** There is no gradient descent: one pass over the text collects the counts, which makes n-gram models fast to build even on enormous corpora.
+- **More context needs exponentially more data.** With a vocabulary of $V$ words there are $V^{n}$ possible n-grams, and as the figure shows, most longer ones are unseen even in a book. This is the curse of dimensionality that Bengio et al. (2003) set out to beat by learning a vector for each word, so that a sentence about a dog can borrow evidence from sentences about a cat (<C id="word-embeddings" />).
+- **At web scale, simple smoothing is enough.** Brants et al. (2007) trained 5-gram models with about 300 billion n-grams. Their "Stupid Backoff", which uses raw relative frequencies and a fixed backoff factor of 0.4 without proper normalization, approached Kneser-Ney's quality as the data grew, while Kneser-Ney stayed better on small data. Translation quality rose steadily with each doubling of data.
+- **The context window is the hard limit.** A 5-gram model sees only the previous four words; nothing five or more words back can affect its prediction, no matter how much data it has. Shannon (1951) estimated that long-range effects bring the entropy of English down to about one bit per letter, which is information a short window cannot reach; recurrent networks and then attention were built to reach it (<C id="rnn" />, <C id="attention-mechanism" />).
+
+## Check yourself
+
+<details>
+<summary>"the cat" occurs 50 times in the training text, and "the cat sat" 10 times. What is the trigram estimate of P(sat | the cat)?</summary>
+
+10 / 50 = 0.2.
+</details>
+
+<details>
+<summary>With a vocabulary of 50,000 words, how many different trigrams are possible, and why does that matter?</summary>
+
+50,000³ = 1.25 × 10¹⁴. No corpus contains more than a tiny fraction of them, so most trigrams a model meets at test time were never counted, and the model depends entirely on smoothing for them.
+</details>
+
+## Minimal code
+
+```python
+import math
+from collections import Counter
+
+train = """the cat sat on the mat . the dog sat on the rug . the cat saw the dog .
+the dog saw the cat on the mat . a cat sat on a rug .""".split()
+test = "a dog sat on the mat . the cat saw a rug .".split()
+
+V = sorted(set(train))
+uni, bi = Counter(train), Counter(zip(train, train[1:]))
+ctx = Counter(train[:-1])                            # a word counts as a context only if a word follows it
+
+def p_mle(prev, w):                                  # counts only
+    return bi[(prev, w)] / ctx[prev]
+
+def p_add_k(prev, w, k=0.1):                         # pretend every pair was seen k extra times
+    return (bi[(prev, w)] + k) / (ctx[prev] + k * len(V))
+
+def p_interp(prev, w, lam=0.7):                      # mix the bigram with the unigram
+    return lam * p_mle(prev, w) + (1 - lam) * uni[w] / len(train)
+
+pairs = list(zip(test, test[1:]))
+unseen = [pq for pq in pairs if bi[pq] == 0]
+print('vocabulary', len(V), ' test bigrams', len(pairs), ' never seen in training', unseen)
+for name, p in (('maximum likelihood', p_mle), ('add-0.1', p_add_k), ('interpolated', p_interp)):
+    probs = [p(a, b) for a, b in pairs]
+    if min(probs) == 0:
+        print(f'{name:18s} perplexity: infinite (a test bigram has probability 0)')
+    else:
+        print(f'{name:18s} perplexity: {math.exp(-sum(map(math.log, probs)) / len(probs)):.2f}')
+print('P(sat | dog) =', round(p_mle('dog', 'sat'), 3), '  P(mat | the) =', round(p_mle('the', 'mat'), 3))
+print('check-yourself: 10 / 50 =', 10 / 50, '  50,000 ** 3 =', f'{50_000 ** 3:.3g}')
+# vocabulary 10  test bigrams 12  never seen in training [('a', 'dog'), ('saw', 'a')]
+# maximum likelihood perplexity: infinite (a test bigram has probability 0)
+# add-0.1            perplexity: 3.57
+# interpolated       perplexity: 4.06
+# P(sat | dog) = 0.333   P(mat | the) = 0.222
+# check-yourself: 10 / 50 = 0.2   50,000 ** 3 = 1.25e+14
+```

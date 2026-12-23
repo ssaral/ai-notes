@@ -1,0 +1,25 @@
+---
+// How sparse n-gram counts are on a small corpus: Alice's Adventures in
+// Wonderland, chapters I–XI for counting and chapter XII for testing (words,
+// lowercased). For each n, the share of the test chapter's n-grams that never
+// occur in the training chapters.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { ALICE_TRAIN, ALICE_TEST } from '../../lib/tokcache';
+
+const words = (s: string) => s.toLowerCase().match(/[a-z]+(?:'[a-z]+)*/g) ?? [];
+const tr = words(ALICE_TRAIN);
+const te = words(ALICE_TEST);
+const grams = (w: string[], n: number) => Array.from({ length: w.length - n + 1 }, (_, i) => w.slice(i, i + n).join(' '));
+const rows = [1, 2, 3, 4, 5].map((n) => {
+  const seen = new Set(grams(tr, n));
+  const g = grams(te, n);
+  const unseen = g.filter((x) => !seen.has(x)).length / g.length;
+  return { name: `${n}-grams`, bars: [{ v: unseen, color: RUN_COLORS[0], text: `${(100 * unseen).toFixed(1)}% unseen` }] };
+});
+---
+
+<div>
+  <HBars rows={rows} max={1} left={80} width={600} label="share of the test chapter's n-grams absent from chapters I–XI" ticks={[0, 0.25, 0.5, 0.75, 1]} tickText={(v) => `${v * 100}%`} ariaLabel="Share of unseen n-grams in a held-out chapter for n from 1 to 5" />
+  <p class="fig-note">{tr.length.toLocaleString('en-US')} training words, {te.length.toLocaleString('en-US')} test words.</p>
+</div>
