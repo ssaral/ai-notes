@@ -34,24 +34,23 @@ Where the analogy breaks: the specialists see patients in rounds of fixed size. 
 
 ## Picture
 
-<Figure caption="Tokens dropped because an expert's capacity is full, with 8 experts and 4,096 tokens. A router that spreads tokens evenly drops about 2% at capacity factor 1.0 and none at 1.25; a router that favours some experts drops 14% at 1.0 and still 5% at 1.25.">
+<Figure kind="synthetic" caption="Tokens dropped because an expert's capacity is full, with 8 experts and 4,096 tokens, averaged over 50 random routings. A router that spreads tokens evenly drops about 2% at capacity factor 1.0 and none at 1.25; a router that favours some experts drops 14% at 1.0 and still 5% at 1.25.">
   <CapacityDrop />
 </Figure>
 
 ## The equation, decoded
 
 <Eq
-  tex="\text{capacity per expert} = \tb{c_{\text{cap}}} \times \frac{\text{tokens in the batch}}{\ta{\text{experts}}}"
-  read="each expert processes at most its fair share of the tokens, times a capacity factor that leaves some slack for uneven routing; tokens beyond that are dropped and pass through the layer's residual connection unchanged."
+  tex="\text{capacity per expert} = \ta{c_{\text{cap}}} \times \frac{\text{tokens in the routing group}}{\text{number of experts}}"
+  read="each expert processes at most its fair share of the tokens, times a capacity factor that leaves some slack for uneven routing; tokens beyond that are dropped and pass through the layer's residual connection unchanged. This is for top-1 routing; with top-k, multiply by k."
   terms={[
     { tex: 'c_{\\text{cap}}', symbol: 'c_cap', meaning: 'the capacity factor, typically 1.0 to 1.25' },
-    { tex: '\\text{experts}', symbol: 'n_dp, n_tp, n_pp, n_cp, n_ep', meaning: 'the number of experts, spread over n_ep GPUs' },
   ]}
 />
 
-Every MoE layer needs two all-to-all exchanges: dispatch (send each token to its experts' GPUs) and combine (send the results back), in the forward pass and again in the backward pass (Fedus et al., 2021). Fixed capacities keep every GPU's work and buffers the same size; a load-balancing loss keeps the router from overloading a few experts (<C id="load-balancing-loss" />, <C id="expert-capacity" />).
+Every MoE layer needs two all-to-all exchanges: dispatch (send each token to its experts' GPUs) and combine (send the results back), (Fedus et al., 2021); the backward pass retraces both exchanges. Fixed capacities keep every GPU's work and buffers the same size; some recent systems, such as DeepSeek-V3, drop no tokens and balance load through the router instead (DeepSeek-AI, 2024); a load-balancing loss keeps the router from overloading a few experts (<C id="load-balancing-loss" />, <C id="expert-capacity" />).
 
-**Worked example.** Eight GPUs with one expert each, 4,096 tokens, top-1 routing. A balanced router drops 1.8% of tokens at capacity factor 1.0 and none at 1.25; a skewed router drops 14% and 5.9%. With a model width of 4,096 in BF16, each GPU sends about 59 MB of tokens per MoE layer in the forward pass, dispatch and combine together.
+**Worked example.** Eight GPUs with one expert each, 4,096 tokens on each GPU, top-1 routing, capacity computed per GPU's tokens (as GShard does per group). In one random draw (the figure averages 50), a balanced router drops 1.8% of tokens at capacity factor 1.0 and none at 1.25; a skewed router drops 14% and 5.9%. With a model width of 4,096 in BF16, each GPU sends the 7/8 of its tokens bound for other GPUs, about 59 MB per MoE layer in the forward pass, dispatch and combine together (the (n − 1)/n factor of an all-to-all: NVIDIA, NCCL tests notes).
 
 <Deeper title="Expert parallelism at DeepSeek-V3's scale">
 
@@ -61,7 +60,7 @@ DeepSeek-V3, a 671B-parameter MoE with 37B parameters active per token, trained 
 
 ## What it does in training
 
-- **Lets total parameters grow without growing per-GPU memory:** each GPU stores only its experts, plus the shared (attention) layers.
+- **Lets total parameters grow without growing per-GPU memory,** as long as the GPUs grow with the experts: each GPU stores only its experts, plus the shared (attention) layers.
 - **Communication is all-to-all,** heavier and less regular than data parallelism's all-reduce; it prefers fast intra-node links and topology-aware routing.
 - **Load balance is a systems problem as well as a learning one:** an overloaded expert's GPU slows the whole step, or drops tokens.
 - **Composes with data parallelism:** the non-expert layers are usually data-parallel across the same GPUs (<C id="data-parallelism" />).
@@ -106,4 +105,4 @@ sent = tokens * (gpus - 1) / gpus * d_model * bytes_per * 2   # dispatch + combi
 print(round(sent / 1e6, 1))                          # 58.7 MB per GPU per MoE layer, forward only
 ```
 
-Megatron-Core, DeepSpeed-MoE and DeepEP (for all-to-all kernels) implement expert parallelism.
+Large-scale MoE training frameworks implement expert parallelism with specialised all-to-all kernels.

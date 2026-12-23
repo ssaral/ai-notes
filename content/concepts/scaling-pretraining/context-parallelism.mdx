@@ -4,7 +4,7 @@ title: Context parallelism
 summary: Split long sequences across GPUs, passing keys and values around in a ring.
 region: scaling-pretraining
 status: draft
-requires: [tensor-parallelism, long-context]
+requires: [flash-attention, long-context]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -24,17 +24,17 @@ import CausalLoadBalance from '@/components/figures/CausalLoadBalance.astro';
 
 ## Why it exists
 
-Even with FlashAttention, a single training sequence of 128K or a million tokens produces more activations than one GPU can hold, and its attention takes a long time to compute (<C id="flash-attention" />). Context parallelism splits the sequence itself: each GPU takes a slice of the tokens. Everything except attention works token by token, so it needs no communication. Attention needs every query to see every earlier key, so the keys and values are passed between the GPUs, for example around a ring (Liu et al., 2023), while each GPU computes attention for its own queries one block at a time.
+Even with FlashAttention, for a large model a single training sequence of 128K or a million tokens produces more activations than one GPU can hold, and its attention takes a long time to compute (<C id="flash-attention" />). Context parallelism splits the sequence itself: each GPU takes a slice of the tokens. Everything except attention works token by token, so it needs no communication. Attention needs every query to see every earlier key, so the keys and values are passed between the GPUs, for example around a ring (Liu et al., 2023), while each GPU computes attention for its own queries one block at a time.
 
 ## Plain-words intuition
 
-A book club reading a very long novel. Each member reads a different section. To discuss how a scene connects to everything before it, the members pass round summaries of their sections; each member compares their own section with every summary as it arrives.
+A book club reading a very long novel. Each member reads a different section. To discuss how a scene connects to everything before it, the members pass round their full annotated notes, one card per sentence; each member compares their own section with every card as it arrives.
 
 Where the analogy breaks: with a causal mask, the early sections need very little of what comes later, while the last section needs everything before it, so an even split by position gives some members far more work than others.
 
 ## Picture
 
-<Figure caption="Causal attention over 4 GPUs. With 4 contiguous chunks, the last GPU does 44% of the work and the first 6%, because later tokens attend to more earlier tokens. Cutting the sequence into 8 chunks and giving GPU i chunk i and chunk 7 − i balances it to 25% each, as Llama 3 does.">
+<Figure caption="Causal attention over 4 GPUs. With 4 contiguous chunks, the last GPU does 44% of the work and the first 6%, because later tokens attend to more earlier tokens. Cutting the sequence into 8 chunks and giving the first GPU the first and last chunks, the second the second and second-to-last, and so on, balances it to 25% each, as Llama 3 does.">
   <CausalLoadBalance />
 </Figure>
 
@@ -43,8 +43,8 @@ Where the analogy breaks: with a causal mask, the early sections need very littl
 Each GPU r holds a block of queries Q_r and computes attention against every key/value block as it arrives, combining blocks with the online softmax:
 
 <Eq
-  tex="\operatorname{Attn}(\tb{\mathbf{Q}_r}) = \operatorname{softmax}\big(\tb{\mathbf{Q}_r} [\tc{\mathbf{K}_1}, \dots, \tc{\mathbf{K}_{n_{\text{cp}}}}]^\top\big)\,[\td{\mathbf{V}_1}; \dots; \td{\mathbf{V}_{n_{\text{cp}}}}], \quad \text{computed one block } (\tc{\mathbf{K}_s}, \td{\mathbf{V}_s}) \text{ at a time}"
-  read="attention for this GPU's queries needs every GPU's keys and values, but the softmax can be accumulated block by block, so the blocks can arrive one after another."
+  tex="\operatorname{Attn}(\tb{\mathbf{Q}_r}) = \operatorname{softmax}\big(\tb{\mathbf{Q}_r} [\tc{\mathbf{K}_1}; \dots; \tc{\mathbf{K}_{n_{\text{cp}}}}]^\top + M_{r}\big)\,[\td{\mathbf{V}_1}; \dots; \td{\mathbf{V}_{n_{\text{cp}}}}], \quad \text{computed one block } (\tc{\mathbf{K}_s}, \td{\mathbf{V}_s}) \text{ at a time}"
+  read="attention for this GPU's queries needs the keys and values of every GPU holding earlier tokens (the causal mask M removes the rest), but the softmax can be accumulated block by block, so the blocks can arrive one after another."
   terms={[
     { tex: '\\mathbf{Q}_r', symbol: '𝐐, 𝐊, 𝐕', meaning: 'the queries of the tokens on GPU r' },
     { tex: '\\mathbf{K}_s', symbol: '𝐐, 𝐊, 𝐕', meaning: 'the keys of the tokens on GPU s, arriving in turn' },
@@ -53,7 +53,7 @@ Each GPU r holds a block of queries Q_r and computes attention against every key
   ]}
 />
 
-In a ring, each GPU sends its key/value block to its neighbour while computing on the one it holds, so the transfers can hide behind the computation (Liu et al., 2023). The scaling factor 1/√d inside the softmax is left out above for brevity.
+In a ring, each GPU sends its key/value block to its neighbour while computing on the one it holds, so the transfers can hide behind the computation when each GPU's block is long enough (thousands of tokens on NVLink, far more across slower networks; Liu et al., 2023). The scaling factor 1/√d_k inside the softmax is left out above for brevity; M is the causal mask, so only blocks up to r contribute.
 
 **Worked example.** In the code, 64 tokens split across 4 simulated GPUs, with key/value blocks passed round a ring and combined by the online softmax, give exactly the same causal attention as one GPU. With contiguous chunks, the four GPUs do 6.5%, 18.8%, 31.2% and 43.5% of the attention work.
 
@@ -65,17 +65,17 @@ Llama 3 405B used context parallelism of 16 for its long-context stage at 131,07
 
 ## What it does in training
 
-- **Makes very long sequences fit,** by dividing activations across GPUs; it is usually switched on only for long-context training stages (<C id="long-context" />).
-- **Only attention communicates;** the MLPs, norms and embeddings work on each GPU's tokens alone.
+- **Makes very long sequences fit,** by dividing activations across GPUs; Llama 3 switched it on only for its long-context stage (Dubey et al., 2024; <C id="long-context" />).
+- **Only attention exchanges activations;** the MLPs, norms and embeddings work on each GPU's tokens alone. The weight gradients are still summed across the context-parallel GPUs, together with the data-parallel all-reduce.
 - **Balance the causal work** by splitting into twice as many chunks as GPUs and pairing them from both ends.
 - **Combine with the others:** it adds a fourth dimension next to data, tensor and pipeline parallelism.
 
 ## Check yourself
 
 <details>
-<summary>Why do the MLP layers need no communication under context parallelism?</summary>
+<summary>Why do the MLP layers exchange no activations under context parallelism?</summary>
 
-An MLP processes each token on its own, so a GPU holding some tokens can run the MLP on them without seeing any other token. Only attention mixes information between tokens.
+An MLP processes each token on its own, so a GPU holding some tokens can run the MLP on them without seeing any other token. Only attention mixes information between tokens. (Their weight gradients, computed from each GPU's own tokens, are still summed across GPUs at the end of the step.)
 </details>
 
 <details>
@@ -116,4 +116,4 @@ work = [mask[np.ix_(rows, np.arange(N))].sum() for rows in chunks]
 print([round(float(w / mask.sum()), 3) for w in work])   # contiguous: [0.065, 0.188, 0.312, 0.435]
 ```
 
-PyTorch's `torch.distributed.tensor.experimental.context_parallel` and Megatron-LM's context-parallel option implement this.
+PyTorch's `torch.distributed.tensor.experimental.context_parallel` and Megatron-LM's context-parallel option implement ring- or all-gather-style context parallelism (check the version you use).
