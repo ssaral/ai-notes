@@ -11,7 +11,7 @@ generalizes: []
 alternative_to: [bpe]
 tension: []
 threads: []
-aliases: [unigram, sentencepiece]
+aliases: [unigram]
 sources: [kudo-2018, kudo-richardson-2018, hf-course-unigram, conneau-2020-xlmr, radford-2019, touvron-2023-llama2, nltk-data]
 last_reviewed: 2026-12-23
 ---
@@ -27,7 +27,7 @@ import { aliceUnigram } from '@/lib/tokcache';
 
 ## Why it exists
 
-BPE and WordPiece build a vocabulary bottom-up, one merge at a time, and each word gets exactly one split (<C id="bpe" />, <C id="wordpiece" />). Kudo (2018) turned this around. Give every token a probability, so that each possible split of a word has a probability too, and choose the vocabulary that makes the training text most probable (<C id="maximum-likelihood" />). Two things follow: the tokenizer can find the most probable split of any word, and it can also sample other plausible splits, which made translation models more robust. Through the SentencePiece library, unigram tokenizers are used by T5, ALBERT, XLNet, mBART and XLM-R (Kudo and Richardson, 2018; Hugging Face course; Conneau et al., 2020).
+BPE and WordPiece build a vocabulary bottom-up, one merge at a time, and each word gets exactly one split (<C id="bpe" />, <C id="wordpiece" />). Kudo (2018) turned this around. Give every token a probability, so that each possible split of a word has a probability too, and choose the vocabulary that makes the training text most probable (<C id="maximum-likelihood" />). Two things follow: the tokenizer can find the most probable split of any word, and it can also sample other plausible splits, which made translation models more robust. Unigram tokenizers, trained with the SentencePiece library (Kudo and Richardson, 2018), are used by T5, ALBERT, XLNet and mBART (Hugging Face course) and XLM-R (Conneau et al., 2020).
 
 ## Plain-words intuition
 
@@ -37,7 +37,7 @@ Where the analogy breaks: pieces are not independent in real text; "un" is more 
 
 ## Picture
 
-<Figure kind="data" caption="A unigram tokenizer with 1,000 tokens trained on chapters I–XI of Alice's Adventures in Wonderland, splitting 'jurymen', a word those chapters never contain. There are 18 ways to spell it from the vocabulary; the most probable has 81% of the probability and the next 15%. Subword regularization would sometimes train on the second split instead of always on the first.">
+<Figure kind="corpus" caption="A unigram tokenizer with 1,000 tokens trained on chapters I–XI of Alice's Adventures in Wonderland, splitting 'jurymen', a word those chapters never contain. There are 18 ways to spell it from the vocabulary; the most probable has 81% of the probability and the next 15%. Subword regularization would sometimes train on the second split instead of always on the first. (Text from NLTK's copy of Project Gutenberg; the site's own small reimplementation of the trainer, with an approximate pruning cost.)">
   <UnigramSplits />
 </Figure>
 
@@ -70,14 +70,14 @@ The best split is found with the Viterbi algorithm: for each position in the wor
   <UnigramLattice client:visible vocab={aliceUnigram()} initial="jurymen" />
 </WidgetFrame>
 
-- **Subword regularization.** Instead of always training on the best split, sample a split each time a sentence is seen, with probability proportional to P(split)^α. The model sees "jury men" and "ju ry men" and learns that both mean the same thing; Kudo (2018) found the largest gains in low-resource and out-of-domain translation.
+- **Subword regularization.** Instead of always training on the best split, sample a split each time a sentence is seen, with probability proportional to P(split)^α. The model sees ▁jur y m en and ▁ju ry m en and learns that both mean the same thing; Kudo (2018) found the largest gains in low-resource and out-of-domain translation.
 - **Pruning is global.** Every piece is judged by its effect on the likelihood of the whole training text, not by one pair count, so the vocabulary is chosen as a set.
 - **Language-independent with SentencePiece.** SentencePiece trains directly on raw sentences, spaces included, so the same recipe works for languages with or without spaces between words (Kudo and Richardson, 2018).
 - **Many large decoder-only models use BPE instead,** GPT-2 and Llama among them (Radford et al., 2019; Touvron et al., 2023). At inference both methods return one deterministic split; the sampling advantage is a training-time one, and Kudo's gains were largest where data was scarce.
 
 <Deeper title="Expected counts with forward–backward">
 
-The E-step of EM needs, for each piece, how often it is used, averaged over all splits weighted by their probability. Listing the splits is exponential in the word length, but the forward–backward algorithm sums over them position by position: the probability of reaching each position from the start, and of finishing from it. The widget's sampler uses the same forward pass, then walks back choosing each piece in proportion to its share.
+The E-step of EM needs, for each piece, how often it is used, averaged over all splits weighted by their probability. Listing the splits is exponential in the word length, but the forward–backward algorithm sums over them position by position: the probability of reaching each position from the start, and of finishing from it. The widget's sampler uses the same forward pass on probabilities raised to the power α, then walks back choosing each piece in proportion to its share.
 
 </Deeper>
 
