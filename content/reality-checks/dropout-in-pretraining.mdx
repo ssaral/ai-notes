@@ -1,9 +1,51 @@
 ---
 id: dropout-in-pretraining
 title: Dropout is usually off in LLM pretraining
-summary: A core regularizer of classic deep learning is typically switched off when pretraining large language models.
+summary: A core regularizer of classic deep learning is typically switched off when pretraining large language models, because single-epoch training has little overfitting for it to prevent.
 claim: Dropout is an essential regularizer for deep networks.
 confidence: established
-status: stub
-sources: []
+status: draft
+sources: [srivastava-2014-dropout, chowdhery-2022, liu-2025-drop-dropout, xue-2023-token-crisis, vaswani-2017]
+last_reviewed: 2026-12-23
 ---
+
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import DropoutVsData from '@/components/figures/DropoutVsData.astro';
+
+## What actually happens
+
+Dropout randomly zeroes units during training so that no unit can rely on particular others; Srivastava et al. (2014) showed it significantly reduces overfitting in vision, speech recognition, document classification and computational biology (<C id="dropout" />). The original transformer used it (Vaswani et al., 2017). Yet large language models are usually pretrained without it. PaLM's report says plainly that the model was trained without dropout, and used 0.1 only for most fine-tuning (Chowdhery et al., 2022), and, as Liu et al. note, LLaMA's report mentions no dropout. When Liu, Bauer and Manning (2025) tested it directly in single-epoch pretraining of BERT-base and Pythia 160M and 1.4B, the models trained without dropout did better on language-modeling loss, grammar (BLiMP), question answering (SQuAD) and inference (MNLI).
+
+## Why
+
+Dropout earns its place by preventing overfitting, and pretraining on a stream that is seen about once leaves little overfitting to prevent: each batch is new data, so training loss already tracks held-out loss. What remains is dropout's cost. Its noise adds variance to every step, and its pull toward smaller, more spread-out weights is a bias that does not shrink as data grows. A linear model shows this exactly: inverted dropout on the inputs, averaged over its random masks, adds a penalty of p_drop/(1 − p_drop) times each squared weight times the sum of its input's squares over the data, for a dropout rate p_drop, so it grows with the data just as the fitting error does. With little data that penalty is a useful brake; with a lot, and inputs that are uncorrelated and of equal scale, it shrinks every weight by the same factor, 1 − p_drop, and the error that shrinkage causes stops falling.
+
+## The resolving picture
+
+<Figure kind="synthetic" caption="Linear regression with 50 weights, trained on more and more examples, with and without dropout on its inputs (a toy computed on this site; dropout's effect is averaged over its masks exactly, and errors are means over 20 seeds). With little data, dropout helps; with plenty, every dropout curve levels off at its own floor while the plain fit keeps improving.">
+  <DropoutVsData />
+</Figure>
+
+Pretraining sits far to the right of this picture: billions of parameters, but trillions of tokens seen once. A regularizer is worth its cost only while the model would otherwise overfit, which is why dropout typically returns when the data gets small again, in fine-tuning.
+
+## When the textbook claim still holds
+
+- **Many epochs over a fixed dataset.** That is the regime Srivastava et al. tested, from MNIST to ImageNet, where the model sees the same examples again and again and can overfit; the left side of the figure is its small-data extreme. It is also why dropout is common in fine-tuning on a few thousand examples (PaLM used 0.1 there).
+- **Pretraining that repeats data.** Xue et al. (2023) found that when pretraining data is repeated for many epochs, dropout was the one common regularizer that helped markedly, though it needed careful tuning as models grew (<C id="epochs-and-data-repetition" />).
+
+## Watch out for
+
+- **Copying a dropout rate from an older config.** Many transformer configurations still default to 0.1; for single-epoch pretraining, Liu et al.'s results favour 0.
+- **Judging dropout by the train–validation gap.** Dropout raises training loss by design, so a smaller gap with dropout does not mean a better model; compare held-out loss and downstream scores.
+- **Evaluating in training mode.** Dropout acts only while the model is in training mode; a model evaluated with it still on gives noisier, worse scores.
+
+## Evidence
+
+- Srivastava, Hinton, Krizhevsky, Sutskever and Salakhutdinov (2014), *Dropout: A Simple Way to Prevent Neural Networks from Overfitting*: the method and its gains on supervised tasks.
+- Chowdhery et al. (2022), *PaLM*: trained without dropout; 0.1 for most fine-tuning.
+- Liu, Bauer and Manning (2025), *Drop Dropout on Single-Epoch Language Model Pretraining* (Findings of ACL 2025): no dropout beats dropout (0.1 for BERT-base; 0.3 and early dropout for Pythia 160M and 1.4B) on loss, BLiMP, SQuAD and, marginally, MNLI; notes LLaMA reports no dropout.
+- Xue et al. (2023), *To Repeat or Not To Repeat*: dropout helps when pretraining data is repeated.
+- Vaswani et al. (2017), *Attention Is All You Need*: the original transformer, trained with dropout.
+
+**Confidence: established.** Turning dropout off for single-epoch pretraining is common practice and is supported by a direct comparison at up to 1.4B parameters; frontier labs rarely report the setting, so "usually" rests partly on the reports that do.

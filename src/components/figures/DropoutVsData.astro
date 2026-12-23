@@ -1,0 +1,29 @@
+---
+// Dropout as a penalty that grows with the data (src/lib/toys.ts): linear
+// regression with 50 inputs, inverted dropout on the inputs averaged over its
+// masks, excess test error against the number of training examples. Computed
+// at build time; means over 20 seeds.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { dropoutCurve } from '../../lib/toys';
+
+const rates = [0, 0.1, 0.3];
+const sizes = [75, 100, 150, 200, 300, 500, 1000, 2000, 5000, 10000];
+const { points: pts, wNorm2 } = dropoutCurve({ sizes, rates });
+const series = rates.map((q, i) => ({
+  label: q === 0 ? 'no dropout' : `dropout rate ${q}`,
+  color: RUN_COLORS[i],
+  points: pts.map((r) => [r.n, r.err[i]] as [number, number]),
+}));
+// Largest size at which each dropout rate still beats no dropout.
+const lastWin = rates.slice(1).map((_, k) => {
+  const wins = pts.filter((r) => r.err[k + 1] < r.err[0]);
+  return wins.length ? wins[wins.length - 1].n : null;
+});
+const big = pts[pts.length - 1];
+---
+
+<div>
+<LineChart series={series} xLabel="training examples (the model has 50 weights)" yLabel="excess test error ‖ŵ − w‖²" xLog yLog xDomain={[75, 10000]} yDomain={[0.001, 1]} xTicks={[100, 300, 1000, 3000, 10000]} xTickLabels={['100', '300', '1K', '3K', '10K']} yTicks={[0.001, 0.01, 0.1, 1]} width={560} height={300} />
+<p class="fig-note">Dropout 0.1 beats no dropout up to {lastWin[0]} examples, dropout 0.3 up to {lastWin[1]}. At {big.n.toLocaleString('en-US')} examples the errors are {big.err[0].toFixed(4)} (none), {big.err[1].toFixed(4)} (0.1) and {big.err[2].toFixed(3)} (0.3): with enough data, what remains is mostly the bias of dropout's shrinkage, which approaches p_drop² ‖w‖² (here ‖w‖² averages {wNorm2.toFixed(2)}, so {(0.01 * wNorm2).toFixed(4)} for 0.1 and {(0.09 * wNorm2).toFixed(3)} for 0.3).</p>
+</div>
