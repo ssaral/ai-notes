@@ -201,7 +201,10 @@ five of those tracks are now `evolving`. The Tokenization and data track (16 con
 written and reviewed on 2026-12-23 and is `evolving` too, so every track has now passed
 review. The 34 written pages outside the tracks (decoding and serving, prompting and evaluation,
 interpretability and the frontier) were reviewed the same way on 2026-12-23: 6 are `stable`,
-24 `evolving` and 4 `frontier`, so every written page now has a review record. Still to do:
-the four reality-check stubs, the stub concepts, then the site redesign. The site redesign comes last and is mostly the landing page; the
+24 `evolving` and 4 `frontier`, so every written page now has a review record. The four reality-check stubs (bigger models
+and double descent, data repetition, dropout in pretraining, learning rate and batch size)
+were written and reviewed the same day, each with a figure computed at build time from
+`src/lib/toys.ts`; no reality check is a stub now. Still to do: the stub concepts, then the
+site redesign. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
