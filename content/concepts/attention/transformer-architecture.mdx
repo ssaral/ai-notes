@@ -3,7 +3,7 @@ id: transformer-architecture
 title: The original transformer
 summary: The 2017 encoder-decoder transformer for translation, built entirely from attention.
 region: attention
-status: stub
+status: draft
 requires: [transformer-block, seq2seq, sinusoidal-positional-encoding, causal-masking]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,95 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [attention-is-all-you-need, original-transformer]
+sources: [vaswani-2017]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import EncoderDecoderDiagram from '@/components/figures/EncoderDecoderDiagram.astro';
+
+## Why it exists
+
+By 2017, the best translation systems were encoder-decoders with attention, mostly recurrent (<C id="seq2seq" />, <C id="attention-mechanism" />), though convolutional ones such as ByteNet and ConvS2S had begun to drop recurrence and held the best published results. The attention did the important work of connecting each output word to the relevant input words, while recurrence forced every sequence to be processed one step at a time, which made training slow and long-range dependencies hard. Vaswani et al. (2017) built an encoder-decoder from attention and per-token feed-forward layers alone. It translated better than the previous best systems at a fraction of their training cost, and its parts, mostly rearranged as a decoder-only stack, became the basis of nearly every large language model since (<C id="decoder-only-transformer" />).
+
+## Plain-words intuition
+
+A translation office with two teams. The reading team goes over the source sentence together, each member looking at every word and its relations to all the others, refining their notes over six rounds. The writing team drafts the translation word by word; at each word they look at what they have written so far, then consult the reading team's final notes for whatever source words are relevant now, over six rounds of their own.
+
+Where the analogy breaks: nobody reads in order. Without recurrence, the encoder has no built-in sense of word order (the decoder's mask gives only a weak hint); position has to be added to each word's vector explicitly (<C id="sinusoidal-positional-encoding" />).
+
+## Picture
+
+<Figure kind="sketch" caption="The original transformer, simplified from Vaswani et al.'s (2017) Figure 1. The encoder applies self-attention and a feed-forward block six times to the source. Each of the decoder's six layers applies masked self-attention over the target so far, cross-attention whose keys and values come from the encoder's output, and a feed-forward block. Each sub-layer adds its output to its input and then normalizes (add and norm).">
+  <EncoderDecoderDiagram />
+</Figure>
+
+## The equation, decoded
+
+Every sub-layer in both stacks has the same wrapper, and the one new kind of sub-layer, cross-attention, mixes the two stacks:
+
+<Eq
+  tex="\ta{x} \leftarrow \tb{\mathrm{LN}}\big(\ta{x} + \text{Sublayer}(\ta{x})\big), \qquad \text{CrossAttn} = \operatorname{softmax}\!\left(\frac{\tc{\mathbf{Q}}_{\text{dec}}\,\tc{\mathbf{K}}_{\text{enc}}^{\top}}{\sqrt{\td{d_k}}}\right)\tc{\mathbf{V}}_{\text{enc}}"
+  read="each sub-layer adds its output to its input and normalizes the sum; in cross-attention, the decoder's queries look up keys and values computed from the encoder's output."
+  terms={[
+    { tex: 'x', symbol: 'x', meaning: 'the token vectors entering a sub-layer' },
+    { tex: '\\mathrm{LN}', symbol: 'LN(·), FFN(·)', meaning: 'layer normalization, applied after the residual addition (post-norm)' },
+    { tex: '\\mathbf{Q}, \\mathbf{K}, \\mathbf{V}', symbol: '𝐐, 𝐊, 𝐕', meaning: 'queries from the previous decoder layer; keys and values from the final encoder output' },
+    { tex: 'd_k', symbol: 'd', meaning: 'the width of each head’s queries and keys, 64 in the paper' },
+  ]}
+/>
+
+Self-attention is the same formula with queries, keys and values all from one stack (<C id="scaled-dot-product-attention" />); in the decoder it is masked so a position cannot see later target tokens (<C id="causal-masking" />). The base model had 6 layers in each stack, width 512, 8 heads of width 64, a feed-forward hidden width of 2,048 and dropout 0.1; the big model had width 1,024, 16 heads and a feed-forward width of 4,096. One embedding table was shared between source, target and the output layer (<C id="weight-tying" />).
+
+**Worked example.** Counting the base model's parameters in the code below gives 18.9 million in the encoder, 25.2 million in the decoder (each decoder layer has two attention blocks) and 18.9 million in the shared embedding table for a 37,000-token vocabulary: 63.0 million, close to the paper's 65 million. The paper's learning-rate schedule rises linearly to 6.99×10⁻⁴ at step 4,000, then falls with the inverse square root of the step: 3.49×10⁻⁴ at step 16,000 and 1.40×10⁻⁴ at step 100,000.
+
+## What it does in training
+
+- **Parallel over positions.** With teacher forcing and the causal mask, every target position is trained in one pass, and the encoder processes the whole source at once (<C id="teacher-forcing" />). The base model trained in 12 hours on 8 P100 GPUs; the big one in 3.5 days.
+- **Strong results.** The big model reached 28.4 BLEU on WMT 2014 English to German and 41.8 on English to French, better than the previous best systems (the paper's text gives 41.0 for English to French; its abstract and Table 2 give 41.8).
+- **A recipe that stuck, with changes.** Adam with β₂ = 0.98 and a warmup schedule, label smoothing 0.1 (<C id="label-smoothing" />), dropout and a shared subword vocabulary (about 37,000 BPE tokens for English-German; <C id="bpe" />). Later models moved the layer norm before each sub-layer for stability (<C id="pre-norm-post-norm" />), replaced sinusoids with rotary positions (<C id="rope" />) and mostly dropped the encoder.
+- **Attention's cost is quadratic.** Every position attends to every other, so self-attention's cost grows with the square of the sequence length, which was cheap for sentences and became the central problem for long documents (<C id="attention-cost" />).
+
+## Check yourself
+
+<details>
+<summary>In cross-attention, which stack supplies the queries and which the keys and values? Why that way round?</summary>
+
+The decoder supplies queries; the encoder supplies keys and values. Each target position is asking "which source words matter for what I am writing now?", so the question comes from the target and the answers from the source.
+</details>
+
+<details>
+<summary>Why is the decoder's self-attention masked while the encoder's is not?</summary>
+
+The encoder sees the whole source at once, at training and at test time. The decoder must predict each target token without seeing the ones after it, because at test time they do not exist yet.
+</details>
+
+## Minimal code
+
+```python
+d, d_ff, n_layers, V = 512, 2048, 6, 37_000          # the base model, English-German
+
+attn = 4 * d * d                                     # W_Q, W_K, W_V, W_O (no biases in the paper's equations)
+ffn = 2 * d * d_ff + d_ff + d                        # two linear layers with biases
+ln = 2 * d                                           # a layer norm's scale and shift
+enc_layer = attn + ffn + 2 * ln                      # self-attention, FFN
+dec_layer = 2 * attn + ffn + 3 * ln                  # masked self-attention, cross-attention, FFN
+emb = V * d                                          # one table shared by source, target and output
+
+total = n_layers * (enc_layer + dec_layer) + emb
+print(f'encoder {n_layers * enc_layer / 1e6:.1f}M, decoder {n_layers * dec_layer / 1e6:.1f}M, '
+      f'shared embeddings {emb / 1e6:.1f}M, total {total / 1e6:.1f}M')
+
+warmup = 4000                                        # the paper's learning-rate schedule
+lr = lambda step: d ** -0.5 * min(step ** -0.5, step * warmup ** -1.5)
+for step in (100, 4000, 16_000, 100_000):
+    print(f'step {step:>7,}: learning rate {lr(step):.2e}')
+# encoder 18.9M, decoder 25.2M, shared embeddings 18.9M, total 63.0M
+# step     100: learning rate 1.75e-05
+# step   4,000: learning rate 6.99e-04
+# step  16,000: learning rate 3.49e-04
+# step 100,000: learning rate 1.40e-04
+```

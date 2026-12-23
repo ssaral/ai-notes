@@ -1,0 +1,55 @@
+---
+// The original transformer (Vaswani et al., 2017, Figure 1), simplified: an
+// encoder stack of 6 identical layers (self-attention, then a feed-forward
+// block) and a decoder stack of 6 (masked self-attention, cross-attention to
+// the encoder's output, then a feed-forward block). Every sub-layer is wrapped
+// as LayerNorm(x + Sublayer(x)).
+const enc = ['self-attention', 'feed-forward'];
+const dec = ['masked self-attention', 'cross-attention', 'feed-forward'];
+const W = 200;
+const H = 30;
+const ex = 40;
+const dx = 360;
+const encY = (i: number) => 150 - i * 44;
+const decY = (i: number) => 150 - i * 44 + 0;
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 300" width="100%" role="img" aria-label="Encoder stack of self-attention and feed-forward sub-layers, repeated 6 times; decoder stack of masked self-attention, cross-attention reading the encoder output, and feed-forward, repeated 6 times; then a linear layer and softmax">
+    <defs>
+      <marker id="ed-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker>
+    </defs>
+    <rect x={ex - 14} y={encY(1) - 14} width={W + 28} height={encY(0) - encY(1) + H + 28} rx="10" fill="none" stroke="var(--muted)" stroke-dasharray="4 3" />
+    <text x={ex + W / 2} y={encY(0) + H + 30} text-anchor="middle" class="fig-tick">encoder × 6</text>
+    {enc.map((t, i) => (
+      <g>
+        <rect x={ex} y={encY(i)} width={W} height={H} rx="6" class="fig-node" />
+        <text x={ex + W / 2} y={encY(i) + 20} text-anchor="middle" class="fig-tick">{t} + add & norm</text>
+      </g>
+    ))}
+    <path d={`M${ex + W / 2} ${encY(0)} L${ex + W / 2} ${encY(1) + H + 2}`} class="fig-edge" marker-end="url(#ed-arrow)" />
+    <rect x={ex} y="235" width={W} height="26" rx="6" class="fig-node" />
+    <text x={ex + W / 2} y="252" text-anchor="middle" class="fig-tick">embed + sinusoidal positions</text>
+    <path d={`M${ex + W / 2} 235 L${ex + W / 2} ${encY(0) + H + 2}`} class="fig-edge" marker-end="url(#ed-arrow)" />
+    <text x={ex + W / 2} y="282" text-anchor="middle" class="fig-label">source: the cat sleeps</text>
+
+    <rect x={dx - 14} y={decY(2) - 14} width={W + 28} height={decY(0) - decY(2) + H + 28} rx="10" fill="none" stroke="var(--muted)" stroke-dasharray="4 3" />
+    <text x={dx + W / 2} y={decY(0) + H + 30} text-anchor="middle" class="fig-tick">decoder × 6</text>
+    {dec.map((t, i) => (
+      <g>
+        <rect x={dx} y={decY(i)} width={W} height={H} rx="6" class="fig-node" />
+        <text x={dx + W / 2} y={decY(i) + 20} text-anchor="middle" class="fig-tick">{t} + add & norm</text>
+        {i > 0 && <path d={`M${dx + W / 2} ${decY(i - 1)} L${dx + W / 2} ${decY(i) + H + 2}`} class="fig-edge" marker-end="url(#ed-arrow)" />}
+      </g>
+    ))}
+    <path d={`M${ex + W + 14} ${encY(1) + 8} C 300 ${encY(1) + 8}, 300 ${decY(1) + 15}, ${dx - 2} ${decY(1) + 15}`} fill="none" stroke="#4e79a7" stroke-width="2.2" marker-end="url(#ed-arrow)" />
+    <text x="300" y={decY(1) - 6} text-anchor="middle" class="fig-tick">keys, values</text>
+    <rect x={dx} y="235" width={W} height="26" rx="6" class="fig-node" />
+    <text x={dx + W / 2} y="252" text-anchor="middle" class="fig-tick">embed + sinusoidal positions</text>
+    <path d={`M${dx + W / 2} 235 L${dx + W / 2} ${decY(0) + H + 2}`} class="fig-edge" marker-end="url(#ed-arrow)" />
+    <text x={dx + W / 2} y="282" text-anchor="middle" class="fig-label">target so far: le chat</text>
+    <rect x={dx} y="12" width={W} height="24" rx="6" class="fig-node" />
+    <text x={dx + W / 2} y="28" text-anchor="middle" class="fig-tick">linear + softmax → next token</text>
+    <path d={`M${dx + W / 2} ${decY(2)} L${dx + W / 2} 38`} class="fig-edge" marker-end="url(#ed-arrow)" />
+  </svg>
+</div>
