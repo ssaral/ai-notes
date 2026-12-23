@@ -1,0 +1,27 @@
+---
+// The first 20 merges a byte-level BPE learns from chapters I–XI of Alice's
+// Adventures in Wonderland, with how often each pair occurred when it was
+// merged. Spaces are shown as ␣.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { aliceByteBpe } from '../../lib/tokcache';
+import { showToken } from '../../lib/tokenizers';
+
+const first = aliceByteBpe().slice(0, 20);
+---
+
+<div class="chart-fig">
+  <HBars
+    ariaLabel="The first 20 BPE merges learned from Alice's Adventures in Wonderland and their pair counts"
+    max={3600}
+    left={170}
+    rowH={20}
+    ticks={[0, 1000, 2000, 3000]}
+    tickText={(v) => v.toLocaleString('en-US')}
+    label="times the pair occurred when it was merged"
+    rows={first.map((m, i) => ({
+      name: `${i + 1}. ${showToken(m.a)} + ${showToken(m.b)} → ${showToken(m.a + m.b)}`,
+      bars: [{ v: m.count, color: RUN_COLORS[0], text: m.count.toLocaleString('en-US') }],
+    }))}
+  />
+</div>

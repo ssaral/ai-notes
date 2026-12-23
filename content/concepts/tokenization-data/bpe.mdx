@@ -3,7 +3,7 @@ id: bpe
 title: Byte-pair encoding (BPE)
 summary: Build a vocabulary by repeatedly merging the most frequent adjacent pair of symbols.
 region: tokenization-data
-status: stub
+status: draft
 requires: [subword-tokenization]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,135 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [byte-pair-encoding]
+sources: [sennrich-2016, radford-2019, touvron-2023-llama2, tiktoken, nltk-data]
+last_reviewed: 2026-12-23
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import WidgetFrame from '@/components/WidgetFrame.astro';
+import FirstMerges from '@/components/figures/FirstMerges.astro';
+import BpeStepper from '@/widgets/BpeStepper';
+
+## Why it exists
+
+A subword tokenizer needs a way to choose its pieces from data (<C id="subword-tokenization" />). Byte-pair encoding began as a compression method that repeatedly replaces the most frequent pair of bytes; Sennrich et al. (2016) turned it into a vocabulary builder for translation. It is simple, fast, and has one setting, the number of merges. GPT-2, Llama and many later models use BPE, in GPT-2's case over bytes (Radford et al., 2019; Touvron et al., 2023; <C id="byte-level-bpe" />).
+
+## Plain-words intuition
+
+Imagine shortening a long text by inventing abbreviations. You find the two letters that appear next to each other most often, say "t" and "h", and replace every "th" with one new symbol. Then you look again: maybe "th" + "e" is now the most common pair, so "the" becomes a symbol. Keep going. Each new symbol is a vocabulary entry, and after thousands of steps common words are single symbols while rare words are still made of smaller ones.
+
+Where the analogy breaks: BPE counts pairs inside words only. Text is first cut into words (or word-like chunks), so a merge never joins the end of one word to the start of the next.
+
+## Picture
+
+<Figure kind="data" caption="The first 20 merges a byte-level BPE learns from Alice's Adventures in Wonderland. A space glued to a following t, h with e, and by merge 6 the whole of ' the' come first; ' and' arrives by merge 20. The counts fall quickly: each later merge shortens less text.">
+  <FirstMerges />
+</Figure>
+
+## The equation, decoded
+
+**Training** repeats one step: count every pair of adjacent symbols across the training words, weighted by how often each word occurs, and merge the most frequent pair everywhere.
+
+<Eq
+  tex="(a, b)^{*} = \arg\max_{(a,\,b)} \text{count}(a\,b), \qquad \ta{V} = V_0 + \tb{n_{\text{merge}}}"
+  read="pick the most frequent adjacent pair and glue it into one new symbol; after all merges, the vocabulary is the starting symbols plus one token per merge."
+  terms={[
+    { tex: 'V', symbol: 'V', meaning: 'the final vocabulary size; V₀ is the number of starting symbols' },
+    { tex: 'n_{\\text{merge}}', symbol: 'n_merge', meaning: 'the number of merges learned, the only setting' },
+  ]}
+/>
+
+**Encoding** new text replays the merges in the order they were learned: in each word, find the adjacent pair whose merge was learned earliest, merge it, and repeat until no learned pair is left. The final vocabulary size is the starting symbols plus the number of merges, and the number of merges is the algorithm's only hyperparameter (Sennrich et al., 2016).
+
+**Worked example.** On Sennrich et al.'s toy corpus (low ×5, lower ×2, newest ×6, widest ×3, with an end-of-word marker &lt;/w&gt;), the first ten merges include t + &lt;/w&gt;, s + t&lt;/w&gt;, e + st&lt;/w&gt;, o + w and l + ow. The unseen word "lowest" then encodes as low + est&lt;/w&gt;, and "wide" as wi + d + e + &lt;/w&gt;.
+
+## What it does in training
+
+<WidgetFrame
+  question="What does each merge add?"
+  tryThis="Press + 1 merge a few times and read which pair was merged and how often it occurred. Edit the corpus to repeat one rare word many times and watch it become a token early."
+  fidelity="real"
+>
+  <BpeStepper client:visible />
+</WidgetFrame>
+
+- **The vocabulary mirrors the training data.** Merges go to whatever is frequent in the tokenizer's training text, so a tokenizer trained mostly on English gives English words single tokens and splits other languages into many pieces (<C id="tokenizer-fertility" />).
+- **Merge order is part of the tokenizer.** Two tokenizers with the same vocabulary but a different merge order can split the same word differently, so the merge list is saved alongside the vocabulary.
+- **Encoding is deterministic.** The same text always gives the same tokens, which keeps training data and prompts consistent.
+- **Splits can be odd.** Merges follow frequency, so numbers and rare words break into irregular pieces. Llama's tokenizer sidesteps this for numbers by splitting every number into single digits (Touvron et al., 2023).
+
+<Deeper title="From characters to bytes, and fast implementations">
+
+Character-level BPE still needs every character in its starting alphabet; for all of Unicode that would be over 130,000 symbols. GPT-2 runs BPE over UTF-8 bytes instead, so the starting alphabet is 256 symbols and nothing is ever unknown (Radford et al., 2019; <C id="byte-level-bpe" />). Production tokenizers such as OpenAI's tiktoken implement the same merges far faster; on average one token covers about 4 bytes of typical text (tiktoken README).
+
+</Deeper>
+
+## Check yourself
+
+<details>
+<summary>Why are pairs counted with each word's frequency, rather than once per distinct word?</summary>
+
+Because the goal is to shorten the training text as a whole. A pair inside a word that occurs 3,000 times saves 3,000 tokens when merged; the same pair inside a word seen once saves one.
+</details>
+
+<details>
+<summary>Why must encoding replay the merges in their learned order, instead of greedily matching the longest vocabulary piece?</summary>
+
+Because the vocabulary was built that way: each merge assumes the earlier merges have already been applied. Matching the longest piece instead can give a different split, and the model was trained on the merge-order splits.
+</details>
+
+## Minimal code
+
+```python
+from collections import Counter
+
+words = {"low": 5, "lower": 2, "newest": 6, "widest": 3}        # Sennrich et al.'s toy corpus
+corpus = {tuple(w) + ("</w>",): c for w, c in words.items()}
+
+def learn(corpus, n):
+    merges = []
+    for _ in range(n):
+        pairs = Counter()
+        for sym, c in corpus.items():
+            for p in zip(sym, sym[1:]):
+                pairs[p] += c                                     # weighted by word frequency
+        (a, b), cnt = max(pairs.items(), key=lambda kv: (kv[1], kv[0]))
+        if cnt < 2:
+            break
+        merges.append((a, b))
+        new = {}
+        for sym, c in corpus.items():
+            out, i = [], 0
+            while i < len(sym):
+                if sym[i:i + 2] == (a, b):
+                    out.append(a + b); i += 2
+                else:
+                    out.append(sym[i]); i += 1
+            new[tuple(out)] = c
+        corpus = new
+    return merges
+
+def encode(word, merges):
+    rank = {m: i for i, m in enumerate(merges)}
+    sym = list(word) + ["</w>"]
+    while True:
+        pairs = [(rank[p], i) for i, p in enumerate(zip(sym, sym[1:])) if p in rank]
+        if not pairs:
+            return sym
+        _, i = min(pairs)                                         # the earliest-learned merge first
+        sym[i:i + 2] = [sym[i] + sym[i + 1]]
+
+merges = learn(corpus, 10)
+print(merges[:5])     # [('t', '</w>'), ('s', 't</w>'), ('e', 'st</w>'), ('o', 'w'), ('l', 'ow')]
+for w in ["lowest", "newer", "wide"]:
+    print(w, encode(w, merges))
+# lowest ['low', 'est</w>']
+# newer ['ne', 'w', 'e', 'r', '</w>']
+# wide ['wi', 'd', 'e', '</w>']
+```
+
+In practice: `tokenizers.Tokenizer(models.BPE())` with a `BpeTrainer`, or `tiktoken` to encode with an existing BPE vocabulary.
