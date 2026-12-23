@@ -1,0 +1,21 @@
+---
+// Share of forward compute per token spent on the attention scores and their
+// weighted sum (the part that grows with context), after Kaplan et al.'s
+// (2020) count: 2 FLOPs per weight plus 2·n_layers·T·d. Configurations from
+// OpenAI's GPT-2 release and Llama 3's Table 3.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { CONFIGS, flopsPerToken, paramBreakdown } from '../../lib/transformer';
+
+const Ts = Array.from({ length: 41 }, (_, i) => Math.round(2 ** (9 + i * 0.2)));
+const series = CONFIGS.map((c, i) => ({ label: c.name, color: RUN_COLORS[i], points: Ts.map((T) => [T, flopsPerToken(c, T).share] as [number, number]) }));
+const l8 = CONFIGS[1];
+// The context-dependent part equals the weight part when T·d = weights per layer.
+const half = CONFIGS.map((c) => ({ name: c.name, T: paramBreakdown(c).perLayer / c.d }));
+const k = (T: number) => T.toLocaleString('en-US');
+---
+
+<div>
+  <LineChart series={series} xLabel="context length T (tokens, log scale)" yLabel="share of the layers' forward FLOPs" xLog xDomain={[512, 131072]} yDomain={[0, 1]} xTicks={[512, 2048, 8192, 32768, 131072]} xTickLabels={['512', '2K', '8K', '32K', '128K']} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={560} height={270} />
+  <p class="fig-note">Llama 3 8B: {(100 * flopsPerToken(l8, 8192).share).toFixed(0)}% at 8K, {(100 * flopsPerToken(l8, 131072).share).toFixed(0)}% at 128K. Attention reaches half of the forward compute at T = {half.map((h) => `${k(h.T)} (${h.name})`).join(', ')}.</p>
+</div>

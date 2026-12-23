@@ -3,7 +3,7 @@ id: attention-cost
 title: The quadratic cost of attention
 summary: Attention compares every token with every other, so compute and memory grow with the square of the length.
 region: attention
-status: stub
+status: draft
 requires: [self-attention]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,96 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [quadratic-attention, attention-complexity]
+sources: [vaswani-2017, kaplan-2020, dao-2022-flashattention, dubey-2024-llama3]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import AttentionCostShare from '@/components/figures/AttentionCostShare.astro';
+
+## Why it exists
+
+<C id="self-attention" /> scores every token against every other, so a sequence of $T$ tokens has $T^2$ scores per head per layer. Vaswani et al. (2017) listed this as self-attention's cost, $O(T^2 \cdot d)$ per layer, and noted it is cheaper than recurrence only while the sequence is shorter than the model's width. Most of a transformer's compute goes to its weight matrices, whose cost per token does not depend on the length, so for short inputs the quadratic part hardly shows. As context windows grew to hundreds of thousands of tokens, it became the term that decides what long contexts cost.
+
+## Plain-words intuition
+
+A meeting where everyone must exchange a word with everyone else. With 10 people that is a few dozen exchanges; with 1,000 it is half a million. The rest of each person's work, thinking at their desk, grows only with the number of people. Small meetings are dominated by the desk work, large ones by the exchanges.
+
+Where the analogy breaks: the exchanges are not equally slow in every implementation. Kernels that compute attention in blocks avoid storing the $T \times T$ table, which removes the quadratic *memory*; the quadratic *arithmetic* remains.
+
+## Picture
+
+<Figure kind="computed" caption="The share of forward compute per token that goes to attention scores and their weighted sum, against context length, for four published model shapes (layers only, as in Kaplan et al.'s count). GPT-2 small would cross half at about 9K tokens, far beyond its own 1,024-token context; the Llama 3 models at about 53K, 104K and 195K, the last beyond the plotted range.">
+  <AttentionCostShare />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{C_{\text{fwd}}} \approx 2N + 2\, \tb{n_{\text{layers}}}\, \tc{T}\, d"
+  read="per token, the forward pass costs about 2 FLOPs for every weight, plus a term that grows with the number of earlier tokens the token attends to."
+  terms={[
+    { tex: 'C_{\\text{fwd}}', symbol: 'C_fwd', meaning: 'forward-pass FLOPs per token' },
+    { tex: 'n_{\\text{layers}}', symbol: 'n_layers', meaning: 'the number of transformer layers' },
+    { tex: 'T', symbol: 'T', meaning: 'the sequence (context) length; in a causal training sequence a token attends to T/2 earlier tokens on average' },
+  ]}
+/>
+
+This is Kaplan et al.'s (2020) count, with $N$ the non-embedding parameters. In a causal model a token attends on average to half the context, $T/2$ keys: $\tfrac{T}{2} d$ multiply-adds for the scores and as many for the weighted sum of values, $T d$ multiply-adds in all, or $2Td$ FLOPs per layer. Summed over all $T$ tokens, the sequence's total grows like $T^2$. The two terms are equal when $T \cdot d$ equals the weights per layer. Two caveats: like Kaplan's count, these shares cover the layers only and leave out the output layer (<C id="output-logits" />); and a single token generated at position $T$ attends to all $T$ earlier tokens, so its attention term is twice this average.
+
+**Worked example.** From Table 3's shapes (Dubey et al., 2024), Llama 3 8B has 218 million weights per layer and $d = 4{,}096$, so attention reaches half of the layers' forward compute at $T = 53{,}248$ tokens. At 8K it is 13%, and at 128K, the longest context of the Llama 3 models Dubey et al. describe, 71%. Storing one head's full score matrix at 128K in 16-bit numbers would take 34 GB, which is why it is never stored (the Minimal code computes these).
+
+<Deeper title="Memory, not only arithmetic">
+
+The naive implementation writes the $T \times T$ scores and weights to GPU memory and reads them back, which is slow and, at long lengths, impossible. FlashAttention computes attention block by block in fast on-chip memory with an online softmax, never materializing the full matrix; memory then grows linearly with $T$, and the forward arithmetic is unchanged (Dao et al., 2022; <C id="flash-attention" />). The arithmetic is the harder part to remove: approaches that do so give up exact attention, by restricting which tokens can see which (<C id="sliding-window-attention" />) or by replacing the softmax with something that factorizes (<C id="linear-attention" />).
+
+</Deeper>
+
+## What it does in training
+
+- **Short contexts barely notice it.** At GPT-2's 1,024 tokens the term is about 10% of GPT-2 small's forward compute in the layers (7% counting the output layer); for Llama 3 8B at 8K it is about 13%.
+- **Long-context training is expensive mostly through this term,** which is one reason long-context training is often a separate, later stage, as in Llama 3 (Dubey et al., 2024; <C id="long-context" />).
+- **At generation time it becomes memory traffic:** each new token reads the keys and values of every earlier token, so the cost per token grows with the context and the cache grows with it (<C id="kv-cache" />).
+- **Bigger models feel it less,** because their weight term grows with $d^2$ while the attention term grows with $d$.
+
+## Check yourself
+
+<details>
+<summary>Doubling the context length multiplies the attention-score work for a whole sequence by how much?</summary>
+
+By four: twice as many tokens, each compared with twice as many others.
+</details>
+
+<details>
+<summary>Why does the crossover length grow for bigger models?</summary>
+
+The weights per layer grow like d² (for fixed shape ratios) while the attention term per token grows like T·d, so the length at which they are equal grows like d.
+</details>
+
+## Minimal code
+
+```python
+layers, d, d_ff, kv_dim = 32, 4096, 14336, 1024          # Llama 3 8B (8 key-value heads of 128)
+per_layer = 2 * d * d + 2 * d * kv_dim + 3 * d * d_ff      # attention + gated feed-forward weights
+print(per_layer, per_layer // d)                           # 218103808 53248: crossover length
+
+def attn_share(T):
+    weights = 2 * layers * per_layer                       # 2 FLOPs per weight
+    context = 2 * layers * T * d                           # Kaplan et al.'s attention term
+    return context / (weights + context)
+
+print(round(attn_share(8192), 3), round(attn_share(131072), 3))   # 0.133 0.711
+print(round(131072**2 * 2 / 1e9, 1), "GB for one head's score matrix at 128K")   # 34.4
+
+L, d, d_ff = 12, 768, 3072                                 # GPT-2 small
+pl = 4 * d * d + 2 * d * d_ff
+ctx = 2 * L * 1024 * d
+print(round(ctx / (2 * L * pl + ctx), 3), round(ctx / (2 * L * pl + ctx + 2 * 50257 * d), 3))  # 0.1 0.071: without and with the output layer
+print(10 * 9 // 2, 1000 * 999 // 2)                        # 45 499500: pairs among 10 and 1,000 people
+```
+
+In PyTorch, `torch.nn.functional.scaled_dot_product_attention` dispatches to FlashAttention-style kernels that avoid the T × T memory.
