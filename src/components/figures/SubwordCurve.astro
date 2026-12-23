@@ -2,14 +2,16 @@
 // Tokens per word on held-out text (chapter XII of Alice's Adventures in
 // Wonderland) for a byte-level BPE trained on chapters I–XI, as its
 // vocabulary grows from the 256 bytes. The first merges shorten the text
-// fastest; a word tokenizer would sit at 1 token per word, with unknown words.
+// fastest. Merges never cross GPT-2's pre-split pieces, so the curve can only
+// fall to the number of pre-split pieces per word (dashed), not to 1.
 import LineChart from './LineChart.astro';
 import { RUN_COLORS } from '../../lib/palette';
 import { ALICE_TEST, aliceByteBpe } from '../../lib/tokcache';
-import { encodeByteBpe } from '../../lib/tokenizers';
+import { encodeByteBpe, preSplit } from '../../lib/tokenizers';
 
 const merges = aliceByteBpe();
 const words = (ALICE_TEST.match(/\S+/g) ?? []).length;
+const floor = preSplit(ALICE_TEST).length / words;
 const pts: [number, number][] = [];
 for (let k = 0; k <= merges.length; k += 50) pts.push([256 + k, encodeByteBpe(ALICE_TEST, merges, k).length / words]);
 ---
@@ -17,7 +19,7 @@ for (let k = 0; k <= merges.length; k += 50) pts.push([256 + k, encodeByteBpe(AL
 <LineChart
   series={[
     { label: 'byte-level BPE', points: pts, color: RUN_COLORS[0] },
-    { label: 'whole words (1 per word, some unknown)', points: [[256, 1], [3256, 1]], color: '#8a867d', dashed: true },
+    { label: `floor: ${floor.toFixed(2)} pre-split pieces per word`, points: [[256, floor], [3256, floor]], color: '#8a867d', dashed: true },
   ]}
   xLabel="vocabulary size V (256 bytes + merges)"
   yLabel="tokens per word"
