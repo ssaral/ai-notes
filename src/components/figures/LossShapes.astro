@@ -1,0 +1,32 @@
+---
+// Four synthetic training stories (src/lib/dynamics.ts): a healthy run, a run
+// that overfits, a learning rate that is too high, and a loss spike that
+// recovers. Formulas with seeded noise, drawn to show the shapes.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { lossStories } from '../../lib/dynamics';
+
+const s = lossStories();
+const pts = (a: number[]) => a.map((v, i) => [s.t[i], v] as [number, number]);
+const panels = [
+  { title: 'Healthy: both curves fall together', series: [
+    { label: 'training', color: RUN_COLORS[0], points: pts(s.healthy) },
+    { label: 'validation', color: RUN_COLORS[1], points: pts(s.valHealthy) } ] },
+  { title: 'Overfitting: validation turns up', series: [
+    { label: 'training', color: RUN_COLORS[0], points: pts(s.healthy) },
+    { label: 'validation', color: RUN_COLORS[1], points: pts(s.valOverfit) } ] },
+  { title: 'Learning rate too high: noisy, stalls high', series: [
+    { label: 'training', color: RUN_COLORS[2], points: pts(s.tooHigh) } ] },
+  { title: 'A spike that recovers', series: [
+    { label: 'training', color: RUN_COLORS[3], points: pts(s.spike) } ] },
+];
+---
+
+<div class="fig-grid-2">
+  {panels.map((p) => (
+    <div>
+      <p class="fig-panel-title">{p.title}</p>
+      <LineChart series={p.series} xLabel="step" yLabel="loss" xDomain={[1, 300]} yDomain={[1.8, 6]} xTicks={[1, 100, 200, 300]} yTicks={[2, 3, 4, 5, 6]} width={300} height={200} />
+    </div>
+  ))}
+</div>

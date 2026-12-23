@@ -3,7 +3,7 @@ id: loss-curves
 title: Reading loss curves
 summary: What training and validation curves look like when things go right, and the shapes of common failures.
 region: training-dynamics
-status: stub
+status: draft
 requires: [training-loop, overfitting-underfitting]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,110 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [chowdhery-2022, hagele-2024, kaplan-2020]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import LossShapes from '@/components/figures/LossShapes.astro';
+
+## Why it exists
+
+The loss curve is the main window into a training run. The training loss is plotted every few steps at almost no cost, the validation loss costs a few extra forward passes, and most problems show up in it before they show up anywhere else: a learning rate set too high, a model that has started to memorize, a bad batch, a bug that leaks the answer. Reading it well is a skill of recognizing shapes. A handful of them cover most of what goes right and wrong.
+
+## Plain-words intuition
+
+A doctor's chart of a patient's temperature. Day-to-day wiggles mean little; the trend over a week means a lot, and certain shapes (a steady climb, a sudden spike, a plateau that will not come down) each point to a different cause.
+
+Where the analogy breaks: the patient has one chart, but a training run should have two. The training loss says how well the model fits what it is learning from; the validation loss, on data held out from training, says how well that carries over (<C id="train-validation-test-split" />). Most diagnoses come from comparing them.
+
+## Picture
+
+<Figure kind="synthetic" caption="Four common shapes, drawn from formulas with noise (not real runs). Healthy: training and validation loss fall together, steeply at first, then slowly. Overfitting: training loss keeps falling while validation loss turns up. Learning rate too high: the loss is noisy and stalls well above where it could get. Spike: a sudden jump that the run recovers from.">
+  <LossShapes />
+</Figure>
+
+## The equation, decoded
+
+Healthy curves often look close to a power law plus a floor:
+
+<Eq
+  tex="\ta{L}(\tb{t}) \approx \tc{L_\infty} + \td{a_L}\,\tb{t}^{-\te{\alpha_L}}"
+  read="the loss approaches a floor, and the remaining gap shrinks like a power of the step number."
+  terms={[
+    { tex: 'L', symbol: 'L', meaning: 'the loss, smoothed over recent steps' },
+    { tex: 't', symbol: 't', meaning: 'the step (the same form is also fitted against tokens seen)' },
+    { tex: 'L_\\infty', symbol: 'L_∞', meaning: 'the floor: the loss the run would reach if it went on forever at this setting' },
+    { tex: 'a_L', symbol: 'a_L', meaning: 'how far above the floor the run starts' },
+    { tex: '\\alpha_L', symbol: 'α_L', meaning: 'how fast the gap closes; the curve is a straight line on log-log axes once the floor is subtracted' },
+  ]}
+/>
+
+This is a description, not a law of training: warmup, learning-rate decay, data changes and spikes all bend it. It is the same shape that <C id="scaling-laws" /> fit across many runs, and fitting it to one run gives a rough forecast of where the run is heading.
+
+**Worked example.** The code below makes 3,000 noisy per-batch losses from $2 + 6\,t^{-0.5}$. The raw values scatter with a standard deviation of 0.139 over the last 100 steps; an exponential moving average brings that to 0.015. Fitting the formula to all the steps recovers a floor of 1.99 and an exponent of 0.50, and predicts 2.028 at step 30,000, against a true 2.035. From only the first 300 steps the forecast is 2.004: close here, because the data really follow the formula, which real runs only approximate. Even so, the short fit puts the floor at 1.97 instead of 2.0, an error about as large as the gap still left to close: underestimating the floor is the usual way such forecasts go wrong.
+
+## What it does in training
+
+- **Smooth, then read.** Per-batch losses are noisy because each batch is different. A moving average (or a log of the average over every few hundred steps) shows the trend; the raw values show the spread.
+- **Plot on log axes.** Most of the progress happens early. On a log axis for steps, late progress stays visible instead of looking flat.
+- **A gap between training and validation is normal; a growing gap is not.** Validation loss sits above training loss because the model has seen the training data. When validation loss turns up while training loss keeps falling, the model is memorizing: stop earlier, regularize or get more data (<C id="overfitting-underfitting" />, <C id="early-stopping" />). In single-epoch pretraining, each batch is new data, so the training loss itself already measures generalization.
+- **Noisy and stuck high: the learning rate is probably too large.** Lowering it often gives a smoother curve that ends lower. A curve that falls smoothly but very slowly suggests the opposite.
+- **Spikes.** Some sudden jumps recover on their own; others do not. PaLM 540B had about 20 spikes that did not recover, and its team handled each by restarting from a checkpoint about 100 steps earlier and skipping 200 to 500 batches (Chowdhery et al., 2022). A loss that keeps growing, or becomes NaN, is a divergence (<C id="loss-spikes" />). The gradient norm is worth logging alongside the loss; it often moves with a spike (<C id="gradient-clipping" />).
+- **Expect the schedule's fingerprints.** The loss drops sharply during a learning-rate cooldown (<C id="wsd-schedule" />), and a batch-size or data-mix change can leave a step in the curve. Know the schedule before reading anything into a bend.
+- **Loss is not the goal.** Two runs with the same loss can differ on what the model can actually do, and the loss on a downstream evaluation can disagree with training loss (<C id="evaluating-language-models" />).
+
+## Check yourself
+
+<details>
+<summary>Training loss keeps falling, and validation loss is flat but no longer falling. What is happening?</summary>
+
+The model is still fitting the training data, but the improvements no longer carry over: the start of overfitting, or a run that has reached what this data and model can generalize. Keep watching; if validation loss turns up, stop or regularize.
+</details>
+
+<details>
+<summary>Why does validation loss sometimes sit below training loss early in training?</summary>
+
+Usually because of regularization that is active only in training, such as dropout, or because the training loss is averaged over the past steps while validation is measured on the current, better model.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+t = np.arange(1, 3001)
+loss = 2.0 + 6.0 * t ** -0.5 + 0.15 * rng.normal(size=t.size)   # noisy per-batch losses
+
+def ema(x, beta=0.98):
+    out, m = [], 0.0
+    for i, v in enumerate(x, 1):
+        m = beta * m + (1 - beta) * v
+        out.append(m / (1 - beta ** i))                          # debiased, as in Adam
+    return np.array(out)
+
+smooth = ema(loss)
+print('raw: last 100 steps std', round(loss[-100:].std(), 3), ' smoothed std', round(smooth[-100:].std(), 3))
+
+# Fit L = c + a * t^(-alpha) to the raw losses: for each alpha, c and a are a linear fit.
+def fit(n):
+    best = None
+    for alpha in np.linspace(0.1, 1.0, 91):
+        A = np.stack([np.ones(n), t[:n] ** -alpha], axis=1)
+        (c, a), res, *_ = np.linalg.lstsq(A, loss[:n], rcond=None)
+        if best is None or res[0] < best[0]:
+            best = (res[0], c, alpha, a)
+    return best[1:]
+
+for n in (3000, 300):                             # all the steps, then only the first 300
+    c, alpha, a = fit(n)
+    print(f'first {n} steps: floor {c:.2f}, exponent {alpha:.2f}, predicted loss at step 30,000 {c + a * 30_000 ** -alpha:.3f}')
+print('true loss at step 30,000:', round(2 + 6 * 30_000 ** -0.5, 3))
+# raw: last 100 steps std 0.139  smoothed std 0.015
+# first 3000 steps: floor 1.99, exponent 0.50, predicted loss at step 30,000 2.028
+# first 300 steps: floor 1.97, exponent 0.49, predicted loss at step 30,000 2.004
+# true loss at step 30,000: 2.035
+```
