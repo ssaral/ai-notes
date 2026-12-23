@@ -1,0 +1,47 @@
+---
+// An RNN encoder-decoder (Sutskever et al., 2014; Cho et al., 2014): the
+// encoder reads the source one token at a time, its final state is the single
+// fixed-size summary, and the decoder starts from it and writes the
+// translation one token at a time, feeding each output back in as its next input.
+const src = ['the', 'cat', 'sleeps'];
+const out = ['le', 'chat', 'dort', '<eos>'];
+const inp = ['<bos>', 'le', 'chat', 'dort'];
+const ex = (i: number) => 30 + i * 78;
+const dx = (i: number) => 300 + i * 74;
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 230" width="100%" role="img" aria-label="An encoder reads three source words into a chain of states; its last state, the summary vector, starts a decoder that writes four target tokens, each fed back as the next input">
+    <defs>
+      <marker id="s2s-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="fig-arrow" /></marker>
+    </defs>
+    <text x="110" y="16" text-anchor="middle" class="fig-panel-title">encoder</text>
+    <text x="410" y="16" text-anchor="middle" class="fig-panel-title">decoder</text>
+    {src.map((w, i) => (
+      <g>
+        <rect x={ex(i)} y="90" width="52" height="34" rx="6" class="fig-node" />
+        <text x={ex(i) + 26} y="111" text-anchor="middle" class="fig-tick">RNN</text>
+        <text x={ex(i) + 26} y="170" text-anchor="middle" class="fig-label">{w}</text>
+        <path d={`M${ex(i) + 26} 158 L${ex(i) + 26} 126`} class="fig-edge" marker-end="url(#s2s-arrow)" />
+        {i > 0 && <path d={`M${ex(i - 1) + 52} 107 L${ex(i) - 2} 107`} class="fig-edge" marker-end="url(#s2s-arrow)" />}
+      </g>
+    ))}
+    <circle cx="262" cy="107" r="13" fill="#4e79a7" />
+    <path d={`M${ex(2) + 52} 107 L247 107`} class="fig-edge" marker-end="url(#s2s-arrow)" />
+    <path d="M276 107 L298 107" class="fig-edge" marker-end="url(#s2s-arrow)" />
+    <text x="262" y="64" text-anchor="middle" class="fig-tick">one fixed-size</text>
+    <text x="262" y="78" text-anchor="middle" class="fig-tick">summary vector</text>
+    {out.map((w, i) => (
+      <g>
+        <rect x={dx(i)} y="90" width="52" height="34" rx="6" class="fig-node" />
+        <text x={dx(i) + 26} y="111" text-anchor="middle" class="fig-tick">RNN</text>
+        <text x={dx(i) + 26} y="46" text-anchor="middle" class="fig-label">{w}</text>
+        <path d={`M${dx(i) + 26} 88 L${dx(i) + 26} 54`} class="fig-edge" marker-end="url(#s2s-arrow)" />
+        <text x={dx(i) + 26} y="170" text-anchor="middle" class="fig-label">{inp[i]}</text>
+        <path d={`M${dx(i) + 26} 158 L${dx(i) + 26} 126`} class="fig-edge" marker-end="url(#s2s-arrow)" />
+        {i > 0 && <path d={`M${dx(i - 1) + 52} 107 L${dx(i) - 2} 107`} class="fig-edge" marker-end="url(#s2s-arrow)" />}
+      </g>
+    ))}
+    <text x="300" y="214" text-anchor="middle" class="fig-tick">each token the decoder writes (top) is its input at the next step (bottom)</text>
+  </svg>
+</div>

@@ -3,7 +3,7 @@ id: seq2seq
 title: Sequence-to-sequence models
 summary: An encoder reads the input and a decoder writes the output, as in machine translation.
 region: attention
-status: stub
+status: draft
 requires: [lstm-gru]
 fixes: []
 same_idea_as: []
@@ -11,6 +11,96 @@ generalizes: []
 alternative_to: []
 tension: []
 threads: []
-aliases: []
-sources: []
+aliases: [encoder-decoder-rnn]
+sources: [sutskever-2014, cho-2014-encdec, bahdanau-2014]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Seq2SeqSketch from '@/components/figures/Seq2SeqSketch.astro';
+
+## Why it exists
+
+Translation, summarization and speech recognition all map one sequence to another of a different length, with no one-to-one alignment between them: a five-word English sentence may become seven French words in a different order. A single recurrent network reading and writing in lockstep cannot do that. Sutskever et al. (2014) and Cho et al. (2014) split the job between two networks trained together: an encoder that reads the whole input into a vector, and a decoder that writes the output from it one token at a time. On WMT'14 English to French, an ensemble of five of Sutskever et al.'s deep LSTMs reached 34.8 BLEU against 33.3 for a phrase-based system (a single LSTM scored 30.6). Cho et al. used their model differently: to score phrase pairs inside a phrase-based system, and they fed the summary vector into every decoder step rather than only the first.
+
+## Plain-words intuition
+
+An interpreter who listens to a whole sentence, forms an idea of what it means, and then says it in the other language from that idea, word by word, checking what they have already said as they go.
+
+Where the analogy breaks: a human interpreter can glance back at their notes while speaking. The basic encoder-decoder cannot: everything it knows about the input must fit in the one vector it formed at the end, however long the sentence was.
+
+## Picture
+
+<Figure kind="sketch" caption="An RNN encoder-decoder, in Sutskever et al.'s form. The encoder reads the source one token at a time; its final state is the whole summary of the input. The decoder starts from that summary and writes the output one token at a time, each output fed back in as its next input, until it writes an end-of-sequence token.">
+  <Seq2SeqSketch />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{P}(\tb{y} \mid \tc{x}) = \prod_{t=1}^{\te{T'}} \ta{P}\big(\tb{y_t} \mid \tb{y_1}, \dots, \tb{y_{t-1}},\; \td{h_{T}}\big)"
+  read="the probability of the output sentence is the product of each output token's probability, given the tokens before it and the encoder's final state."
+  terms={[
+    { tex: 'P', symbol: 'P(·)', meaning: "the decoder's probability for each next token, from a softmax over the target vocabulary" },
+    { tex: 'y', symbol: 'y', meaning: 'the output sequence, y_t its token at step t' },
+    { tex: 'x', symbol: 'x', meaning: 'the input sequence' },
+    { tex: 'h_T', symbol: 'h_t', meaning: "the encoder's hidden state after reading all T input tokens: the summary vector" },
+    { tex: "T'", symbol: 'T', meaning: 'the output length, decided by when the decoder writes the end token' },
+  ]}
+/>
+
+This is a conditional language model: the decoder is an ordinary next-token model (<C id="language-modeling" />) whose starting state comes from the input. Training maximizes the log of this probability for the reference translations, which is cross-entropy on each output token, with the true previous tokens fed in (<C id="teacher-forcing" />). At inference the decoder feeds back its own outputs, usually through beam search (<C id="greedy-and-beam-search" />).
+
+**Worked example.** The code below shows why one vector is a bottleneck. It encodes a sequence of tokens from a 10-word vocabulary into 64 numbers with a random linear map and decodes with the least-squares linear map back. Up to 6 tokens everything is recovered; at 10 tokens 99%, at 20 73%, at 40 46%, at 80 33%. This toy shows a linear capacity limit; a learned non-linear encoder packs more in, but the vector's size stays fixed while the sentence grows.
+
+## What it does in training
+
+- **Long sentences were a weak spot for the basic model.** In Bahdanau et al.'s (2014) experiments, a plain encoder-decoder's BLEU score dropped sharply as sentences grew longer, although Sutskever et al.'s deep LSTMs with reversed input degraded only slightly. Bahdanau et al. conjectured that the fixed-length vector was the bottleneck and let the decoder look back at all the encoder's states at every step, weighting them by relevance. That was the <C id="attention-mechanism" />, and it became part of almost every encoder-decoder after it.
+- **Tricks to shorten dependencies.** Sutskever et al. found that reversing the order of the source words improved results markedly: the first source words then sit close to the first target words, giving the optimizer short dependencies to start from.
+- **The architecture survived the switch to attention.** The original transformer is an encoder-decoder for translation too, with attention to all encoder positions instead of one summary vector and the recurrent networks replaced by attention layers (<C id="transformer-architecture" />, <C id="encoder-decoder-models" />). Decoder-only language models drop the separate encoder and treat the input as the beginning of the output (<C id="decoder-only-transformer" />).
+
+## Check yourself
+
+<details>
+<summary>The decoder generates "le chat" so far. What does it condition on to produce the next token?</summary>
+
+The encoder's summary of the source (in Sutskever et al.'s version, through its starting state; in Cho et al.'s, also at every step) and the tokens it has produced, "le" and "chat", through its own hidden state.
+</details>
+
+<details>
+<summary>Why does reversing the source sentence help a plain encoder-decoder but not change what information it has?</summary>
+
+The summary vector still contains the whole sentence either way. Reversing changes how far apart related words are in the computation: the first target words now depend on source words read most recently, so gradients for them travel only a few steps.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+vocab, d = 10, 64                                   # token types; size of the fixed summary vector
+
+def recovered(T, trials=200):
+    """Encode T tokens into one d-dim vector with a random linear map, decode with the least-squares linear map."""
+    E = rng.normal(size=(d, T * vocab)) / np.sqrt(d)  # encoder: one-hot sequence -> d numbers
+    D = np.linalg.pinv(E)                            # the least-squares linear decoder back to T * vocab scores
+    right = 0
+    for _ in range(trials):
+        toks = rng.integers(vocab, size=T)
+        x = np.zeros((T, vocab)); x[np.arange(T), toks] = 1
+        scores = (D @ (E @ x.ravel())).reshape(T, vocab)
+        right += np.sum(scores.argmax(1) == toks)
+    return right / (trials * T)
+
+for T in (4, 6, 10, 20, 40, 80):
+    print(f'{T:3d} tokens into {d} numbers: {recovered(T):.0%} of tokens recovered')
+#   4 tokens into 64 numbers: 100% of tokens recovered
+#   6 tokens into 64 numbers: 100% of tokens recovered
+#  10 tokens into 64 numbers: 99% of tokens recovered
+#  20 tokens into 64 numbers: 73% of tokens recovered
+#  40 tokens into 64 numbers: 46% of tokens recovered
+#  80 tokens into 64 numbers: 33% of tokens recovered
+```
