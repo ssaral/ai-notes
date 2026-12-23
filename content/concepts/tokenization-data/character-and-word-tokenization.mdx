@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: [compute-for-memory]
 aliases: [word-tokenization, character-tokenization]
-sources: [sennrich-2016, wu-2016-gnmt, xue-2022-byt5, nltk-data]
+sources: [sennrich-2016, wu-2016-gnmt, kudo-richardson-2018, xue-2022-byt5, nltk-data]
 last_reviewed: 2026-12-23
 ---
 
@@ -25,7 +25,7 @@ import ThreeSplits from '@/components/figures/ThreeSplits.astro';
 
 ## Why it exists
 
-Any tokenizer has to choose its unit. The two obvious choices are the extremes. Whole words give short sequences, and each token carries a lot of meaning, but the list of words never ends: any fixed list meets names, typos, numbers and new words it does not contain, and translation systems of the time handled those with a special unknown token or a back-off dictionary (Sennrich et al., 2016). Single characters never meet anything unknown, but every word becomes several tokens, so sequences get much longer. Subword tokenization is the compromise between the two (<C id="subword-tokenization" />), and it is easiest to understand by seeing what each extreme gets wrong.
+Any tokenizer has to choose its unit. The two obvious choices are the extremes. Whole words give short sequences, and each token carries a lot of meaning, but the list of words never ends: any fixed list meets names, typos, numbers and new words it does not contain, and translation systems of the time handled those with a special unknown token or a back-off dictionary (Sennrich et al., 2016). Single characters rarely meet anything unknown (bytes never do), but every word becomes several tokens, so sequences get much longer. Subword tokenization is the compromise between the two (<C id="subword-tokenization" />), and it is easiest to understand by seeing what each extreme gets wrong.
 
 ## Plain-words intuition
 
@@ -35,7 +35,7 @@ Where the analogy breaks: a model does learn to read characters. Models that wor
 
 ## Picture
 
-<Figure kind="data" caption="Words in Alice's Adventures in Wonderland: distinct words seen against words read. The curve keeps rising, so a word list built from the first eleven chapters still misses some of the twelfth's words, and nearly half the words it does contain appear only once, too rarely to learn much from. (Text from NLTK's copy of Project Gutenberg.)">
+<Figure kind="corpus" caption="Words in Alice's Adventures in Wonderland: distinct words seen against words read. The curve keeps rising, so a word list built from the first eleven chapters still misses some of the twelfth's words, and nearly half the words it does contain appear only once, too rarely to learn much from. (Text from NLTK's copy of Project Gutenberg.)">
   <VocabGrowth />
 </Figure>
 
@@ -44,11 +44,11 @@ Where the analogy breaks: a model does learn to read characters. Models that wor
 The word tokenizer's weakness is its unknown rate: the share of words in new text that are not in its vocabulary.
 
 <Eq
-  tex="\text{unknown rate} = \frac{1}{\ta{n_{\text{words}}}} \sum_{i=1}^{\ta{n_{\text{words}}}} \tb{\mathbb{1}[w_i \notin \text{vocabulary}]}"
+  tex="\text{unknown rate} = \frac{1}{\ta{n_{\text{words}}}} \sum_{i=1}^{\ta{n_{\text{words}}}} \tb{\mathbf{1}[w_i \notin \text{vocabulary}]}"
   read="count the words of the new text that the vocabulary lacks, and divide by the number of words."
   terms={[
     { tex: 'n_{\\text{words}}', symbol: 'n_tok, n_words', meaning: 'the number of words in the new text' },
-    { tex: '\\mathbb{1}[w_i \\notin \\text{vocabulary}]', symbol: '𝟙[·]', meaning: '1 if word i is missing from the vocabulary, else 0' },
+    { tex: '\\mathbf{1}[w_i \\notin \\text{vocabulary}]', symbol: '𝟙[·]', meaning: '1 if word i is missing from the vocabulary, else 0' },
   ]}
 />
 
@@ -58,18 +58,18 @@ The character tokenizer's unknown rate is zero for any text written in the chara
 
 ## What it does in training
 
-<Figure kind="data" caption="Chapter XII of Alice's Adventures in Wonderland, split by tokenizers built from chapters I–XI. Characters need 5.55 tokens per word (counting spaces and punctuation) and know every symbol. Words need one token each but leave 6.9% of the words unknown. A byte-level BPE with 3,256 tokens needs 1.68 tokens per word and leaves nothing unknown.">
+<Figure kind="corpus" caption="Chapter XII of Alice's Adventures in Wonderland, split by tokenizers built from chapters I–XI. Characters need 5.55 tokens per word (counting spaces and punctuation) and know every symbol in it. A lowercased word list with punctuation marks as their own tokens needs 1.31 tokens per word and leaves 5.4% of its tokens unknown. A byte-level BPE with 3,256 tokens needs 1.68 tokens per word and leaves nothing unknown. (Text from NLTK's copy of Project Gutenberg, public domain.)">
   <ThreeSplits />
 </Figure>
 
-- **Word tokenizers lose information at the unknown token.** Every unknown word becomes the same symbol, so the model cannot read or write it; a name in the input cannot be copied into the output.
+- **Word tokenizers lose information at the unknown token.** Every unknown word becomes the same symbol, so the model cannot read or write it. A name in the input cannot come out of the model itself; systems patched this by copying it across or looking it up in a dictionary after decoding (Sennrich et al., 2016).
 - **Word tokenizers need huge vocabularies.** Covering more words means more rows in the embedding table and the output layer, most of them for words seen only a few times (<C id="vocabulary-size" />).
 - **Character tokenizers make sequences long.** Attention's cost grows with sequence length, and a fixed context window holds several times less text (<C id="long-context" />).
 - **Both struggle with related forms.** A word vocabulary treats "grin", "grins" and "grinning" as unrelated entries; a character model must learn the shared piece from scratch. Subwords give such words common pieces.
 
 <Deeper title="Splitting words is a language question too">
 
-"Words" are not the same unit everywhere. Chinese and Japanese are written without spaces, so a word tokenizer for them first needs a separate word-segmentation model; German and Finnish build long compounds that a word list rarely contains. Wordpieces were introduced partly for this reason, as "a good balance between the flexibility of characters and the efficiency of words" (Wu et al., 2016), and SentencePiece treats the input as a raw stream so that no language-specific word splitter is needed (<C id="unigram-tokenizer" />).
+"Words" are not the same unit everywhere. Chinese and Japanese are written without spaces, so a word tokenizer for them first needs a separate word-segmentation model; German and Finnish build long compounds that a word list rarely contains. Wordpieces, first built for Japanese and Korean voice search at Google, were used by Wu et al. (2016) partly for this reason: they balance the flexibility of characters against the efficiency of words. SentencePiece, a toolkit that trains subword tokenizers on raw sentences, needs no language-specific word splitter at all (Kudo and Richardson, 2018; <C id="unigram-tokenizer" />).
 
 </Deeper>
 
@@ -104,4 +104,4 @@ print(words)
 print(len(words), "word tokens,", len(chars), "character tokens")   # 7 word tokens, 24 character tokens
 ```
 
-In practice no current large model uses either extreme alone; both survive inside subword tokenizers, which keep frequent words whole and fall back to characters or bytes.
+In practice no mainstream large language model uses either extreme alone; both survive inside subword tokenizers, which keep frequent words whole and fall back to characters or bytes.

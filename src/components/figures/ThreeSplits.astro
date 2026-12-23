@@ -1,24 +1,28 @@
 ---
 // Chapter XII of Alice's Adventures in Wonderland, split three ways by
-// tokenizers built from chapters I–XI: characters, whole words, and a
-// byte-level BPE with 3,000 merges. Tokens per word, and the share of the
-// chapter's words each one cannot represent.
+// tokenizers built from chapters I–XI: characters, a lowercased word list
+// with each punctuation mark as its own token, and a byte-level BPE with
+// 3,000 merges. Tokens per whitespace-separated word, and the share of
+// tokens each one cannot represent (all computed here).
 import HBars from './HBars.astro';
 import { RUN_COLORS } from '../../lib/palette';
 import { ALICE_TRAIN, ALICE_TEST, aliceByteBpe } from '../../lib/tokcache';
 import { encodeByteBpe } from '../../lib/tokenizers';
 
-const lw = (s: string) => s.toLowerCase().match(/\p{L}+(?:'\p{L}+)*/gu) ?? [];
-const known = new Set(lw(ALICE_TRAIN));
-const testWords = lw(ALICE_TEST);
-const unknown = testWords.filter((w) => !known.has(w)).length / testWords.length;
 const nWords = (ALICE_TEST.match(/\S+/g) ?? []).length;
-const chars = [...ALICE_TEST].length / nWords;
+// characters
+const trainChars = new Set([...ALICE_TRAIN]);
+const testChars = [...ALICE_TEST];
+const charUnk = testChars.filter((c) => !trainChars.has(c)).length / testChars.length;
+// words: lowercased runs of letters, plus each other non-space character as a token
+const wordToks = (s: string) => s.toLowerCase().match(/\p{L}+(?:'\p{L}+)*|[^\s\p{L}]/gu) ?? [];
+const known = new Set(wordToks(ALICE_TRAIN));
+const testWordToks = wordToks(ALICE_TEST);
+const wordUnk = testWordToks.filter((w) => !known.has(w)).length / testWordToks.length;
 const bpe = encodeByteBpe(ALICE_TEST, aliceByteBpe()).length / nWords;
-const trainChars = new Set([...ALICE_TRAIN]).size;
 const rows = [
-  { name: `characters (${trainChars} symbols)`, v: chars, unk: 0 },
-  { name: `words (${known.size.toLocaleString('en-US')} words)`, v: 1, unk: unknown },
+  { name: `characters (${trainChars.size} symbols)`, v: testChars.length / nWords, unk: charUnk },
+  { name: `words + punctuation (${known.size.toLocaleString('en-US')})`, v: testWordToks.length / nWords, unk: wordUnk },
   { name: 'byte-level BPE (3,256 tokens)', v: bpe, unk: 0 },
 ];
 ---
@@ -27,12 +31,12 @@ const rows = [
   <HBars
     ariaLabel="Tokens per word for characters, words and byte-level BPE on held-out text"
     max={8.5}
-    left={220}
+    left={230}
     ticks={[0, 1, 2, 3, 4, 5, 6]}
     label="tokens per word on chapter XII"
     rows={rows.map((r) => ({
       name: r.name,
-      bars: [{ v: r.v, color: RUN_COLORS[0], text: `${r.v.toFixed(2)}${r.unk ? ` · ${(100 * r.unk).toFixed(1)}% of words unknown` : ' · nothing unknown'}` }],
+      bars: [{ v: r.v, color: RUN_COLORS[0], text: `${r.v.toFixed(2)} · ${r.unk ? `${(100 * r.unk).toFixed(1)}% of tokens unknown` : 'nothing unknown'}` }],
     }))}
   />
 </div>
