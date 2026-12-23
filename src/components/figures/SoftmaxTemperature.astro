@@ -1,0 +1,19 @@
+---
+// The softmax of the same five logits (2, 1, 0.5, 0, −1) at three
+// temperatures: dividing by τ < 1 sharpens the distribution, τ > 1 flattens
+// it. Exact.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const z = [2, 1, 0.5, 0, -1];
+const sm = (t: number) => { const e = z.map((v) => Math.exp(v / t)); const Z = e.reduce((a, b) => a + b, 0); return e.map((v) => v / Z); };
+const taus = [0.5, 1, 2];
+const P = taus.map(sm);
+const rows = z.map((v, i) => ({ name: `logit ${v}`, bars: taus.map((t, k) => ({ v: P[k][i], color: RUN_COLORS[k], text: P[k][i].toFixed(2) })) }));
+---
+
+<div>
+  <HBars rows={rows} max={1} left={70} width={600} rowH={46} label="probability" ticks={[0, 0.25, 0.5, 0.75, 1]} ariaLabel="Softmax probabilities of five logits at three temperatures" />
+  <ul class="fig-legend">{taus.map((t, k) => <li><span class="swatch" style={`background:${RUN_COLORS[k]}`}></span>τ = {t}{t === 1 ? ' (plain softmax)' : ''}</li>)}</ul>
+  <p class="fig-note">The top logit's probability is {P[0][0].toFixed(3)} at τ = 0.5, {P[1][0].toFixed(3)} at τ = 1 and {P[2][0].toFixed(3)} at τ = 2.</p>
+</div>
