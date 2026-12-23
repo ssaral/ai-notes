@@ -3,7 +3,7 @@ id: tensor-parallelism
 title: Tensor parallelism
 summary: Split individual weight matrices across GPUs so each layer runs on several devices at once.
 region: scaling-pretraining
-status: draft
+status: evolving
 requires: [data-parallelism, matrix-multiplication, transformer-block]
 fixes:
   - node: data-parallelism
@@ -15,7 +15,7 @@ tension: []
 threads: []
 aliases: [megatron-lm, intra-layer-parallelism, sequence-parallelism, column-parallel, row-parallel]
 sources: [shoeybi-2019, narayanan-2021, korthikanti-2022, dubey-2024-llama3, deepseek-2024-v3]
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-23
 ---
 
 import Eq from '@/components/Eq.astro';

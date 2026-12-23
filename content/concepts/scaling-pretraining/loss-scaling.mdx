@@ -3,7 +3,7 @@ id: loss-scaling
 title: Loss scaling
 summary: Multiply the loss before the backward pass so small FP16 gradients do not underflow to zero.
 region: scaling-pretraining
-status: draft
+status: stable
 requires: [mixed-precision]
 fixes:
   - node: mixed-precision
@@ -15,7 +15,7 @@ tension: []
 threads: [numerical-precision]
 aliases: [dynamic-loss-scaling, grad-scaler, gradient-scaling]
 sources: [micikevicius-2018, pytorch-gradscaler, kalamkar-2019, dubey-2024-llama3]
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-23
 ---
 
 import Eq from '@/components/Eq.astro';

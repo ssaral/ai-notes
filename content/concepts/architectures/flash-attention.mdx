@@ -3,7 +3,7 @@ id: flash-attention
 title: FlashAttention
 summary: Compute exact attention in tiles that stay in fast on-chip memory, never storing the full attention matrix.
 region: architectures
-status: draft
+status: evolving
 requires: [scaled-dot-product-attention, attention-cost, gpu-memory-and-bandwidth]
 fixes:
   - node: attention-cost
@@ -15,7 +15,7 @@ tension: []
 threads: [compute-for-memory]
 aliases: [flashattention, flashattention-2, flashattention-3, online-softmax, io-aware-attention, tiled-attention]
 sources: [dao-2022-flashattention, dao-2023-flashattention2, shah-2024-flashattention3, milakov-2018, nvidia-h100, pytorch-sdpa-docs]
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-23
 ---
 
 import Eq from '@/components/Eq.astro';

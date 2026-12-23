@@ -3,7 +3,7 @@ id: context-parallelism
 title: Context parallelism
 summary: Split long sequences across GPUs, passing keys and values around in a ring.
 region: scaling-pretraining
-status: draft
+status: evolving
 requires: [flash-attention, long-context]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [ring-attention, sequence-sharding, cp]
 sources: [liu-2023-ring-attention, dubey-2024-llama3, dao-2022-flashattention]
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-23
 ---
 
 import Eq from '@/components/Eq.astro';

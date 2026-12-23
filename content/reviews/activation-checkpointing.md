@@ -1,0 +1,25 @@
+---
+page: activation-checkpointing
+kind: concept
+reviewed: 2026-12-23
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | imprecise | "the number of checkpointed segments (here k counts segments, not attempts)" | notation.yaml defines k once, as "the number of attempts allowed per problem in pass@k". CLAUDE.md requires one notation, with each symbol defined once; the build passes only because the symbol string exists. The prose also uses a bare n ("for n layers", "n/k layers" in the read line), but the registry's n is best-of-n. | Segment count now registered as n_seg (notation.yaml) and used in the equation, read line and caption; prose uses n_layers. |
+| 2 | imprecise | "expensive to recompute but small to store, such as the outputs" | Matmul outputs are not small: the MLP's 4h-wide intermediates are among the largest stored tensors (Korthikanti et al.'s 34·sbh term). They are kept because recomputing them costs many FLOPs per byte saved, not because they are small. And the matmuls inside the attention core (QKᵀ, attention over V) are exactly what selective recomputation recomputes. The Deeper's "the large matrix multiplies are the opposite" has the same gap. | Criterion now memory saved per FLOP of recomputation: keep projection and MLP matmul outputs, drop the attention core (Deeper text and Check-yourself answer). |
+| 3 | imprecise | "In practice transformers checkpoint at layer boundaries" | This describes full recomputation, the simplest scheme, as if it were general practice. Megatron's recommended approach is selective recomputation (Korthikanti et al.), and Llama 3 trained on 8K sequences "without activation checkpointing" (Dubey et al., Sec. 3.3). | Now "The simplest scheme, full recomputation, checkpoints at layer boundaries". |
+| 4 | nit | "can take more memory than the weights, gradients and optimizer state" | No source is given. Korthikanti et al.'s text gives no numeric comparison; its Fig. 1 plots the two, but the values could not be checked. The claim is plausible ("can"), but it is a fact without a source. | Now backed by a computed example: Llama 3 405B's shape at 131K tokens gives 9.2 TB of activations (Korthikanti's 34 bytes per token-width-layer) against 6.5 TB of weights, gradients and Adam state; code added. |
+| 5 | nit | "forward = layers + (layers - segments)" (code) | The code assumes a segment's boundary layers need no recomputation (n − k extra layer-forwards). The next paragraph's scheme recomputes everything inside every layer, which is n extra, exactly one forward pass. The two cost models differ slightly. | Code comment now says it counts layer outputs only. |
+| 6 | nit | `<Figure caption="A 64-layer network...` | There is no `kind` attribute, so the figure defaults to "computed". That label is correct (the figure plots the page's k + ⌈n/k⌉), but every other figure on the track sets it explicitly. | Figure marked kind="computed". |
+| 7 | nit | "Results are identical apart from floating-point noise" | This holds only if dropout replays the same masks during recomputation, which requires restoring the random-number state. | Now "(the random-number state is restored, so dropout masks match)". |
+| 8 | nit | "pipeline parallelism recomputes within stages (Huang et al., 2019)" | GPipe chose re-materialization (it stores only partition-boundary activations); pipeline parallelism does not require it. | Now "GPipe recomputes within each pipeline stage". |
+
+Sources opened: chen-2016-checkpointing: arXiv abstract (O(√n) memory for one extra forward pass per mini-batch; 1,000-layer ResNet 48 GB → 7 GB for about 30% more time); korthikanti-2022: arXiv PDF (5× activation memory, over 90% less recompute overhead, 530B on 2,240 A100s at 54.2% MFU against 42.1% with full recomputation; MFU and HFU definitions; selective recomputation covers QKᵀ, softmax, softmax dropout and attention over V; full recomputation costs 30–40%; Fig. 1's numbers could not be read from the extracted text); huang-2019-gpipe: PDF Sec. 2.3 (stores only partition-boundary activations and recomputes F_k in the backward pass); also dubey-2024-llama3 Sec. 3.3 (8K-sequence pretraining "without activation checkpointing") and dao-2022-flashattention (recomputes S and P in the backward pass) for linked claims.
+
+Checks run: Python block with python3 -I ((64, 64), (34, 126), (16, 120), (34, 96): match the comments and the worked example); checkpointMemory in src/lib/systems.ts via npx tsx (k = 7, 8, 9 give 17, 16, 17, so the minimum of 16 is at k = 8; k = 1 and k = 64 give 65); figure caption against CheckpointMemory.astro; compute ratios (3 → 4 forward units = +33%; 120/64 layer-forwards = 0.875 extra forwards); notation.yaml entries for n_layers and k.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

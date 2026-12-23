@@ -1,0 +1,22 @@
+---
+page: pipeline-parallelism
+kind: concept
+reviewed: 2026-12-23
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | misleading | "Megatron-LM, DeepSpeed and PyTorch's `torch.distributed.pipelining` provide GPipe, 1F1B and interleaved schedules." | Unsourced framework claim, and wrong for DeepSpeed: its pipeline engine's `TrainSchedule` is a synchronous 1F1B schedule; the schedule module has no GPipe and no Megatron-style interleaved (virtual-stage) schedule (it does have a DualPipeV schedule). Megatron-LM's pipeline schedules are 1F1B and interleaved 1F1B, not GPipe. Only PyTorch's `torch.distributed.pipelining` offers all three (ScheduleGPipe, Schedule1F1B, ScheduleInterleaved1F1B). | Framework sentence narrowed: torch.distributed.pipelining provides GPipe, 1F1B and interleaved 1F1B; other frameworks offer subsets. |
+| 2 | imprecise | "divides the bubble by the number of chunks" | Narayanan et al. divide the bubble *time fraction relative to the ideal time*, (p−1)/m, by v, giving (p−1)/(v·m). The page's own "idle share" (p−1)/(m+p−1) is not divided by v: it becomes (p−1)/(v·m+p−1). For 16 stages and 16 micro-batches with v = 2 that is 31.9%, not 48.4%/2 = 24.2%. The source also states the costs: v times more pipeline communication, and the number of micro-batches must be a multiple of p. This matters for Check-yourself 2, which recommends interleaving. | Now: interleaving divides the bubble time (n_pp − 1)/n_mb by v, at v times more communication, with n_mb a multiple of n_pp. |
+| 3 | nit | "write the same bubble as (p − 1)/m relative to the useful work" | The prose and Check-yourself answers use bare p and m, while the equation uses n_pp and n_mb as notation.yaml requires; CLAUDE.md reserves bare m for Adam's moment. | Prose now uses n_pp and n_mb (the code keeps p, m as variable names). |
+| 4 | nit | "GPipe keeps 64 micro-batches of activations on the first GPU" | GPipe as published recomputes activations, storing only each partition's boundary inputs (the Deeper section says so), so "64 micro-batches of activations" holds for the GPipe *schedule* without recomputation, or for stage-input activations only. | Now "the GPipe schedule without recomputation keeps activations for all 64 micro-batches". |
+| 5 | nit | "DualPipe, which overlaps the forward and backward passes of different micro-batches" | DeepSeek-V3 describes DualPipe as overlapping computation and communication within a pair of forward and backward chunks *and* feeding micro-batches from both ends of the pipeline, which reduces bubbles compared with 1F1B (its Table 2). On a page about the bubble, the bubble reduction is the relevant part and is omitted. | DualPipe now described as overlapping computation and communication and feeding micro-batches from both ends, which shrinks the bubble. |
+
+Sources opened: huang-2019-gpipe: PDF, checked bubble O((K−1)/(M+K−1)), negligible when M ≥ 4K, re-materialization, gradient accumulation; narayanan-2021: PDF, checked bubble (p−1)/m for GPipe and PipeDream-Flush (same), at most p stashed micro-batches for 1F1B vs m for GPipe, interleaved (p−1)/(v·m) with v× communication and m a multiple of p, tensor parallel within a node; dubey-2024-llama3: PDF, checked Table 4 (TP 8, PP 16, DP 64 / 128 / 8 with CP 16), first/last stage balancing; deepseek-2024-v3: PDF, checked 16-way PP, DualPipe (overlap within a forward/backward chunk pair, bidirectional, fewer bubbles); extra, for the framework sentence: DeepSpeed docs, deepspeed/runtime/pipe/schedule.py source page
+
+Checks run: Python block with python3 -I (all outputs match the comments and the worked example: 75/43/16/4% for 4 stages, 64 vs 8); BubbleCurves via npx tsx on src/lib/systems.ts bubbleFraction (8 stages × 8 mb = 46.7% "almost half", 8 × 64 = 9.9% "10%", matches caption; kind defaults to computed, correct); PipelineSchedule widget via pipelineSchedule() (4 stages × 1 mb idle 75%; 4 × 16 idle 15.8% for both schedules; GPU 1 peak in flight 16 for GPipe, 4 for 1F1B, matches tryThis; widget defaults 4 stages, 8 mb, so "start with 1 micro-batch" needs a slider move but is achievable); Check-yourself 2 (15/31 = 48.4%, correct)
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

@@ -3,7 +3,7 @@ id: expert-parallelism
 title: Expert parallelism
 summary: Place different MoE experts on different GPUs and route tokens between them.
 region: scaling-pretraining
-status: draft
+status: evolving
 requires: [mixture-of-experts, data-parallelism]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [ep, all-to-all, moe-parallelism, token-dispatch]
 sources: [lepikhin-2020-gshard, fedus-2021-switch, deepseek-2024-v3, nccl-tests-performance]
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-23
 ---
 
 import Eq from '@/components/Eq.astro';

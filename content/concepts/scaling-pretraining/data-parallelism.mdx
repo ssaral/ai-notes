@@ -3,7 +3,7 @@ id: data-parallelism
 title: Data parallelism
 summary: Copy the model to every GPU, give each a slice of the batch, and average their gradients.
 region: scaling-pretraining
-status: draft
+status: evolving
 requires: [training-loop, batch-size, gpu-memory-and-bandwidth]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [ddp, distributed-data-parallel, all-reduce, ring-all-reduce]
 sources: [li-2020-ddp, nccl-tests-performance, goyal-2017, rajbhandari-2020, dubey-2024-llama3]
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-23
 ---
 
 import Eq from '@/components/Eq.astro';
