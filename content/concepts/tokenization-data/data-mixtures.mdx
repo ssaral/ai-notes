@@ -36,7 +36,7 @@ Where the analogy breaks: the "nutritional value" of each source is not known in
 
 ## Picture
 
-<Figure kind="data" caption="GPT-3's mix against its sources' sizes (Brown et al., 2020, Table 2.2). Common Crawl was 82% of the available tokens but 60% of training; WebText2 was under 4% of the tokens but 22% of training, and Wikipedia under 1% but 3%. Smaller, higher-quality sources were deliberately sampled more often than their size.">
+<Figure kind="data" caption="GPT-3's mix against its sources' sizes (Brown et al., 2020, Table 2.2). Common Crawl was 82% of the available tokens but 60% of training; WebText2 was under 4% of the tokens but 22% of training, and Wikipedia under 1% but 3%. Smaller, higher-quality sources were deliberately sampled more often than their size; Books2, like Common Crawl, was sampled below its size.">
   <MixWeights />
 </Figure>
 
@@ -54,7 +54,7 @@ A common rule for many sources, especially many languages, is temperature sampli
   ]}
 />
 
-Lample and Conneau (2019) sampled languages this way with α = 0.5, to raise the share of low-resource languages; XLM-R used α = 0.3 for 100 languages (Conneau et al., 2020). The price is repetition: a small source given a larger share is seen many more times (eᵢ = qᵢ D / nᵢ, <C id="pretraining-data-sources" />).
+Lample and Conneau (2019) sampled training batches this way with α = 0.7 (and α = 0.5 for the text their tokenizer was learned on), to raise the share of low-resource languages; XLM-R used α = 0.3 for 100 languages (Conneau et al., 2020). The price is repetition: a small source given a larger share is seen many more times (eᵢ = qᵢ D / nᵢ, <C id="pretraining-data-sources" />).
 
 **Worked example.** Six sources of 1,000B, 200B, 50B, 10B, 2B and 0.5B tokens, and a 500B-token budget. At α_mix = 1 the smallest gets 0.04% of training and is seen 0.4 times. At 0.5 it gets 1.2% and is seen 12 times; at 0.3, 4.0% and 40 times, while the largest falls from 79% to 40% of training.
 
@@ -68,8 +68,8 @@ Lample and Conneau (2019) sampled languages this way with α = 0.5, to raise the
   <MixTemperature client:visible />
 </WidgetFrame>
 
-- **Upweight quality, within limits.** Raising a small high-quality source helps until it is repeated too often: up to about 4 epochs repeated data is nearly as good as fresh, but far beyond that it stops helping (Muennighoff et al., 2023).
-- **Weights can be learned on a small model.** Changing the mix of a full-size run is too expensive to try often. DoReMi trains a 280M-parameter proxy model with Group DRO, an objective that concentrates on the domains where the model does worst, reads off domain weights, and uses them for an 8B model; on The Pile this improved perplexity in every domain and few-shot accuracy by 6.5 points (Xie et al., 2023).
+- **Upweight quality, within limits.** Raising a small high-quality source helps until it is repeated too often. For a whole dataset, up to about 4 epochs of repetition is nearly as good as fresh data and far beyond that extra training stops helping (Muennighoff et al., 2023); applied to one source inside a mix, that is a rough guide rather than a measured limit.
+- **Weights can be learned on a small model.** Changing the mix of a full-size run is too expensive to try often. DoReMi first trains a small reference model on default weights, then a 280M-parameter proxy model with Group DRO, which upweights the domains where the proxy's loss most exceeds the reference model's; it reads off the domain weights and uses them for an 8B model; on The Pile this improved perplexity in every domain and few-shot accuracy by 6.5 points (Xie et al., 2023).
 - **The mix can change over training.** Llama 3 ended its run by annealing on high-quality data over its final tokens (Dubey et al., 2024; <C id="mid-training" />).
 
 <Deeper title="Mixtures and multilingual capacity">
@@ -81,9 +81,9 @@ A fixed model has to share its capacity between languages. Giving low-resource l
 ## Check yourself
 
 <details>
-<summary>With α_mix = 0, what share does each of six sources get, and what goes wrong?</summary>
+<summary>With α_mix = 0, what share does each of the six sources in the worked example get, and what goes wrong with a 500B-token budget?</summary>
 
-One sixth each, whatever their size. The tiny sources are then repeated dozens or hundreds of times while most of the large ones is never seen.
+One sixth each, whatever their size. The smallest source is then seen about 167 times and the next about 42, while the largest sees only about 8% of its data (the code below prints these).
 </details>
 
 <details>
@@ -110,6 +110,10 @@ for alpha in [1.0, 0.5, 0.3]:
 # alpha 1.0: A 79.2%, F 0.04%, F seen 0.4 times
 # alpha 0.5: A 54.4%, F 1.22%, F seen 12.2 times
 # alpha 0.3: A 39.5%, F 4.04%, F seen 40.4 times
+
+q = shares(0.0)                                                    # uniform: one sixth each
+print({k: round(q[k] * budget / n, 2) for k, n in sizes.items()})  # epochs per source
+# {'A': 0.08, 'B': 0.42, 'C': 1.67, 'D': 8.33, 'E': 41.67, 'F': 166.67}
 ```
 
 In practice: data loaders take per-source weights directly (for example interleaving several datasets with given probabilities), so a mixture is a list of numbers, not a new dataset.

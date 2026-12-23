@@ -34,7 +34,7 @@ Where the analogy breaks: a model can also check its copies. Code can be run, ma
 
 ## Picture
 
-<Figure caption="Model collapse in its simplest form. Fit a Gaussian to 20 points, draw 20 new points from the fit, refit, and repeat. If each generation trains only on the previous one's samples (replace), the fitted spread shrinks towards zero and the tails disappear; if the original data and every generation are kept (accumulate), the spread stays near where it started. Average of 50 seeded runs; the true standard deviation is 1.">
+<Figure kind="synthetic" caption="Model collapse in its simplest form. Fit a Gaussian to 20 points, draw 20 new points from the fit, refit, and repeat. If each generation trains only on the previous one's samples (replace), the fitted spread shrinks towards zero and the tails disappear; if the original data and every generation are kept (accumulate), the spread stays near where it started. Average of 50 seeded runs; the true standard deviation is 1.">
   <CollapseCurves />
 </Figure>
 
@@ -43,8 +43,8 @@ Where the analogy breaks: a model can also check its copies. Code can be run, ma
 The shrinkage in the picture has a one-line cause. The maximum-likelihood variance of N samples underestimates the true variance on average:
 
 <Eq
-  tex="\mathbb{E}\big[\hat\sigma^2_{\text{next}}\big] = \frac{\ta{N} - 1}{\ta{N}}\ \tb{\sigma^2}, \qquad \text{after } g \text{ generations: } \Big(\frac{\ta{N} - 1}{\ta{N}}\Big)^{g}\ \tb{\sigma^2}"
-  read="fitting the spread of N samples gives, on average, a little less than the true spread; refit on samples from that fit, generation after generation, and the losses multiply."
+  tex="\mathbb{E}\big[\hat\sigma^2_{g+1} \mid \hat\sigma^2_{g}\big] = \frac{\ta{N} - 1}{\ta{N}}\ \hat\sigma^2_{g}, \qquad \text{so } \mathbb{E}\big[\hat\sigma^2_{g}\big] = \Big(\frac{\ta{N} - 1}{\ta{N}}\Big)^{g}\ \tb{\sigma^2}"
+  read="fitting the spread of N samples gives, on average, a little less than the spread they were drawn from; refit on samples from that fit, generation after generation, and the losses multiply, starting from the original variance."
   terms={[
     { tex: 'N', symbol: 'N', meaning: 'the number of samples each generation is trained on' },
     { tex: '\\sigma^2', symbol: 'σ²', meaning: 'the variance of the original data' },
@@ -57,14 +57,14 @@ Each generation also adds sampling noise, and rare values are the first to be mi
 
 ## What it does in training
 
-- **Verified synthetic data works best.** Llama 3's authors found that training the 405B model on its own generated code was not helpful and could even hurt. Adding execution feedback, with static checks, generated unit tests and self-correction, produced about a million synthetic coding dialogues that did help (Dubey et al., 2024; <C id="rl-verifiable-rewards" />).
+- **Verification can make self-generated data useful.** Llama 3's authors found that training the 405B model on its own generated code was not helpful and could even hurt. Adding execution feedback, with static checks, generated unit tests and self-correction, produced about a million synthetic coding dialogues that did help when used for supervised fine-tuning (Dubey et al., 2024; <C id="supervised-fine-tuning" />). The same kind of checks serve as rewards in <C id="rl-verifiable-rewards" />.
 - **A stronger model teaching a weaker one.** Synthetic data is often written by a stronger model than the one being trained, the setting of distillation (<C id="knowledge-distillation" />). phi-1's textbooks came from GPT-3.5 (Gunasekar et al., 2023).
 - **A model can write its own instruction data.** Self-Instruct generated instructions, inputs and outputs with GPT-3, filtered out invalid and near-duplicate ones, and fine-tuned GPT-3 on the rest (Wang et al., 2023; <C id="instruction-data" />).
 - **Keep the real data.** Mixing synthetic text into real data, rather than replacing it, avoids the collapse in the picture (Gerstgrasser et al., 2024). Web crawls already contain machine-generated text, such as machine translations (Dodge et al., 2021), so a crawl is not purely human data either.
 
 <Deeper title="Why diversity is the hard part">
 
-Sampling from a model favours its most probable outputs, so synthetic data tends to be blander and more uniform than human text (<C id="greedy-and-beam-search" />). Ways to push against that include varying the prompts, topics and difficulty, sampling at a higher temperature, and deduplicating the results (<C id="deduplication" />). Without them, a large synthetic set can repeat itself far more than its size suggests.
+Decoding that favours a model's most probable outputs (greedy, low temperature, top-p cutoffs), together with the tails the model has already lost (Shumailov et al., 2023), makes synthetic data blander and more uniform than human text (<C id="greedy-and-beam-search" />). Ways to push against that include varying the prompts, topics and difficulty, sampling at a higher temperature, and deduplicating the results (<C id="deduplication" />). Without them, a large synthetic set can repeat itself far more than its size suggests.
 
 </Deeper>
 
@@ -73,13 +73,13 @@ Sampling from a model favours its most probable outputs, so synthetic data tends
 <details>
 <summary>In the Gaussian example, why does keeping the original data stop the spread from collapsing?</summary>
 
-The real samples never go away, so every fit still sees the original spread; new synthetic points add a little noise but cannot drag the estimate far from what the real data shows.
+Each generation adds N points to an ever larger pool, so each new generation's error moves the fit less and less; the errors add up to a bounded total instead of compounding (Gerstgrasser et al., 2024).
 </details>
 
 <details>
 <summary>Why did execution feedback make Llama 3's self-generated code useful when plain self-generated code was not?</summary>
 
-Running the code and its tests filters out wrong solutions, so the model trains only on code that works. Without that filter it trains on its own mistakes as often as on its successes.
+Running the code and tests keeps only solutions that work, and feeding the errors back lets the model repair some failures, so it trains on checked code (Dubey et al., 2024). Without that, every wrong solution it writes becomes training data.
 </details>
 
 ## Minimal code
