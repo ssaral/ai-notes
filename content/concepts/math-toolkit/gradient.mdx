@@ -3,7 +3,7 @@ id: gradient
 title: The gradient
 summary: 'The vector of all partial derivatives: the direction in which a function increases fastest.'
 region: math-toolkit
-status: stub
+status: draft
 requires: [derivatives, vectors-and-matrices]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,95 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, mml-book-2020, cauchy-1847]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import GradientField from '@/components/figures/GradientField.astro';
+
+## Why it exists
+
+A model's loss depends on all of its parameters at once, often billions of them. The derivative handles one input; the gradient collects the derivative with respect to every input into one vector. That vector points in the direction the loss rises fastest, so its opposite is the direction to step to lower it. Gradient descent, every optimizer built on it and backpropagation exist to compute and follow this vector (<C id="gradient-descent" />).
+
+## Plain-words intuition
+
+Standing on a hillside in fog. You cannot see the valley, but you can feel the slope under your feet: tilt east-west, tilt north-south. Those two tilts together point straight uphill, and the steeper the hill, the stronger the pull. Walk the other way and you are going downhill as fast as the ground allows from where you stand.
+
+Where the analogy breaks: the fastest way down from here is not the fastest way to the bottom. In a long, narrow valley the steepest direction points mostly at the near wall, not along the valley floor, which is why plain gradient descent zigzags and why optimizers add momentum or rescaling (<C id="momentum" />, <C id="conditioning" />).
+
+## Picture
+
+<Figure kind="computed" caption="Contours of f = x² + 4y² with the negative gradient at a grid of points. Each arrow crosses the contours at right angles and points downhill; arrows are longer where the contours are closer together, which here is the steep vertical direction.">
+  <GradientField />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tb{\nabla f}(x) = \left(\frac{\partial \ta{f}}{\partial x_1}, \dots, \frac{\partial \ta{f}}{\partial x_n}\right), \qquad \ta{f}(x + \td{h}\mathbf{u}) \approx \ta{f}(x) + \td{h}\, \tb{\nabla f}(x) \cdot \mathbf{u}"
+  read="the gradient lists the partial derivative for each input; the change in f along any small step is the step times the dot product of the gradient with the step's direction."
+  terms={[
+    { tex: 'f', symbol: 'f_fn, g_fn, f′', meaning: 'a scalar function of n inputs, such as the loss' },
+    { tex: '\\nabla f', symbol: '∇f', meaning: 'the gradient: one partial derivative per input' },
+    { tex: 'h', symbol: 'h_step', meaning: 'a small step size; u is a unit direction' },
+  ]}
+/>
+
+Each partial derivative is an ordinary derivative with the other inputs held fixed. The second formula explains why the gradient is the steepest direction: among unit directions, the dot product with the gradient is largest along the gradient itself, where it equals the gradient's length (<C id="dot-product" />). The gradient is also perpendicular to the contours, since moving along a contour changes nothing. Stepping against it, $x \leftarrow x - \eta \nabla f(x)$, is gradient descent, an idea that goes back to Cauchy (1847).
+
+**Worked example.** In the code below, the gradient of $x^2 + 4y^2$ at (2, 1) is (4, 8), computed by finite differences and matching the exact $(2x, 8y)$. Over 1,000 random unit directions, the best rise is 8.944; along the gradient it is its length, also 8.944. Four steps of gradient descent with step size 0.1 bring $f$ from 8 to 2.72, 1.645, 1.049 and 0.671.
+
+## What it does in training
+
+- **The training gradient.** The gradient of the loss with respect to all parameters, written $g$ on this site, is what backpropagation computes and what every optimizer consumes (<C id="backpropagation" />, <C id="sgd" />).
+- **It is estimated from a batch.** The true gradient averages over all training data; each step uses a minibatch's average instead, a noisy but unbiased estimate (<C id="monte-carlo-estimation" />, <C id="batch-size" />).
+- **Its length is a health signal.** Logging the gradient norm catches instability early, and clipping it caps the damage from a bad batch (<C id="gradient-clipping" />).
+- **Steepest depends on the ruler.** "Fastest" assumes distances are measured in the Euclidean norm. Optimizers such as Adam effectively change the ruler per coordinate, so they step in a different direction (<C id="adam" />).
+
+## Check yourself
+
+<details>
+<summary>What is the gradient of f(x, y) = 3x + y² at (1, 2)?</summary>
+
+(3, 4): the partial in x is 3 everywhere, the partial in y is 2y = 4.
+</details>
+
+<details>
+<summary>At a minimum of a smooth function, what is the gradient, and why?</summary>
+
+Zero: if any partial derivative were nonzero, a small step against it would lower the function, so the point would not be a minimum.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+f = lambda p: p[0] ** 2 + 4 * p[1] ** 2
+def grad(p, h=1e-6):                            # one partial derivative per coordinate
+    return np.array([(f(p + h * e) - f(p - h * e)) / (2 * h) for e in np.eye(len(p))])
+
+p = np.array([2.0, 1.0])
+g = grad(p)
+print('gradient at (2, 1):', g.round(4), ' exact (2x, 8y) =', [4.0, 8.0])
+
+# The gradient is the steepest direction: compare the rise along many unit directions
+rng = np.random.default_rng(0)
+dirs = rng.normal(size=(1000, 2)); dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
+rises = dirs @ g                                # directional derivatives
+print('best random direction rises', round(rises.max(), 3), ' the gradient direction rises', round(np.linalg.norm(g), 3))
+
+# Gradient descent: step against the gradient
+for t in range(4):
+    p = p - 0.1 * grad(p)
+    print(f'step {t + 1}: point {p.round(3)}, f = {f(p):.4f}')
+# gradient at (2, 1): [4. 8.]  exact (2x, 8y) = [4.0, 8.0]
+# best random direction rises 8.944  the gradient direction rises 8.944
+# step 1: point [1.6 0.2], f = 2.7200
+# step 2: point [1.28 0.04], f = 1.6448
+# step 3: point [1.024 0.008], f = 1.0488
+# step 4: point [0.819 0.002], f = 0.6711
+```
