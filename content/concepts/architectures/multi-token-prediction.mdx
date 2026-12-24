@@ -3,7 +3,7 @@ id: multi-token-prediction
 title: Multi-token prediction
 summary: Train the model to predict several future tokens at each position, not just the next one.
 region: architectures
-status: draft
+status: evolving
 requires: [decoder-only-transformer]
 fixes: []
 same_idea_as: []
@@ -29,7 +29,7 @@ Next-token prediction gives a model one target per position: the very next token
 
 A chess student asked not only for the next move but for the next three. To answer, the student has to think about where the game is going, which also makes the first move better chosen.
 
-Where the analogy breaks: the model's later guesses are made without knowing which next token will actually be chosen, so they are usually less accurate, and the gain is in what the shared trunk learns, not in the later guesses themselves.
+Where the analogy breaks: the model's later guesses are made without knowing which next token will actually be chosen, so they are usually less accurate, and the training gain is in what the shared trunk learns.
 
 ## Picture
 
@@ -43,7 +43,7 @@ Where the analogy breaks: the model's later guesses are made without knowing whi
   tex="\text{loss} = -\sum_{t} \sum_{i=1}^{\ta{n_{\text{fut}}}} \log \tb{P_i}\big(x_{t+i} \,\big|\, x_{\le t}\big), \qquad \text{DeepSeek-V3: } \text{loss}_{\text{main}} + \ta{\lambda_{\text{mtp}}} \cdot \text{loss}_{\text{MTP}}"
   read="at each position, add the losses of predicting each of the next n_fut tokens from the text so far; DeepSeek-V3 adds its extra predictions' loss with a small weight."
   terms={[
-    { tex: 'n_{\\text{fut}}, \\lambda_{\\text{mtp}}', symbol: 'n_fut, λ_mtp', meaning: 'how many future tokens each position predicts (4 in several of Gloeckle et al.\'s runs; 2 in DeepSeek-V3, the next one and one more), and the weight of the extra loss (0.3, then 0.1, in DeepSeek-V3)' },
+    { tex: 'n_{\\text{fut}}, \\lambda_{\\text{mtp}}', symbol: 'n_fut, λ_mtp', meaning: 'how many future tokens each position predicts (4 in several of Gloeckle et al.\'s runs; 2 in DeepSeek-V3, the next one and one more), and the weight of the extra loss (0.3, then 0.1, in DeepSeek-V3), whose loss_MTP is averaged over its prediction depths' },
     { tex: 'P_i', symbol: 'P(·)', meaning: 'the probability from head i, which predicts the token i steps ahead; head 1 is the ordinary next-token head' },
   ]}
 />
@@ -55,7 +55,7 @@ In Gloeckle et al.'s design the heads share the trunk's final representation and
 ## What it does in training
 
 - **More signal per position.** Each position contributes $n_{\text{fut}}$ targets, which pushes the trunk to represent what is coming, not just the next token.
-- **Helps more at scale.** Gloeckle et al. found the gains grew with model size and were strongest on code.
+- **Helps more at scale.** Gloeckle et al. found it worse than the baseline for small models and better at scale, most on code; on natural-language multiple-choice benchmarks it was about neutral or slightly worse.
 - **Cheap to add.** The extra heads are small next to the trunk; DeepSeek-V3 weights the extra loss at 0.3 for the first 10 trillion tokens and 0.1 for the remaining 4.8 trillion (DeepSeek-AI, 2024).
 - **A free drafter.** At inference, the extra heads propose tokens that the main head verifies, with no separate draft model (figure).
 
