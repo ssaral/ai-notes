@@ -3,7 +3,7 @@ id: multi-head-latent-attention
 title: Multi-head latent attention (MLA)
 summary: Compress keys and values into a small latent vector per token and expand them when needed.
 region: architectures
-status: draft
+status: evolving
 requires: [grouped-query-attention, low-rank-approximation]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import MlaCache from '@/components/figures/MlaCache.astro';
 
 ## Why it exists
 
-The key-value cache dominates memory when serving long contexts (<C id="kv-cache" />). Multi-query and grouped-query attention shrink it by letting heads share keys and values, at some cost in quality (<C id="multi-query-attention" />, <C id="grouped-query-attention" />). **Multi-head latent attention** (MLA), introduced in DeepSeek-V2, compresses instead of sharing: each token's keys and values for all heads are squeezed into one small latent vector, and only that latent is cached; full keys and values are rebuilt from it when needed. DeepSeek-V2 reported a 93.3% smaller cache and up to 5.76 times the maximum generation throughput of DeepSeek 67B (DeepSeek-AI, 2024), and DeepSeek-V3 keeps MLA.
+The key-value cache dominates memory when serving long contexts (<C id="kv-cache" />). Multi-query and grouped-query attention shrink it by letting heads share keys and values, at some cost in quality (<C id="multi-query-attention" />, <C id="grouped-query-attention" />). **Multi-head latent attention** (MLA), introduced in DeepSeek-V2, compresses instead of sharing: each token's keys and values for all heads are squeezed into one small latent vector, and only that latent is cached; full keys and values are rebuilt from it when needed. Together with FP8 weights and cache quantization to about 6 bits per element, DeepSeek-V2 reported a 93.3% smaller cache and up to 5.76 times the maximum generation throughput of DeepSeek 67B (DeepSeek-AI, 2024), and DeepSeek-V3 keeps MLA.
 
 ## Plain-words intuition
 
@@ -40,20 +40,20 @@ Where the analogy breaks: the reconstruction is not done note by note at query t
 ## The equation, decoded
 
 <Eq
-  tex="\ta{c^{\text{KV}}_t} = W^{DKV} x_t, \qquad \mathbf{k}_{t,h} = W^{UK}_h\, c^{\text{KV}}_t, \qquad \mathbf{v}_{t,h} = W^{UV}_h\, c^{\text{KV}}_t"
-  read="compress the token's hidden state into a small latent; each head's key and value are linear read-outs of that latent."
+  tex="\ta{c^{\text{KV}}_t} = W^{DKV} x_t, \qquad \mathbf{k}_{t,i} = W^{UK}_i\, c^{\text{KV}}_t, \qquad \mathbf{v}_{t,i} = W^{UV}_i\, c^{\text{KV}}_t"
+  read="compress the token's hidden state x_t (the layer's input for token t) into a small latent; each head i's key and value are linear read-outs of that latent."
   terms={[
     { tex: 'c^{\\text{KV}}_t', symbol: 'c_kv, d_c', meaning: 'the latent for token t, of dimension d_c (512 in DeepSeek-V2), the only thing cached apart from a small RoPE key' },
   ]}
 />
 
-$W^{DKV}$ compresses ("down"); $W^{UK}_h$ and $W^{UV}_h$ expand ("up") for head $h$. The keys and values are low-rank: all of them for a token lie in a space of dimension $d_c$ (<C id="low-rank-approximation" />).
+$W^{DKV}$ compresses ("down"); $W^{UK}_i$ and $W^{UV}_i$ expand ("up") for head $i$. The keys and values are low-rank: all of them for a token lie in a space of dimension $d_c$ (<C id="low-rank-approximation" />).
 
-**Absorbing the up-projection.** A score is $\mathbf{q}_h \cdot (W^{UK}_h c_t) = ((W^{UK}_h)^\top \mathbf{q}_h) \cdot c_t$: move $W^{UK}_h$ onto the query once, and score against the cached latents directly; likewise $W^{UV}_h$ folds into the output projection (DeepSeek-AI, 2024). The Minimal code checks the two ways give the same scores.
+**Absorbing the up-projection.** A score is $\mathbf{q}_i \cdot (W^{UK}_i c_t) = ((W^{UK}_i)^\top \mathbf{q}_i) \cdot c_t$: move $W^{UK}_i$ onto the query once, and score against the cached latents directly; likewise $W^{UV}_i$ folds into the output projection (DeepSeek-AI, 2024). The Minimal code checks the two ways give the same scores.
 
 **Positions need a side channel.** RoPE rotates keys by position, which does not commute with the up-projection, so it would break the absorption. DeepSeek-V2 therefore keeps a separate small key for position: per-head query parts and one shared key of dimension 64 carry RoPE, and that key is cached too (<C id="rope" />).
 
-**Worked example.** At DeepSeek-V2's shape, multi-head attention caches $2 \times 128 \times 128 = 32{,}768$ numbers per token per layer; MLA caches $512 + 64 = 576$, 56.9 times fewer (a 98.2% cut against this baseline; the paper's 93.3% is measured against DeepSeek 67B, a different model). The paper notes MLA's cache equals that of grouped-query attention with only 2.25 groups, while reporting quality stronger than multi-head attention.
+**Worked example.** At DeepSeek-V2's shape, multi-head attention caches $2 \times 128 \times 128 = 32{,}768$ numbers per token per layer; MLA caches $512 + 64 = 576$, 56.9 times fewer (a 98.2% cut against this baseline; the paper's 93.3% is measured against DeepSeek 67B, a different, 95-layer grouped-query-attention model, and includes the cache quantization). The paper notes MLA's cache equals that of grouped-query attention with only 2.25 groups, while reporting quality stronger than multi-head attention.
 
 ## What it does in training
 
