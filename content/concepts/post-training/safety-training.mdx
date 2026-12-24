@@ -3,7 +3,7 @@ id: safety-training
 title: Safety training and refusals
 summary: Teach a model to decline harmful requests without refusing harmless ones.
 region: post-training
-status: draft
+status: evolving
 requires: [supervised-fine-tuning, rlhf]
 fixes: []
 same_idea_as: []
@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: [touvron-2023-llama2, bai-2022-cai, bai-2022-hh, rottger-2024-xstest]
+sources: [touvron-2023-llama2, bai-2022-cai, rottger-2024-xstest]
 last_reviewed: 2026-12-24
 ---
 
@@ -33,15 +33,19 @@ Where the analogy breaks: the model's judgment is learned from examples, and its
 
 ## Picture
 
-<Figure kind="computed" caption="Top: a refusal threshold on a model's internal 'looks harmful' score, with harmful prompts scoring higher on average than harmless ones; moving the threshold trades refusals of harmful prompts against refusals of harmless ones, and borderline harmless prompts pay the most. Bottom: published full refusal rates on XSTest's safe prompts.">
-  <RefusalTradeoff />
+<Figure kind="computed" caption="A refusal threshold on a model's internal 'looks harmful' score, with harmful prompts scoring higher on average than harmless ones: moving the threshold trades refusals of harmful prompts against refusals of harmless ones, and borderline harmless prompts pay the most.">
+  <RefusalTradeoff panel="model" />
+</Figure>
+
+<Figure kind="data" caption="Published full refusal rates on XSTest's 250 safe prompts (Röttger et al., 2024).">
+  <RefusalTradeoff panel="data" />
 </Figure>
 
 ## The equation, decoded
 
 <Eq
   tex="\text{refused share} = 1 - \tb{\Phi}\big(\ta{c} - \tc{\mu}\big)"
-  read="if a group of prompts has 'looks harmful' scores spread normally around mu, and the model refuses above a threshold c, it refuses this share of them."
+  read="if a group of prompts has 'looks harmful' scores spread normally around mu with standard deviation 1, and the model refuses above a threshold c, it refuses this share of them."
   terms={[
     { tex: 'c', symbol: 'c_refuse, μ_harm', meaning: 'the refusal threshold; safety training effectively moves it, and reshapes the scores' },
     { tex: '\\Phi', symbol: 'Φ(·)', meaning: 'the standard normal cumulative distribution function' },
