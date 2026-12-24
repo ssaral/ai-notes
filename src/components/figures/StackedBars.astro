@@ -1,0 +1,40 @@
+---
+// Generic horizontal stacked bars: one row per item, each split into parts
+// whose widths are shares of the row's total (or of a shared maximum when
+// `scale` is 'shared'), with a legend and a text label at the end of each row.
+interface Part { name: string; v: number; color: string }
+interface Row { label: string; parts: Part[]; text: string }
+const { rows, scale = 'share', left = 120, width = 560, aria } = Astro.props as { rows: Row[]; scale?: 'share' | 'shared'; left?: number; width?: number; aria: string };
+const rowH = 26;
+const gap = 10;
+const plotW = width - left - 170;
+const max = Math.max(...rows.map((r) => r.parts.reduce((s, p) => s + p.v, 0)));
+const H = rows.length * (rowH + gap) + 4;
+const legend = rows[0].parts.map((p) => ({ name: p.name, color: p.color }));
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 ${width} ${H}`} width="100%" role="img" aria-label={aria}>
+    {rows.map((r, i) => {
+      const tot = r.parts.reduce((s, p) => s + p.v, 0);
+      const denom = scale === 'share' ? tot : max;
+      let x = left;
+      const y = 2 + i * (rowH + gap);
+      return (
+        <g>
+          <text x={left - 8} y={y + rowH / 2 + 4} text-anchor="end" class="fig-tick">{r.label}</text>
+          {r.parts.map((p) => {
+            const w = (p.v / denom) * plotW;
+            const el = <rect x={x} y={y} width={Math.max(w, 0)} height={rowH} fill={p.color} fill-opacity="0.85" />;
+            x += w;
+            return el;
+          })}
+          <text x={x + 6} y={y + rowH / 2 + 4} class="fig-tick">{r.text}</text>
+        </g>
+      );
+    })}
+  </svg>
+  <ul class="fig-legend">
+    {legend.map((l) => <li><span class="swatch" style={`background:${l.color}`}></span>{l.name}</li>)}
+  </ul>
+</div>

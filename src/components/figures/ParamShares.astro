@@ -1,0 +1,25 @@
+---
+// Where the parameters of the three Llama 3 models live, computed from Table 3
+// of Dubey et al. (2024): attention projections, SwiGLU feed-forward blocks,
+// and the input and output embeddings (counted separately). Norm weights are
+// too few to see. src/lib/anatomy.ts params.
+import StackedBars from './StackedBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { LLAMA3, params } from '../../lib/anatomy';
+
+const pct = (v: number, t: number) => `${Math.round((100 * v) / t)}%`;
+const rows = LLAMA3.map((c) => {
+  const p = params(c);
+  return {
+    label: c.name,
+    parts: [
+      { name: 'attention', v: p.attention, color: RUN_COLORS[0] },
+      { name: 'feed-forward', v: p.ffn, color: RUN_COLORS[1] },
+      { name: 'input and output embeddings', v: p.embeddings, color: RUN_COLORS[4] },
+    ],
+    text: `${(p.total / 1e9).toFixed(1)}B: ${pct(p.attention, p.total)} / ${pct(p.ffn, p.total)} / ${pct(p.embeddings, p.total)}`,
+  };
+});
+---
+
+<StackedBars rows={rows} left={110} width={600} aria="Share of parameters in attention, feed-forward blocks and embeddings for Llama 3 8B, 70B and 405B" />

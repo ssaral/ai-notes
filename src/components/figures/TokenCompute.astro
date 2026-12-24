@@ -1,0 +1,29 @@
+---
+// Where the work goes to produce one token with Llama 3 8B's shape (Table 3
+// of Dubey et al., 2024), at four positions in the context: forward FLOPs in
+// the feed-forward blocks, the attention projections, the output layer, and
+// attention over the key-value cache, which grows with the context.
+// src/lib/anatomy.ts tokenFlops.
+import StackedBars from './StackedBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { LLAMA3, tokenFlops } from '../../lib/anatomy';
+
+const c = LLAMA3[0];
+const ctxs = [1024, 8192, 32768, 131072];
+const rows = ctxs.map((ctx) => {
+  const f = tokenFlops(c, ctx);
+  const tot = f.ffn + f.projections + f.output + f.attention;
+  return {
+    label: `token ${ctx.toLocaleString('en-US')}`,
+    parts: [
+      { name: 'feed-forward', v: f.ffn, color: RUN_COLORS[1] },
+      { name: 'attention projections', v: f.projections, color: RUN_COLORS[0] },
+      { name: 'output layer', v: f.output, color: RUN_COLORS[4] },
+      { name: 'attention over the cache', v: f.attention, color: RUN_COLORS[2] },
+    ],
+    text: `${(tot / 1e9).toFixed(1)} GFLOPs (${((100 * f.attention) / tot).toFixed(0)}% cache)`,
+  };
+});
+---
+
+<StackedBars rows={rows} scale="shared" left={110} width={600} aria="Forward FLOPs per generated token for Llama 3 8B at four context positions, split by part" />
