@@ -1,0 +1,35 @@
+---
+// Merging fine-tuned weights in a toy linear model (20 weights, fine-tuned
+// from a shared zero base on small noisy samples). Left: test loss along the
+// line between two fine-tunes of the same task. Right: two tasks whose inputs
+// share 2 of their features; the base plus λ times the sum of both task
+// vectors, test loss on each task, with each task's own fine-tune as a dashed
+// line. src/lib/finetune.ts mergeToy; seeded.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { mergeToy } from '../../lib/finetune';
+
+const m = mergeToy();
+const left = [{ label: '', color: RUN_COLORS[0], points: m.soup }];
+const right = [
+  { label: 'task A', color: RUN_COLORS[1], points: m.add.map((o) => [o.l, o.a] as [number, number]) },
+  { label: 'task B', color: RUN_COLORS[3], points: m.add.map((o) => [o.l, o.b] as [number, number]) },
+  { label: 'own fine-tunes', color: '#8a867d', dashed: true, points: [[0, (m.own.a + m.own.b) / 2], [1.5, (m.own.a + m.own.b) / 2]] as [number, number][] },
+];
+const best = m.add.reduce((b, o) => (o.a + o.b < b.a + b.b ? o : b));
+const at1 = m.add.find((o) => Math.abs(o.l - 1) < 1e-9)!;
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">Between two fine-tunes of one task</p>
+      <LineChart series={left} xLabel="t: (1 − t)·model a + t·model b" yLabel="test loss" xDomain={[0, 1]} yDomain={[0, 4.5]} xTicks={[0, 0.25, 0.5, 0.75, 1]} yTicks={[0, 1, 2, 3, 4]} width={300} height={230} />
+    </div>
+    <div>
+      <p class="fig-panel-title">Base + λ (task vector A + task vector B)</p>
+      <LineChart series={right} xLabel="λ" yLabel="test loss" yLog xDomain={[0, 1.5]} yDomain={[0.1, 50]} xTicks={[0, 0.5, 1, 1.5]} yTicks={[0.1, 1, 10]} width={300} height={230} />
+    </div>
+  </div>
+  <p class="fig-note">Left: the two fine-tunes reach {m.soup[0][1].toFixed(2)} and {m.soup[m.soup.length - 1][1].toFixed(2)}; their average reaches {m.soup[10][1].toFixed(2)}, and the best point on the line {Math.min(...m.soup.map((p) => p[1])).toFixed(2)}: averaging cancels part of each fine-tune's noise. Right: at λ = 1 the merged model's losses are {at1.a.toFixed(1)} and {at1.b.toFixed(1)}, far above the separate fine-tunes' {m.own.a.toFixed(2)} and {m.own.b.toFixed(2)}, because the two tasks pull the shared weights different ways; scaling down to λ = {best.l.toFixed(2)} gives {best.a.toFixed(1)} and {best.b.toFixed(1)}, better than the base's {m.own.base.a.toFixed(1)} and {m.own.base.b.toFixed(1)} on both tasks but short of either fine-tune.</p>
+</div>

@@ -3,7 +3,7 @@ id: model-merging
 title: Model merging
 summary: Combine separately fine-tuned models by averaging or adding their weight changes.
 region: post-training
-status: stub
+status: draft
 requires: [supervised-fine-tuning]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,103 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [wortsman-2022-soups, ilharco-2023-task-arithmetic, yadav-2023-ties]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import MergeToy from '@/components/figures/MergeToy.astro';
+
+## Why it exists
+
+Fine-tuning the same pretrained model several times, with different hyperparameters or for different tasks, produces several sets of weights. Instead of picking one, or serving them all, they can sometimes be combined into a single model by plain arithmetic on the weights. Wortsman et al. (2022) averaged models fine-tuned with different hyperparameters ("model soups") and often improved accuracy and robustness at no extra inference cost; a soup of ViT-G models reached 90.94% top-1 on ImageNet. Ilharco et al. (2023) defined a **task vector** as fine-tuned weights minus pretrained weights: adding task vectors gives a model good at several tasks at once, and subtracting one makes the model worse at that task while leaving others mostly intact.
+
+## Plain-words intuition
+
+Several copy editors each correct the same manuscript independently. Averaging their changes keeps the corrections they agree on and dilutes each one's idiosyncratic slips; adding the edits of a grammar editor and a fact-checker gives a manuscript improved in both ways, as long as they did not rewrite the same sentences differently.
+
+Where the analogy breaks: weights are not independent sentences. Averaging only works when the models are close enough to sit in the same low-loss region, which in practice means fine-tunes of the same pretrained model; two models trained from scratch cannot be averaged this way.
+
+## Picture
+
+<Figure kind="computed" caption="A linear toy with 20 weights, fine-tuned from a shared base on small noisy samples. Left: test loss along the line between two fine-tunes of the same task. Right: two tasks that share some inputs; the base plus a scaled sum of both task vectors, scored on each task, against each task's own fine-tune.">
+  <MergeToy />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\tau_i} = \theta_{\text{ft}, i} - \theta_{\text{base}}, \qquad \theta_{\text{merged}} = \theta_{\text{base}} + \tb{\lambda} \sum_i \ta{\tau_i}"
+  read="a task vector is how far fine-tuning moved the weights; a merged model adds the task vectors back to the base, scaled by lambda."
+  terms={[
+    { tex: '\\tau_i', symbol: 'τ_task, λ_merge', meaning: 'the task vector of fine-tune i; averaging n fine-tunes is the case λ = 1/n' },
+    { tex: '\\lambda', symbol: 'τ_task, λ_merge', meaning: 'the scale of the sum, chosen on held-out data' },
+  ]}
+/>
+
+Averaging works when the fine-tuned models lie in a single low-error basin, which Wortsman et al. found is often the case for fine-tunes of one pretrained model. Adding task vectors for different tasks runs into interference: where two tasks moved the same weights in different directions, the sum serves neither. TIES-Merging (Yadav et al., 2023) trims small changes, elects a sign for each parameter and merges only the values that agree with it; resolving sign conflicts mattered most.
+
+**Worked example.** In the Minimal code, averaged over 200 pairs of fine-tunes on small noisy samples, a single fine-tuned model has a test loss of 3.230 and the average of two 2.123: averaging cancels part of each model's noise. Adding a task vector to the base cuts the loss from 14.13 to 2.64, and subtracting it again restores 14.13.
+
+## What it does in training
+
+- **Free improvements.** A soup costs nothing at inference: it is one model (Wortsman et al., 2022).
+- **Composable skills.** Task vectors can be added to combine abilities or subtracted to remove one, with no extra training (Ilharco et al., 2023).
+- **Interference limits it.** The more two fine-tunes changed the same weights differently, the worse their sum does on each task (figure, right), which motivates trimming and sign election (Yadav et al., 2023).
+- **Requires a shared starting point.** Merging relies on all models being fine-tuned from the same base.
+
+## Check yourself
+
+<details>
+<summary>Three models fine-tuned from the same base are averaged. Write the result as base plus task vectors.</summary>
+
+θ_base + (τ₁ + τ₂ + τ₃)/3: task arithmetic with λ = 1/3.
+</details>
+
+<details>
+<summary>Two task vectors change one weight by +0.4 and −0.3. What does adding them give, and what would TIES do?</summary>
+
+The sum is +0.1, which serves neither task well. TIES elects the sign with the larger total magnitude (+) and keeps only the agreeing value, +0.4, as the merged change for that weight.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(2)
+d = 20
+w_true = np.where(np.arange(d) < 12, rng.normal(size=d), 0.0)
+
+def finetune(n, noise=1.0):
+    """Least squares by gradient descent from the shared base (all zeros), on a small noisy sample."""
+    X = rng.normal(size=(n, d)); y = X @ w_true + noise * rng.normal(size=n)
+    w = np.zeros(d)
+    for _ in range(2000):
+        w -= 0.05 * X.T @ (X @ w - y) / n
+    return w
+
+test_loss = lambda w: np.sum((w - w_true) ** 2) + 1.0   # expected squared error on new data, noise 1
+a, b = finetune(30), finetune(30)
+for t in (0, 0.25, 0.5, 0.75, 1):
+    print(f"(1 - {t}) * model a + {t} * model b: test loss {test_loss((1 - t) * a + t * b):.3f}")
+
+# Averaged over 200 pairs of fine-tunes, the halfway model against the two it came from:
+pairs = [(finetune(30), finetune(30)) for _ in range(200)]
+ends = np.mean([(test_loss(p) + test_loss(q)) / 2 for p, q in pairs])
+mid = np.mean([test_loss((p + q) / 2) for p, q in pairs])
+print(f"mean test loss of a fine-tuned model {ends:.3f}; of the average of two {mid:.3f}")
+
+# Task vectors: fine-tuned weights minus the base. Negating one undoes its task.
+tau = a - 0.0
+print(f"base {test_loss(np.zeros(d)):.2f}, base + tau {test_loss(tau):.2f}, base + tau - tau {test_loss(tau - tau):.2f}")
+# (1 - 0) * model a + 0 * model b: test loss 2.641
+# (1 - 0.25) * model a + 0.25 * model b: test loss 2.480
+# (1 - 0.5) * model a + 0.5 * model b: test loss 3.151
+# (1 - 0.75) * model a + 0.75 * model b: test loss 4.656
+# (1 - 1) * model a + 1 * model b: test loss 6.994
+# mean test loss of a fine-tuned model 3.230; of the average of two 2.123
+# base 14.13, base + tau 2.64, base + tau - tau 14.13
+```
