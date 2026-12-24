@@ -4,7 +4,7 @@ id: before-the-transformer
 title: Before the transformer
 goal: By the end you can explain how language modelling got from counting word sequences to attention, what each step fixed and what it left broken, and why the 2017 transformer took the shape it did. The order is conceptual rather than strictly chronological.
 entry: [regression-to-transformer, inside-the-transformer]
-status: evolving
+status: stable
 concepts:
 - n-gram-models
 - neural-language-models

@@ -222,8 +222,17 @@ embeddings, BPTT, LSTM/GRU, seq2seq, teacher forcing, the 2017 transformer): 12 
 walks the last group and is `evolving`. Still on 2026-12-24, the 26 math-toolkit stubs (linear
 algebra, calculus, probability, information theory, softmax, log-sum-exp, floating point) were written
 and reviewed, all `stable`, with figures from `src/lib/mathkit.ts`, in two `stable` tracks: The math
-toolkit, part 1 (14 concepts) and part 2 (12). Still to
-do: the remaining stub concepts (86), then the site redesign. The site redesign comes last and is mostly the landing page; the
+toolkit, part 1 (14 concepts) and part 2 (12). Still on 2026-12-24, the 15 neural-network stubs
+(activations, graphs and autodiff, vanishing gradients, initialization, batch norm, residual
+connections, the training loop, batching, dropout, early stopping, universal approximation,
+convolution) were written and reviewed: 14 `stable`, dropout `evolving`, with figures from
+`src/lib/nnet.ts`. Then the 18 learning-from-data stubs (generalization, over- and underfitting,
+bias-variance, double descent, basis functions, normal equations, feature scaling, metrics,
+splits, cross-validation, L2, L1, maximum likelihood, MAP, PCA, k-means, unsupervised and
+self-supervised learning): 17 `stable`, self-supervised learning `evolving`, with figures from
+`src/lib/classic.ts`. With those prerequisites written, the Before the transformer track is now
+`stable`. Still to do: the remaining stub concepts (53: architectures 24, optimization 12,
+post-training 12, scaling and pretraining 4, tokenization and data 1), then the site redesign. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
 
@@ -238,6 +247,3 @@ Close each one when it is fixed.
   restating it. Read the definition in the rendered PDF and add the formula.
 - **Truncated BPTT has no source** (`backprop-through-time`). Standard practice, stated without a
   citation; add one (for example Williams and Peng, 1990) once opened.
-- **Prerequisites that are still stubs.** Several written pages link to basics not yet written
-  (maximum likelihood, vanishing and exploding gradients, and others in the learning-from-data and
-  neural-networks regions); the Before the transformer track stays `evolving` until they are.
