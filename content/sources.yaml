@@ -121,7 +121,7 @@
   year: 2018
   venue: ICLR 2018
   url: https://arxiv.org/abs/1904.09237
-  note: A convex example where Adam fails to converge, and AMSGrad.
+  note: "A convex example where Adam fails to converge, and AMSGrad. Section 3 - exponential moving averages of squared gradients let the effective step size grow, and rare large gradients lose their influence within a few steps. Theorem 1 - on x in [−1, 1] with f_t(x) = Cx every third step and −x otherwise (C ≥ 2), Adam with β₁ = 0 and β₂ = 1/(1 + C²) does not converge and ends at x = +1, the worst point. Algorithm 2 (AMSGrad) - keep the running maximum of v and divide by its square root, so the step size never increases; same time and space as Adam; O(√T) regret (Theorem 4). Section 5 - as good as or better than Adam on MNIST logistic regression, a one-hidden-layer network and CIFAR-10."
 - id: krogh-hertz-1991
   title: A Simple Weight Decay Can Improve Generalization
   authors: Anders Krogh, John A. Hertz
@@ -2193,3 +2193,52 @@
   venue: ICML 2015
   url: https://arxiv.org/abs/1503.05671
   note: "K-FAC approximates the Fisher information matrix layer by layer, each block as a Kronecker product of two much smaller matrices, so it is cheap to invert; the inverse is taken block-diagonal or block-tridiagonal. Each update costs only several times a plain stochastic gradient step and can make much more progress than SGD with momentum. For networks with millions of parameters, storing and inverting the exact n × n Fisher is impractical."
+- id: shazeer-stern-2018
+  title: "Adafactor: Adaptive Learning Rates with Sublinear Memory Cost"
+  authors: Noam Shazeer, Mitchell Stern
+  year: 2018
+  venue: ICML 2018
+  url: https://arxiv.org/abs/1804.04235
+  note: "Section 1 - Adam's two extra values per parameter triple the memory of the parameters. Section 3 - keep moving averages of the row and column sums of the squared gradients and rebuild a rank-1 estimate, optimal under a generalized KL divergence; memory O(n + m) instead of O(nm). Section 4 - momentum can be dropped (β₁ = 0); with warmup, BLEU 23.6 without momentum against 23.4 with. Section 6 - update clipping divides the update by max(1, RMS(U)/d), d = 1. Section 7.2 - an increasing decay β̂₂ = 1 − t^(−0.8). Section 8 - step sizes relative to the parameter's RMS. Table 2 - on WMT'14 English-German the factored, momentum-free variants match Adam with momentum (25.9 against 25.6 BLEU for one)."
+- id: chen-2023-lion
+  title: Symbolic Discovery of Optimization Algorithms
+  authors: Xiangning Chen, Chen Liang, Da Huang, Esteban Real, Kaiyuan Wang, Yao Liu, Hieu Pham, Xuanyi Dong, Thang Luong, Cho-Jui Hsieh, Yifeng Lu, Quoc V. Le
+  year: 2023
+  venue: NeurIPS 2023
+  url: https://arxiv.org/abs/2302.06675
+  note: "Lion, found by program search. Algorithm 2 - c = β₁m + (1 − β₁)g; θ ← θ − η(sign(c) + λθ); m ← β₂m + (1 − β₂)g; defaults β₁ = 0.9, β₂ = 0.99. Section 3.2 - keeps only the momentum, so less memory than AdamW. Section 5 - the sign update has a larger norm, so a suitable learning rate is typically 3-10 times smaller than AdamW's and the weight decay correspondingly larger. Abstract - up to 2% better ViT accuracy on ImageNet and up to 5 times less pretraining compute on JFT; similar or better language modeling. Sections 4.6 and 6 - prefers larger batches; likely no better than AdamW for batches under 64, and smaller gains with strong augmentation."
+- id: jordan-2024-muon
+  title: "Muon: An optimizer for hidden layers in neural networks"
+  authors: Keller Jordan, Yuchen Jin, Vlado Boza, Jiacheng You, Franz Cesista, Laker Newhouse, Jeremy Bernstein
+  year: 2024
+  venue: Blog post, 8 December 2024
+  url: https://kellerjordan.github.io/posts/muon/
+  note: "Muon takes the SGD-momentum update (Nesterov by default) of each 2-D hidden-layer weight matrix and replaces it with the nearest semi-orthogonal matrix, approximated by 5 Newton-Schulz steps with coefficients (3.4445, −4.7750, 2.0315); scalars, vectors, the input embedding and the output head use AdamW. Motivation - transformer updates from SGD-momentum and Adam are nearly low-rank, dominated by a few directions; orthogonalization boosts rare directions. Speed records on the NanoGPT speedrun and CIFAR-10 (94% in 2.6 A100-seconds, from 3.3); extra FLOPs estimated below 1% for typical language-model training (0.7% at NanoGPT scale, 0.5% for Llama 405B)."
+- id: liu-2025-muon
+  title: Muon is Scalable for LLM Training
+  authors: Jingyuan Liu, Jianlin Su, et al.
+  year: 2025
+  venue: arXiv
+  url: https://arxiv.org/abs/2502.16982
+  note: "Two techniques for scaling Muon - adding weight decay and carefully adjusting the per-parameter update scale; scaling-law experiments indicate about 2 times the computational efficiency of AdamW under compute-optimal training; Moonlight, a 3B/16B-parameter mixture-of-experts model trained on 5.7T tokens with Muon."
+- id: gupta-2018-shampoo
+  title: "Shampoo: Preconditioned Stochastic Tensor Optimization"
+  authors: Vineet Gupta, Tomer Koren, Yoram Singer
+  year: 2018
+  venue: ICML 2018
+  url: https://arxiv.org/abs/1802.09568
+  note: "Algorithm 1 - for an m × n matrix parameter with gradient G, accumulate L ← L + GGᵀ and R ← R + GᵀG and update W ← W − η L^(−1/4) G R^(−1/4). Section 1.1 - the space is m² + n² instead of m²n² for full-matrix preconditioning; the Kronecker product of the two preconditioners bounds the full mn × mn AdaGrad matrix (Lemma 8), so Shampoo approximately and implicitly uses full AdaGrad. Section 3 - O(√T) regret for convex losses. Section 6 - converges considerably faster than common optimizers, with each step typically slower by a small margin."
+- id: morales-brotons-2024
+  title: "Exponential Moving Average of Weights in Deep Learning: Dynamics and Benefits"
+  authors: Daniel Morales-Brotons, Thijs Vogels, Hadrien Hendrikx
+  year: 2024
+  venue: arXiv
+  url: https://arxiv.org/abs/2411.18704
+  note: "Equation 1 - x_EMA ← αx_EMA + (1 − α)x, with α usually in [0.9, 0.9999] (Section 3.4). EMA models generalize better and are more robust to noisy labels, more consistent, better calibrated and better for transfer; averaging is a form of implicit regularization and needs less learning-rate decay, as it reduces noise, and can replace the last phase of decay (Section 3.2). Batch-norm statistics are recomputed for the EMA model after training. Mean Teacher, BYOL, MoCo and DINO use EMA teachers (Section 2)."
+- id: izmailov-2018-swa
+  title: Averaging Weights Leads to Wider Optima and Better Generalization
+  authors: Pavel Izmailov, Dmitrii Podoprikhin, Timur Garipov, Dmitry Vetrov, Andrew Gordon Wilson
+  year: 2018
+  venue: UAI 2018
+  url: https://arxiv.org/abs/1803.05407
+  note: "Stochastic weight averaging - averaging several points along the SGD trajectory, with a cyclical or constant learning rate, generalizes better than conventional training and finds much flatter solutions; gains on CIFAR-10, CIFAR-100 and ImageNet with almost no computational overhead."

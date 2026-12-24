@@ -1162,3 +1162,28 @@
   meaning: in sharpness-aware minimization, the radius of the neighbourhood whose worst loss is minimized, and a perturbation of the weights within it
   shape: scalar; vector, same shape as θ
   introduced_in: sharp-flat-minima
+- symbol: v_max
+  latex: v_{\max}
+  meaning: in AMSGrad, the running maximum of the second-moment estimate v, so the step size never grows
+  shape: same as θ
+  introduced_in: amsgrad
+- symbol: r_row, c_col
+  latex: r, c
+  meaning: in Adafactor, the moving averages of a weight matrix's squared gradients summed along each row and each column; their outer product, divided by the total, estimates every entry
+  shape: vectors, [m] and [n]
+  introduced_in: adafactor
+- symbol: Ortho(·)
+  latex: \operatorname{Ortho}(\cdot)
+  meaning: in Muon, the nearest semi-orthogonal matrix to its argument, U Vᵀ from its singular value decomposition, approximated by a few Newton-Schulz steps
+  shape: same as its argument
+  introduced_in: muon
+- symbol: G_W, S_L, S_R
+  latex: G, L, R
+  meaning: on the Shampoo page, the gradient of one m × n weight matrix, and the left and right statistics accumulated from it (sums of G Gᵀ and Gᵀ G); written L and R in the equation as in Gupta et al., not the loss
+  shape: "[m, n]; [m, m]; [n, n]"
+  introduced_in: shampoo
+- symbol: θ_ema, α_ema
+  latex: \theta_{\text{EMA}}, \alpha
+  meaning: an exponential moving average of the weights, and its decay rate (close to 1, such as 0.999)
+  shape: same as θ; scalar
+  introduced_in: ema-of-weights
