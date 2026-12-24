@@ -3,7 +3,7 @@ id: process-reward-models
 title: Process reward models
 summary: Score each step of a solution rather than only the final answer.
 region: post-training
-status: draft
+status: evolving
 requires: [reward-model, chain-of-thought]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import HardLabels from '@/components/figures/HardLabels.astro';
 
 ## Why it exists
 
-An outcome reward model scores only a solution's final answer (<C id="reward-model" />). A solution can reach the right answer through a wrong step, or go wrong at step three of twelve, and an outcome score says nothing about where. A **process reward model** (PRM) scores each step of a solution instead. Uesato et al. (2022) found that on grade-school math, outcome supervision gave similar final-answer error rates, but process supervision was needed for correct reasoning: it cut reasoning errors among final-answer-correct solutions from 14.0% to 3.4%. Lightman et al. (2023) collected 800,000 human step labels and found a PRM picked correct solutions far better than an outcome model when choosing among many samples. Math-Shepherd (Wang et al., 2024) made the step labels automatically, by checking how often completions from each step reach the right answer.
+An outcome reward model scores only a solution's final answer (<C id="reward-model" />). A solution can reach the right answer through a wrong step, or go wrong at step three of twelve, and an outcome score says nothing about where. A **process reward model** (PRM) scores each step of a solution instead. Uesato et al. (2022) found that on grade-school math, outcome supervision gave similar final-answer error rates, but low reasoning error needed either process supervision or a reward model that emulates it (their outcome-trained reward model turned out to agree with step labels); their best system cut reasoning errors among final-answer-correct solutions from the previous best of 14.0% to 3.4%. Lightman et al. (2023) collected 800,000 human step labels and found a PRM picked correct solutions far better than an outcome model when choosing among many samples. Math-Shepherd (Wang et al., 2024) made the step labels automatically, by checking how often completions from each step reach the right answer.
 
 ## Plain-words intuition
 
@@ -47,7 +47,7 @@ Where the analogy breaks: the teacher here is itself a model, trained on labels 
   ]}
 />
 
-Lightman et al. (2023) use this product to rank solutions, and tried the minimum over steps as an alternative. Where human labels are too expensive, Math-Shepherd labels a step by finishing the solution several ways from it: "hard" estimation calls the step good if any completion reaches the right answer, "soft" estimation uses the fraction that do (Wang et al., 2024). Hard labels with more completions catch more good steps but also more false positives (figure); Wang et al. found their accuracy declined beyond about four completions.
+Lightman et al. (2023) use this product to rank solutions, and tried the minimum over steps as an alternative. Where human labels are too expensive, Math-Shepherd labels a step by finishing the solution several ways from it: "hard" estimation calls the step good if any completion reaches the right answer, "soft" estimation uses the fraction that do (Wang et al., 2024). With n completions, a step whose completions succeed with probability q gets a hard good label with probability 1 − (1 − q)^n, so more completions label more low-q steps good (figure). Since an incorrect step can still be followed by a completion that reaches the right answer, by luck or by recovering, a large n also labels wrong steps good: false positives. In Wang et al.'s check against human annotation, hard labels' accuracy peaked around four completions (86%) and fell beyond, though their main experiments used eight.
 
 **Worked example.** In the Minimal code, a step whose completions succeed 10% of the time gets a hard "good" label in 10% of cases with one completion, 34% with four and 57% with eight, while its soft label stays at 0.10. A five-step solution whose PRM probabilities are 0.98, 0.97, 0.95, 0.40 and 0.96 scores 0.347 by product and 0.40 by minimum: one doubtful step sinks it.
 
@@ -69,7 +69,7 @@ The outcome model sees a correct answer and rewards it. A good PRM gives step 5 
 <details>
 <summary>Why does hard estimation with many completions produce false positives?</summary>
 
-A weak step whose completions succeed only rarely still gets a good label if any one of n completions succeeds, and the chance of that, 1 − (1 − q)^n, grows toward 1 with n.
+An incorrect step whose completions occasionally still reach the right answer gets a good label if any one of n completions succeeds, and the chance of that, 1 − (1 − q)^n, grows toward 1 with n.
 </details>
 
 ## Minimal code
@@ -91,7 +91,8 @@ steps_ok = np.array([0.98, 0.97, 0.95, 0.40, 0.96])     # a PRM's 'this step is 
 print(f"product {np.prod(steps_ok):.3f}, minimum {steps_ok.min():.2f}: the weak fourth step drags the score down")
 
 # Outcome supervision can't tell a lucky answer from a sound one: same final answer, different steps.
-print("outcome label for both: correct; process labels: [1, 1, 1, 1] vs [1, 0, 0, 1]")
+sound, lucky = np.array([1, 1, 1, 1]), np.array([1, 0, 0, 1])      # 1 = step correct; both end correctly
+print(f"outcome labels: {int(sound[-1])} and {int(lucky[-1])}; process scores (share of steps correct): {sound.mean():.2f} and {lucky.mean():.2f}")
 # q = 0.1, n = 1: hard label = 1 in 0.10 of cases; soft label averages 0.10
 # q = 0.1, n = 4: hard label = 1 in 0.34 of cases; soft label averages 0.10
 # q = 0.1, n = 8: hard label = 1 in 0.57 of cases; soft label averages 0.10
@@ -99,5 +100,5 @@ print("outcome label for both: correct; process labels: [1, 1, 1, 1] vs [1, 0, 0
 # q = 0.3, n = 4: hard label = 1 in 0.76 of cases; soft label averages 0.30
 # q = 0.3, n = 8: hard label = 1 in 0.94 of cases; soft label averages 0.30
 # product 0.347, minimum 0.40: the weak fourth step drags the score down
-# outcome label for both: correct; process labels: [1, 1, 1, 1] vs [1, 0, 0, 1]
+# outcome labels: 1 and 1; process scores (share of steps correct): 1.00 and 0.50
 ```
