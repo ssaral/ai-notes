@@ -313,10 +313,37 @@ const regions = graph.regions as Region[];
     });
   }
 
-  // Open a concept from the URL, e.g. /map/#adamw
+  // Zoom to one region and list its concepts, e.g. /map/#region:optimization
+  // (the home page's region tiles link here).
+  const showRegion = (rid: string) => {
+    const members = [...nodes.values()].filter((n) => n.region === rid).sort((a, b) => a.title.localeCompare(b.title));
+    if (!members.length) return;
+    state.hiddenRegions.delete(rid);
+    syncLegend();
+    state.selected = null;
+    panel.replaceChildren();
+    const r = (data.regions as { id: string; title: string; summary?: string }[]).find((x) => x.id === rid);
+    const meta = el('p', '', 'meta');
+    const dot = el('span', '', 'dot');
+    dot.style.background = regionColor(rid);
+    meta.append(dot, ` Region · ${members.length} concepts`);
+    panel.append(meta, el('h2', r?.title ?? rid));
+    if (r?.summary) panel.append(el('p', r.summary));
+    section('Concepts', members.map((n) => ({ id: n.id })));
+    let x = 0, y = 0, k = 0;
+    for (const n of members) {
+      const d = renderer.getNodeDisplayData(n.id);
+      if (d) { x += d.x; y += d.y; k++; }
+    }
+    if (k) renderer.getCamera().animate({ x: x / k, y: y / k, ratio: 0.4 }, { duration: 500 });
+    refresh();
+  };
+
+  // Open a concept from the URL, e.g. /map/#adamw, or a region, e.g. /map/#region:losses
   const openFromHash = () => {
     const id = decodeURIComponent(window.location.hash.slice(1));
-    if (id && nodes.has(id)) select(id, true);
+    if (id.startsWith(REGION_PREFIX)) showRegion(id.slice(REGION_PREFIX.length));
+    else if (id && nodes.has(id)) select(id, true);
   };
   window.addEventListener('hashchange', openFromHash);
   openFromHash();
