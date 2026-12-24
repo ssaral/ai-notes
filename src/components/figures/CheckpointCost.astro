@@ -1,0 +1,29 @@
+---
+// The share of a run lost to checkpointing and failures, to first order:
+// c/τ for writing checkpoints plus τ/(2M) for the work redone after each
+// failure, against the interval τ, for checkpoints that take 1, 5 or 20
+// minutes. M = 54 days × 24 h / 419 unexpected interruptions, from Llama 3's
+// snapshot (Dubey et al., 2024, section 3.3.4). Restart time is left out.
+// src/lib/longrun.ts lostFraction, bestInterval.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { lostFraction, bestInterval } from '../../lib/longrun';
+
+const M = (54 * 24) / 419;
+const costs = [1, 5, 20];
+const taus = Array.from({ length: 121 }, (_, i) => 5 * 10 ** (i / 60)); // 5 to 500 minutes
+const series = costs.map((c, k) => ({
+  label: `checkpoint takes ${c} min`,
+  color: RUN_COLORS[k],
+  points: taus.map((t) => [t, 100 * lostFraction(t / 60, c / 60, M)] as [number, number]),
+}));
+const best = costs.map((c, k) => {
+  const t = bestInterval(c / 60, M);
+  return { c, t: t * 60, lost: 100 * lostFraction(t, c / 60, M), color: RUN_COLORS[k] };
+});
+---
+
+<div>
+  <LineChart series={series} xLabel="minutes between checkpoints (log scale)" yLabel="share of the run lost (%)" xLog xDomain={[5, 500]} yDomain={[0, 100]} xTicks={[5, 10, 30, 60, 180, 500]} yTicks={[0, 25, 50, 75, 100]} width={520} height={260} markers={best.map((b) => ({ x: b.t, y: b.lost, color: b.color }))} />
+  <p class="fig-note">With a failure every {M.toFixed(2)} hours on average, the best interval is {best.map((b) => `${b.t.toFixed(0)} min`).join(', ')} for the three checkpoint costs, losing {best.map((b) => `${b.lost.toFixed(1)}%`).join(', ')} of the run. A slow checkpoint cannot be fixed by choosing the interval well; only by making it faster.</p>
+</div>

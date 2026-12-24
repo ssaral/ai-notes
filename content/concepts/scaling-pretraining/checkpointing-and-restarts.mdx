@@ -3,7 +3,7 @@ id: checkpointing-and-restarts
 title: Checkpoints and restarts
 summary: Save training state regularly so a run of thousands of GPUs can survive hardware failures.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [training-loop]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,92 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [dubey-2024-llama3, zhang-2022-opt, young-1974-checkpoint]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import CheckpointCost from '@/components/figures/CheckpointCost.astro';
+
+## Why it exists
+
+A large pretraining run uses thousands of GPUs for weeks or months, and at that scale something breaks all the time: a GPU, a memory chip, a network link, a host. Training is one synchronized job, so one failure stops it. Unless the run can pick up where it left off, every failure would mean starting over. **Checkpointing** saves the full training state (the weights, the optimizer's state such as Adam's moment estimates, the learning-rate schedule's step, the data loader's position and the random seeds) at regular intervals, so a crashed job can restart from the latest checkpoint.
+
+## Plain-words intuition
+
+Saving a long video game. Save too rarely and a crash costs hours of play. Save too often and you spend your evening watching the save screen. The right rhythm depends on how often the game crashes and how long a save takes.
+
+Where the analogy breaks: on a training run the "save" is a copy of terabytes of state across thousands of machines, which is expensive enough that much of the engineering goes into making it faster or hiding it behind training, not just choosing how often.
+
+## Picture
+
+<Figure kind="computed" caption="The share of a run lost to writing checkpoints and redoing lost work, to first order, against the interval between checkpoints, for checkpoints that take 1, 5 or 20 minutes. The failure rate is Llama 3's: 419 unexpected interruptions in 54 days (Dubey et al., 2024). Restart time is left out. Dots mark the best interval.">
+  <CheckpointCost />
+</Figure>
+
+## The equation, decoded
+
+Two costs pull in opposite directions. Writing a checkpoint every $\tau_{\text{ckpt}}$ hours costs a share $c_{\text{ckpt}}/\tau_{\text{ckpt}}$ of the time. A failure strikes on average halfway through an interval, so it loses half an interval of work, once per $M_{\text{fail}}$ hours:
+
+<Eq
+  tex="\ta{W_{\text{lost}}} \approx \frac{\tc{c_{\text{ckpt}}}}{\tb{\tau_{\text{ckpt}}}} + \frac{\tau_{\text{ckpt}}}{2\, \td{M_{\text{fail}}}}, \qquad \tau^{*} = \sqrt{2\, c_{\text{ckpt}} M_{\text{fail}}}"
+  read="time spent saving plus time spent redoing work; the two balance at the square root of twice the save time times the time between failures."
+  terms={[
+    { tex: 'W_{\\text{lost}}', symbol: 'W_lost', meaning: 'the share of the run that does no useful training' },
+    { tex: '\\tau_{\\text{ckpt}}', symbol: 'τ_ckpt', meaning: 'hours between checkpoints' },
+    { tex: 'c_{\\text{ckpt}}', symbol: 'c_ckpt', meaning: 'hours to write one checkpoint, during which training pauses' },
+    { tex: 'M_{\\text{fail}}', symbol: 'M_fail', meaning: 'the mean time between failures of the whole job' },
+  ]}
+/>
+
+Setting the derivative to zero gives the best interval $\tau^{*}$, Young's (1974) classic first-order rule. It holds when a checkpoint is quick compared with the interval and the interval short compared with the time between failures; restart time adds a further loss per failure that no choice of interval removes.
+
+**Worked example.** In the Minimal code, Llama 3's 419 unexpected interruptions in 54 days give one every 3.09 hours. With a 1-minute checkpoint the best interval is 19 minutes and loses 10.4% of the run; with 5 minutes, 43 minutes and 23.2%; with 20 minutes, 86 minutes and 46.4%. Checkpointing every 3 hours instead would lose 49.1%, 51.3% and 59.6%. The 20-minute case strains the approximation, since 86 minutes is not small next to 3.09 hours, but the lesson stands: at this failure rate a checkpoint must take about a minute.
+
+## What it does in training
+
+- **Failures are routine.** Over a 54-day snapshot of Llama 3 405B pretraining, there were 466 job interruptions, 419 of them unexpected and about 78% of those from confirmed or suspected hardware problems, yet the team reported over 90% effective training time (Dubey et al., 2024, section 3.3.4).
+- **Restarts mostly automatic.** OPT-175B training saw at least 35 manual restarts and over 100 hosts replaced in about two months, plus an estimated 70 or more automatic restarts; bad nodes were removed and training resumed from the last checkpoint (Zhang et al., 2022). Llama 3 needed significant manual intervention only three times.
+- **Checkpoints also undo bad training.** When the loss diverged, OPT's team restarted from an earlier checkpoint with a lower learning rate; the same move is a standard response to <C id="loss-spikes" />.
+- **Making saves cheap.** Sharded checkpoints (each GPU writes its own slice, as with <C id="fsdp" />), asynchronous writes that copy state to CPU memory and save it in the background, and keeping recent state in memory on other hosts all shrink $c_{\text{ckpt}}$.
+- **Exact resumption matters.** Restoring the optimizer state, the learning-rate step and the data order is what makes a restarted run continue the same training, not a slightly different one.
+
+## Check yourself
+
+<details>
+<summary>If the time between failures halves, by how much should the checkpoint interval shrink?</summary>
+
+τ* = √(2cM), so halving M multiplies τ* by √0.5 ≈ 0.71: about 29% shorter, not half.
+</details>
+
+<details>
+<summary>Why save the optimizer state and not just the weights?</summary>
+
+Adam's moment estimates are part of how the next update is computed. Restarting with them reset would change the updates, often causing a loss spike, and the run would no longer continue the same training.
+</details>
+
+## Minimal code
+
+```python
+from math import sqrt
+
+# Llama 3's 54-day snapshot: 419 unexpected interruptions, so on average one every:
+mtbf = 54 * 24 / 419
+print(f"mean time between unexpected interruptions: {mtbf:.2f} hours")
+
+def lost(tau, c, m, restart=0.0):
+    """Share of time lost: writing checkpoints (c per interval tau), redoing half an interval per failure, restarting."""
+    return c / tau + (tau / 2 + restart) / m
+
+for c_min in (1, 5, 20):
+    c = c_min / 60
+    best = sqrt(2 * c * mtbf)                              # minimizes c/tau + tau/(2m)
+    print(f"checkpoint takes {c_min:2d} min: best interval {best * 60:4.0f} min, lost {lost(best, c, mtbf):.1%}; "
+          f"every 3 h instead: lost {lost(3, c, mtbf):.1%}")
+# mean time between unexpected interruptions: 3.09 hours
+# checkpoint takes  1 min: best interval   19 min, lost 10.4%; every 3 h instead: lost 49.1%
+# checkpoint takes  5 min: best interval   43 min, lost 23.2%; every 3 h instead: lost 51.3%
+# checkpoint takes 20 min: best interval   86 min, lost 46.4%; every 3 h instead: lost 59.6%
+```
