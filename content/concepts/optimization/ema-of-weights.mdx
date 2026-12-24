@@ -3,7 +3,7 @@ id: ema-of-weights
 title: Exponential moving average of weights
 summary: Keep a smoothed copy of the parameters during training, which often evaluates better than the raw weights.
 region: optimization
-status: draft
+status: evolving
 requires: [sgd]
 fixes: []
 same_idea_as: []
@@ -23,11 +23,11 @@ import EmaWeights from '@/components/figures/EmaWeights.astro';
 
 ## Why it exists
 
-With a learning rate that stays large, SGD's weights keep bouncing around the bottom of the loss, pushed by gradient noise (<C id="sgd" />). Decaying the learning rate settles them, but there is a cheaper fix that does not touch training at all: keep a second, smoothed copy of the weights, an exponential moving average, and evaluate that copy. Averaging cancels much of the bounce. Morales-Brotons et al. (2024) found that EMA models generalize better and are more robust to noisy labels, better calibrated and better for transfer, and that averaging needs less learning-rate decay because it already reduces the noise. Stochastic weight averaging, an equal-weight average of points along the trajectory, finds much flatter solutions with almost no overhead (Izmailov et al., 2018).
+With a learning rate that stays large, SGD's weights keep bouncing around the bottom of the loss, pushed by gradient noise (<C id="sgd" />). Decaying the learning rate settles them, and there is a complementary fix that does not change the training trajectory at all: keep a second, smoothed copy of the weights, an exponential moving average, and evaluate that copy. Averaging cancels much of the bounce. Morales-Brotons et al. (2024) found that EMA models generalize better and are more robust to noisy labels, better calibrated and better for transfer, and that averaging needs less learning-rate decay because it already reduces the noise. Stochastic weight averaging, an equal-weight average of points along the trajectory, finds much flatter solutions with almost no overhead (Izmailov et al., 2018).
 
 ## Plain-words intuition
 
-A shaky hand holding a camera on a long exposure. Each instant the camera points slightly off, but the photo averages all those positions and comes out sharper than any one instant.
+A parked car's position read by GPS once a second. Each reading is off by a few metres in a random direction, but the average of the last minute's readings is much closer to the true spot than any single one.
 
 Where the analogy breaks: the average of good weights is not automatically good weights, because a network's loss is not a bowl in general; it works because, late in training, the weights wander inside one basin where the average stays at low loss.
 
@@ -44,12 +44,12 @@ Where the analogy breaks: the average of good weights is not automatically good 
   read="after each training step, move the averaged copy a small fraction of the way toward the current weights."
   terms={[
     { tex: '\\theta_{\\text{EMA}}', symbol: 'θ_ema, α_ema', meaning: 'the averaged weights, used for evaluation (and as a teacher in some methods), never for computing gradients' },
-    { tex: '\\alpha', symbol: 'θ_ema, α_ema', meaning: 'the decay, usually between 0.9 and 0.9999; the average remembers roughly the last 1/(1 − α) steps' },
+    { tex: '\\alpha', symbol: 'θ_ema, α_ema', meaning: 'the decay, usually between 0.9 and 0.9999 (Morales-Brotons et al., 2024); the average remembers roughly the last 1/(1 − α) steps' },
     { tex: '\\theta', symbol: 'θ', meaning: 'the current training weights' },
   ]}
 />
 
-The weight on the step k steps ago is $(1 - \alpha)\alpha^k$, a geometric series that sums to 1, with an average age of about $\alpha/(1 - \alpha)$ steps: about 100 for α = 0.99 and 1,000 for α = 0.999. A longer window averages away more noise but lags further behind, so early in training, while the weights are still moving fast, the average is worse than the weights themselves. Morales-Brotons et al. start with a smaller decay and raise it, and recompute batch-normalization statistics for the averaged model after training.
+The weight on the step k steps ago is $(1 - \alpha)\alpha^k$, a geometric series that sums to 1, with an average age of $\alpha/(1 - \alpha)$ steps: 0.99/0.01 = 99 for α = 0.99 and 0.999/0.001 = 999 for α = 0.999. A longer window averages away more noise but lags further behind: with a fixed high decay, early in training, while the weights are still moving fast, the average is worse than the weights themselves (as in the worked example). Morales-Brotons et al. (2024) avoid this with a decay that starts small and rises, min(α, (t + 1)/(t + 10)), and find the EMA model ahead throughout training; they also recompute batch-normalization statistics for the averaged model after training.
 
 **Worked example.** In the Minimal code, over the last 1,000 of 3,000 noisy SGD steps the raw weights average a loss of 0.522, the 0.99 average 0.096 and the 0.999 average 0.428. At step 200 the order is reversed: raw 0.563, EMA 0.99 1.463, EMA 0.999 34.364, because both averages still remember the starting weights.
 
@@ -57,7 +57,7 @@ The weight on the step k steps ago is $(1 - \alpha)\alpha^k$, a geometric series
 
 - **Better evaluation for free:** one extra copy of the weights and an update per step, no extra gradients.
 - **Partly replaces learning-rate decay.** Averaging removes noise that decay would otherwise remove, so the averaged model is good earlier (Morales-Brotons et al., 2024; <C id="cosine-decay" />).
-- **A teacher for self-supervised methods.** Mean Teacher, BYOL, MoCo and DINO use an EMA of the student as the teacher.
+- **A teacher or target network.** Mean Teacher, BYOL, MoCo and CURL use an EMA of the online network as the teacher or target encoder (Morales-Brotons et al., 2024).
 - **The decay is a trade-off** between smoothing and lag: too close to 1 and the average reflects weights from long ago.
 
 ## Check yourself
