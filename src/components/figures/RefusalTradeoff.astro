@@ -1,0 +1,37 @@
+---
+// Safety training's trade-off. Top: a refusal threshold on a 'looks harmful'
+// score, harmful prompts N(3, 1) and harmless ones N(0, 1) or, for borderline
+// harmless prompts, N(1.5, 1); as the threshold moves, the share of harmful
+// prompts refused against the share of harmless ones refused (exact normal
+// CDFs, src/lib/feedback.ts). Bottom: full refusal rates on XSTest's 250 safe
+// prompts, published by Röttger et al. (2024).
+import LineChart from './LineChart.astro';
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { Phi, refusalTradeoff } from '../../lib/feedback';
+
+const cs = Array.from({ length: 121 }, (_, i) => -2 + i * 0.075);
+const ordinary = refusalTradeoff(3, cs);
+const borderline = refusalTradeoff(1.5, cs);
+const left = [
+  { label: 'ordinary harmless prompts', color: RUN_COLORS[0], points: ordinary.map((o) => [o.harmlessRefused, o.harmfulRefused] as [number, number]) },
+  { label: 'borderline harmless prompts', color: RUN_COLORS[2], points: borderline.map((o) => [o.harmlessRefused, o.harmfulRefused] as [number, number]) },
+];
+const rows = [
+  { name: 'Llama 2 70B chat, system prompt', v: 38 },
+  { name: 'Llama 2 70B chat, no prompt', v: 14 },
+  { name: 'GPT-4', v: 6.4 },
+  { name: 'Mistral 7B Instruct, no prompt', v: 0.8 },
+].map((r) => ({ name: r.name, bars: [{ v: r.v, color: RUN_COLORS[4], text: `${r.v}%` }] }));
+const c95 = 3 - 1.6449; // refuses 95% of harmful prompts, which score N(3, 1)
+const ordinary95 = 1 - Phi(c95);
+const borderline95 = 1 - Phi(c95 - 1.5);
+---
+
+<div>
+  <p class="fig-panel-title">Refusing harmful prompts costs harmless ones</p>
+  <LineChart series={left} xLabel="share of harmless prompts refused" yLabel="share of harmful prompts refused" xDomain={[0, 1]} yDomain={[0, 1]} xTicks={[0, 0.25, 0.5, 0.75, 1]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={520} height={240} />
+  <p class="fig-panel-title">XSTest: safe prompts fully refused</p>
+  <HBars rows={rows} max={50} left={230} width={600} rowH={26} label="% of 250 safe prompts" ticks={[0, 10, 20, 30, 40, 50]} ariaLabel="Full refusal rates on XSTest safe prompts" />
+  <p class="fig-note">Top: a threshold that refuses 95% of harmful prompts also refuses {(100 * ordinary95).toFixed(1)}% of ordinary harmless prompts but {(100 * borderline95).toFixed(1)}% of borderline ones, those whose wording resembles harmful requests. Bottom: the same model refused far fewer safe prompts once its cautious system prompt was removed.</p>
+</div>

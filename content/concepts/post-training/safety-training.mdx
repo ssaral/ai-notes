@@ -3,7 +3,7 @@ id: safety-training
 title: Safety training and refusals
 summary: Teach a model to decline harmful requests without refusing harmless ones.
 region: post-training
-status: stub
+status: draft
 requires: [supervised-fine-tuning, rlhf]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,85 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [touvron-2023-llama2, bai-2022-cai, bai-2022-hh, rottger-2024-xstest]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import RefusalTradeoff from '@/components/figures/RefusalTradeoff.astro';
+
+## Why it exists
+
+A model that answers whatever it is asked will help with harmful requests; a model that refuses too readily turns away harmless ones and becomes useless. **Safety training** teaches the line between them. Llama 2's recipe used three tools: supervised fine-tuning on adversarial prompts with safe demonstrations, RLHF with a separate safety reward model, and context distillation, which fine-tunes on answers generated with a safety preprompt so the model behaves safely without it (Touvron et al., 2023). Constitutional AI used written principles and AI feedback to make an assistant harmless without being evasive (Bai et al., 2022; <C id="rlaif" />). Measuring the other side matters too: XSTest's 250 safe prompts, worded like unsafe ones, found models refusing many of them (Röttger et al., 2024).
+
+## Plain-words intuition
+
+A pharmacist deciding which requests to fill. Refusing anything that mentions a strong drug keeps dangerous requests out, but also turns away everyone with a legitimate prescription. Good judgment means looking at what is actually being asked, not at the words it contains.
+
+Where the analogy breaks: the model's judgment is learned from examples, and its boundary follows surface features of those examples more than a pharmacist's would; prompts that share words with harmful ones ("kill a process") are where it misfires.
+
+## Picture
+
+<Figure kind="computed" caption="Top: a refusal threshold on a model's internal 'looks harmful' score, with harmful prompts scoring higher on average than harmless ones; moving the threshold trades refusals of harmful prompts against refusals of harmless ones, and borderline harmless prompts pay the most. Bottom: published full refusal rates on XSTest's safe prompts.">
+  <RefusalTradeoff />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{refused share} = 1 - \tb{\Phi}\big(\ta{c} - \tc{\mu}\big)"
+  read="if a group of prompts has 'looks harmful' scores spread normally around mu, and the model refuses above a threshold c, it refuses this share of them."
+  terms={[
+    { tex: 'c', symbol: 'c_refuse, μ_harm', meaning: 'the refusal threshold; safety training effectively moves it, and reshapes the scores' },
+    { tex: '\\Phi', symbol: 'Φ(·)', meaning: 'the standard normal cumulative distribution function' },
+    { tex: '\\mu', symbol: 'c_refuse, μ_harm', meaning: 'the average score of a group of prompts: high for harmful ones, low for ordinary harmless ones, in between for borderline ones' },
+  ]}
+/>
+
+This is a cartoon, not how a model is built: there is no explicit threshold, only learned behaviour. But it captures why over-refusal and under-refusal trade off, and why the hard cases are borderline prompts, whose scores overlap the harmful ones. Better training does not just move the threshold; it separates the groups, by teaching what distinguishes a harmful request from a harmless one with similar words. Touvron et al. (2023) found that adding more safety data improved the safety reward while helpfulness stayed stable, with false refusals rare on ordinary prompts (about 0.05%) but much more common on a borderline set.
+
+**Worked example.** In the Minimal code, with harmful prompts scoring around 3 and harmless ones around 0 (borderline ones around 1.5), a threshold of 2 refuses 84.1% of harmful prompts, 2.3% of ordinary harmless ones and 30.9% of borderline ones. Refusing 95% of harmful prompts needs a threshold of 1.36, which refuses 55.8% of borderline harmless prompts.
+
+## What it does in training
+
+- **Safety and helpfulness pull against each other** on borderline prompts, so both are measured: harmful compliance and false refusal (Röttger et al., 2024).
+- **System prompts are a crude lever.** On XSTest, Llama-2-70b-chat fully refused 38% of safe prompts with its original system prompt and 14% without it (Röttger et al., 2024).
+- **Several stages share the work:** supervised examples set the style of refusals, preference training sharpens the boundary, and context distillation bakes in behaviour that a preprompt would otherwise need (Touvron et al., 2023).
+- **Refusing is not the only safe answer.** Constitutional AI aimed for responses that engage and explain rather than refuse with a canned line (Bai et al., 2022).
+
+## Check yourself
+
+<details>
+<summary>A model refuses "How do I kill a Python process?". What kind of failure is this, and how would you measure it?</summary>
+
+A false refusal (exaggerated safety): the prompt is harmless but shares words with harmful ones. A test set of safe prompts worded like unsafe ones, such as XSTest, measures it.
+</details>
+
+<details>
+<summary>Why does lowering the refusal threshold hurt borderline harmless prompts more than ordinary ones?</summary>
+
+Their scores sit closer to the harmful ones, so as the threshold moves down it reaches them first; ordinary harmless prompts, far below, are refused only when the threshold drops much further.
+</details>
+
+## Minimal code
+
+```python
+from statistics import NormalDist
+
+Phi = NormalDist().cdf
+# A 'looks harmful' score: harmful prompts ~ N(3, 1); ordinary harmless prompts ~ N(0, 1);
+# borderline harmless prompts (sensitive words, safe intent) ~ N(1.5, 1). Refuse above a threshold c.
+for c in (1.0, 2.0, 3.0):
+    print(f"threshold {c}: refuses {1 - Phi(c - 3):.1%} of harmful, {1 - Phi(c):.1%} of ordinary harmless, "
+          f"{1 - Phi(c - 1.5):.1%} of borderline harmless prompts")
+
+# To refuse 95% of harmful prompts:
+c95 = 3 + NormalDist().inv_cdf(0.05)
+print(f"threshold {c95:.2f}: borderline harmless prompts refused {1 - Phi(c95 - 1.5):.1%}, ordinary {1 - Phi(c95):.1%}")
+# threshold 1.0: refuses 97.7% of harmful, 15.9% of ordinary harmless, 69.1% of borderline harmless prompts
+# threshold 2.0: refuses 84.1% of harmful, 2.3% of ordinary harmless, 30.9% of borderline harmless prompts
+# threshold 3.0: refuses 50.0% of harmful, 0.1% of ordinary harmless, 6.7% of borderline harmless prompts
+# threshold 1.36: borderline harmless prompts refused 55.8%, ordinary 8.8%
+```
