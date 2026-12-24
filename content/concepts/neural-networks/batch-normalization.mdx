@@ -3,7 +3,7 @@ id: batch-normalization
 title: Batch normalization
 summary: Normalize each feature using statistics of the current batch, which makes deep networks easier to train.
 region: neural-networks
-status: stub
+status: draft
 requires: [vanishing-exploding-gradients, expectation-variance, sgd]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,120 @@ alternative_to: []
 tension: []
 threads: [normalization, moving-averages]
 aliases: []
-sources: []
+sources: [ioffe-szegedy-2015, santurkar-2018, ba-2016, he-2016, pytorch-module-docs, pytorch-batchnorm-docs]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import BatchNormLayers from '@/components/figures/BatchNormLayers.astro';
+
+## Why it exists
+
+As a network trains, every layer's weights change, so the inputs every later layer sees keep shifting in scale and centre. Ioffe and Szegedy (2015) called this internal covariate shift and proposed a direct fix: before each layer's activation, rescale each unit's weighted sums to mean 0 and variance 1, using the mean and variance of the current mini-batch, and then let the network learn its own scale and shift on top. The effect on training was large: much higher learning rates, far less sensitivity to the starting weights, some built-in regularization, and the same accuracy as a state-of-the-art image classifier in 14 times fewer training steps.
+
+Why it works is less settled than that it works. Santurkar et al. (2018) found that stabilizing the layer input distributions has little to do with it; what batch norm does is make the loss surface smoother, so the gradient is a more reliable guide to where to step and larger steps are safe.
+
+## Plain-words intuition
+
+Each unit gets a volume knob that is reset for every batch: whatever range its weighted sums happen to land in, they are brought back to a standard range before the activation sees them. Layers above no longer have to chase the moving scale of the layers below. Two learned numbers per unit then set the volume the network actually wants, so nothing useful is lost.
+
+## Picture
+
+<Figure kind="computed" caption="The spread of a 50-layer tanh network's activations at each layer at initialization, for weights at three scales (log scale; batch of 64). Without batch norm the result depends entirely on the scale: the signal dies at gain 0.5 and the units saturate at gain 3. With batch norm on every layer's weighted sums, the three runs give the same spread at every layer, and the dashed lines lie on top of each other.">
+  <BatchNormLayers />
+</Figure>
+
+## The equation, decoded
+
+For one unit, over a mini-batch of $B$ examples with weighted sums $z_1, \ldots, z_B$:
+
+<Eq
+  tex="\ta{\mu_B} = \frac{1}{B}\sum_{i=1}^{B} z_i, \quad \tb{\sigma_B^2} = \frac{1}{B}\sum_{i=1}^{B} (z_i - \mu_B)^2, \quad \tc{\hat{z}_i} = \frac{z_i - \mu_B}{\sqrt{\sigma_B^2 + \td{\varepsilon}}}, \quad y_i = \te{w_{\text{bn}}}\, \hat{z}_i + \tf{b_{\text{bn}}}"
+  read="subtract the batch's mean, divide by the batch's standard deviation, then scale and shift by two learned numbers."
+  terms={[
+    { tex: '\\mu_B', symbol: 'μ_B', meaning: 'the unit\'s mean weighted sum over the current batch' },
+    { tex: '\\sigma_B^2', symbol: 'σ_B²', meaning: 'the variance of the unit\'s weighted sums over the batch' },
+    { tex: '\\hat{z}_i', symbol: 'ẑ', meaning: 'the normalized sum: mean 0 and variance (nearly) 1 across the batch' },
+    { tex: '\\varepsilon', symbol: 'ε', meaning: 'a small constant that keeps the division safe when the variance is near zero' },
+    { tex: 'w_{\\text{bn}}', symbol: 'w_bn', meaning: 'learned scale, one per unit (γ in the paper)' },
+    { tex: 'b_{\\text{bn}}', symbol: 'b_bn', meaning: 'learned shift, one per unit (β in the paper); it replaces the layer\'s own bias, which the mean subtraction would cancel' },
+  ]}
+/>
+
+The result $y$ then goes into the activation. Setting $w_{\text{bn}}$ to the batch standard deviation and $b_{\text{bn}}$ to the batch mean would give back the original sums, so normalizing costs the network no expressive power; it only changes which settings are easy to reach.
+
+**Worked example.** One unit, a batch of four sums: 1, 2, 3, 6. The mean is 3, the variance $(4 + 1 + 0 + 9)/4 = 3.5$, the standard deviation 1.87, and the normalized values are −1.069, −0.535, 0 and 1.604. Note that each example's output depends on the other three examples in its batch.
+
+**Scale does not matter.** Multiply a layer's weights by 3 and its sums, their mean and their standard deviation all triple; the normalized values are unchanged. The Minimal code checks this. It is why the figure's three weight scales give the same curve, and why batch norm makes training far less sensitive to initialization.
+
+**At inference** there may be one example, not a batch, and the output should not depend on what else happens to be in it. So the network keeps running averages of each unit's mean and variance during training and uses those fixed population estimates at test time (Ioffe and Szegedy, 2015). Forgetting to switch modes is a classic bug; in PyTorch, `model.eval()` is what switches batch norm (and dropout) to their inference behaviour (PyTorch docs).
+
+## What it does in training
+
+- **Higher learning rates, less fuss over initialization:** the benefits Ioffe and Szegedy reported, consistent with the smoother loss surface Santurkar et al. measured.
+- **Noise that regularizes.** Each example is normalized with statistics from a random batch, which perturbs its activations a little; Ioffe and Szegedy found this sometimes made dropout unnecessary.
+- **Depends on the batch size.** The batch mean is an estimate whose error shrinks like $1/\sqrt{B}$: in the Minimal code its spread is 0.699 at $B = 2$ and 0.088 at $B = 128$. Small batches give noisy statistics and training suffers; this dependence on the mini-batch is one of the reasons layer normalization was introduced (Ba et al., 2016).
+- **Rarely used in language models.** Transformers normalize each token's features with <C id="layer-normalization" /> or <C id="rmsnorm" /> instead, which uses no statistics from other examples, behaves the same in training and inference, and works one position at a time during generation. Batch norm's home is image networks: Ioffe and Szegedy introduced it on an image classifier, and ResNets put it after every convolution (He et al., 2016; <C id="convolutional-networks" />).
+
+## Check yourself
+
+<details>
+<summary>What does batch norm output for a batch of one example, and why?</summary>
+
+$\hat{z} = 0$ for every unit: the batch mean is the example itself, so the difference is zero (and the variance is zero too). The output is just $b_{\text{bn}}$, whatever the input, so the layer carries no information. The Minimal code shows the zeros.
+</details>
+
+<details>
+<summary>Why does a layer followed by batch norm not need its own bias?</summary>
+
+Adding a constant to every example's sum also adds it to the batch mean, and the subtraction removes it. The learned shift $b_{\text{bn}}$ takes over the bias's job.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+
+def batch_norm(z, w_bn=1.0, b_bn=0.0, eps=1e-5):
+    mu, var = z.mean(axis=0), z.var(axis=0)       # per unit, over the batch
+    return w_bn * (z - mu) / np.sqrt(var + eps) + b_bn
+
+z = np.array([[1.0], [2.0], [3.0], [6.0]])        # one unit, batch of 4
+print(z.mean(), z.var(), batch_norm(z).ravel().round(3))
+
+# Scaling the weights before batch norm changes nothing after it.
+X = rng.normal(size=(64, 10))
+W = rng.normal(size=(5, 10))
+print(np.allclose(batch_norm(X @ W.T), batch_norm(X @ (3 * W).T), atol=1e-6))
+
+# With a batch of one there is nothing to normalize against.
+print(batch_norm(np.array([[4.2, -1.0]])))
+
+# The batch mean is a noisy estimate of the true mean: its spread shrinks
+# like 1 / sqrt(B).
+for B in [2, 8, 32, 128]:
+    means = rng.normal(size=(10_000, B)).mean(axis=1)
+    print(B, round(means.std(), 3), round(1 / np.sqrt(B), 3))
+
+# At inference: running averages of the batch statistics, kept during training.
+run_mu, run_var, momentum = 0.0, 1.0, 0.1
+for _ in range(500):
+    zb = rng.normal(3.0, 2.0, size=32)            # a unit whose sums have mean 3, std 2
+    run_mu = (1 - momentum) * run_mu + momentum * zb.mean()
+    run_var = (1 - momentum) * run_var + momentum * zb.var(ddof=1)
+print(round(run_mu, 1), round(np.sqrt(run_var), 1))
+# 3.0 3.5 [-1.069 -0.535  0.     1.604]
+# True
+# [[0. 0.]]
+# 2 0.699 0.707
+# 8 0.353 0.354
+# 32 0.176 0.177
+# 128 0.088 0.088
+# 3.0 2.0
+```
+
+In PyTorch: `nn.BatchNorm1d(num_features)` for vectors, `nn.BatchNorm2d(channels)` for images (one mean and variance per channel, over the batch and all positions); the default `momentum=0.1` is the weight the running average gives each new batch, not an optimizer's momentum (PyTorch docs).
