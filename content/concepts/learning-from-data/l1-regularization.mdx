@@ -23,24 +23,24 @@ import LassoPath from '@/components/figures/LassoPath.astro';
 
 ## Why it exists
 
-Often only a few of many features matter, and you would like the model to say which. An L2 penalty shrinks every weight but leaves them all non-zero (<C id="l2-regularization" />). Penalizing the absolute size of the weights instead, the **L1 penalty**, sets many of them exactly to zero, so the fit selects features as it goes. Tibshirani (1996) introduced it for regression as the lasso: minimize the squared error subject to a bound on the sum of the absolute values of the coefficients, which tends to make some coefficients exactly zero and so gives interpretable models.
+Often only a few of many features matter, and you would like the model to say which. An L2 penalty shrinks every weight but leaves them all non-zero (<C id="l2-regularization" />). Penalizing the absolute size of the weights instead, the **L1 penalty**, sets many of them exactly to zero, so the fit selects features as it goes. Tibshirani (1996) named and studied it for regression as the lasso, posed as least squares with a cap on the total absolute size of the coefficients; the cap drives some of them exactly to zero, which makes the fitted model easy to read.
 
 ## Plain-words intuition
 
 A budget with a price per unit of weight. With L2 the price is tiny for small weights, so keeping a weight small but non-zero is almost free, and every feature keeps a little. With L1 every unit of weight costs the same, all the way down to zero, so a feature that is only slightly useful is not worth its cost and gets dropped entirely.
 
-Where the analogy breaks: which features get dropped depends on the data at hand. With strongly correlated features the lasso tends to keep one and drop the others somewhat arbitrarily, so a zero weight means "not needed given the others", not "irrelevant".
+Where the analogy breaks: which features get dropped depends on the data at hand. Two correlated features can do the same job, and the lasso may keep either one, so a zero weight means "not needed given the others", not "irrelevant".
 
 ## Picture
 
-<Figure kind="computed" caption="Weights of a regression with 10 standardized features, of which only 3 matter, as the penalty grows (log scale). Left, L1: the irrelevant features' weights (grey) hit exactly zero first, then the real ones, one at a time. Right, L2: all weights shrink smoothly together, and none reaches zero.">
+<Figure kind="computed" caption="Weights of a regression with 10 standardized features, of which only 3 matter, as the penalty grows (log scale). Left, L1: the irrelevant features' weights (grey) hit exactly zero first, then the real ones. Right, L2: the large weights shrink smoothly; small ones may wander or cross zero, but none is held at exactly zero.">
   <LassoPath />
 </Figure>
 
 ## The equation, decoded
 
 <Eq
-  tex="J(w) = \frac{1}{2N}\sum_{i=1}^{N} \bigl(y_i - \hat{y}_i\bigr)^2 + \ta{\lambda_{\mathrm{L1}}}\, \tb{\lVert w \rVert_1}"
+  tex="L(w) = \frac{1}{2N}\sum_{i=1}^{N} \bigl(y_i - \hat{y}_i\bigr)^2 + \ta{\lambda_{\mathrm{L1}}}\, \tb{\lVert w \rVert_1}"
   read="the objective is half the mean squared error plus a penalty proportional to the sum of the weights' absolute values."
   terms={[
     { tex: '\\lambda_{\\mathrm{L1}}', symbol: 'λ_L1', meaning: 'the L1 penalty strength; larger values set more weights exactly to zero' },
@@ -55,7 +55,7 @@ Where the analogy breaks: which features get dropped depends on the data at hand
 ## What it does in training
 
 - **Feature selection and interpretability.** The non-zero weights are a short list of the features the model uses, which is why the lasso is popular when explanations matter.
-- **Shrinkage bias.** The kept weights are also pulled towards zero (2.85 rather than 3 above); refitting without a penalty on the selected features is a common fix.
+- **Shrinkage bias.** The kept weights are also pulled towards zero (2.85 against plain least squares' 2.96 on the same data); refitting without a penalty on the selected features is a common fix.
 - **A corner at zero.** $|w|$ has no slope at 0, so plain gradient descent does not land exactly on zero; solvers use coordinate descent with soft thresholding, as in the Minimal code, or related proximal methods.
 - **In neural networks** L1 on the weights is uncommon; sparsity penalties on activations are used instead, for example in sparse autoencoders for interpretability (<C id="sparse-autoencoders" />).
 
@@ -100,8 +100,10 @@ for lam in [0.01, 0.1, 0.5]:
     wl, wr = lasso(lam), ridge(lam)
     print(lam, int(np.sum(wl == 0)), int(np.sum(wr == 0)), np.round(wl[:3], 2))
 print(np.round(lasso(0.1), 2) + 0.0)          # + 0.0 turns -0.0 into 0.0
+print(np.round(np.linalg.lstsq(F, y - y.mean(), rcond=None)[0][:3], 2))   # plain least squares
 # 0.01 2 0 [ 2.95 -1.92  1.62]
 # 0.1 6 0 [ 2.85 -1.81  1.52]
 # 0.5 7 0 [ 2.43 -1.35  1.05]
 # [ 2.85 -1.81  1.52  0.    0.    0.    0.    0.   -0.03  0.  ]
+# [ 2.96 -1.93  1.64]
 ```

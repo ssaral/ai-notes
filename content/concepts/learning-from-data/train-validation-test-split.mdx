@@ -29,20 +29,20 @@ A model's score on its own training data says little about how it will do on new
 
 Practice papers, a mock exam and the real exam. You study from the practice papers (training), use the mock to decide how to revise (validation), and sit the real exam once (test). If you kept re-sitting the real exam and changing your approach after each attempt, your final score would tell you more about that paper than about what you know.
 
-Where the analogy breaks: a student remembers the mock exam's questions, whereas a model never trains on the validation set. The leak is subtler: it comes from you, picking whatever happened to score best on that particular sample.
+Where the analogy breaks: a student remembers the mock exam's questions, whereas a model never fits its weights to the validation set. The leak is subtler: it comes from you, picking whatever happened to score best on that particular sample.
 
 ## Picture
 
-<Figure kind="computed" caption="k models of exactly equal quality (80% true accuracy) are compared on a 200-example validation set and the best is kept. The more models compared, the higher the winner's validation score (orange), although they are all equally good; its score on a large untouched test set (blue) stays at 80%.">
+<Figure kind="computed" caption="Many models of exactly equal quality (80% true accuracy) are compared on a 200-example validation set and the best is kept. The more models compared, the higher the winner's validation score (orange), although they are all equally good; its score on a large untouched test set (blue) stays at 80%.">
   <BestOfK />
 </Figure>
 
 ## The equation, decoded
 
-The selection effect in one line. When $k$ equally good models are compared, the winner's validation score is the *largest* of $k$ noisy measurements:
+The selection effect in one line. When several equally good models are compared, the winner's validation score is the *largest* of $k$ noisy measurements:
 
 <Eq
-  tex="\mathbb{E}\Bigl[\max_{i \le k}\ \widehat{\text{acc}}_i\Bigr] \;\ge\; \max_{i \le k}\ \mathbb{E}\bigl[\widehat{\text{acc}}_i\bigr] = \text{true accuracy}"
+  tex="\mathbb{E}\Bigl[\max_{i \le n_{\text{models}}}\ \widehat{\text{acc}}_i\Bigr] \;\ge\; \max_{i \le n_{\text{models}}}\ \mathbb{E}\bigl[\widehat{\text{acc}}_i\bigr] = \text{true accuracy}"
   read="the expected best of several noisy scores is at least the best expected score, and it grows with the number compared."
   terms={[]}
 />
@@ -56,7 +56,7 @@ Each $\widehat{\text{acc}}_i$ is a score measured on a finite validation set: th
 - **Split before looking.** Shuffle and split once, before any exploration, and keep the test set closed until the end. Preprocessing statistics (feature means, vocabularies) come from the training set only (<C id="feature-scaling" />).
 - **Split by the unit that matters.** Examples from the same patient, user, document or time period should land in the same split, or the test set measures memorization of near-duplicates. The same concern at web scale is benchmark contamination (<C id="data-contamination" />, <C id="deduplication" />).
 - **Small data: rotate instead.** When a single validation set would be too small to be reliable, cross-validation reuses every example for validation once (<C id="cross-validation" />).
-- **Public benchmarks are shared test sets.** When many models are chosen and compared by their scores on the same test set, the winner's curse applies to the field as a whole (<C id="benchmarks" />).
+- **Public benchmarks are shared test sets.** When many models are chosen and compared by their scores on the same test set, the winner's curse can apply to the field as a whole (<C id="benchmarks" />).
 
 ## Check yourself
 

@@ -30,7 +30,7 @@ const iR = pick(l2, 10);
       <LineChart series={left} xLabel="penalty strength (log scale)" yLabel="weight" xLog xDomain={[0.01, 4]} yDomain={[-2.5, 3.5]} xTicks={[0.01, 0.1, 1]} yTicks={[-2, 0, 2]} width={300} height={240} />
     </div>
     <div>
-      <p class="fig-panel-title">L2 (ridge): weights shrink, never zero</p>
+      <p class="fig-panel-title">L2 (ridge): weights shrink, none held at zero</p>
       <LineChart series={right} xLabel="penalty strength (log scale)" yLabel="weight" xLog xDomain={[0.1, 1000]} yDomain={[-2.5, 3.5]} xTicks={[0.1, 1, 10, 100, 1000]} yTicks={[-2, 0, 2]} width={300} height={240} />
     </div>
   </div>

@@ -289,8 +289,13 @@ export function cvStudy(n = 40, reps = 300, deg = 3, noise = 0.3) {
  */
 export function scalingRuns(scale: number, steps: number, n = 200, seed = 4) {
   const r = mulberry32(seed);
-  const X = Array.from({ length: n }, () => [gaussian(r), scale * gaussian(r)]);
-  const y = X.map((x) => 2 * x[0] + (0.5 / scale) * x[1] + 0.3 * gaussian(r));
+  const X0 = Array.from({ length: n }, () => [gaussian(r), scale * gaussian(r)]);
+  const y0 = X0.map((x) => 2 * x[0] + (0.5 / scale) * x[1] + 0.3 * gaussian(r));
+  // centre features and target, which plays the role of an intercept
+  const mx = [0, 1].map((j) => X0.reduce((a, x) => a + x[j], 0) / n);
+  const my = y0.reduce((a, v) => a + v, 0) / n;
+  const X = X0.map((x) => [x[0] - mx[0], x[1] - mx[1]]);
+  const y = y0.map((v) => v - my);
   const run = (Z: Mat) => {
     const H = [0, 1].map((i) => [0, 1].map((j) => Z.reduce((a, z) => a + z[i] * z[j], 0) / n));
     const ev = symEig(H).values;

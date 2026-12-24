@@ -33,7 +33,7 @@ Where the analogy breaks: spam is common enough that accuracy is still informati
 
 ## Picture
 
-<Figure kind="computed" caption="A detector scoring 5,000 examples of which 1% are positive (positives' scores centred at 2.5, negatives' at 0). Moving the threshold trades recall (orange) against precision (blue); F1 (green) peaks in between. Accuracy (black) stays near 0.99 over much of the range, what answering no every time would score (dashed).">
+<Figure kind="computed" caption="A detector scoring 5,000 examples of which 1% are positive (positives' scores centred at 2.5, negatives' at 0). Moving the threshold trades recall (orange) against precision (blue); F1 (green) peaks in between. Accuracy (black) stays near 0.99 for every threshold above about 2, what answering no every time would score (dashed).">
   <PrecisionRecall />
 </Figure>
 
@@ -51,7 +51,7 @@ Count the four outcomes on a labelled test set, the confusion matrix:
   ]}
 />
 
-Accuracy is (TP + TN) over everything, so when the true negatives (TN) dominate it barely moves. F1 is the harmonic mean of precision and recall (Goodfellow et al., 2016), which punishes a lopsided pair: precision 1 with recall 0.1 gives F1 = 2 × 0.1 / 1.1 ≈ 0.18, not the plain average 0.55.
+Accuracy is (TP + TN) over everything, so when the true negatives (TN) dominate it barely moves. F1, $2pr/(p + r)$ for precision $p$ and recall $r$ (Goodfellow et al., 2016), is their harmonic mean, which punishes a lopsided pair: precision 1 with recall 0.1 gives F1 = 2 × 0.1 / 1.1 ≈ 0.18, not the plain average 0.55.
 
 **Worked example (the Minimal code: 50 positives among 5,000).** Always answering no is 99% accurate with recall 0. At threshold 1.0 the detector finds 47 of the 50 positives (recall 0.94) but flags 813 negatives too: precision 0.05, accuracy 0.8368. At threshold 3.0 it flags only 28 examples, 18 of them real: precision 0.64, recall 0.36, F1 0.46, accuracy 0.9916. Which threshold is right depends on the cost of each mistake, not on accuracy.
 
@@ -59,7 +59,7 @@ Accuracy is (TP + TN) over everything, so when the true negatives (TN) dominate 
 
 - **Classifiers output scores; the threshold is a separate choice,** made after training on validation data to suit the application. Sweeping it traces the precision-recall curve, and the area under it summarizes a classifier across thresholds (Goodfellow et al., 2016).
 - **Training losses do not optimize these directly.** Cross-entropy trains well-ranked scores (<C id="cross-entropy-loss" />); precision and recall are then read off at a threshold. For rare classes, losses that reweight examples help the scores for the rare class (<C id="focal-loss" />).
-- **For more than two classes,** precision and recall are computed per class and averaged, either over classes equally (macro) or over examples (micro).
+- **For more than two classes,** precision and recall are computed per class and combined, either by averaging over classes equally (macro) or by pooling the counts over all classes before dividing (micro; for single-label problems, micro precision and recall both equal accuracy).
 - **A probability is a different promise.** Precision says how often flagged cases are real at one threshold; whether a score of 0.8 means right 80% of the time is calibration (<C id="calibration" />).
 
 ## Check yourself

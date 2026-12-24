@@ -1,7 +1,7 @@
 ---
 // Feature scaling and gradient descent: least squares with two features,
 // the second 30 times larger in spread than the first, solved by full-batch
-// gradient descent with step 1/λ_max, on the raw features and after
+// gradient descent with step 1/λ_max, on the raw (centred) features and after
 // dividing each by its standard deviation (src/lib/classic.ts scalingRuns).
 import LineChart from './LineChart.astro';
 import { RUN_COLORS } from '../../lib/palette';

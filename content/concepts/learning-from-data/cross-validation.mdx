@@ -23,7 +23,7 @@ import CvSpread from '@/components/figures/CvSpread.astro';
 
 ## Why it exists
 
-With little data, a single held-out validation set is small, so its score is noisy: a different random split could easily rank two models the other way round. **Cross-validation** spends the data more cleverly. Split it into $n_{\text{fold}}$ parts (folds); train on all but one, validate on the one left out, and repeat until every fold has been the validation set once; average the scores (Goodfellow et al., 2016). Every example is used for validation exactly once, and the average is far steadier than one split. Kohavi (1995), comparing ways of estimating accuracy, recommended ten-fold cross-validation, stratified so each fold keeps the class balance, for choosing between models.
+With little data, a single held-out validation set is small, so its score is noisy: a different random split could easily rank two models the other way round. **Cross-validation** spends the data more cleverly. Split it into $n_{\text{fold}}$ parts (folds); train on all but one, validate on the one left out, and repeat until every fold has been the validation set once; average the scores, with folds of equal size (Goodfellow et al., 2016). Every example is used for validation exactly once, and the average is far steadier than one split. Kohavi (1995), comparing ways of estimating accuracy, recommended ten-fold cross-validation, stratified so each fold keeps the class balance, for choosing between models on datasets like those he tested.
 
 ## Plain-words intuition
 
@@ -48,7 +48,7 @@ Where the analogy breaks: the five "cooks" are five different models, each train
   ]}
 />
 
-The choice of $n_{\text{fold}}$ trades three things. More folds means each model trains on more of the data (all but $1/n_{\text{fold}}$ of it), closer to the final model, so the estimate is less pessimistic; it also means more training runs. At the extreme, leave-one-out (one fold per example) is nearly unbiased, but Kohavi notes its estimates have high variance, one reason he preferred ten folds. Goodfellow et al. (2016) add that no unbiased estimator of the variance of the cross-validation average exists, so treat its error bars with care.
+The choice of $n_{\text{fold}}$ trades three things. More folds means each model trains on more of the data (all but $1/n_{\text{fold}}$ of it), closer to the final model, so the estimate is less pessimistic; it also means more training runs. At the extreme, leave-one-out (one fold per example) is nearly unbiased, but Kohavi, citing Efron (1983), notes that its estimates have high variance, and his experiments favoured ten folds even when more were affordable. Goodfellow et al. (2016), citing Bengio and Grandvalet (2004), add that no unbiased estimator of the variance of the cross-validation average exists, so treat its error bars with care.
 
 **Worked example (the Minimal code: 500 datasets of 40 points).** The typical error of the estimate, against the true error of the model fit on all 40 points: 0.063 for one 80/20 split, 0.03 for 5-fold and 0.028 for 10-fold.
 
@@ -69,7 +69,7 @@ Five models, each on 800 examples (four folds of 200), each validated on the rem
 <details>
 <summary>Why is a single hold-out split noisier than 5-fold cross-validation on the same data?</summary>
 
-Its score comes from one small validation set, so it depends heavily on which examples landed there. Cross-validation averages over five validation sets that together cover every example, so the luck of any one split mostly cancels.
+Its score comes from one small validation set, so it depends heavily on which examples landed there. Cross-validation averages over five validation sets that together cover every example, so much of the luck of any one split averages out.
 </details>
 
 ## Minimal code
