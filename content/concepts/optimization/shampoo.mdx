@@ -3,7 +3,7 @@ id: shampoo
 title: Shampoo
 summary: A practical preconditioned optimizer that approximates curvature with per-layer matrix statistics.
 region: optimization
-status: draft
+status: evolving
 requires: [second-order-methods, adagrad]
 fixes: []
 same_idea_as: []
@@ -23,17 +23,17 @@ import ShampooRace from '@/components/figures/ShampooRace.astro';
 
 ## Why it exists
 
-Full-matrix AdaGrad would precondition the gradient with the square root of the accumulated outer product of all gradients, a matrix with one entry for every pair of parameters, impossibly large for any real network (<C id="adagrad" />, <C id="second-order-methods" />). Diagonal methods such as AdaGrad and Adam keep only one number per parameter and miss every interaction between them. **Shampoo** (Gupta et al., 2018) sits in between: for each weight matrix it keeps one matrix of statistics for its rows and one for its columns, and preconditions the gradient from both sides. For an m × n matrix that is m² + n² numbers instead of m²n², and their Kronecker product approximates full-matrix AdaGrad.
+Full-matrix AdaGrad would precondition the gradient with the inverse square root of the accumulated outer product of all gradients, a matrix with one entry for every pair of parameters, impossibly large for any real network (<C id="adagrad" />, <C id="second-order-methods" />). Diagonal methods such as AdaGrad and Adam precondition with one scale per parameter and miss every interaction between parameters. **Shampoo** (Gupta et al., 2018) sits in between: for each weight matrix it keeps one matrix of statistics for its rows and one for its columns, and preconditions the gradient from both sides. For an m × n matrix that is m² + n² numbers instead of m²n², and the Kronecker product of their square roots bounds full-matrix AdaGrad's statistic (Gupta et al., 2018, Lemma 8), so Shampoo implicitly approximates it.
 
 ## Plain-words intuition
 
 Correcting a photo that is stretched both horizontally and vertically. Rather than fixing each pixel separately (diagonal) or modelling how every pixel relates to every other (full matrix), you measure the stretch along the rows and along the columns and undo the two separately.
 
-Where the analogy breaks: real curvature is not exactly a row stretch times a column stretch. Shampoo is exact only for problems with that Kronecker structure, as in the figure; elsewhere it is an approximation, and computing matrix roots of its statistics costs more per step than a diagonal method.
+Where the analogy breaks: real curvature is not exactly a row stretch times a column stretch, and Shampoo does not measure curvature at all but accumulated gradient statistics. Its two-sided form fits Kronecker-structured problems well, as in the figure; elsewhere the fit is looser, and computing matrix roots of its statistics costs more per step than a diagonal method.
 
 ## Picture
 
-<Figure kind="computed" caption="Shampoo against gradient descent and diagonal AdaGrad on a small matrix problem whose curvature has a left and a right factor (condition number 256), each method with its best step size from a grid. Loss per step, log scale.">
+<Figure kind="computed" caption="Shampoo against gradient descent and diagonal AdaGrad on a small matrix problem whose curvature has a left and a right factor (condition number 256), each method with its best step size from a grid (for gradient descent, just under its stability limit of 2 over the largest curvature). Loss per step, log scale.">
   <ShampooRace />
 </Figure>
 
@@ -49,15 +49,15 @@ Where the analogy breaks: real curvature is not exactly a row stretch times a co
   ]}
 />
 
-Why fourth roots? Each side contributes half of the preconditioning that full-matrix AdaGrad's inverse square root would apply. Gupta et al. (2018) prove a convergence guarantee for convex losses and report faster convergence than common optimizers, with each step slower by a small margin. Computing the inverse roots needs an eigendecomposition or iteration per matrix, so it is natural to refresh them only every few steps rather than at each one. K-FAC, which approximates curvature with similar Kronecker factors of a different statistic, is a close relative (Martens and Grosse, 2015).
+Why fourth roots? Each side contributes half of the preconditioning that full-matrix AdaGrad's inverse square root would apply. Gupta et al. (2018) prove a convergence guarantee for convex losses and report faster convergence than common optimizers, with each step typically somewhat slower (about 30% on their language-modeling task). Computing the inverse roots needs an eigendecomposition or iteration per matrix; Gupta et al. recompute them only every 20 to 100 steps, with little loss. K-FAC, which approximates curvature with similar Kronecker factors of a different statistic, is a close relative (Martens and Grosse, 2015).
 
-**Worked example.** In the Minimal code, on an 8 × 8 matrix problem with Kronecker-structured curvature (condition number 256), the best gradient-descent run reaches a loss of 0.149 after 200 steps, diagonal AdaGrad 0.0257, and Shampoo 3.97 × 10⁻²², essentially exact. For a 1,024 × 4,096 matrix, Shampoo keeps 17,825,792 statistics; full-matrix AdaGrad would keep about 1.76 × 10¹³.
+**Worked example.** In the Minimal code, on an 8 × 8 matrix problem with Kronecker-structured curvature (condition number 256), the best gradient-descent run reaches a loss of 0.00710 after 200 steps (with a step just under its stability limit) and diagonal AdaGrad 0.0257. Shampoo reaches 2.5 × 10⁻⁶ with step size 1, 4.0 × 10⁻²² with 3, and about 10⁻²⁸, the limit of floating-point precision, from 30 up. For a 1,024 × 4,096 matrix, Shampoo keeps 17,825,792 statistics; full-matrix AdaGrad would keep about 1.76 × 10¹³.
 
 ## What it does in training
 
-- **Captures interactions within a layer** that diagonal methods miss, at a memory cost of m² + n² per matrix, larger than AdamW's 2mn when one side is much longer than the other (<C id="adafactor" />, the figure there).
+- **Captures interactions within a layer** that diagonal methods miss, at a memory cost of m² + n² per matrix, never less than AdamW's 2mn (equal for square matrices, far larger when one side is much longer; <C id="adafactor" />, the figure there).
 - **More compute per step,** mainly the matrix roots, usually amortized by updating them infrequently.
-- **Exact when curvature is Kronecker-structured,** and a structured approximation otherwise; Muon can be read as a related idea, applying a matrix-shaped normalization to each update (<C id="muon" />).
+- **Well matched to Kronecker-structured problems,** though still an AdaGrad-style approximation, not an exact inverse curvature, and a looser one elsewhere; Muon can be read as a related idea, applying a matrix-shaped normalization to each update (<C id="muon" />).
 - **A strong but heavier option** than AdamW, worth it when the gain in steps outweighs the extra cost per step.
 
 ## Check yourself
@@ -108,13 +108,18 @@ def run(method, lr, steps=200):
 
 top = np.linalg.norm(A, 2) ** 2 * np.linalg.norm(B, 2) ** 2
 print(f"Hessian condition number: {4 ** 4}; start loss {loss(np.zeros((n, n))):.1f}")
-for method, lrs in [("gd", [s / top for s in (1, 0.3, 0.1)]), ("adagrad", [3, 1, 0.3, 0.1]), ("shampoo", [3, 1, 0.3, 0.1])]:
+for method, lrs in [("gd", [s / top for s in (1.9, 1.5, 1, 0.3)]), ("adagrad", [10, 3, 1, 0.3, 0.1])]:
     best = min((run(method, lr), lr) for lr in lrs)
     print(f"{method:8s}: best loss after 200 steps {best[0]:.2e} (step size {best[1]:.3g})")
+for lr in (1, 3, 30, 300):
+    print(f"shampoo, step size {lr:3d}: loss after 200 steps {run('shampoo', lr):.1e}")
 print(f"state for a 1,024 x 4,096 matrix: Shampoo {1024 ** 2 + 4096 ** 2:,} numbers; full-matrix AdaGrad {(1024 * 4096) ** 2:,}")
 # Hessian condition number: 256; start loss 1198.4
-# gd      : best loss after 200 steps 1.49e-01 (step size 0.00391)
+# gd      : best loss after 200 steps 7.10e-03 (step size 0.00742)
 # adagrad : best loss after 200 steps 2.57e-02 (step size 1)
-# shampoo : best loss after 200 steps 3.97e-22 (step size 3)
+# shampoo, step size   1: loss after 200 steps 2.5e-06
+# shampoo, step size   3: loss after 200 steps 4.0e-22
+# shampoo, step size  30: loss after 200 steps 7.3e-29
+# shampoo, step size 300: loss after 200 steps 4.5e-29
 # state for a 1,024 x 4,096 matrix: Shampoo 17,825,792 numbers; full-matrix AdaGrad 17,592,186,044,416
 ```
