@@ -3,7 +3,7 @@ id: linear-attention
 title: Linear attention
 summary: Reorder the attention computation with kernel features so its cost grows linearly with length.
 region: architectures
-status: draft
+status: evolving
 requires: [attention-cost, self-attention]
 fixes: []
 same_idea_as: []
@@ -23,53 +23,52 @@ import LinearCost from '@/components/figures/LinearCost.astro';
 
 ## Why it exists
 
-Softmax attention compares every query with every key, so its cost grows with the square of the sequence length (<C id="attention-cost" />). The softmax is what forces that: it must see all of a query's scores before normalizing them. Katharopoulos et al. (2020) replaced the exponential inside the softmax with a dot product of feature maps, $\psi(\mathbf{q}) \cdot \psi(\mathbf{k})$. Then the matrix products can be reordered: first sum up all keys and values into a small summary, then let each query read from it. The cost becomes linear in length, and the causal version runs as a recurrent network with a fixed-size state, which they report as up to 4,000 times faster for generating very long sequences, with performance similar to standard transformers on their tasks.
+Softmax attention compares every query with every key, so its cost grows with the square of the sequence length (<C id="attention-cost" />). The exponential inside the softmax is what forces that: $\exp(\mathbf{q} \cdot \mathbf{k})$ cannot be written as a finite product of a query part and a key part (its feature map is infinite-dimensional), so every pair must be scored (Katharopoulos et al., 2020). Katharopoulos et al. (2020) replaced the exponential inside the softmax with a dot product of feature maps, $\psi(\mathbf{q}) \cdot \psi(\mathbf{k})$. Then the matrix products can be reordered: first sum up all keys and values into a small summary, then let each query read from it. The cost becomes linear in length, and the causal version runs as a recurrent network with a fixed-size state, which they report as up to 4,000 times faster for generating very long sequences, with performance similar to standard transformers on their tasks.
 
 ## Plain-words intuition
 
 Softmax attention asks every past token individually how relevant it is to the current question. Linear attention keeps a running ledger: as each token goes past, its key and value are added into a fixed-size table, and a question is answered by looking things up in the table. The ledger never grows, however many tokens pass.
 
-Where the analogy breaks: the ledger is a sum, so individual entries blur together. Exact lookups, such as recalling one specific token from far back, are harder than with softmax attention, which can pick out a single key sharply. That fixed capacity is one reason such layers are often mixed with softmax attention layers (<C id="hybrid-architectures" />).
+Where the analogy breaks: the ledger is a sum, so individual entries blur together. Exact lookups, such as recalling one specific token from far back, are harder than with softmax attention, which can pick out a single key sharply. That fixed capacity is one reason such layers can be mixed with softmax attention layers (<C id="hybrid-architectures" />).
 
 ## Picture
 
-<Figure kind="computed" caption="Multiply-adds for one attention head of dimension 64 against sequence length (log scales). Softmax attention forms the N × N score matrix, about 2N²d; linear attention forms a d × d summary instead, about 2Nd². The two cross at N = d; beyond it, linear attention's advantage grows in proportion to N.">
+<Figure kind="computed" caption="Multiply-adds for one attention head of dimension d_k = 64 against sequence length T (log scales). Softmax attention forms the T × T score matrix, about 2T²d_k; linear attention forms a d_k × d_k summary instead, about 2Td_k². The two cross at T = d_k; beyond it, linear attention's advantage grows in proportion to T.">
   <LinearCost />
 </Figure>
 
 ## The equation, decoded
 
 <Eq
-  tex="\text{out}_i = \frac{\ta{\psi}(\mathbf{q}_i)^{\top} \overbrace{\textstyle\sum_{j} \psi(\mathbf{k}_j)\, \mathbf{v}_j^{\top}}^{\tb{d \times d\ \text{summary}}}}{\psi(\mathbf{q}_i)^{\top} \textstyle\sum_{j} \psi(\mathbf{k}_j)}"
+  tex="\text{out}_i = \frac{\ta{\psi}(\mathbf{q}_i)^{\top} \overbrace{\textstyle\sum_{j} \psi(\mathbf{k}_j)\, \mathbf{v}_j^{\top}}^{d_k \times d_v\ \text{summary}}}{\psi(\mathbf{q}_i)^{\top} \textstyle\sum_{j} \psi(\mathbf{k}_j)}"
   read="each query reads its output from one summary matrix of all keys and values, normalized by the summed keys; for causal attention, the sums run over earlier positions only and can be updated token by token."
   terms={[
-    { tex: '\\psi', symbol: 'ψ_j(·)', meaning: 'a feature map applied to queries and keys; elu(x) + 1 in Katharopoulos et al., chosen to keep scores positive' },
-    { tex: 'd \\times d\\ \\text{summary}', symbol: '𝐐, 𝐊, 𝐕', meaning: 'the sum over keys of ψ(k) times v, built once (or updated once per token) and shared by all queries' },
+    { tex: '\\psi', symbol: 'ψ_j(·)', meaning: 'a feature map applied to queries and keys; elu(x) + 1 in Katharopoulos et al.: positive, as a similarity must be, and unlike relu with a non-zero gradient for negative inputs. Above the brace, the summary: the sum over keys of ψ(k) times v, built once (or updated once per token) and shared by all queries' },
   ]}
 />
 
-Softmax attention computes $\exp(\mathbf{q}_i \cdot \mathbf{k}_j)$ for every pair and cannot be split. With a feature-map product instead, $(\psi(Q)\,\psi(K)^\top)\,V = \psi(Q)\,(\psi(K)^\top V)$ by associativity of matrix multiplication: the right-hand order never forms the $N \times N$ matrix. The Minimal code checks that both orders give the same output, and that the causal recurrence, a running $d \times d$ state updated once per token, matches the masked parallel form.
+Softmax attention computes the exponential of the scaled score, $\exp(\mathbf{q}_i \cdot \mathbf{k}_j / \sqrt{d_k})$, for every pair, and it cannot be split. With a feature-map product instead, $(\psi(\mathbf{Q})\,\psi(\mathbf{K})^\top)\,\mathbf{V} = \psi(\mathbf{Q})\,(\psi(\mathbf{K})^\top \mathbf{V})$ by associativity of matrix multiplication: the right-hand order never forms the $T \times T$ matrix, for a sequence of length $T$. The Minimal code checks that both orders give the same output, and that the causal recurrence, a running $d_k \times d_v$ state updated once per token, matches the masked parallel form.
 
-**Cost.** About $2N^2 d$ multiply-adds per head for the first order and $2Nd^2$ for the second, a ratio of $N/d$: 64 times less work at $N = 4{,}096$ with $d = 64$, and 1,024 times at $N = 65{,}536$ (the Minimal code).
+**Cost.** With $d_k = d_v$, about $2T^2 d_k$ multiply-adds per head for the first order and $2Td_k^2$ for the second, a ratio of $T/d_k$: 64 times less work at $T = 4{,}096$ with $d_k = 64$, and 1,024 times at $T = 65{,}536$ (the Minimal code).
 
 ## What it does in training
 
 - **Linear-time training and constant-memory generation:** no key-value cache that grows with the text, only the fixed state (<C id="kv-cache" />).
-- **Weaker precise recall.** The summary has a fixed size, so it can only hold so much; this is the trade-off behind recurrent models in general (<C id="rnn" />) and the motivation for gated and selective variants (<C id="state-space-models" />).
-- **Often combined with softmax attention** in hybrid stacks, where a few softmax layers keep precise lookup and the rest stay cheap (<C id="hybrid-architectures" />); local softmax attention is the other cheap option (<C id="sliding-window-attention" />).
+- **Weaker precise recall.** The summary has a fixed size, so it can only hold so much; this is the trade-off behind recurrent models in general (<C id="rnn" />) and a limit that state-space models share (<C id="state-space-models" />).
+- **Can be combined with softmax attention** in hybrid stacks, where a few softmax layers keep precise lookup and the rest stay cheap (<C id="hybrid-architectures" />); local softmax attention is the other cheap option (<C id="sliding-window-attention" />).
 
 ## Check yourself
 
 <details>
 <summary>For a head of dimension 128, at what sequence length do softmax and linear attention cost about the same?</summary>
 
-When $2N^2 d = 2Nd^2$, that is $N = d = 128$ tokens. Beyond that, linear attention is cheaper by a factor of $N/128$.
+When $2T^2 d_k = 2Td_k^2$, that is $T = d_k = 128$ tokens. Beyond that, linear attention is cheaper by a factor of $T/128$.
 </details>
 
 <details>
 <summary>Why can't the reordering trick be applied to ordinary softmax attention?</summary>
 
-The softmax applies an exponential to each score and normalizes each row by its own sum, so the scores cannot be written as a plain product of a query part and a key part; there is no matrix product to reassociate.
+The exponential of a query-key score cannot be written as a finite query part times a key part, so there is no matrix product to reassociate. (Normalizing each row is not the obstacle: linear attention normalizes its rows too.)
 </details>
 
 ## Minimal code
