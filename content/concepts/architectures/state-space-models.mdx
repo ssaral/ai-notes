@@ -3,8 +3,8 @@ id: state-space-models
 title: State-space models
 summary: Recurrent-style layers with a fixed-size state that train in parallel and run in linear time (S4, Mamba).
 region: architectures
-status: draft
-requires: [rnn, attention-cost, linear-attention]
+status: evolving
+requires: [rnn, attention-cost]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -23,7 +23,7 @@ import SsmMemory from '@/components/figures/SsmMemory.astro';
 
 ## Why it exists
 
-Recurrent networks process a sequence with a fixed-size state, which makes generation cheap, but they train one step at a time and struggle to keep information over long spans (<C id="rnn" />). Transformers train in parallel but their attention cost and cache grow with the length. **State-space models** (SSMs) take a different route: a *linear* recurrence, borrowed from control theory, in which a state vector is updated by fixed matrices at every step. Because it is linear, the same computation can be run as a recurrence (cheap generation) or unrolled into one long convolution (parallel training). S4 made this practical for deep learning and reached state of the art on every task of the Long Range Arena, including a 16,000-step task that all earlier work failed (Gu et al., 2022). Mamba made the state updates depend on the input, which matters for text, and reported about 5 times the inference throughput of transformers, with Mamba-3B matching transformers twice its size on language modeling (Gu and Dao, 2023).
+Recurrent networks process a sequence with a fixed-size state, which makes generation cheap, but they train one step at a time and struggle to keep information over long spans (<C id="rnn" />). Transformers train in parallel but their attention cost and cache grow with the length. **State-space models** (SSMs) take a different route: a *linear* recurrence, borrowed from control theory, in which a state vector is updated by fixed matrices at every step. Because it is linear and the same at every step (time-invariant), the same computation can be run as a recurrence (cheap generation) or unrolled into one long convolution (parallel training). S4 made this practical for deep learning and reached state of the art on every task of the Long Range Arena, including a 16,000-step task that all earlier work failed (Gu et al., 2022). Mamba made the state updates depend on the input, which matters for text, and reported about 5 times the inference throughput of transformers, with Mamba-3B matching transformers twice its size on language modeling (Gu and Dao, 2023).
 
 ## Plain-words intuition
 
@@ -35,7 +35,7 @@ Where the analogy breaks: real SSM states are vectors mixed by matrices, not ind
 
 ## Picture
 
-<Figure kind="computed" caption="A one-dimensional state-space recurrence. Left: with a fixed decay a, a single input spike fades geometrically, quickly for a = 0.8 and slowly for a = 0.99. Right: two spikes, at steps 0 and 50. With fixed decay the state still holds most of the first when the second arrives; in the selective version, an input at step 40 sets the decay to 0 for one step and clears the state.">
+<Figure kind="computed" caption="A one-dimensional state-space recurrence. Left: with a fixed decay a, a single input spike fades geometrically, quickly for a = 0.8 and slowly for a = 0.99. Right: two spikes, at steps 0 and 50. With fixed decay the state still holds most of the first when the second arrives; in the selective version, a reset at step 40 sets the decay to 0 for one step and clears the state (here the reset is simply placed at step 40; in Mamba it would be decided by that step's input).">
   <SsmMemory />
 </Figure>
 
@@ -53,18 +53,18 @@ The discrete-time form used in practice:
   ]}
 />
 
-S4 starts from the continuous-time system $x'(t) = Ax(t) + Bu(t)$, $y(t) = Cx(t) + Du(t)$ (Gu et al., 2022) and discretizes it into this recurrence. ($h_t$ here is the state, as in a recurrent network.)
+S4 starts from the continuous-time system $x'(t) = Ax(t) + Bu(t)$, $y(t) = Cx(t) + Du(t)$ (Gu et al., 2022) and discretizes it into this recurrence, with discrete matrices computed from the continuous $A$ and $B$ and a step size $\Delta$. (S4 writes the state as $x(t)$ and the input as $u(t)$; here they are $h_t$ and $x_t$, as in a recurrent network.)
 
-**Two ways to run it.** Unrolling the recurrence gives $y_t = \sum_{k} C A^{k} B\, x_{t-k}$: a convolution of the input with the kernel $C A^k B$. Training can compute the whole kernel and convolve in parallel; generation can run the recurrence, one step and one fixed-size state per token. The Minimal code checks that both give the same outputs. A diagonal $A$ with entries 0.5, 0.8, 0.95 and 0.99 keeps 0, 0, 0.0769 and 0.605 of an input after 50 steps: the decay rates set how far back each channel remembers.
+**Two ways to run it.** Unrolling the recurrence gives $y_t = \sum_{k} C A^{k} B\, x_{t-k}$: a convolution of the input with the kernel $C A^k B$. Training can compute the whole kernel and convolve in parallel; generation can run the recurrence, one step and one fixed-size state per token. The Minimal code checks that both give the same outputs. A diagonal $A$ with entries 0.5, 0.8, 0.95 and 0.99 keeps essentially nothing (under 10⁻⁴), essentially nothing, 0.0769 and 0.605 of an input after 50 steps: the decay rates set how far back each channel remembers.
 
-**Selective SSMs (Mamba).** With fixed $A$, $B$, $C$ the model treats every token the same way, a weakness on discrete data such as text. Mamba makes the parameters depend on the current input, so a token can reset or preserve the state (Gu and Dao, 2023). That breaks the convolution form, so Mamba trains with a hardware-aware parallel algorithm for the recurrence instead. In the Minimal code, a reset at step 40 means the state at step 50 holds only the new spike (1.0) instead of 1.605.
+**Selective SSMs (Mamba).** With fixed $A$, $B$, $C$ the model treats every token the same way, a weakness on discrete data such as text. Mamba makes the step size $\Delta$ and the matrices $B$ and $C$ depend on the current input, so a token can reset or preserve the state (Gu and Dao, 2023). That breaks the convolution form, so Mamba trains with a hardware-aware parallel algorithm for the recurrence instead. In the Minimal code, a reset at step 40 means the state at step 50 holds only the new spike (1.0) instead of 1.605.
 
 ## What it does in training
 
 - **Linear in length, fixed memory at inference:** no key-value cache, just a state per layer whose size does not depend on the context (<C id="kv-cache" />).
 - **Strong on long sequences:** S4 led every Long Range Arena task, and Mamba reports state-of-the-art results on language, audio and genomics.
 - **Weaker at exact recall from the context.** A fixed-size state must compress the past, so copying or retrieving a specific earlier token is harder than with attention; Jamba's authors found pure Mamba lagging on in-context learning tasks that a few attention layers fixed (<C id="hybrid-architectures" />).
-- **Related to linear attention:** both are linear recurrences with a fixed-size state; selective SSMs add input-dependent forgetting (<C id="linear-attention" />).
+- **Related to linear attention:** both are linear recurrences with a fixed-size state; selective SSMs add input-dependent forgetting (Katharopoulos et al., 2020; <C id="linear-attention" />).
 
 ## Check yourself
 
