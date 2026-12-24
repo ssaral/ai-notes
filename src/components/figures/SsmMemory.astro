@@ -1,0 +1,36 @@
+---
+// A one-dimensional state-space recurrence h_t = a h_(t−1) + x_t driven by a
+// single input spike at step 0 (left, fixed decay a), and a selective version
+// in which a reset token at step 40 sets a to 0 for one step (right).
+// src/lib/arch.ts ssmRun; computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { ssmRun } from '../../lib/arch';
+
+const T = 80;
+const spike = Array.from({ length: T }, (_, t) => (t === 0 ? 1 : 0));
+const decays = [0.8, 0.95, 0.99];
+const left = decays.map((a, i) => ({ label: `a = ${a}`, color: RUN_COLORS[i], points: ssmRun(spike, () => a).map((h, t) => [t, h] as [number, number]) }));
+const twoSpikes = Array.from({ length: T }, (_, t) => (t === 0 || t === 50 ? 1 : 0));
+const fixed = ssmRun(twoSpikes, () => 0.99);
+const selective = ssmRun(twoSpikes, (t) => (t === 40 ? 0 : 0.99));
+const right = [
+  { label: 'fixed a = 0.99', color: RUN_COLORS[2], dashed: true, points: fixed.map((h, t) => [t, h] as [number, number]) },
+  { label: 'selective: a = 0 at step 40', color: RUN_COLORS[0], points: selective.map((h, t) => [t, h] as [number, number]) },
+];
+const after = (a: number, k: number) => a ** k;
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">Fixed decay: how long a spike is remembered</p>
+      <LineChart series={left} xLabel="step" yLabel="state h" xDomain={[0, T - 1]} yDomain={[0, 1.05]} xTicks={[0, 20, 40, 60, 79]} yTicks={[0, 0.5, 1]} width={300} height={220} />
+    </div>
+    <div>
+      <p class="fig-panel-title">Selective: the input can reset the state</p>
+      <LineChart series={right} xLabel="step" yLabel="state h" xDomain={[0, T - 1]} yDomain={[0, 1.8]} xTicks={[0, 20, 40, 60, 79]} yTicks={[0, 0.5, 1, 1.5]} width={300} height={220} />
+    </div>
+  </div>
+  <p class="fig-note">After 50 steps a spike keeps {after(0.8, 50).toExponential(0)} of its size with a = 0.8, {after(0.95, 50).toFixed(3)} with a = 0.95 and {after(0.99, 50).toFixed(2)} with a = 0.99. With fixed decay, the second spike (step 50) lands on top of the first's remains (state {fixed[50].toFixed(2)}); the selective version clears the state at step 40, so it holds only the new spike ({selective[50].toFixed(2)}).</p>
+</div>
