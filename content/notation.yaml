@@ -584,7 +584,7 @@
   introduced_in: tokenizer-free-models
 - symbol: n_win
   latex: n_{\text{win}}
-  meaning: the number of previous words a fixed-window language model reads
+  meaning: the number of previous words a fixed-window language model reads; on the sliding-window page, the number of most recent tokens (itself included) each query may attend to
   shape: integer
   introduced_in: neural-language-models
 - symbol: π_old
@@ -1024,7 +1024,7 @@
   introduced_in: convolutional-networks
 - symbol: ψ_j(·)
   latex: \psi_j
-  meaning: a basis function, a fixed transformation of the input (a power of x, a bump) used as feature j of a linear model
+  meaning: a basis function, a fixed transformation of the input (a power of x, a bump) used as feature j of a linear model; on the linear-attention page, ψ(·) is the feature map applied to each query and key
   shape: maps an input to a scalar
   introduced_in: basis-functions
 - symbol: X_data
@@ -1072,3 +1072,23 @@
   meaning: the number of models compared on one validation set (train-validation-test page)
   shape: integer
   introduced_in: train-validation-test-split
+- symbol: s_ctx
+  latex: s_{\text{ctx}}
+  meaning: the context-extension factor, the new context length divided by the one the model was trained on
+  shape: scalar ≥ 1
+  introduced_in: context-extension
+- symbol: A_s, B_s, C_s
+  latex: A, B, C
+  meaning: on the state-space pages, the matrices of a linear state-space model, h_t = A h_(t−1) + B x_t and y_t = C h_t (A sets how the state decays, B how inputs enter it, C how it is read out)
+  shape: matrices, [n_state, n_state], [n_state, d] and [d, n_state]
+  introduced_in: state-space-models
+- symbol: c_kv, d_c
+  latex: c^{\text{KV}}_t, d_c
+  meaning: in multi-head latent attention, the compressed latent vector cached for token t, from which keys and values are rebuilt, and its dimension
+  shape: vector, [d_c]; integer
+  introduced_in: multi-head-latent-attention
+- symbol: g_qk
+  latex: g
+  meaning: on the QK-norm page, the learned gain that sets the attention logits' scale after queries and keys are normalized
+  shape: scalar (or one per head)
+  introduced_in: qk-norm
