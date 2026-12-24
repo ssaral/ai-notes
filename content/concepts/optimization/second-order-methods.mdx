@@ -3,7 +3,7 @@ id: second-order-methods
 title: Second-order methods
 summary: Use curvature as well as slope, as Newton's method does, to take better-shaped steps.
 region: optimization
-status: draft
+status: stable
 requires: [gradient-descent, jacobian-hessian, taylor-expansion, conditioning]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import NewtonRosenbrock from '@/components/figures/NewtonRosenbrock.astro';
 
 ## Why it exists
 
-Gradient descent uses only the slope, so it takes the same size of step in a steep direction as in a gentle one, which is what makes ill-conditioned problems slow (<C id="conditioning" />). A second-order method also uses the curvature, the Hessian (<C id="jacobian-hessian" />). Newton's method fits a quadratic to the loss at the current point, using the second-order Taylor approximation (<C id="taylor-expansion" />), and jumps to that quadratic's minimum: on a quadratic, one step reaches the answer, whatever the conditioning. Near a minimum it converges quadratically, roughly doubling the number of correct digits each iteration, and it is unaffected by linear changes of coordinates (Boyd and Vandenberghe, 2004, section 9.5).
+Gradient descent uses only the slope, with the same step size (learning rate) in a steep direction as in a gentle one, which is what makes ill-conditioned problems slow (<C id="conditioning" />). A second-order method also uses the curvature, the Hessian (<C id="jacobian-hessian" />). Newton's method fits a quadratic to the loss at the current point, using the second-order Taylor approximation (<C id="taylor-expansion" />), and jumps to that quadratic's minimum: on a quadratic, one step reaches the answer, whatever the conditioning. Near a minimum where the Hessian is positive definite and changes smoothly, it converges quadratically, roughly doubling the number of correct digits each iteration, and it is unaffected by linear changes of coordinates (Boyd and Vandenberghe, 2004, section 9.5).
 
 ## Plain-words intuition
 
@@ -48,7 +48,7 @@ Where the analogy breaks: the hiker's estimate of the bottom is only as good as 
   ]}
 />
 
-In the Hessian's eigen-directions, the step divides each gradient component by its curvature λᵢ: exactly the per-direction step size gradient descent cannot have. That is why one Newton step solves a quadratic and why the method is affine invariant. Two problems keep it out of neural network training. First, cost: the Hessian of n parameters has n² entries, and solving with it costs on the order of n³ operations. Second, non-convexity: where some λᵢ are negative, the step goes uphill along those directions, toward saddles (Dauphin et al., 2014; <C id="saddle-points-local-minima" />).
+In the Hessian's eigen-directions, the step divides each gradient component by its curvature λᵢ: exactly the per-direction step size gradient descent cannot have. That is why one Newton step solves a quadratic; separately, the method is affine invariant, its steps unchanged by any invertible linear change of coordinates. Two problems keep it out of neural network training. First, cost: the Hessian of n parameters has n² entries, and solving with it costs on the order of n³ operations. Second, non-convexity: where some λᵢ are negative, the step goes uphill along those directions, toward saddles (Dauphin et al., 2014; <C id="saddle-points-local-minima" />).
 
 **Worked example.** In the Minimal code one Newton step on a quadratic with κ = 100 lands exactly on the minimum. On Rosenbrock's function, Newton with step halving gets below 10⁻¹⁰ in 20 iterations; gradient descent with step 0.002 and the same halving needs 13,295. For a million parameters the Hessian has 10¹² entries, 2 terabytes in 16 bits; for a billion, 2 million terabytes.
 
@@ -70,7 +70,7 @@ It divides each gradient component by its own curvature: step size 1 in the firs
 <details>
 <summary>A model has 7 billion parameters. Why is exact Newton's method impossible for it?</summary>
 
-The Hessian would have 7 × 10⁹ squared, about 4.9 × 10¹⁹ entries, far beyond any memory, and solving with it would cost on the order of 10²⁹ operations, so practical methods approximate it with much smaller pieces.
+The Hessian would have 7 × 10⁹ squared, about 4.9 × 10¹⁹ entries, far beyond any memory, and solving with it would cost on the order of (7 × 10⁹)³ ≈ 3.4 × 10²⁹ operations, so practical methods approximate it with much smaller pieces.
 </details>
 
 ## Minimal code
