@@ -1,0 +1,28 @@
+---
+// Cache per token per layer, in numbers stored, for DeepSeek-V2's attention
+// shape (128 heads of dimension 128): multi-head attention keeps a key and a
+// value per head; grouped-query attention with 8 groups and multi-query
+// attention share them across heads; multi-head latent attention keeps one
+// latent of dimension d_c = 512 plus a shared RoPE key of 64
+// (Section 2.1 of the DeepSeek-V2 paper).
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const nh = 128;
+const dh = 128;
+const dc = 512;
+const dr = 64;
+const opts = [
+  { name: 'multi-head (128 KV heads)', v: 2 * nh * dh, c: '#8a867d' },
+  { name: 'grouped-query (8 groups)', v: 2 * 8 * dh, c: RUN_COLORS[0] },
+  { name: 'latent (MLA): 512 + 64', v: dc + dr, c: RUN_COLORS[2] },
+  { name: 'multi-query (1 KV head)', v: 2 * dh, c: RUN_COLORS[1] },
+];
+const rows = opts.map((o) => ({ name: o.name, bars: [{ v: o.v, color: o.c, text: o.v.toLocaleString('en-US') }] }));
+const mla = dc + dr;
+---
+
+<div>
+  <HBars rows={rows} max={40000} left={210} log={[100, 40000]} ticks={[100, 1000, 10000]} tickText={(v) => v.toLocaleString('en-US')} label="numbers cached per token per layer (log scale)" ariaLabel="Cache per token for multi-head, grouped-query, latent and multi-query attention" />
+  <p class="fig-note">MLA stores {mla} numbers per token per layer, {(2 * nh * dh / mla).toFixed(0)} times fewer than multi-head attention's {(2 * nh * dh).toLocaleString('en-US')}, and as many as grouped-query attention with {(mla / (2 * dh)).toFixed(2)} groups would.</p>
+</div>

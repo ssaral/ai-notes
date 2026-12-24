@@ -3,7 +3,7 @@ id: multi-head-latent-attention
 title: Multi-head latent attention (MLA)
 summary: Compress keys and values into a small latent vector per token and expand them when needed.
 region: architectures
-status: stub
+status: draft
 requires: [grouped-query-attention, low-rank-approximation]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,98 @@ alternative_to: [grouped-query-attention]
 tension: []
 threads: [low-rank]
 aliases: []
-sources: []
+sources: [deepseek-2024-v2, deepseek-2024-v3, ainslie-2023-gqa, shazeer-2019-mqa]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import MlaCache from '@/components/figures/MlaCache.astro';
+
+## Why it exists
+
+The key-value cache dominates memory when serving long contexts (<C id="kv-cache" />). Multi-query and grouped-query attention shrink it by letting heads share keys and values, at some cost in quality (<C id="multi-query-attention" />, <C id="grouped-query-attention" />). **Multi-head latent attention** (MLA), introduced in DeepSeek-V2, compresses instead of sharing: each token's keys and values for all heads are squeezed into one small latent vector, and only that latent is cached; full keys and values are rebuilt from it when needed. DeepSeek-V2 reported a 93.3% smaller cache and up to 5.76 times the maximum generation throughput of DeepSeek 67B (DeepSeek-AI, 2024), and DeepSeek-V3 keeps MLA.
+
+## Plain-words intuition
+
+Instead of filing a full set of notes per head for every token, file one compact summary per token from which any head can reconstruct the notes it needs. The summary is small because the heads' notes overlap a great deal: there is far less distinct information in them than their total size suggests.
+
+Where the analogy breaks: the reconstruction is not done note by note at query time. Because it is a fixed linear map, it can be folded into the query and output projections once, so attention scores are computed directly against the compact summaries.
+
+## Picture
+
+<Figure kind="computed" caption="Numbers cached per token per layer at DeepSeek-V2's attention shape (128 heads of dimension 128; log scale). Multi-head attention stores a key and a value for every head; grouped-query attention shares them across groups; MLA stores one 512-dimensional latent plus a 64-dimensional shared key for position.">
+  <MlaCache />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{c^{\text{KV}}_t} = W^{DKV} x_t, \qquad \mathbf{k}_{t,h} = W^{UK}_h\, c^{\text{KV}}_t, \qquad \mathbf{v}_{t,h} = W^{UV}_h\, c^{\text{KV}}_t"
+  read="compress the token's hidden state into a small latent; each head's key and value are linear read-outs of that latent."
+  terms={[
+    { tex: 'c^{\\text{KV}}_t', symbol: 'c_kv, d_c', meaning: 'the latent for token t, of dimension d_c (512 in DeepSeek-V2), the only thing cached apart from a small RoPE key' },
+  ]}
+/>
+
+$W^{DKV}$ compresses ("down"); $W^{UK}_h$ and $W^{UV}_h$ expand ("up") for head $h$. The keys and values are low-rank: all of them for a token lie in a space of dimension $d_c$ (<C id="low-rank-approximation" />).
+
+**Absorbing the up-projection.** A score is $\mathbf{q}_h \cdot (W^{UK}_h c_t) = ((W^{UK}_h)^\top \mathbf{q}_h) \cdot c_t$: move $W^{UK}_h$ onto the query once, and score against the cached latents directly; likewise $W^{UV}_h$ folds into the output projection (DeepSeek-AI, 2024). The Minimal code checks the two ways give the same scores.
+
+**Positions need a side channel.** RoPE rotates keys by position, which does not commute with the up-projection, so it would break the absorption. DeepSeek-V2 therefore keeps a separate small key for position: per-head query parts and one shared key of dimension 64 carry RoPE, and that key is cached too (<C id="rope" />).
+
+**Worked example.** At DeepSeek-V2's shape, multi-head attention caches $2 \times 128 \times 128 = 32{,}768$ numbers per token per layer; MLA caches $512 + 64 = 576$, 56.9 times fewer (a 98.2% cut against this baseline; the paper's 93.3% is measured against DeepSeek 67B, a different model). The paper notes MLA's cache equals that of grouped-query attention with only 2.25 groups, while reporting quality stronger than multi-head attention.
+
+## What it does in training
+
+- **Small cache, little quality loss:** the bet is that compression keeps more than sharing does, and DeepSeek reports MLA as stronger than multi-head attention.
+- **Extra computation:** the up-projections and the decoupled RoPE add work and complexity; absorbing the projections avoids rebuilding keys at decode time.
+- **Model-specific:** the latent size and RoPE dimension are design choices; switching an existing multi-head model to MLA means retraining or converting it.
+
+## Check yourself
+
+<details>
+<summary>Why can't RoPE simply be applied to the keys rebuilt from the latent?</summary>
+
+It could, but then the key depends on position through a rotation applied after the up-projection, so the up-projection can no longer be folded into the query once for all positions: scores could not be computed directly against the cached latents. A separate small RoPE key avoids that.
+</details>
+
+<details>
+<summary>The latent has 512 dimensions and the RoPE key 64. How many grouped-query groups of head dimension 128 would cache the same amount?</summary>
+
+Each group caches a key and a value, 256 numbers, so 576 / 256 = 2.25 groups.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(6)
+d, n_h, d_h, d_c = 512, 8, 64, 32                    # small shapes for the demo
+
+W_dkv = rng.normal(0, d ** -0.5, (d_c, d))           # compress the token's hidden state to a latent
+W_uk = rng.normal(0, d_c ** -0.5, (n_h, d_h, d_c))   # rebuild each head's key from the latent
+W_uv = rng.normal(0, d_c ** -0.5, (n_h, d_h, d_c))   # ... and its value
+W_q = rng.normal(0, d ** -0.5, (n_h, d_h, d))
+
+hs = rng.normal(size=(100, d))                       # 100 earlier tokens
+cache = hs @ W_dkv.T                                 # only this is stored: 100 x d_c
+print(cache.shape)
+
+q = np.einsum('hkd,d->hk', W_q, rng.normal(size=d))  # one new query, per head
+# Naive: rebuild every key, then score.
+keys = np.einsum('hkc,tc->htk', W_uk, cache)
+scores_naive = np.einsum('hk,htk->ht', q, keys)
+# Absorbed: move W_uk onto the query side once, score against the latents directly.
+q_lat = np.einsum('hk,hkc->hc', q, W_uk)
+scores_absorbed = np.einsum('hc,tc->ht', q_lat, cache)
+print(np.allclose(scores_naive, scores_absorbed))
+
+# Cache per token per layer at DeepSeek-V2's shape: 128 heads of 128; latent 512 + RoPE key 64.
+mha, mla = 2 * 128 * 128, 512 + 64
+print(mha, mla, round(mha / mla, 1), round(1 - mla / mha, 3))
+# (100, 32)
+# True
+# 32768 576 56.9 0.982
+```
