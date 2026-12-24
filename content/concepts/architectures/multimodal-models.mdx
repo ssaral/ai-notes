@@ -1,9 +1,9 @@
 ---
 id: multimodal-models
 title: Multimodal language models
-summary: Language models that also take images (and sometimes audio) as input tokens.
+summary: Language models that also take images as input, through a vision encoder.
 region: architectures
-status: draft
+status: evolving
 requires: [clip, decoder-only-transformer]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import ImageTokens from '@/components/figures/ImageTokens.astro';
 
 ## Why it exists
 
-A language model reads token vectors. A vision encoder, such as CLIP's, turns an image into vectors too (<C id="clip" />, <C id="vision-transformer" />). **Multimodal language models** connect the two so that a model can answer questions about images, describe them, or reason over text and pictures together. LLaVA (Liu et al., 2023) used the simplest bridge: a pretrained CLIP vision encoder (ViT-L/14), a trainable projection matrix that turns its patch features into vectors the size of the language model's token embeddings, and the Vicuna language model, which then reads these visual tokens followed by the text. Flamingo (Alayrac et al., 2022) instead kept a frozen vision encoder and a frozen 70B language model and inserted new gated cross-attention layers between the language model's layers, to handle images and text interleaved, with few-shot learning in context.
+A language model reads token vectors. A vision encoder, such as CLIP's, turns an image into vectors too (<C id="clip" />, <C id="vision-transformer" />). **Multimodal language models** connect the two so that a model can answer questions about images, describe them, or reason over text and pictures together. LLaVA (Liu et al., 2023) used the simplest bridge: a pretrained CLIP vision encoder (ViT-L/14), a trainable projection matrix that turns its patch features into vectors the size of the language model's token embeddings, and the Vicuna language model, which reads these visual tokens among the text tokens (before or after the question, at random, in LLaVA's training data). Flamingo (Alayrac et al., 2022) instead kept a frozen vision encoder and a frozen 70B language model and inserted new gated cross-attention layers between the language model's layers, to handle images and text interleaved, with few-shot learning in context.
 
 ## Plain-words intuition
 
@@ -33,7 +33,7 @@ Where the analogy breaks: the visual tokens are not words of the vocabulary. The
 
 ## Picture
 
-<Figure kind="computed" caption="Tokens per image as resolution grows, when every 14-pixel patch becomes one token (a ViT-L/14 passed through a projection, as in LLaVA), beside a resampler that always emits 64 tokens (Flamingo).">
+<Figure kind="computed" caption="Tokens per image as resolution grows, when every 14-pixel patch becomes one token in the language model's context (a ViT-L/14 passed through a projection, as in LLaVA), beside Flamingo's resampler, which always emits 64 vectors that the language model reads through cross-attention instead of its context.">
   <ImageTokens />
 </Figure>
 
@@ -41,7 +41,7 @@ Where the analogy breaks: the visual tokens are not words of the vocabulary. The
 
 <Eq
   tex="\tb{Z_v} = \ta{g_{\text{vis}}}(\text{image}), \qquad H_v = Z_v\, \tc{W}, \qquad \text{LLM input} = \big[\, H_v;\ \text{embedded text} \,\big]"
-  read="run the image through the vision encoder, multiply its features by one learned matrix to get vectors the language model can read, and put them in front of the embedded text."
+  read="run the image through the vision encoder, multiply its features by one learned matrix to get vectors the language model can read, and place them among the embedded text (here, simplified, in front)."
   terms={[
     { tex: 'g_{\\text{vis}}', symbol: 'g_vis(·), Z_v, H_v', meaning: 'the vision encoder (CLIP ViT-L/14 in LLaVA), kept frozen' },
     { tex: 'Z_v', symbol: 'g_vis(·), Z_v, H_v', meaning: 'its features, one vector per patch; H_v are the same rows mapped to the language model\'s width' },
@@ -49,16 +49,16 @@ Where the analogy breaks: the visual tokens are not words of the vocabulary. The
   ]}
 />
 
-LLaVA trains in two stages: first only the projection, on 595K image-caption pairs with the encoder and the language model frozen, which amounts to training a visual tokenizer for the frozen model; then the projection and the language model together on instruction-following data generated with text-only GPT-4, with the encoder still frozen (Liu et al., 2023). Flamingo's Perceiver Resampler turns each image's features into a fixed 64 visual tokens, and each new cross-attention layer is gated by a tanh of a learned scalar that starts at 0, so at the start of training the model behaves exactly like the original language model (Alayrac et al., 2022).
+LLaVA trains in two stages: first only the projection, on 595K image-caption pairs with the encoder and the language model frozen, which amounts to training a visual tokenizer for the frozen model; then the projection and the language model together on instruction-following data generated with text-only GPT-4, with the encoder still frozen (Liu et al., 2023). Flamingo's Perceiver Resampler turns each image's features into a fixed 64 visual tokens, which never enter the language model's input sequence: they are the keys and values of the new cross-attention layers, and each new cross-attention layer is gated by a tanh of a learned scalar that starts at 0, so at the start of training the model behaves exactly like the original language model (Alayrac et al., 2022).
 
 **Worked example.** In the Minimal code a 224 × 224 image gives 256 patch features of width 1,024; a 1,024 × 4,096 projection, 4,194,304 weights, turns them into 256 tokens of width 4,096, followed by 20 text tokens. At 336 pixels an image costs 576 tokens, and a 4,096-token context holds 7 of them; at 672 pixels it costs 2,304.
 
 ## What it does in training
 
-- **Reuse, then connect.** Both halves are pretrained separately; the new parts (a projection, or a resampler and cross-attention layers) are small, and much of the work is aligning them.
+- **Reuse, then connect.** Both halves are pretrained separately and much of the work is aligning them. The new parts can be tiny, as LLaVA's single projection is, or substantial: Flamingo-80B adds about 10 billion parameters of cross-attention layers beside its frozen 70B language model (Alayrac et al., 2022).
 - **Much of the work is data.** LLaVA's second stage trains on multimodal instruction-following examples that a text-only model generated from descriptions of the images; on a synthetic multimodal instruction set it scored 85.1% relative to GPT-4 (Liu et al., 2023).
-- **Image tokens are expensive.** Passing every patch through costs hundreds of tokens per image, growing with resolution (figure); resamplers cap the cost at a fixed number.
-- **Starting as the original model.** Flamingo's zero-initialized gates let training begin from the language model's own behaviour and add visual information gradually, protecting what the frozen model already knows.
+- **Image tokens are expensive.** Passing every patch into the context costs hundreds of tokens per image, growing with resolution (figure); a resampler fixes the number of visual vectors, and Flamingo keeps them out of the context altogether.
+- **Starting as the original model.** Flamingo's zero-initialized gates let training begin from the language model's own behaviour and add visual information gradually, which the authors found improves stability and final performance; the language model's weights stay frozen.
 
 ## Check yourself
 
@@ -95,11 +95,11 @@ print(f"projection weights: {W.size:,}")
 for res in (224, 336, 672):
     n = (res // 14) ** 2
     print(f"{res} px, patch 14: {n:5d} tokens per image; a 4,096-token context holds {4096 // n} of them")
-print("a Perceiver Resampler instead: 64 tokens per image whatever the resolution (Flamingo)")
+print("Flamingo's Perceiver Resampler instead: 64 vectors per image, read through cross-attention, not placed in the context")
 # visual tokens: (256, 4096) | LLM input: (276, 4096)
 # projection weights: 4,194,304
 # 224 px, patch 14:   256 tokens per image; a 4,096-token context holds 16 of them
 # 336 px, patch 14:   576 tokens per image; a 4,096-token context holds 7 of them
 # 672 px, patch 14:  2304 tokens per image; a 4,096-token context holds 1 of them
-# a Perceiver Resampler instead: 64 tokens per image whatever the resolution (Flamingo)
+# Flamingo's Perceiver Resampler instead: 64 vectors per image, read through cross-attention, not placed in the context
 ```
