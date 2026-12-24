@@ -3,7 +3,7 @@ id: encoder-decoder-models
 title: Encoder-decoder models (T5)
 summary: Keep both halves of the original transformer and cast every task as text in, text out.
 region: architectures
-status: stub
+status: draft
 requires: [transformer-architecture]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,98 @@ alternative_to: [decoder-only-transformer, encoder-only-models]
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [raffel-2020-t5, vaswani-2017]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import SpanCorruption from '@/components/figures/SpanCorruption.astro';
+
+## Why it exists
+
+Translation, summarization and question answering turn one text into another. The original transformer handled this with two stacks: an encoder that reads the whole input with attention in both directions, and a decoder that writes the output one token at a time, attending to its own earlier tokens and, through cross-attention, to the encoder's output (Vaswani et al., 2017; <C id="transformer-architecture" />). T5 (Raffel et al., 2020) kept this shape and cast every task as text in, text out, with a short prefix naming the task, such as translate English to German, so one model, one loss and one training setup cover them all. In their comparison of architectures, the encoder-decoder trained with a denoising objective did best on all tasks, ahead of decoder-only and prefix language models.
+
+## Plain-words intuition
+
+An interpreter at a conference who listens to the speaker's whole sentence before speaking, then produces the translation word by word, glancing back at the notes from the sentence as needed.
+
+Where the analogy breaks: the interpreter's notes are a few words; the encoder's notes are a full vector for every input token, and the decoder can attend to any of them at every step, in every layer.
+
+## Picture
+
+<Figure kind="computed" caption="T5's span corruption. Top: a sentence with two spans dropped; in the input each span becomes one sentinel, and the target lists each sentinel followed by the words it replaced. Bottom: input and target lengths for a 512-token text, against a causal language model, which predicts every token.">
+  <SpanCorruption />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="P(y \mid x) = \prod_{t} \ta{P}\big(y_t \,\big|\, y_{<t},\ \tb{\operatorname{enc}(x)}\big)"
+  read="the output is written one token at a time; each token is predicted from the output so far and from the encoder's reading of the whole input."
+  terms={[
+    { tex: 'P', symbol: 'P(·)', meaning: 'the decoder\'s softmax over the vocabulary at output position t' },
+    { tex: '\\operatorname{enc}(x)', symbol: 'enc(·)', meaning: 'the encoder\'s output, one vector per input token, computed once and read by every decoder layer through cross-attention' },
+  ]}
+/>
+
+The input is encoded once, with no mask, so every input token sees every other; the decoder is causal over the output (<C id="causal-masking" />). For pretraining, T5 uses **span corruption**: drop about 15% of the tokens in spans (mean length 3), replace each span with a unique sentinel, and train the model to output the sentinels followed by the dropped tokens (Raffel et al., 2020). T5 scaled this to 11 billion parameters, trained on C4, a cleaned Common Crawl corpus of about 745 GB.
+
+**Worked example.** In the Minimal code, dropping three spans of a 16-word sentence gives the input "the quick ⟨X0⟩ jumps over the lazy dog ⟨X1⟩ the cat sleeps ⟨X2⟩ the warm mat" and the target "⟨X0⟩ brown fox ⟨X1⟩ while ⟨X2⟩ on". At T5's settings a 512-token text has 77 tokens dropped in 26 spans, leaving an input of 461 tokens and a target of 103.
+
+## What it does in training
+
+- **Reads the input fully, writes causally.** Input tokens attend in both directions, as in an encoder (<C id="encoder-only-models" />); the output is generated left to right, as in a decoder (<C id="decoder-only-transformer" />).
+- **Short targets make pretraining cheaper per text.** With span corruption, the decoder writes about a fifth as many tokens as a causal language model would for the same text (figure).
+- **One format for every task.** Classification becomes writing the label's word, such as positive; translation and summarization are already text to text (Raffel et al., 2020).
+- **Two stacks, and cross-attention between them.** The input's representation is fixed while decoding, so the encoder runs once per input; decoder-only models instead process prompt and output as one sequence in a single stack.
+
+## Check yourself
+
+<details>
+<summary>A 1,000-token text is span-corrupted at 15% with mean span length 3. Roughly how long are the input and the target?</summary>
+
+150 tokens are dropped in 150 / 3 = 50 spans. The input keeps 850 tokens plus 50 sentinels, 900; the target has 50 sentinels plus 150 tokens, 200.
+</details>
+
+<details>
+<summary>In an encoder-decoder, which attention layers use a causal mask?</summary>
+
+Only the decoder's self-attention. The encoder's self-attention is unmasked, and cross-attention lets every output position see every input position, since the whole input is known before decoding starts.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+words = "the quick brown fox jumps over the lazy dog while the cat sleeps on the warm mat".split()
+drop = [(2, 4), (9, 10), (13, 14)]                    # spans to corrupt: [start, end)
+
+inp, tgt, s = [], [], 0
+for i, (a, b) in enumerate(drop):
+    inp += words[s:a] + [f"<X{i}>"]                   # each span becomes one sentinel
+    tgt += [f"<X{i}>"] + words[a:b]                   # the target lists sentinel, then dropped words
+    s = b
+inp += words[s:]
+print("input :", " ".join(inp))
+print("target:", " ".join(tgt))
+
+# Lengths at T5's settings: 15% of tokens dropped, mean span length 3.
+n = 512
+noise = round(0.15 * n)
+spans = round(noise / 3)
+print(f"{n} tokens -> input {n - noise + spans}, target {noise + spans} "
+      f"({noise} dropped tokens in {spans} spans)")
+
+# Text-to-text: every task is a string in and a string out.
+for x, y in [("translate English to German: That is good.", "Das ist gut."),
+             ("sst2 sentence: a gorgeous, witty film", "positive")]:
+    print(f"{x!r} -> {y!r}")
+# input : the quick <X0> jumps over the lazy dog <X1> the cat sleeps <X2> the warm mat
+# target: <X0> brown fox <X1> while <X2> on
+# 512 tokens -> input 461, target 103 (77 dropped tokens in 26 spans)
+# 'translate English to German: That is good.' -> 'Das ist gut.'
+# 'sst2 sentence: a gorgeous, witty film' -> 'positive'
+```

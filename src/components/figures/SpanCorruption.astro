@@ -1,0 +1,40 @@
+---
+// T5's span corruption. Top: a 24-word example with two spans dropped
+// (positions chosen by a seeded generator); each span becomes one sentinel
+// in the input, and the target lists the sentinels and the dropped words.
+// Bottom: input and target lengths for a 512-token sequence under span
+// corruption (15% dropped, mean span 3), against a causal language model,
+// which predicts every token. src/lib/encoders.ts; computed at build time.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { spanLengths, spanMask } from '../../lib/encoders';
+
+const words = 'the model reads a sentence with a few gaps and must write back exactly the words that were cut out of it'.split(' ');
+const mask = spanMask(words.length, 4, 2, 5);
+const inp: string[] = [];
+const tgt: string[] = [];
+let s = -1;
+mask.forEach((m, i) => {
+  if (m && (i === 0 || !mask[i - 1])) {
+    s++;
+    inp.push(`⟨X${s}⟩`);
+    tgt.push(`⟨X${s}⟩`);
+  }
+  if (m) tgt.push(words[i]);
+  else inp.push(words[i]);
+});
+const L = spanLengths(512);
+const rows = [
+  { name: 'span corruption (T5)', bars: [{ v: L.input, color: RUN_COLORS[0], text: `input ${L.input}` }, { v: L.target, color: RUN_COLORS[1], text: `target ${L.target}` }] },
+  { name: 'causal language model', bars: [{ v: 512, color: RUN_COLORS[0], text: 'input 512' }, { v: 512, color: RUN_COLORS[1], text: 'target 512' }] },
+];
+---
+
+<div>
+  <p class="fig-panel-title">Input</p>
+  <p style="font-family: var(--font-mono, monospace); font-size: 0.85rem; margin: 0 0 0.5rem">{inp.join(' ')}</p>
+  <p class="fig-panel-title">Target</p>
+  <p style="font-family: var(--font-mono, monospace); font-size: 0.85rem; margin: 0 0 1rem">{tgt.join(' ')}</p>
+  <HBars rows={rows} max={600} left={170} width={600} rowH={26} label="tokens, for a 512-token text" ticks={[0, 128, 256, 384, 512]} ariaLabel="Input and target lengths under span corruption and causal language modeling" />
+  <p class="fig-note">Dropping {L.noise} of 512 tokens in {L.spans} spans leaves an input of {L.input} tokens and a target of {L.target}: the decoder writes only a fifth as many tokens as a causal language model does for the same text, which makes each training step cheaper, at the cost of fewer predictions per text.</p>
+</div>
