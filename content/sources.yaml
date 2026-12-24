@@ -869,7 +869,7 @@
   year: 2016
   venue: CVPR 2016
   url: https://arxiv.org/abs/1512.03385
-  note: Residual connections, F(x) + x, make much deeper networks trainable.
+  note: "Residual connections, F(x) + x - layers learn residual functions with reference to their inputs - make much deeper networks trainable, opening with the observation that deeper networks are more difficult to train. Nets up to 152 layers, 8 times deeper than VGG but with lower complexity; an ensemble reaches 3.57% error on the ImageNet test set and won first place in ILSVRC 2015 classification; CIFAR-10 analysed with 100 and 1,000 layers. Introduction - accuracy saturates and then degrades as depth grows, not from overfitting - adding layers to a suitably deep plain model raises the training error (Figure 1, 20 against 56 layers on CIFAR-10). Section 3.4 - batch norm right after each convolution and before the activation; projections (1 × 1 convolutions) on the shortcut where dimensions change."
 - id: ba-2016
   title: Layer Normalization
   authors: Jimmy Lei Ba, Jamie Ryan Kiros, Geoffrey E. Hinton
@@ -1877,7 +1877,7 @@
   year: 2015
   venue: ICML 2015
   url: https://arxiv.org/abs/1502.03167
-  note: "Normalizes each layer's inputs with the mean and variance of the mini-batch, then applies a learned scale and shift. Motivated as reducing internal covariate shift (layer input distributions changing as earlier layers train). Allows much higher learning rates and less care with initialization, acts as a regularizer (in some cases removing the need for dropout), and matches a state-of-the-art image classifier with 14 times fewer training steps."
+  note: "Normalizes each layer's inputs with the mean and variance of the mini-batch, then applies a learned scale and shift. Motivated as reducing internal covariate shift (layer input distributions changing as earlier layers train). Allows much higher learning rates and less care with initialization, acts as a regularizer (in some cases removing the need for dropout), and matches a state-of-the-art image classifier with 14 times fewer training steps. Section 3 - setting the scale to the batch standard deviation and the shift to the mean would recover the original activations, if that were optimal; the transform goes immediately before the nonlinearity, on Wu + b, whose bias can be dropped because the shift takes over its role; ε is added to the mini-batch variance for numerical stability. Section 3.1 - at inference the network uses population statistics (estimated with moving averages) instead of mini-batch ones, so the output depends only on the input."
 - id: santurkar-2018
   title: How Does Batch Normalization Help Optimization?
   authors: Shibani Santurkar, Dimitris Tsipras, Andrew Ilyas, Aleksander Madry
@@ -1941,3 +1941,10 @@
   venue: PyTorch 2.16 documentation
   url: https://docs.pytorch.org/docs/2.16/generated/torch.nn.Module.html
   note: "Module.eval() sets evaluation mode, equivalent to train(False); it has an effect only on certain modules, such as Dropout and BatchNorm."
+- id: pytorch-batchnorm-docs
+  title: torch.nn.BatchNorm2d
+  authors: PyTorch contributors
+  year: 2026
+  venue: PyTorch 2.16 documentation
+  url: https://docs.pytorch.org/docs/2.16/generated/torch.nn.BatchNorm2d.html
+  note: "Mean and standard deviation are computed per channel over (N, H, W) slices of the mini-batch; running estimates are kept with a default momentum of 0.1 (the weight on the new value, unlike an optimizer's momentum) and used for normalization during evaluation; training uses the biased variance estimate in the forward pass and the unbiased one for the running average."
