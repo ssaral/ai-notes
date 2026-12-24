@@ -3,7 +3,7 @@ id: fine-grained-shared-experts
 title: Fine-grained and shared experts
 summary: Many small experts plus a few always-on shared ones, as in DeepSeekMoE.
 region: architectures
-status: stub
+status: draft
 requires: [mixture-of-experts, load-balancing-loss]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,91 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [dai-2024-deepseekmoe, deepseek-2024-v3, lepikhin-2020-gshard]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import ExpertCombos from '@/components/figures/ExpertCombos.astro';
+
+## Why it exists
+
+With a few large experts, each token's two or so experts must cover everything it needs, so every expert ends up learning a mix of unrelated things, and several experts relearn the same common knowledge. DeepSeekMoE (Dai et al., 2024) made two changes. **Fine-grained segmentation** splits each expert into $m_{\text{fg}}$ smaller ones and activates $m_{\text{fg}}$ times as many, keeping parameters and compute fixed but allowing far more combinations. **Shared expert isolation** sets aside a few experts that every token always uses, to hold common knowledge, so the routed experts need not duplicate it. Their 2B model matched GShard at 2.9B, which has 1.5 times the expert parameters and compute; their 16B model matched LLaMA2 7B with about 40% of the computation.
+
+## Plain-words intuition
+
+A clinic that replaces its eight general doctors with thirty-two narrow specialists and sends each patient to four of them instead of one. The visit takes the same total doctor-time, but the team assembled for each patient fits them much more closely. A general practitioner whom every patient sees first handles the routine checks, so the specialists do not each have to.
+
+Where the analogy breaks: nobody assigns the specialties. Each expert's role emerges from training, and finer experts only help if the router learns to combine them well.
+
+## Picture
+
+<Figure kind="computed" caption="How many different sets of active experts a token can be given, on a log scale. The first four rows keep total expert parameters and compute per token fixed: 16 experts with 2 active, then each split into 2, 4 and 8 smaller experts with 2, 4 and 8 times as many active. The last row is DeepSeek-V3's 256 routed experts with 8 active.">
+  <ExpertCombos />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="y = x + \sum_{i=1}^{\ta{n_{\text{sh}}}} E^{\text{sh}}_i(x) + \sum_{e \,\in\, \mathrm{TopK}} \tb{g_e(x)}\, \tb{E_e(x)}"
+  read="every token passes through all the shared experts, plus its own top-scoring routed experts weighted by the router; the results are added to the residual stream."
+  terms={[
+    { tex: 'n_{\\text{sh}}', symbol: 'n_sh, m_fg', meaning: 'the number of shared experts, always active (1 in DeepSeek-V3); m_fg is the factor by which each expert was split' },
+    { tex: 'g_e(x), E_e(x)', symbol: 'g_e(x), E_e(·)', meaning: 'the router\'s weight for routed expert e and that expert, a small feed-forward block' },
+  ]}
+/>
+
+Splitting changes nothing about the parameter count: one expert with hidden width 4,096 holds the same weights as four with width 1,024. What changes is choice. Sixteen experts with 2 active allow 120 different pairs; splitting each into 4 and activating 8 allows 4,426,165,368 teams for the same compute. DeepSeek-V3 has, in each MoE layer, 1 shared expert and 256 routed experts with hidden width 2,048, and sends each token to 8 of the routed ones (DeepSeek-AI, 2024).
+
+**Worked example.** The Minimal code counts the combinations as the split factor goes from 1 to 8 (120; 35,960; 4,426,165,368; about 9.3 × 10¹⁹) and checks that one 1,024 × 4,096 expert and four 1,024 × 1,024 pieces hold the same 8,388,608 weights.
+
+## What it does in training
+
+- **More specialized experts.** With more and smaller experts, each can focus on a narrower kind of token; Dai et al. (2024) report higher specialization and better quality for the same compute.
+- **Less duplication.** The shared experts take what every token needs, so the routed experts spend their capacity on what differs.
+- **More routing work and communication.** More active experts per token means more tokens to send between devices; DeepSeek-V3 limits each token to experts on at most 4 nodes to keep this in check (<C id="expert-parallelism" />).
+- **Balancing still needed.** Many small experts can still collapse; DeepSeek-V3 pairs this design with bias-based balancing (<C id="aux-loss-free-balancing" />).
+
+## Check yourself
+
+<details>
+<summary>Eight experts with 2 active are each split in two, and 4 are activated. Are the total parameters and the compute per token the same? How many combinations now?</summary>
+
+Yes: each half-expert has half the weights, there are twice as many, and twice as many run. Combinations go from 8 × 7 / 2 = 28 to 16 choose 4 = 16 × 15 × 14 × 13 / 24 = 1,820.
+</details>
+
+<details>
+<summary>What does a shared expert give that a routed expert chosen by almost every token does not?</summary>
+
+It is guaranteed: no routing slot is spent on it, its weight in the mix is not a router decision, and it never competes with the specialists for a place in the top k.
+</details>
+
+## Minimal code
+
+```python
+from math import comb
+
+# Same total expert parameters and same active compute: split each of
+# 16 experts into m_fg smaller ones and activate m_fg times as many.
+n_exp, k_act = 16, 2
+for m_fg in (1, 2, 4, 8):
+    n, k = m_fg * n_exp, m_fg * k_act
+    print(f"m_fg = {m_fg}: {n:3d} experts, {k:2d} active, {comb(n, k):,} possible combinations")
+
+# DeepSeek-V3's routed experts: 256, with 8 active per token.
+print(f"256 choose 8 = {comb(256, 8):.3e}")
+
+# Parameters: one expert of width d_ff vs m_fg experts of width d_ff / m_fg.
+d, d_ff, m_fg = 1024, 4096, 4
+one = 2 * d * d_ff                      # two matrices per (non-gated) expert
+pieces = m_fg * 2 * d * (d_ff // m_fg)
+print(f"one expert: {one:,} weights; {m_fg} fine-grained pieces: {pieces:,} weights")
+# m_fg = 1:  16 experts,  2 active, 120 possible combinations
+# m_fg = 2:  32 experts,  4 active, 35,960 possible combinations
+# m_fg = 4:  64 experts,  8 active, 4,426,165,368 possible combinations
+# m_fg = 8: 128 experts, 16 active, 93,343,021,201,262,177,400 possible combinations
+# 256 choose 8 = 4.097e+14
+# one expert: 8,388,608 weights; 4 fine-grained pieces: 8,388,608 weights
+```

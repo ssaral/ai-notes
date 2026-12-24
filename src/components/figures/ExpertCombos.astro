@@ -1,0 +1,28 @@
+---
+// Fine-grained experts: splitting each of 16 experts into m_fg pieces and
+// activating m_fg times as many keeps total and active parameters fixed but
+// multiplies the number of expert combinations a token can use. Exact
+// binomial coefficients, on a log scale, with DeepSeek-V3's 256 routed
+// experts and 8 active for comparison. src/lib/experts.ts logChoose.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { logChoose } from '../../lib/experts';
+
+const fmtBig = (lg: number) => {
+  const v = Math.exp(lg);
+  if (v < 1e6) return Math.round(v).toLocaleString('en-US');
+  const e = Math.floor(lg / Math.LN10);
+  return `${(v / 10 ** e).toFixed(1)} × 10^${e}`;
+};
+const rows = [1, 2, 4, 8].map((m) => {
+  const lg = logChoose(16 * m, 2 * m);
+  return { name: `${16 * m} choose ${2 * m}`, bars: [{ v: Math.exp(lg), color: RUN_COLORS[0], text: fmtBig(lg) }] };
+});
+const ds = logChoose(256, 8);
+rows.push({ name: 'DeepSeek-V3: 256 choose 8', bars: [{ v: Math.exp(ds), color: RUN_COLORS[1], text: fmtBig(ds) }] });
+---
+
+<div>
+  <HBars rows={rows} max={1e21} log={[1, 1e21]} ticks={[1, 1e5, 1e10, 1e15, 1e20]} tickText={(v: number) => (v === 1 ? '1' : `10^${Math.round(Math.log10(v))}`)} left={180} width={600} label="possible sets of active experts (log scale)" ariaLabel="Number of expert combinations for coarse and fine-grained experts" />
+  <p class="fig-note">The first four rows have the same total expert parameters and the same compute per token: 16 experts with 2 active, then each expert split in 2, 4 and 8. Each split multiplies the number of distinct expert teams a token can be given.</p>
+</div>
