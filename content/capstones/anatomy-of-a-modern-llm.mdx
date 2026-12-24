@@ -1,0 +1,101 @@
+---
+id: anatomy-of-a-modern-llm
+title: Anatomy of a modern LLM
+summary: The 2017 transformer and a model of today side by side, every architectural change between them, and the problem each change solved.
+status: draft
+last_reviewed: 2026-12-24
+sources: [vaswani-2017, devlin-2019-bert, xiong-2020, radford-2018-gpt1, radford-2019, touvron-2023-llama, touvron-2023-llama2, dubey-2024-llama3, deepseek-2024-v2, deepseek-2024-v3, su-2021-roformer, zhang-2019-rmsnorm, shazeer-2020-glu, shazeer-2019-mqa, ainslie-2023-gqa, jiang-2023-mistral, gemma-2024-gemma2, olmo-2024, dehghani-2023-vit22b, chowdhery-2022, shazeer-2017-moe, fedus-2021-switch, dai-2024-deepseekmoe, press-wolf-2017-tied, gloeckle-2024-mtp, lieber-2024-jamba, dao-2022-flashattention]
+---
+
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import ArchitectureChoices from '@/components/figures/ArchitectureChoices.astro';
+import MlaCache from '@/components/figures/MlaCache.astro';
+import ParamShares from '@/components/figures/ParamShares.astro';
+
+Open the code of a large language model released this year and you will recognize the transformer of 2017 (<C id="transformer-architecture" />; Vaswani et al., 2017): token embeddings, a stack of identical blocks, attention, a feed-forward network, residual connections, a softmax over the vocabulary. Almost every one of those parts has been changed, though, each time to fix a specific problem: training that diverged, memory that ran out, contexts that were too short, compute that was too expensive. This page goes through a modern model part by part and, for each part, says what it replaced and why. Every concept the story uses is linked; the map beside the text lights each one up as you reach it.
+
+<Figure kind="data" caption="The main architectural choices of the 2017 transformer and four later language models, as their papers report them (Vaswani et al., 2017; Radford et al., 2018 and 2019; Touvron et al., 2023a and 2023b; Dubey et al., 2024; DeepSeek-AI, 2024b). GPT-2's learned positions and GELU come from GPT-1, whose details it follows. A dash means the paper does not say.">
+  <ArchitectureChoices />
+</Figure>
+
+## One stack instead of two
+
+The 2017 transformer was built for translation: an encoder read the source sentence and a decoder wrote the translation, attending to the encoder's output (<C id="encoder-decoder-models" />). BERT kept only the encoder and trained it to fill in masked words, which made it a strong reader but not a writer (<C id="encoder-only-models" />, <C id="masked-language-modeling" />; Devlin et al., 2019). GPT-1 kept only the decoder and trained it to predict the next token of ordinary text (Radford et al., 2018), and its successors scaled that design up (<C id="decoder-only-transformer" />, <C id="language-modeling" />). Next-token prediction turns any text into training data, and generation, which most uses of a chat model need, is exactly what the decoder does. Every model in the table after 2017 is decoder-only. The one change that makes a decoder a decoder is the causal mask: each position may attend only to earlier ones (<C id="causal-masking" />).
+
+## The tokenizer: bytes and a bigger vocabulary
+
+Early models split text into words or into subwords learned over characters. GPT-2 applied BPE to bytes instead (<C id="byte-level-bpe" />; Radford et al., 2019): the base vocabulary is the 256 possible bytes, so no input is ever unknown. Vocabularies have grown since, from about 50,000 entries for GPT-2 and 32,000 for Llama to 128,000 for Llama 3 and DeepSeek-V3 (<C id="vocabulary-size" />). A larger vocabulary means fewer tokens for the same text, especially in languages and code that a small vocabulary splits finely, at the price of a bigger embedding table and output layer. Models that skip the tokenizer and read bytes directly are an active research direction (<C id="tokenizer-free-models" />).
+
+## Positions: from added vectors to rotations
+
+Attention ignores order, so the model needs to be told where each token is (<C id="positional-information" />). The 2017 transformer added a fixed pattern of sines and cosines to each embedding (<C id="sinusoidal-positional-encoding" />); GPT-1 and GPT-2 learned a vector for each position instead, which caps the context at the number of positions trained, 1,024 for GPT-2 (<C id="learned-positional-embeddings" />). Both put the position into the token's vector once, at the bottom of the stack.
+
+Rotary embeddings (<C id="rope" />; Su et al., 2021) do it inside every attention layer, rotating queries and keys by angles proportional to their positions so that their dot product depends only on the distance between them (<C id="relative-position" />). Llama adopted RoPE, and so did every later model in the table. A related idea, ALiBi, skips the rotation and subtracts a penalty proportional to distance from each attention score (<C id="alibi" />). Stretching RoPE's rotations lets a model trained on short sequences be extended to long ones with a little more training (<C id="context-extension" />); Llama 3 raised RoPE's base to 500,000 and went from 8K to 128K tokens in a late stage of pretraining (<C id="long-context" />; Dubey et al., 2024).
+
+## Normalization: moved, simplified, multiplied
+
+The 2017 transformer normalized the output of each sub-layer after adding it to the residual, post-norm (<C id="layer-normalization" />). Deep post-norm stacks are hard to train without a careful learning-rate warmup (Xiong et al., 2020). GPT-2 moved the normalization to the input of each sub-layer and added one at the end (Radford et al., 2019), so the residual path from the bottom of the network to the top passes through no normalization at all and gradients reach the early layers intact (<C id="pre-norm-post-norm" />, <C id="residual-connections" />, <C id="residual-stream" />). Llama then replaced LayerNorm with RMSNorm, which only rescales and skips subtracting the mean; its authors found comparable quality at lower running time (<C id="rmsnorm" />; Zhang and Sennrich, 2019; Touvron et al., 2023a).
+
+At larger scales a new failure appeared: attention logits growing until attention became one-hot and training diverged. Normalizing queries and keys before their dot product fixed it while a vision transformer was being scaled to 22B parameters (Dehghani et al., 2023), and OLMo 2 uses it for the same reason (<C id="qk-norm" />; OLMo Team, 2024). Output logits can drift too; PaLM added a small z-loss that keeps the softmax normalizer near one (<C id="z-loss" />; Chowdhery et al., 2022), and Gemma 2 caps both attention and output logits with a tanh (Gemma Team, 2024).
+
+## The feed-forward block: gates
+
+The original feed-forward block was two matrices with a ReLU between them, four times wider than the model (<C id="feed-forward-block" />, <C id="activation-functions" />). GPT-1 switched to GELU, a smooth version of ReLU (<C id="gelu-silu" />; Radford et al., 2018). Llama, following PaLM, uses SwiGLU (<C id="swiglu" />; Shazeer, 2020): one projection, passed through SiLU, multiplies a second projection element by element, so the block learns how much of each feature to let through. SwiGLU needs three matrices instead of two, so the hidden width is cut to two-thirds of four times the model width to keep the parameter count the same (Touvron et al., 2023a). In Shazeer's comparison, at matched parameters and compute, the gated variants reached lower held-out loss than ReLU or GELU.
+
+## Attention: shrinking the cache
+
+At inference, a model keeps the keys and values of every earlier token, and for a long conversation that cache can outgrow the weights (<C id="kv-cache" />). The 2017 design has a key and a value for every head (<C id="multi-head-attention" />). Multi-query attention shares one key and value across all heads (<C id="multi-query-attention" />; Shazeer, 2019), which shrinks the cache by the number of heads and makes decoding much faster, at some loss of quality. Grouped-query attention is the compromise: groups of query heads share a key and value, giving quality close to multi-head attention at speed close to multi-query (<C id="grouped-query-attention" />; Ainslie et al., 2023). Llama 3 uses 8 key-value heads at every size, from 32 query heads in the 8B to 128 in the 405B (Dubey et al., 2024).
+
+DeepSeek went further with multi-head latent attention (<C id="multi-head-latent-attention" />; DeepSeek-AI, 2024a): it caches one compressed vector per token, of 512 numbers, plus a small key that carries the rotary position, and rebuilds every head's key and value from it. The cache is about the size of grouped-query attention with a few groups, with quality the paper reports as better than full multi-head attention.
+
+<Figure kind="computed" caption="Numbers cached per token per layer for DeepSeek-V2's attention shape (128 heads of width 128) under four designs: full multi-head attention, grouped-query attention with 8 groups, multi-query attention, and multi-head latent attention.">
+  <MlaCache />
+</Figure>
+
+Other models limit how far back attention reaches. Mistral 7B attends only to the last 4,096 tokens in every layer, and information still travels further by passing up through the layers (<C id="sliding-window-attention" />; Jiang et al., 2023); Gemma 2 alternates such local layers with full ones (Gemma Team, 2024). Replacing attention altogether with a recurrence whose state has a fixed size, as linear attention and state-space models do, removes the growing cache (<C id="linear-attention" />, <C id="state-space-models" />); hybrids such as Jamba keep a few attention layers among many state-space layers to recover what pure recurrences miss (<C id="hybrid-architectures" />; Lieber et al., 2024). Separately from the design, FlashAttention changed how attention is computed, in tiles held in fast on-chip memory, so the full score matrix never has to be stored (<C id="flash-attention" />; Dao et al., 2022).
+
+## Experts: more parameters, the same compute
+
+A dense model runs every parameter for every token. A mixture-of-experts model replaces most feed-forward blocks with many expert blocks and a small router that sends each token to a few of them (<C id="mixture-of-experts" />, <C id="moe-routing" />; Shazeer et al., 2017; Fedus et al., 2021). Parameters, and with them knowledge, grow with the number of experts, while compute per token grows only with the number chosen. DeepSeek-V3 has 671B parameters but uses 37B for each token: every MoE layer has one shared expert that every token uses and 256 small routed experts, of which each token picks 8 (<C id="fine-grained-shared-experts" />; Dai et al., 2024; DeepSeek-AI, 2024b).
+
+Routing brings its own problems. If the router favours a few experts, the rest go untrained and the devices holding the favourites become the bottleneck; an auxiliary loss that rewards even use was the standard fix (<C id="load-balancing-loss" />), along with a cap on how many tokens one expert takes (<C id="expert-capacity" />). DeepSeek-V3 replaced most of that loss with a bias on each expert's routing score, nudged after every step, so balance no longer competes with the main objective (<C id="aux-loss-free-balancing" />). The experts are spread across many GPUs, and tokens travel to them and back (<C id="expert-parallelism" />).
+
+## The two ends of the stack
+
+The 2017 transformer shared one matrix between the input embeddings and the output layer (<C id="weight-tying" />; Press and Wolf, 2017; Vaswani et al., 2017). Sharing saves a vocabulary-by-width matrix, which matters for small models: Gemma 2 ties its embeddings at every size (Gemma Team, 2024). Llama 3 keeps them separate: counting the two matrices separately is what reproduces its published sizes. At the output, the final layer still produces one score per vocabulary entry (<C id="output-logits" />), but DeepSeek-V3 also trains a small extra module to predict the token after next, which adds training signal and can be used to draft tokens for speculative decoding (<C id="multi-token-prediction" />; Gloeckle et al., 2024; DeepSeek-AI, 2024b).
+
+## Where the parameters are
+
+Put the pieces together and most of a dense model is feed-forward blocks. In Llama 3 they hold about 70% of the 8B model's parameters and 81% of the 405B's; attention holds about a sixth, kept small by sharing keys and values across 8 heads; the embedding matrices, fixed by the vocabulary and the width, shrink as a share as the model grows, from 13% to 1%. In a mixture-of-experts model the feed-forward share of the total is larger still, but only a fraction of it runs for each token.
+
+<Figure kind="computed" caption="Where the parameters of the three Llama 3 models live, computed from their published shapes (Dubey et al., 2024, Table 3), with the input and output embeddings counted separately. RMSNorm weights are too few to see.">
+  <ParamShares />
+</Figure>
+
+## What has not changed
+
+For all of this, a model from 2017 and one from today compute the same kind of thing. Each layer adds a little to a residual stream; attention compares queries with keys through a scaled dot product and averages values (<C id="scaled-dot-product-attention" />, <C id="query-key-value" />); a softmax turns the final scores into a distribution over the next token (<C id="softmax" />); and the whole thing is trained to make that distribution put high probability on the token that actually came next (<C id="cross-entropy-loss" />, <C id="next-token-pretraining" />). The changes made it trainable at a scale its designers did not plan for, cheaper to run, and able to read much longer inputs; the core idea is the same.
+
+```python
+configs = {   # layers, width, feed-forward width, heads, key-value heads (Dubey et al., 2024, Table 3)
+    "8B": (32, 4096, 14336, 32, 8),
+    "70B": (80, 8192, 28672, 64, 8),
+    "405B": (126, 16384, 53248, 128, 8),
+}
+vocab = 128_000
+for name, (L, d, ffn, heads, kv) in configs.items():
+    hd = d // heads
+    attn = L * (2 * d * d + 2 * d * kv * hd)      # query and output projections; shared keys and values
+    ff = L * 3 * d * ffn                          # SwiGLU's three matrices
+    emb = 2 * vocab * d                           # input embeddings and output layer, untied
+    total = attn + ff + emb + L * 2 * d + d       # plus RMSNorm weights
+    print(f"Llama 3 {name}: {total / 1e9:6.1f}B; feed-forward {ff / total:.0%}, attention {attn / total:.0%}, embeddings {emb / total:.0%}")
+
+d_model = 4096                                     # SwiGLU keeps the parameter count of a 4x ReLU block
+print(f"ReLU block: {2 * d_model * 4 * d_model / 1e6:.0f}M; SwiGLU at 2/3 of 4x: {3 * d_model * (2 * 4 * d_model // 3) / 1e6:.0f}M")
+# Llama 3 8B:    8.0B; feed-forward 70%, attention 17%, embeddings 13%
+# Llama 3 70B:   70.5B; feed-forward 80%, attention 17%, embeddings 3%
+# Llama 3 405B:  405.8B; feed-forward 81%, attention 18%, embeddings 1%
+# ReLU block: 134M; SwiGLU at 2/3 of 4x: 134M
+```
