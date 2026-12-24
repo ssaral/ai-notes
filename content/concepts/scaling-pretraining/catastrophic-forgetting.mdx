@@ -3,7 +3,7 @@ id: catastrophic-forgetting
 title: Catastrophic forgetting
 summary: Training on new data erases skills learned from the old data.
 region: scaling-pretraining
-status: draft
+status: evolving
 requires: [training-loop, generalization]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import ForgettingCurves from '@/components/figures/ForgettingCurves.astro';
 
 ## Why it exists
 
-A network keeps everything it knows in one shared set of weights. Train it on new data and gradient descent changes those weights to fit the new data, with nothing in the loss that says "and keep doing the old thing". Skills that the new data does not exercise drift away, often fast. This is **catastrophic forgetting**, and it shapes every stage after pretraining: fine-tuning a base model on a narrow task, continuing pretraining on a new domain or language (<C id="continued-pretraining" />), or adding one capability after another.
+A network keeps everything it knows in one shared set of weights. Train it on new data and gradient descent changes those weights to fit the new data, with nothing in the loss that says "and keep doing the old thing". Skills that depend on weights the new data also uses drift away, often fast, even when the new data never exercises those skills. This is **catastrophic forgetting**, and it shapes every stage after pretraining: fine-tuning a base model on a narrow task, continuing pretraining on a new domain or language (<C id="continued-pretraining" />), or adding one capability after another.
 
 ## Plain-words intuition
 
@@ -33,7 +33,7 @@ Where the analogy breaks: a large network has a great deal of room that a given 
 
 ## Picture
 
-<Figure kind="computed" caption="A linear model trained on task A, then trained on task B, which wants different weights on ten features the two tasks share. Solid lines: plain training. Dashed: with a penalty that holds the weights task A depends on close to their old values (elastic weight consolidation).">
+<Figure kind="computed" caption="A linear model that starts at task A's exact solution, then is trained on task B, which wants different weights on ten features the two tasks share. Solid lines: plain training. Dashed: with a penalty that holds the weights task A depends on close to their old values (elastic weight consolidation).">
   <ForgettingCurves />
 </Figure>
 
@@ -42,25 +42,25 @@ Where the analogy breaks: a large network has a great deal of room that a given 
 Forgetting itself has no equation: it is what happens when you minimize only the new loss. The best-known fix shows what is missing. **Elastic weight consolidation** (EWC; Kirkpatrick et al., 2017) adds a spring to each weight, pulling it back to its old value with a strength set by how much the old task cared about it:
 
 <Eq
-  tex="\ta{L(\theta)} = L_B(\theta) + \sum_i \frac{\tb{\lambda_{\text{ewc}}}}{2}\, \tc{F_i}\, (\theta_i - \td{\theta^{*}_{A,i}})^2"
-  read="the loss on the new task, plus a spring on every weight that pulls it toward its value after the old task, stiffer where the old task was more sensitive."
+  tex="\ta{L(\theta)} = L_{\text{new}}(\theta) + \sum_i \frac{\tb{\lambda_{\text{ewc}}}}{2}\, \tc{F_i}\, (\theta_i - \td{\theta^{*}_{A,i}})^2"
+  read="the loss on the new task, L_new, plus a spring on every weight that pulls it toward its value after the old task, stiffer where the old task was more sensitive."
   terms={[
     { tex: 'L(\\theta)', symbol: 'L', meaning: 'the loss minimized while training on the new task B' },
     { tex: '\\lambda_{\\text{ewc}}', symbol: 'λ_ewc', meaning: 'how much keeping the old task matters relative to learning the new one' },
-    { tex: 'F_i', symbol: 'F_i', meaning: 'the Fisher information of weight i: roughly, how much the old task loss changes when that weight moves' },
+    { tex: 'F_i', symbol: 'F_i', meaning: 'the Fisher information of weight i: roughly, how sharply the old task\'s loss rises when that weight moves away from its old value' },
     { tex: '\\theta^{*}_{A,i}', symbol: 'θ*_A', meaning: 'the value of weight i after training on the old task A' },
   ]}
 />
 
-Weights the old task barely used (small $F_i$) stay free to change; weights it relied on are held near their old values. In the toy, every feature task A uses has the same Fisher information, so EWC there is just a pull back toward A's weights on those features.
+Weights the old task barely used (small $F_i$) stay free to change; weights it relied on are held near their old values. In the toy, every feature task A uses has the same Fisher information, so the code sets $F_i = 1$ for them and EWC is just a pull back toward A's weights; the code's penalty strength s corresponds to $\lambda_{\text{ewc}} = 2s$ in the equation.
 
-**Worked example.** In the Minimal code, a model that has learned task A starts task B with a loss of 0.09 on A and 7.21 on B. After 400 steps on B alone, the loss on A has risen to 4.51 and the loss on B fallen to 0.09. With an EWC strength of 1 they end at 1.30 and 1.12; with 5, at 0.22 and 3.18. The penalty trades one task against the other; it cannot give both, because in this linear model the tasks want different values of the same ten weights.
+**Worked example.** In the Minimal code, a model that has learned task A starts task B with a loss of 0.09 on A and 7.21 on B. After 400 steps on B alone, the loss on A has risen to 4.51 and the loss on B fallen to 0.09. With a penalty strength of 1 in the code (λ_ewc = 2) they end at 1.30 and 1.12; with 5 (λ_ewc = 10), at 0.22 and 3.18. The penalty trades one task against the other; it cannot give both, because in this linear model the tasks want different values of the same ten weights.
 
 ## What it does in training
 
-- **Fine-tuning forgets.** Training a base model on narrow data can lower its scores on everything else; that is part of why <C id="supervised-fine-tuning" /> data is kept broad and runs are short.
+- **Fine-tuning forgets.** Training a base model on narrow data can lower its scores on everything else; that is one reason to keep <C id="supervised-fine-tuning" /> data broad and runs short.
 - **Less change, less forgetting.** Limiting how far the weights move reduces forgetting. Biderman et al. (2024) found that <C id="lora" /> learns less of a new domain (code, math) than full fine-tuning but keeps more of the base model's other abilities, and mitigates forgetting more than weight decay or dropout.
-- **The common fix for large models is replay.** Mixing some old data into new training (<C id="data-replay" />) is simpler than per-weight penalties, and Ibrahim et al. (2024) used it, with a re-warmed learning rate, to continue pretraining without losing the original data's performance.
+- **A simple, effective fix for large models is replay.** Mixing some old data into new training (<C id="data-replay" />) is simpler than per-weight penalties, and Ibrahim et al. (2024) used it, with a re-warmed learning rate, to continue pretraining while nearly matching, on average over old and new data, a model retrained on both together; some forgetting of the original data remained.
 - **Measure it.** Forgetting is invisible in the new task's loss, so runs that continue training track held-out scores on the old data or benchmarks alongside it.
 
 ## Check yourself
