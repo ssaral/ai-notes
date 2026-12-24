@@ -1,0 +1,28 @@
+---
+// Self-supervised labels: one unlabelled sentence turned into training
+// pairs two ways, next-word prediction (each prefix predicts the next word)
+// and masked prediction (hidden words are predicted from both sides).
+// Words stand in for tokens.
+const words = ['the', 'cat', 'sat', 'on', 'the', 'mat'];
+const next = words.slice(1).map((w, i) => ({ ctx: words.slice(0, i + 1).join(' '), target: w }));
+const masked = [1, 4];
+const maskedText = words.map((w, i) => (masked.includes(i) ? '[MASK]' : w)).join(' ');
+const rowH = 20;
+---
+
+<div class="chart-fig">
+  <svg viewBox={`0 0 640 ${70 + next.length * rowH}`} width="100%" role="img" aria-label={`The sentence ${words.join(' ')} gives ${next.length} next-word pairs and one masked-word example.`}>
+    <text x="20" y="22" class="fig-label">Next-word prediction: {next.length} examples from one sentence</text>
+    {next.map((p, i) => (
+      <g>
+        <text x="30" y={46 + i * rowH} class="fig-tick">{p.ctx}</text>
+        <text x="190" y={46 + i * rowH} class="fig-tick">→ {p.target}</text>
+      </g>
+    ))}
+    <text x="340" y="22" class="fig-label">Masked prediction</text>
+    <text x="350" y="46" class="fig-tick">{maskedText}</text>
+    <text x="350" y={46 + rowH} class="fig-tick">→ {masked.map((i) => words[i]).join(', ')}</text>
+    <text x="350" y={46 + 3 * rowH} class="fig-tick">no one labelled anything:</text>
+    <text x="350" y={46 + 4 * rowH} class="fig-tick">the targets are the text itself</text>
+  </svg>
+</div>
