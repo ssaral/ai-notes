@@ -3,7 +3,7 @@ id: best-of-n-sampling
 title: Best-of-n and rejection sampling
 summary: Sample several responses, keep the one the reward model likes best, and optionally train on it.
 region: post-training
-status: stub
+status: draft
 requires: [reward-model, sampling-temperature]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,94 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [nakano-2021-webgpt, gao-2022-overopt, touvron-2023-llama2, stiennon-2020]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import BestOfNCurve from '@/components/figures/BestOfNCurve.astro';
+
+## Why it exists
+
+A reward model can score responses, but turning those scores into a better model by reinforcement learning is complex (<C id="reward-model" />, <C id="rlhf" />). The simplest way to use it needs no training at all: sample several responses to the same prompt, score each, and keep the best. That is **best-of-n**, also called rejection sampling. WebGPT's best model used it, sampling from a fine-tuned GPT-3 and keeping the answer a reward model preferred; its answers were preferred 56% of the time over human demonstrators' (Nakano et al., 2021). The chosen responses can also become training data: Llama 2's rejection-sampling fine-tuning sampled several outputs per prompt, kept the highest-scoring one as a new target, and fine-tuned on it, before PPO was added on top (Touvron et al., 2023).
+
+## Plain-words intuition
+
+Taking several photos of the same scene and keeping the sharpest. The camera has not improved, but the photo you keep is better than a typical shot, and the more shots you take, the better the best one tends to be.
+
+Where the analogy breaks: "sharpest" is judged by a reward model, not by you. The more samples you choose among, the more likely the winner is one that exploits the reward model's blind spots rather than one that is truly better (<C id="reward-hacking" />).
+
+## Picture
+
+<Figure kind="computed" caption="Best-of-n with rewards standardized to a normal distribution. Left: the expected reward of the best of n samples. Right: how far, in KL divergence, the selected outputs drift from what the base policy produces.">
+  <BestOfNCurve />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="y^\star = \arg\max_{y_1, \ldots, y_{\ta{n}} \sim \tb{\pi_{\text{ref}}}(\cdot \mid x)} \tc{r}(x, y_i), \qquad \td{D_{\mathrm{KL}}}(\pi_{\text{best-of-}n} \,\|\, \pi_{\text{ref}}) = \log n - \frac{n - 1}{n}"
+  read="draw n responses from the base model, keep the one the reward model scores highest; the selected outputs differ from the base model's by a KL that grows like log n."
+  terms={[
+    { tex: 'n', symbol: 'n', meaning: 'the number of samples drawn per prompt' },
+    { tex: '\\pi_{\\text{ref}}', symbol: 'π, π_ref', meaning: 'the base policy the samples come from, unchanged by the selection' },
+    { tex: 'r', symbol: 'r', meaning: 'the reward model\'s score' },
+    { tex: 'D_{\\mathrm{KL}}', symbol: 'D_KL(P ‖ Q)', meaning: 'the KL divergence of the best-of-n distribution from the base policy, computed analytically (Gao et al., 2022, after Stiennon et al., 2020)' },
+  ]}
+/>
+
+The KL formula measures how much selection changes the output distribution: it is 0 for n = 1 and grows slowly, about 3.17 nats at n = 64. Gao et al. (2022) used it to compare best-of-n with reinforcement learning on the same axis, and ran best-of-n up to n = 60,000 (about 10 nats). Its cost is plain: n samples and n reward-model scores per prompt.
+
+**Worked example.** In the Minimal code, with standardized rewards, the best of 4 samples averages 1.037 standard deviations above the mean, the best of 16 1.766 and the best of 64 2.339, at KL 0.64, 1.84 and 3.17 nats. For rejection-sampling fine-tuning, keeping the best of 8 samples per prompt for 5 prompts gives targets with a mean score of 1.26, against a median of −0.07 over all samples.
+
+## What it does in training
+
+- **A strong baseline that needs no RL.** It only needs a reward model and the budget to sample (Nakano et al., 2021).
+- **Diminishing returns.** The expected best grows roughly like the square root of log n (figure), while cost grows like n.
+- **Over-optimization.** With a flawed reward model, the true quality of the selected response rises and then falls as n grows (Gao et al., 2022; <C id="reward-hacking" />).
+- **Distillable.** Fine-tuning on the selected outputs (rejection-sampling fine-tuning) moves the gain into the model itself, so it no longer needs n samples at inference (Touvron et al., 2023).
+
+## Check yourself
+
+<details>
+<summary>What is the KL of best-of-2 from the base policy, and of best-of-1?</summary>
+
+Best-of-2: log 2 − 1/2 ≈ 0.693 − 0.5 = 0.193 nats. Best-of-1: log 1 − 0 = 0; picking the only sample changes nothing.
+</details>
+
+<details>
+<summary>Going from 64 to 128 samples doubles the cost. Roughly how much does the expected best reward improve?</summary>
+
+Only a little: in the Minimal code it goes from 2.339 to 2.593 standard deviations. Each doubling adds less, because the expected best grows roughly like √(2 ln n).
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+from math import log
+
+rng = np.random.default_rng(3)
+# Rewards of sampled responses, standardized: the reward model's scores for one prompt.
+draws = rng.normal(size=(20_000, 128))
+for n in (1, 4, 16, 64, 128):
+    best = draws[:, :n].max(axis=1).mean()
+    kl = log(n) - (n - 1) / n                        # KL of best-of-n from the base policy (nats)
+    print(f"n = {n:2d}: mean best reward {best:.3f} standard deviations, KL {kl:.2f} nats, cost {n} samples")
+
+# Rejection-sampling fine-tuning: keep the best of n per prompt as a new training target.
+prompts, n = 5, 8
+scores = rng.normal(size=(prompts, n))
+picked = scores.argmax(axis=1)
+print("chosen sample per prompt:", picked.tolist(), "| their scores:", np.round(scores.max(1), 2).tolist())
+print(f"median score of all samples {np.median(scores):.2f}, mean of the kept ones {scores.max(1).mean():.2f}")
+# n =  1: mean best reward 0.010 standard deviations, KL 0.00 nats, cost 1 samples
+# n =  4: mean best reward 1.037 standard deviations, KL 0.64 nats, cost 4 samples
+# n = 16: mean best reward 1.766 standard deviations, KL 1.84 nats, cost 16 samples
+# n = 64: mean best reward 2.339 standard deviations, KL 3.17 nats, cost 64 samples
+# n = 128: mean best reward 2.593 standard deviations, KL 3.86 nats, cost 128 samples
+# chosen sample per prompt: [4, 6, 4, 7, 0] | their scores: [1.27, 1.76, 0.85, 1.67, 0.74]
+# median score of all samples -0.07, mean of the kept ones 1.26
+```
