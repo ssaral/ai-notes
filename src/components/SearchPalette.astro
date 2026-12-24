@@ -35,7 +35,8 @@ const count = graph.nodes.length;
     />
     {mode === 'dialog' && <button type="button" class="sp-close" data-close aria-label="Close search">esc</button>}
   </div>
-  <p class="sp-hint" data-hint>Try one of these:</p>
+  <p class="sp-hint" data-hint hidden>Try one of these:</p>
+  <noscript><p class="sp-empty">Search needs JavaScript. The <a href={href('/contents/')}>Contents page</a> lists every concept by region.</p></noscript>
   <ul class="sp-list" id={`${uid}-list`} role="listbox" aria-label="Results"></ul>
   <p class="sp-empty" data-empty hidden>Nothing matches. Try a shorter word, or browse the <a href={href('/contents/')}>Contents</a>.</p>
   <div class="sp-foot" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>↵</kbd> to open</span><span><kbd>⇧</kbd><kbd>↵</kbd> to see it on the map</span></div>
@@ -137,6 +138,10 @@ const count = graph.nodes.length;
         e.preventDefault();
         active = (active + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length;
         mark();
+      } else if (e.key === 'Escape' && root.closest('dialog')) {
+        // A search field swallows Escape to clear itself; close the dialog instead.
+        e.preventDefault();
+        root.closest('dialog')!.close();
       } else if (e.key === 'Enter') {
         const it = shown[active];
         if (!it) return;
@@ -153,8 +158,12 @@ const count = graph.nodes.length;
   const dialog = document.querySelector<HTMLDialogElement>('#search-dialog');
   if (dialog) {
     const input = dialog.querySelector('input')!;
+    let opener: HTMLElement | null = null;
     const open = () => {
-      if (!dialog.open) dialog.showModal();
+      if (!dialog.open) {
+        opener = document.activeElement as HTMLElement | null;
+        dialog.showModal();
+      }
       input.focus();
       input.select();
     };
@@ -170,6 +179,8 @@ const count = graph.nodes.length;
       }
     });
     dialog.querySelector('[data-close]')?.addEventListener('click', () => dialog.close());
+    // Give focus back to whatever opened the dialog.
+    dialog.addEventListener('close', () => opener?.focus?.());
     dialog.addEventListener('click', (e) => {
       if (e.target === dialog) dialog.close();
     });

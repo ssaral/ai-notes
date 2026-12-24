@@ -74,6 +74,9 @@ a { color: var(--accent); text-underline-offset: 0.18em; }
   font: inherit; font-size: 0.72rem; line-height: 1; padding: 0.22rem 0.4rem; border-radius: 0.35rem;
   background: var(--bg); border: 1px solid var(--border); color: var(--muted);
 }
+@media (max-width: 50rem) {
+  .search-btn kbd { display: none; }
+}
 @media (max-width: 40rem) {
   .site-header nav { order: 3; width: 100%; margin-left: 0; font-size: 0.9rem; }
   .search-btn { margin-left: auto; }
@@ -83,6 +86,9 @@ a { color: var(--accent); text-underline-offset: 0.18em; }
 
 /* ---------- Search palette (inline and in the dialog) ---------- */
 .sp { background: var(--surface); border: 1px solid var(--border); border-radius: 0.9rem; text-align: left; }
+.sp:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body.home .hero :focus-visible, body.home .site-header :focus-visible { outline-color: #ffd27a; }
 .sp-in { display: flex; align-items: center; gap: 0.7rem; padding: 0.85rem 1rem; border-bottom: 1px solid var(--border); }
 .sp-icon { width: 1.15rem; height: 1.15rem; color: var(--muted); flex: none; }
 .sp-in input {
