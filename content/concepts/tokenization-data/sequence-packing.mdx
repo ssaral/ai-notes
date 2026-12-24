@@ -3,7 +3,7 @@ id: sequence-packing
 title: Sequence packing
 summary: Concatenate documents into full-length training sequences, with masks so they do not attend to each other.
 region: tokenization-data
-status: stub
+status: draft
 requires: [tokenization, causal-masking]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,107 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [krell-2021-packing, dubey-2024-llama3]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import PackingWaste from '@/components/figures/PackingWaste.astro';
+
+## Why it exists
+
+A training batch is a rectangle: every sequence in it has the same length, say 2,048 tokens. Documents do not. A short web page is a few hundred tokens, a book is hundreds of thousands. Put one document per sequence and most positions are padding, tokens the GPU processes and then throws away; long documents get cut off. **Sequence packing** fills each row instead: documents are concatenated, separated by an end-of-document token, until the row is full, and long documents are split across rows. Almost no position is wasted.
+
+## Plain-words intuition
+
+Shipping parcels in fixed-size crates. One parcel per crate wastes most of the space; filling each crate with several parcels needs far fewer crates. You only need dividers so that the contents of one parcel do not mix with the next.
+
+Where the analogy breaks: whether the "dividers" are needed is a modelling choice. In ordinary pretraining many runs leave them out and let a document attend to the unrelated text before it, which seems to cost little; the divider here is an attention mask.
+
+## Picture
+
+<Figure kind="computed" caption="Top: padding with one document per sequence and after packing, for 3,000 documents of varied length (median 300 tokens) at three sequence lengths. Bottom: the attention mask of one packed row holding documents of 3, 2 and 3 tokens; each colour is a document.">
+  <PackingWaste />
+</Figure>
+
+## The equation, decoded
+
+Packing several documents into one row raises a question the causal mask (<C id="causal-masking" />) does not answer: should a token see the end of the previous, unrelated document? To keep documents separate, the mask also requires query and key to be in the same document:
+
+<Eq
+  tex="\ta{M_{\text{doc}}[i, j]} = \begin{cases} 0 & \text{if } j \le i \text{ and } \tb{\operatorname{doc}(i)} = \operatorname{doc}(j) \\ -\infty & \text{otherwise} \end{cases}"
+  read="query i may look at key j only if j comes no later and belongs to the same document."
+  terms={[
+    { tex: 'M_{\\text{doc}}[i, j]', symbol: 'M_doc', meaning: 'the mask added to the attention score of query i on key j: 0 allows it, minus infinity blocks it' },
+    { tex: '\\operatorname{doc}(i)', symbol: 'doc(i)', meaning: 'the document that position i belongs to' },
+  ]}
+/>
+
+The result is block-diagonal: one causal triangle per document. In Krell et al.'s scheme the position numbers also restart at each document, so each one looks as if it began its own sequence. Krell et al. (2021) showed that with these adjustments, packed training is mathematically equivalent to training on the documents separately.
+
+**Worked example.** In the Minimal code, 3,000 documents at a sequence length of 2,048 leave 79.3% of positions as padding when placed one per row, and 3.6% of their tokens are cut off. Packed, they fit in 644 rows instead of 3,000, with 0.08% padding and nothing cut off. The 8-position mask at the end shows the three blocks.
+
+## What it does in training
+
+- **Large savings.** Krell et al. (2021) found that padding can take up to half the tokens of common NLP datasets, and packing about doubled the speed of BERT's second pretraining phase.
+- **To mask or not.** Llama 3 used a mask that prevents attention between documents in the same sequence; it made little difference in standard pretraining but mattered when continuing pretraining on very long sequences (Dubey et al., 2024, section 3.2; <C id="long-context" />).
+- **Cheap with the right kernels.** Attention kernels such as <C id="flash-attention" /> accept the document boundaries directly and skip the blocked squares, so the mask costs nothing extra.
+- **Fine-tuning too.** Chat data is mostly short examples, so packing saves the most there; the loss is still computed only on the answer tokens of each example.
+- **Splitting has a cost.** A document cut across rows loses its earlier context in the second row; placing documents carefully so fewer are cut is an active refinement.
+
+## Check yourself
+
+<details>
+<summary>Rows of 1,000 tokens hold documents of 250 tokens, one per row. What share of positions is padding?</summary>
+
+750 of every 1,000 positions, so 75%. Packing four documents per row would leave none.
+</details>
+
+<details>
+<summary>Without the document mask, what can a token in the second document of a row attend to that it should not?</summary>
+
+The tokens of the first document, which is unrelated text; its predictions can then depend on whatever happened to be packed before it.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(2)
+lens = np.maximum(1, np.round(300 * np.exp(0.9 * rng.normal(size=3000))).astype(int))   # document lengths
+L = 2048
+used = np.minimum(lens, L)
+print(f"one document per sequence: {1 - used.sum() / (len(lens) * L):.1%} of positions are padding, "
+      f"{1 - used.sum() / lens.sum():.1%} of tokens cut off")
+
+# Greedy packing: longest first, each into the first row with room; long documents split into L-sized pieces.
+pieces = sorted([p for n in lens for p in [L] * (n // L) + ([n % L] if n % L else [])], reverse=True)
+free = []
+for p in pieces:
+    for i, f in enumerate(free):
+        if f >= p:
+            free[i] -= p
+            break
+    else:
+        free.append(L - p)
+print(f"packed: {len(free)} rows instead of {len(lens)}, padding {sum(free) / (len(free) * L):.2%}")
+
+# A block-diagonal causal mask keeps packed documents from attending to each other.
+doc = np.repeat([0, 1, 2], [3, 2, 3])                        # 8 positions: documents of 3, 2 and 3 tokens
+i, j = np.arange(8)[:, None], np.arange(8)[None, :]
+mask = (j <= i) & (doc[:, None] == doc[None, :])
+print(mask.astype(int))
+# one document per sequence: 79.3% of positions are padding, 3.6% of tokens cut off
+# packed: 644 rows instead of 3000, padding 0.08%
+# [[1 0 0 0 0 0 0 0]
+#  [1 1 0 0 0 0 0 0]
+#  [1 1 1 0 0 0 0 0]
+#  [0 0 0 1 0 0 0 0]
+#  [0 0 0 1 1 0 0 0]
+#  [0 0 0 0 0 1 0 0]
+#  [0 0 0 0 0 1 1 0]
+#  [0 0 0 0 0 1 1 1]]
+```

@@ -1,0 +1,43 @@
+---
+// Top: the share of sequence positions that are padding when 3,000
+// documents (lognormal lengths, median 300 tokens, seeded) are placed one per
+// sequence, against packing them greedily into full rows, at three sequence
+// lengths. Bottom: the attention mask of one packed row holding documents of
+// 3, 2 and 3 tokens: causal, and blocked between documents.
+// src/lib/longrun.ts paddingShares, docMask.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { paddingShares, docMask } from '../../lib/longrun';
+
+const Ls = [512, 2048, 8192];
+const res = Ls.map((L) => ({ L, ...paddingShares(L) }));
+const pct = (v: number) => (100 * v < 1 ? (100 * v).toFixed(2) : (100 * v).toFixed(0)) + '%';
+const rows = res.map((r) => ({
+  name: `length ${r.L.toLocaleString('en-US')}`,
+  bars: [
+    { v: 100 * r.onePerSequence, color: RUN_COLORS[2], text: `${pct(r.onePerSequence)} (${r.sequences.toLocaleString('en-US')} rows)` },
+    { v: 100 * r.packed, color: RUN_COLORS[0], text: `${pct(r.packed)} (${r.rows.toLocaleString('en-US')} rows)` },
+  ],
+}));
+const lens = [3, 2, 3];
+const m = docMask(lens);
+const c = 22;
+const docColors = ['#4e79a7', '#f28e2b', '#59a14f'];
+const docOf = lens.flatMap((n, d) => new Array(n).fill(d));
+---
+
+<div>
+  <div>
+    <p class="fig-panel-title">Share of positions that are padding: <span style="color:#e15759">one document per sequence</span> vs <span style="color:#4e79a7">packed</span></p>
+    <HBars rows={rows} max={100} left={110} width={640} ticks={[0, 25, 50, 75, 100]} tickText={(v) => `${v}%`} label="share of positions that are padding" ariaLabel="Padding share without and with packing at three sequence lengths" />
+  </div>
+  <div>
+    <p class="fig-panel-title">Attention mask of one packed row</p>
+    <svg viewBox="0 0 260 230" width="100%" style="max-width:300px" role="img" aria-label="An 8 by 8 causal mask split into three diagonal blocks, one per packed document">
+      {docOf.map((d, j) => <rect x={40 + j * c} y={14} width={c - 2} height={6} rx="2" fill={docColors[d]} />)}
+      {docOf.map((d, i) => <rect x={28} y={26 + i * c} width={6} height={c - 2} rx="2" fill={docColors[d]} />)}
+      {m.flatMap((row, i) => row.map((on, j) => <rect x={40 + j * c} y={26 + i * c} width={c - 2} height={c - 2} rx="2" fill={on ? docColors[docOf[i]] : '#eceae4'} />))}
+      <text x="40" y="215" class="fig-tick">rows: queries; columns: keys</text>
+    </svg>
+  </div>
+</div>
