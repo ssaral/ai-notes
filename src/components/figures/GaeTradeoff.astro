@@ -1,0 +1,30 @@
+---
+// Generalized advantage estimation's bias-variance trade-off, exactly: the
+// λ-return at the first state of a 200-step episode (γ = 0.99, rewards of mean
+// 1 and standard deviation 0.5) as an estimate of the true value, with a critic
+// that is 5% low at every state. Squared bias, variance and their sum against λ.
+// src/lib/feedback.ts gaeBiasVariance; closed form.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { gaeBiasVariance } from '../../lib/feedback';
+
+const ls = Array.from({ length: 201 }, (_, i) => i / 200);
+const vals = ls.map((l) => ({ l, ...gaeBiasVariance(l) }));
+const series = [
+  { label: 'squared bias', color: RUN_COLORS[2], points: vals.map((v) => [v.l, v.bias2] as [number, number]) },
+  { label: 'variance', color: RUN_COLORS[0], points: vals.map((v) => [v.l, v.variance] as [number, number]) },
+  { label: 'total error', color: '#3a3a3a', points: vals.map((v) => [v.l, v.mse] as [number, number]) },
+];
+let best = vals[0];
+for (let i = 0; i <= 1000; i++) {
+  const l = i / 1000;
+  const g = gaeBiasVariance(l);
+  if (g.mse < best.mse) best = { l, ...g };
+}
+const at = (l: number) => gaeBiasVariance(l);
+---
+
+<div>
+  <LineChart series={series} xLabel="λ" yLabel="error in the value estimate" xDomain={[0, 1]} yDomain={[0, 20]} xTicks={[0, 0.25, 0.5, 0.75, 0.9, 1]} yTicks={[0, 5, 10, 15, 20]} width={520} height={260} markers={[{ x: best.l, y: best.mse, color: '#3a3a3a' }]} />
+  <p class="fig-note">At λ = 0 the estimate leans entirely on the critic: squared bias {at(0).bias2.toFixed(1)}, variance {at(0).variance.toFixed(2)}. At λ = 1 it uses only the rewards: no bias, variance {at(1).variance.toFixed(1)}. The total error is smallest at λ = {best.l.toFixed(3)} ({best.mse.toFixed(1)}), close to the values Schulman et al. found best.</p>
+</div>

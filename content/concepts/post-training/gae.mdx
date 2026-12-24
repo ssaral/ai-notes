@@ -3,7 +3,7 @@ id: gae
 title: Generalized advantage estimation
 summary: Blend short- and long-horizon advantage estimates to trade bias against variance.
 region: post-training
-status: stub
+status: draft
 requires: [actor-critic]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,95 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [schulman-2016-gae, schulman-2017-ppo]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import GaeTradeoff from '@/components/figures/GaeTradeoff.astro';
+
+## Why it exists
+
+A policy-gradient update needs to know how much better an action was than expected: its advantage (<C id="policy-gradient" />, <C id="actor-critic" />). There are two extreme ways to estimate it. Use the rewards actually received for the rest of the episode, minus the critic's prediction: unbiased, but noisy, because every later reward adds its randomness. Or use a single step: the reward plus the critic's estimate of the next state, minus its estimate of this one: much less noisy, but only as good as the critic. **Generalized advantage estimation** (GAE; Schulman et al., 2016) blends every horizon in between with a single parameter λ, from the one-step estimate at λ = 0 to the full return at λ = 1. PPO uses a truncated version of it, with λ = 0.95 in its experiments (Schulman et al., 2017; <C id="ppo" />).
+
+## Plain-words intuition
+
+Judging how a chess move went. You could wait for the end of the game and count the result (accurate but swayed by every later move), or ask a coach's opinion of the next position (quick and steady, but only as good as the coach). GAE takes a weighted average of looking one move ahead, two moves ahead, and so on, trusting each further horizon a little less.
+
+Where the analogy breaks: the "coach" here is a critic network trained alongside the policy, so its errors change as training goes on, and the best λ shifts with them; λ is usually tuned once and left fixed.
+
+## Picture
+
+<Figure kind="computed" caption="The bias-variance trade-off of GAE, exactly, for a 200-step episode with noisy rewards and a critic that is 5% low everywhere: squared bias, variance and their sum for the estimate built from the advantage, against λ.">
+  <GaeTradeoff />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\hat{A}_t} = \sum_{l=0}^{\infty} (\tb{\gamma}\, \tc{\lambda_{\text{GAE}}})^{l}\, \td{\delta_{t+l}}, \qquad \delta_t = r_t + \gamma V(s_{t+1}) - V(s_t)"
+  read="add up the critic's one-step surprises from now on, each later one discounted by gamma times lambda."
+  terms={[
+    { tex: '\\hat{A}_t', symbol: 'Â_t', meaning: 'the advantage estimate at step t' },
+    { tex: '\\gamma', symbol: 'γ', meaning: 'the discount factor' },
+    { tex: '\\lambda_{\\text{GAE}}', symbol: 'λ_GAE', meaning: 'the mixing parameter: 0 trusts the critic after one step, 1 uses the whole return' },
+    { tex: '\\delta_{t+l}', symbol: 'δ_t', meaning: 'the temporal-difference error at step t + l: how much better that step went than the critic predicted' },
+  ]}
+/>
+
+At λ = 0 the sum keeps only $\delta_t$, which has much lower variance but is unbiased only if the critic is exact. At λ = 1 it telescopes to the discounted return minus $V(s_t)$, unbiased whatever the critic but noisy (Schulman et al., 2016, section 3). In practice the sum is computed backwards over a rollout, $\hat{A}_t = \delta_t + \gamma\lambda\,\hat{A}_{t+1}$. Schulman et al. found an intermediate λ between 0.9 and 0.99 usually works best.
+
+**Worked example.** In the Minimal code, with a critic 5% low and rewards of standard deviation 0.5, the value estimate built from GAE at the first state has squared bias 18.31 and variance 0.25 at λ = 0, 3.43 and 6.44 at λ = 0.99, and 0.01 and 12.62 at λ = 1: the total error is lowest, 9.86, at 0.99.
+
+## What it does in training
+
+- **Steadier policy gradients.** Lower-variance advantages make each update more reliable, at the cost of some bias from the critic.
+- **Two knobs, two roles.** γ sets how far ahead rewards count at all; λ sets how much to trust the critic within that horizon.
+- **Part of PPO's standard recipe,** and of RLHF implementations that use PPO (<C id="rlhf" />).
+- **Needs a critic.** Methods that drop the value network, such as GRPO, replace GAE with advantages computed from a group of samples (<C id="grpo" />).
+
+## Check yourself
+
+<details>
+<summary>With γλ = 0.9, what weight does the TD error ten steps ahead get, relative to the current one?</summary>
+
+0.9¹⁰ ≈ 0.35: about a third as much.
+</details>
+
+<details>
+<summary>Why is the one-step estimate (λ = 0) biased when the critic is wrong, while λ = 1 is not?</summary>
+
+At λ = 0 the estimate is $r_t + \gamma V(s_{t+1}) - V(s_t)$, which uses the critic's guess of the future; a wrong guess shifts it systematically. At λ = 1 the critic's terms cancel except $V(s_t)$, which acts as a baseline and does not change the expected advantage.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+H, gamma, sigma = 200, 0.99, 0.5
+V = (1 - gamma ** (H - np.arange(H + 1))) / (1 - gamma)   # true values: rewards of mean 1 until step H
+V_hat = 0.95 * V                                           # a critic that is 5% low everywhere
+
+def gae(rewards, values, gamma, lam):
+    """Advantages by the backward recursion A_t = delta_t + gamma * lam * A_{t+1}."""
+    adv = np.zeros(len(rewards)); running = 0.0
+    for t in reversed(range(len(rewards))):
+        delta = rewards[t] + gamma * values[t + 1] - values[t]
+        running = delta + gamma * lam * running
+        adv[t] = running
+    return adv
+
+# The lambda-return at the first state, V_hat(s0) + A_0, as an estimate of the true value V(s0).
+for lam in (0.0, 0.9, 0.99, 1.0):
+    est = np.array([V_hat[0] + gae(1 + sigma * rng.normal(size=H), V_hat, gamma, lam)[0] for _ in range(4000)])
+    bias2, var = (est.mean() - V[0]) ** 2, est.var()
+    print(f"lambda = {lam:4}: squared bias {bias2:6.2f}, variance {var:6.2f}, total error {bias2 + var:6.2f}")
+# lambda =  0.0: squared bias  18.31, variance   0.25, total error  18.56
+# lambda =  0.9: squared bias  15.02, variance   1.18, total error  16.20
+# lambda = 0.99: squared bias   3.43, variance   6.44, total error   9.86
+# lambda =  1.0: squared bias   0.01, variance  12.62, total error  12.63
+```
