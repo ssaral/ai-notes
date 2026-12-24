@@ -3,7 +3,7 @@ id: generalization
 title: Generalization
 summary: Doing well on new data, not just on the examples seen in training.
 region: learning-from-data
-status: stub
+status: draft
 requires: [supervised-learning]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,98 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, zhang-2017-rethinking]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import LearningCurve from '@/components/figures/LearningCurve.astro';
+
+## Why it exists
+
+A model is trained on examples it has seen and used on examples it has not. Getting the first set right is easy: a lookup table memorizes every training example perfectly. What matters is the second set. **Generalization** is performing well on previously unseen inputs drawn from the same source as the training data (Goodfellow et al., 2016), and almost every idea in machine learning, from held-out test sets to regularization to the choice of model size, exists to achieve it or to measure it.
+
+Goodfellow et al. split the goal into two: make the training error small, and make the gap between training error and test error small. Failing the first is underfitting; failing the second is overfitting (<C id="overfitting-underfitting" />).
+
+## Plain-words intuition
+
+A student who memorizes last year's exam answers scores perfectly on last year's exam and poorly on this year's. A student who learns the subject does about as well on both. Training error is the score on the practice exam the model studied from; test error is the score on a fresh one. The gap between them measures how much was memorized rather than learned.
+
+Where the analogy breaks: for a model, "learning the subject" has no meaning apart from doing well on new examples from the same distribution. A model can generalize perfectly within that distribution and still fail on inputs that look different (a new hospital's scanner, a new kind of question), which a student who truly understood would handle.
+
+## Picture
+
+<Figure kind="computed" caption="The same model (a degree-5 polynomial) fit to more and more noisy samples of one curve. With few examples, training error is far below test error: the fit chases the noise. With many, the two meet near the noise level, the lowest error any model can reach here. Medians over 50 training sets per size.">
+  <LearningCurve />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{gap} = \ta{L_{\text{test}}} - \tb{L_{\text{train}}}, \qquad L_{\text{test}} = \tc{\mathbb{E}}_{(x,\,y)}\bigl[\ell(\hat{y}(x), y)\bigr]"
+  read="the generalization gap is test loss minus training loss; the test loss we care about is the average loss over all inputs the world might produce, which a held-out set only estimates."
+  terms={[
+    { tex: 'L_{\\text{test}}', symbol: 'L', meaning: 'the expected loss on new examples from the same distribution; estimated on a held-out test set' },
+    { tex: 'L_{\\text{train}}', symbol: 'L', meaning: 'the average loss on the training examples, the quantity training actually lowers' },
+    { tex: '\\mathbb{E}', symbol: '𝔼', meaning: 'the average over the data distribution, not over the training set' },
+  ]}
+/>
+
+Training lowers $L_{\text{train}}$ because that is the only loss it can compute. Whether $L_{\text{test}}$ follows depends on three things: how much data there is (more examples pin the model down; the figure's gap shrinks as the training set grows), how flexible the model is relative to the data (<C id="bias-variance-tradeoff" />), and what preferences the training procedure builds in (regularization, <C id="l2-regularization" />, <C id="early-stopping" />).
+
+The Minimal code repeats the figure's experiment with its own random numbers: with 10 training examples the median training error is 0.03 against a test error of 0.563; with 1,000 they are 0.089 and 0.091, both close to the noise variance 0.09. No model can beat that floor here, because the noise is unpredictable by construction.
+
+**Same distribution is the fine print.** Everything above assumes test examples come from the same source as training ones. When they do not (distribution shift), a small generalization gap on a held-out split says little about performance in the new setting.
+
+## What it does in training
+
+- **It is why there is a held-out set.** Training loss cannot tell you how well a model generalizes; only data it never trained on can (<C id="train-validation-test-split" />).
+- **Large networks do not fit the classical story neatly.** Zhang et al. (2017) showed that standard image networks trained with SGD can fit completely random labels, and even random-noise images, yet generalize well on real labels; explicit regularization did not change this qualitatively. So model size and regularization alone cannot explain why large networks generalize, which is still an open research question (<C id="double-descent" />).
+- **For language models, held-out loss is the main signal.** Pretraining makes roughly one pass over its data, so training and held-out loss stay close and the question shifts from overfitting to what the loss measures (<C id="evaluating-language-models" />).
+
+## Check yourself
+
+<details>
+<summary>A model reaches 99% accuracy on its training data and 70% on held-out data from the same source. What is its generalization gap, and is it overfitting or underfitting?</summary>
+
+The gap is 29 points: training accuracy far above held-out accuracy. That is overfitting: it fits its training set much better than new data.
+</details>
+
+<details>
+<summary>Why can no model in the figure reach a test error below 0.09?</summary>
+
+The targets are the true curve plus independent noise with variance 0.3² = 0.09. Even the true curve itself, the best possible prediction, misses each test point by that noise, so its mean squared error is 0.09.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+f = lambda x: np.sin(2 * np.pi * x)
+
+def sample(n):
+    x = rng.random(n)
+    return x, f(x) + 0.3 * rng.normal(size=n)
+
+def fit(x, y, deg=5):
+    return np.polynomial.Polynomial.fit(x, y, deg)   # least squares
+
+x_test, y_test = sample(5000)
+for n in [10, 30, 100, 1000]:
+    tr, te = [], []
+    for _ in range(50):                               # median over 50 training sets
+        x, y = sample(n)
+        p = fit(x, y)
+        tr.append(np.mean((p(x) - y) ** 2))
+        te.append(np.mean((p(x_test) - y_test) ** 2))
+    print(n, round(np.median(tr), 3), round(np.median(te), 3))
+print(0.3 ** 2)                                       # noise variance: the best any model can do
+# 10 0.03 0.563
+# 30 0.07 0.113
+# 100 0.082 0.095
+# 1000 0.089 0.091
+# 0.09
+```
