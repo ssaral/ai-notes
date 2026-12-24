@@ -245,8 +245,10 @@ post-training pages (PEFT, LoRA, QLoRA, model merging, instruction data, best-of
 reward models, DPO variants, RLAIF, safety training, tool use), GAE stable and 11 evolving, from
 `src/lib/finetune.ts` and `src/lib/feedback.ts`; and catastrophic forgetting, replay, checkpoints
 and restarts, emergent abilities and sequence packing, all evolving, from `src/lib/longrun.ts`.
-No concept is a stub or a draft now (141 stable, 129 evolving, 7 frontier). Still to do: the site
-redesign, which comes last and is mostly the landing page; the
+No concept is a stub or a draft now (141 stable, 129 evolving, 7 frontier). The two planned
+capstones were then written and reviewed, both `evolving`: Life of a token (one token through Llama
+3 8B, from bytes to sampled text) and Anatomy of a modern LLM (every architectural change since 2017),
+with figures from `src/lib/anatomy.ts`. Still to do: the site redesign, which comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
 
