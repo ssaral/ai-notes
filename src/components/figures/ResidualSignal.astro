@@ -1,0 +1,23 @@
+---
+// Residual connections and the backward pass: the size of the backward signal
+// ∂L/∂a reaching each layer of a 50-layer, 64-unit network at initialization,
+// relative to its size at the top, for plain layers a = φ(W a) and residual
+// layers a = a + φ(W a) with the same weights (src/lib/nnet.ts).
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { deepSignal } from '../../lib/nnet';
+
+const runs = [
+  { label: 'sigmoid, plain', act: 'sigmoid', gain: 1, residual: false, c: 0 },
+  { label: 'sigmoid, residual', act: 'sigmoid', gain: 1, residual: true, c: 0 },
+  { label: 'tanh gain 0.5, plain', act: 'tanh', gain: 0.5, residual: false, c: 1 },
+  { label: 'tanh gain 0.5, residual', act: 'tanh', gain: 0.5, residual: true, c: 1 },
+] as const;
+const res = runs.map((r) => ({ ...r, d: deepSignal({ act: r.act, gain: r.gain, residual: r.residual }) }));
+const series = res.map((r) => ({ label: r.label, color: RUN_COLORS[r.c], dashed: !r.residual, points: r.d.backSignal.map((v, l) => [l + 1, v] as [number, number]) }));
+---
+
+<div>
+  <LineChart series={series} xLabel="layer (1 = nearest the input)" yLabel="backward signal ÷ its size at the top" yLog xDomain={[1, 50]} yDomain={[1e-32, 1e3]} xTicks={[1, 10, 20, 30, 40, 50]} yTicks={[1e-30, 1e-20, 1e-10, 1]} width={560} height={280} />
+  <p class="fig-note">At layer 1: {res[0].d.backSignal[0].toExponential(0)} plain against {res[1].d.backSignal[0].toFixed(2)} residual (sigmoid); {res[2].d.backSignal[0].toExponential(0)} against {res[3].d.backSignal[0].toFixed(2)} (tanh). The price: the residual stacks' activations grow with depth, to {res[1].d.aRms[49].toFixed(1)} and {res[3].d.aRms[49].toFixed(1)} at layer 50 (RMS, from inputs of size 1).</p>
+</div>
