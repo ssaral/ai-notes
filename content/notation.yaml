@@ -1222,3 +1222,38 @@
   meaning: in Toolformer's filter, the loss on the tokens after a sampled tool call when the call and its result are inserted, the lower loss of no call or a call without its result, and the threshold by which the call must lower the loss to be kept
   shape: scalars
   introduced_in: tool-use
+- symbol: λ_ewc, F_i, θ*_A
+  latex: \lambda_{\text{ewc}}, F_i, \theta^{*}_{A}
+  meaning: in elastic weight consolidation, the strength of the penalty, the Fisher information of parameter i (how much the old task's loss depends on it), and the parameters after training on the old task A
+  shape: scalar; one per parameter; like θ
+  introduced_in: catastrophic-forgetting
+- symbol: ρ_replay, L_old, L_new
+  latex: \rho_{\text{replay}}, L_{\text{old}}, L_{\text{new}}
+  meaning: the share of each training batch drawn from the old data, and the loss on old and new data
+  shape: scalars
+  introduced_in: data-replay
+- symbol: τ_ckpt, c_ckpt, M_fail
+  latex: \tau_{\text{ckpt}}, c_{\text{ckpt}}, M_{\text{fail}}
+  meaning: the time between checkpoints, the time to write one, and the mean time between failures of the whole job
+  shape: scalars (hours)
+  introduced_in: checkpointing-and-restarts
+- symbol: p_tok, L_ans
+  latex: p_{\text{tok}}, L_{\text{ans}}
+  meaning: the chance that the model gets one token of an answer right, and the number of tokens in the answer
+  shape: scalars
+  introduced_in: emergent-abilities
+- symbol: M_doc, doc(i)
+  latex: M_{\text{doc}}, \operatorname{doc}(i)
+  meaning: the attention mask of a packed sequence, which allows query i to see key j only within the same document, and the document that position i belongs to
+  shape: "[T, T]; integer"
+  introduced_in: sequence-packing
+- symbol: W_lost
+  latex: W_{\text{lost}}
+  meaning: on the checkpointing page, the share of a run's time that does no useful training, spent writing checkpoints or redoing work lost to failures
+  shape: scalar
+  introduced_in: checkpointing-and-restarts
+- symbol: EM
+  latex: \text{EM}
+  meaning: exact match, the share of answers that are entirely right
+  shape: scalar
+  introduced_in: emergent-abilities

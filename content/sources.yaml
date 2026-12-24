@@ -963,7 +963,7 @@
   authors: Llama Team, AI @ Meta
   year: 2024
   url: https://arxiv.org/abs/2407.21783
-  note: 405B trained on 15.6T tokens in three stages (initial, long-context, annealing); AdamW peak LR 8e-5, 8,000 warmup steps, cosine to 8e-7; batch 4M → 8M → 16M tokens; annealing to 0 over the last 40M tokens on high-quality data. Table 3 — 8B/70B/405B have 32/80/126 layers, model dimension 4,096/8,192/16,384 and a 128,000-token vocabulary. Section 3.1 — deduplication at URL level, document level (global MinHash) and line level (lines seen more than 6 times in a bucket of 30M documents); heuristic filters (duplicated n-gram coverage, dirty-word counts, token-distribution KL divergence); model-based quality filters (a fastText classifier for text Wikipedia would cite, and RoBERTa-based classifiers trained on Llama 2 predictions); final mix about 50% general knowledge, 25% mathematical and reasoning, 17% code, 8% multilingual tokens. Section 3.2 — 128K tokenizer = 100K tokens from tiktoken plus 28K for non-English languages; English compression rose from 3.17 to 3.94 characters per token over Llama 2's. Section 4.3.1 — training the 405B on its own generated code was not helpful and could degrade performance; execution feedback (static analysis, generated unit tests, self-correction) produced about one million synthetic coding dialogues, over 2.7M synthetic code examples in all. Table 3 also lists FFN dimension 14,336 / 28,672 / 53,248, attention heads 32 / 64 / 128 with 8 key-value heads at every size, SwiGLU, and RoPE with θ = 500,000; grouped-query attention with 8 key-value heads is used to improve inference speed and shrink the key-value cache; the larger RoPE base better supports longer contexts. Section 3.4.1 — the batch starts at 4M tokens in sequences of 4,096, doubles to 8M tokens (sequences of 8,192) after 252M training tokens and to 16M after 2.87T; the recipe was very stable, with few loss spikes. Section 3.4.2 - long-context pretraining raised the context from 8K to 128K in six stages over about 800B tokens, each stage continuing until short-context performance recovered and needle-in-a-haystack was solved at that length; long sequences come late because self-attention compute grows quadratically with length. Section 3.2 - RoPE base frequency raised to 500,000 to support longer contexts.
+  note: 405B trained on 15.6T tokens in three stages (initial, long-context, annealing); AdamW peak LR 8e-5, 8,000 warmup steps, cosine to 8e-7; batch 4M → 8M → 16M tokens; annealing to 0 over the last 40M tokens on high-quality data. Table 3 — 8B/70B/405B have 32/80/126 layers, model dimension 4,096/8,192/16,384 and a 128,000-token vocabulary. Section 3.1 — deduplication at URL level, document level (global MinHash) and line level (lines seen more than 6 times in a bucket of 30M documents); heuristic filters (duplicated n-gram coverage, dirty-word counts, token-distribution KL divergence); model-based quality filters (a fastText classifier for text Wikipedia would cite, and RoBERTa-based classifiers trained on Llama 2 predictions); final mix about 50% general knowledge, 25% mathematical and reasoning, 17% code, 8% multilingual tokens. Section 3.2 — 128K tokenizer = 100K tokens from tiktoken plus 28K for non-English languages; English compression rose from 3.17 to 3.94 characters per token over Llama 2's. Section 4.3.1 — training the 405B on its own generated code was not helpful and could degrade performance; execution feedback (static analysis, generated unit tests, self-correction) produced about one million synthetic coding dialogues, over 2.7M synthetic code examples in all. Table 3 also lists FFN dimension 14,336 / 28,672 / 53,248, attention heads 32 / 64 / 128 with 8 key-value heads at every size, SwiGLU, and RoPE with θ = 500,000; grouped-query attention with 8 key-value heads is used to improve inference speed and shrink the key-value cache; the larger RoPE base better supports longer contexts. Section 3.4.1 — the batch starts at 4M tokens in sequences of 4,096, doubles to 8M tokens (sequences of 8,192) after 252M training tokens and to 16M after 2.87T; the recipe was very stable, with few loss spikes. Section 3.4.2 - long-context pretraining raised the context from 8K to 128K in six stages over about 800B tokens, each stage continuing until short-context performance recovered and needle-in-a-haystack was solved at that length; long sequences come late because self-attention compute grows quadratically with length. Section 3.2 - RoPE base frequency raised to 500,000 to support longer contexts. Section 3.2 - an attention mask prevents self-attention between different documents in the same sequence; it had limited impact in standard pretraining but was important in continued pretraining on very long sequences. Section 3.3.4 - over 90% effective training time; a 54-day snapshot had 466 job interruptions, 47 planned and 419 unexpected, about 78% of the unexpected ones from confirmed or suspected hardware issues (GPU issues the largest category, 58.7%); significant manual intervention was needed only three times.
 - id: olmo-2024
   title: 2 OLMo 2 Furious
   authors: Team OLMo, Pete Walsh, et al.
@@ -975,7 +975,54 @@
   authors: Adam Ibrahim, Benjamin Thérien, Kshitij Gupta, Mats L. Richter, Quentin Anthony, Timothée Lesort, Eugene Belilovsky, Irina Rish
   year: 2024
   url: https://arxiv.org/abs/2403.08763
-  note: Re-warming and re-decaying the learning rate plus replaying old data matches retraining from scratch on all data, at a fraction of the compute.
+  note: Re-warming and re-decaying the learning rate plus replaying old data matches retraining from scratch on all data, at a fraction of the compute. Replay shares of 0.5% to 50% tested, at 405M and 10B parameters, with replayed tokens taking the place of new ones in a fixed budget. They chose 5% replay for a weak shift (Pile to SlimPajama, both English) and 25% for a strong one (Pile to German Common Crawl); even 1% substantially reduced forgetting, up to 10% cost little adaptation, and 50% adapted noticeably worse. At 10B the 5%-replay model reached an average final validation loss of 1.89 against 1.87 for a model trained on both datasets together. Re-warming the learning rate itself raises the loss somewhat, even on the same data; they propose infinite learning-rate schedules that avoid re-warming.
+- id: kirkpatrick-2017-ewc
+  title: Overcoming catastrophic forgetting in neural networks
+  authors: James Kirkpatrick, Razvan Pascanu, Neil Rabinowitz, Joel Veness, Guillaume Desjardins, et al.
+  year: 2017
+  venue: PNAS
+  url: https://arxiv.org/abs/1612.00796
+  note: Elastic weight consolidation (EWC) protects an old task by slowing learning on the weights most important to it. Eq. 3 - the loss on the new task B plus a sum over parameters of (λ/2) F_i (θ_i − θ*_A,i)², with F the diagonal of the Fisher information at the task-A solution; the penalty acts like a spring anchoring each parameter to its old value, hence elastic. Tested on permuted MNIST and Atari games.
+- id: biderman-2024-lora-forgets
+  title: LoRA Learns Less and Forgets Less
+  authors: Dan Biderman, Jacob Portes, Jose Javier Gonzalez Ortiz, Mansheej Paul, et al.
+  year: 2024
+  venue: TMLR
+  url: https://arxiv.org/abs/2405.09673
+  note: On code and math, with instruction fine-tuning (about 100K pairs) and continued pretraining (20B tokens), LoRA substantially underperforms full fine-tuning on the target domain but better keeps the base model's performance outside it, and mitigates forgetting more than weight decay or dropout. Full fine-tuning learns weight changes of rank 10-100x greater than typical LoRA settings.
+- id: young-1974-checkpoint
+  title: A first order approximation to the optimum checkpoint interval
+  authors: John W. Young
+  year: 1974
+  venue: Communications of the ACM 17(9)
+  url: https://doi.org/10.1145/361147.361115
+  note: With checkpoint time δ and mean time between failures M, the time lost to checkpointing and rerunning work is minimized, to first order, by a checkpoint interval of √(2δM). Daly (2006) refined it to include restart time.
+- id: zhang-2022-opt
+  title: "OPT: Open Pre-trained Transformer Language Models"
+  authors: Susan Zhang, Stephen Roller, Naman Goyal, et al.
+  year: 2022
+  url: https://arxiv.org/abs/2205.01068
+  note: Section 2.5 - training the 175B model, hardware failures caused at least 35 manual restarts and the cycling of over 100 hosts over about two months, with an estimated 70+ further automatic restarts; bad nodes were cordoned off and training resumed from the last checkpoint. Loss divergences were handled by lowering the learning rate and restarting from an earlier checkpoint where the dynamic loss scalar was still healthy. A logbook of the run was released.
+- id: wei-2022-emergent
+  title: Emergent Abilities of Large Language Models
+  authors: Jason Wei, Yi Tay, Rishi Bommasani, Colin Raffel, et al.
+  year: 2022
+  venue: TMLR
+  url: https://arxiv.org/abs/2206.07682
+  note: An ability is emergent if it is not present in smaller models but is present in larger ones, so it cannot be predicted by extrapolating the performance of smaller models; surveys few-shot tasks and prompting methods whose accuracy stays near chance up to some scale and then rises sharply.
+- id: schaeffer-2023-mirage
+  title: Are Emergent Abilities of Large Language Models a Mirage?
+  authors: Rylan Schaeffer, Brando Miranda, Sanmi Koyejo
+  year: 2023
+  venue: NeurIPS 2023
+  url: https://arxiv.org/abs/2304.15004
+  note: Apparent emergence can come from the metric. Section 2 - if per-token cross-entropy falls as a power law in parameters, the chance p of each correct token rises smoothly; exact match on an L-token answer is about p^L, which looks sharp, while token edit distance, about L(1 − p), changes smoothly. Section 3 - on InstructGPT/GPT-3 arithmetic (2-digit multiplication, 4-digit addition) the jump disappears under edit distance, and with more test data accuracy is above chance and improves smoothly at small scales; also a BIG-Bench meta-analysis and induced emergence in vision models.
+- id: krell-2021-packing
+  title: "Efficient Sequence Packing without Cross-contamination: Accelerating Large Language Models without Impacting Performance"
+  authors: Mario Michael Krell, Matej Kosec, Sergio P. Perez, Andrew Fitzgibbon
+  year: 2021
+  url: https://arxiv.org/abs/2107.02027
+  note: Padding can take up to 50% of tokens in common NLP datasets, and up to 89% for GLUE CoLA at sequence length 128. Packing is posed as bin packing; cross-contamination between packed sequences must be avoided (adjusted attention masks, position ids, losses), which makes packed and unpacked training mathematically equivalent. About 2x speed-up for BERT phase 2.
 - id: gururangan-2020
   title: "Don't Stop Pretraining: Adapt Language Models to Domains and Tasks"
   authors: Suchin Gururangan, Ana Marasović, Swabha Swayamdipta, Kyle Lo, Iz Beltagy, Doug Downey, Noah A. Smith
