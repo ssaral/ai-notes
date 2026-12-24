@@ -1,0 +1,30 @@
+---
+// Least squares, solved by the normal equations: a line fit to 12 noisy
+// points, with each point's residual drawn as a vertical segment. At the
+// solution the residuals are orthogonal to every feature column: they sum to
+// zero, and so does each x times its residual. Computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { mulberry32, gaussian } from '../../lib/datapipe';
+import { solveSpd } from '../../lib/toys';
+
+const r = mulberry32(21);
+const x = Array.from({ length: 12 }, (_, i) => i / 11);
+const y = x.map((v) => 0.5 + 1.2 * v + 0.25 * gaussian(r));
+const X = x.map((v) => [1, v]);
+const XtX = [0, 1].map((i) => [0, 1].map((j) => X.reduce((s, row) => s + row[i] * row[j], 0)));
+const Xty = [0, 1].map((i) => X.reduce((s, row, k) => s + row[i] * y[k], 0));
+const [b, w] = solveSpd(XtX, Xty);
+const res = y.map((v, k) => v - (b + w * x[k]));
+const series = [
+  { label: `fitted line: ŷ = ${b.toFixed(2)} + ${w.toFixed(2)}x`, color: RUN_COLORS[0], points: [[0, b], [1, b + w]] as [number, number][] },
+  ...x.map((v, k) => ({ label: k === 0 ? 'residuals y − ŷ' : '', color: RUN_COLORS[2], points: [[v, y[k]], [v, b + w * v]] as [number, number][] })),
+];
+const s0 = res.reduce((a, v) => a + v, 0);
+const s1 = res.reduce((a, v, k) => a + v * x[k], 0);
+---
+
+<div>
+  <LineChart series={series} xLabel="x" yLabel="y" xDomain={[0, 1]} yDomain={[0, 2.2]} xTicks={[0, 0.5, 1]} yTicks={[0, 1, 2]} width={560} height={260} markers={x.map((v, k) => ({ x: v, y: y[k], color: '#222' }))} />
+  <p class="fig-note">The residuals sum to {s0.toExponential(0)} and the x-weighted residuals to {s1.toExponential(0)}: zero up to rounding. That is the normal equations, Xᵀ(y − Xw) = 0, holding at the solution.</p>
+</div>
