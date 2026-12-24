@@ -1,0 +1,23 @@
+---
+// The cost of attention for one head of dimension 64, counted as
+// multiply-adds, against sequence length N: softmax attention forms the N × N
+// score matrix (about 2N²d), linear attention forms a d × d summary instead
+// (about 2Nd²). Exact counts, computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const d = 64;
+const ns = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536];
+const soft = ns.map((n) => [n, 2 * n * n * d] as [number, number]);
+const lin = ns.map((n) => [n, 2 * n * d * d] as [number, number]);
+const series = [
+  { label: 'softmax attention, ~2N²d', color: RUN_COLORS[1], points: soft },
+  { label: 'linear attention, ~2Nd²', color: RUN_COLORS[0], points: lin },
+];
+const ratio = (n: number) => n / d;
+---
+
+<div>
+  <LineChart series={series} xLabel="sequence length N (log scale)" yLabel="multiply-adds per head (log scale)" xLog yLog xDomain={[16, 65536]} yDomain={[1e4, 1e12]} xTicks={[16, 256, 4096, 65536]} xTickLabels={['16', '256', '4K', '64K']} yTicks={[1e4, 1e6, 1e8, 1e10, 1e12]} width={560} height={260} />
+  <p class="fig-note">The curves cross at N = d = {d}. At N = 4,096 softmax attention does {ratio(4096)} times the work of the linear form; at 65,536, {ratio(65536).toLocaleString('en-US')} times.</p>
+</div>
