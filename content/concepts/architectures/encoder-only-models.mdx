@@ -3,7 +3,7 @@ id: encoder-only-models
 title: Encoder-only models (BERT)
 summary: Bidirectional transformers trained by masked language modeling, used to understand rather than generate text.
 region: architectures
-status: stub
+status: draft
 requires: [transformer-architecture, masked-language-modeling]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,105 @@ alternative_to: [decoder-only-transformer]
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [devlin-2019-bert, liu-2019-roberta, vaswani-2017]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import EncoderGeneration from '@/components/figures/EncoderGeneration.astro';
+
+## Why it exists
+
+The original transformer had an encoder that reads the input with attention in both directions and a decoder that writes the output (<C id="transformer-architecture" />). BERT (Devlin et al., 2019) kept only the encoder, pretrained it with masked language modeling on plain text (<C id="masked-language-modeling" />), and then fine-tuned the whole model for each task with a small added output layer. Every sequence starts with a special [CLS] token, whose final vector serves as a summary of the input for classification. BERT-base (12 layers, width 768, about 110 million parameters) and BERT-large (24 layers, width 1,024, about 340 million) raised the GLUE average to 79.6 and 82.1, against 75.1 for OpenAI's GPT. RoBERTa (Liu et al., 2019) found BERT significantly undertrained: with longer training, bigger batches, more data and no next-sentence objective, it matched or beat every model published after it.
+
+## Plain-words intuition
+
+An editor who reads the whole document before commenting on any sentence. Every remark about a word can use what comes later as well as what came before, which makes for good judgments about meaning.
+
+Where the analogy breaks: the editor's reading of each word depends on the whole text, so adding one sentence at the end changes how every earlier word is read. That is fine for judging a finished text and costly for writing one word at a time.
+
+## Picture
+
+<Figure kind="computed" caption="Token positions computed to generate text after a 100-token prompt. A causal decoder keeps each position's keys and values and computes each new position once. In a bidirectional encoder, a new token changes every earlier position, so each step recomputes the whole sequence.">
+  <EncoderGeneration />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="P(y \mid x) = \operatorname{softmax}\big(\ta{h_{\text{cls}}}\, \tb{W_{\text{cls}}}\big)"
+  read="to classify an input, take the encoder's final vector at the [CLS] position and apply one linear layer and a softmax over the classes."
+  terms={[
+    { tex: 'h_{\\text{cls}}', symbol: 'h_cls, W_cls', meaning: 'the last layer\'s output at the [CLS] position; through bidirectional attention it can draw on every token' },
+    { tex: 'W_{\\text{cls}}', symbol: 'h_cls, W_cls', meaning: 'the classification head, a d × K matrix for K classes, trained during fine-tuning along with the encoder' },
+  ]}
+/>
+
+For tasks that label each token, such as finding the answer span in a passage, the same kind of head is applied at every position instead. The encoder has no causal mask (<C id="causal-masking" />): each position attends to all others.
+
+**Worked example.** In the Minimal code, appending one token to a six-token input leaves the earlier outputs of a causal attention layer unchanged but changes them under bidirectional attention. Generating 500 tokens after a 100-token prompt computes 600 positions with a cached decoder and 175,250 by re-running an encoder at every step.
+
+## What it does in training
+
+- **Pretrain once, fine-tune per task.** The same pretrained encoder, plus a small head, handles classification, token labelling and span extraction; BERT's results came from fine-tuning the whole model on each task (Devlin et al., 2019).
+- **Recipe details mattered.** RoBERTa's changes were all training choices: batches of 8K sequences instead of 256, over 160 GB of text instead of 16 GB, up to 500K steps, dynamic masking, no next-sentence prediction, and a 50K byte-level BPE vocabulary (Liu et al., 2019).
+- **Not built to generate.** There is no left-to-right factorization to sample from, and no cache to reuse (figure), so text generation moved to decoder-only models (<C id="decoder-only-transformer" />).
+- **Small and fast for reading tasks.** A single pass over the input gives a label or a vector for every position, which suits tasks that read a whole input and output a label, a span or an embedding.
+
+## Check yourself
+
+<details>
+<summary>Why can a causal decoder reuse its cached keys and values when a token is appended, but an encoder cannot?</summary>
+
+In a causal model, position j attends only to positions up to j, so a later token cannot change it. In an encoder every position attends to every other, so a new token changes the attention, and therefore the output, at every earlier position.
+</details>
+
+<details>
+<summary>BERT-base has width 768. How many weights does a classification head for 3 classes on the [CLS] vector add, with a bias?</summary>
+
+768 × 3 + 3 = 2,307, negligible next to the encoder's roughly 110 million.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(1)
+d, n = 16, 6
+Wq, Wk, Wv = rng.normal(size=(3, d, d)) / np.sqrt(d)
+
+def attend(x, causal):
+    s = (x @ Wq) @ (x @ Wk).T / np.sqrt(d)
+    if causal:
+        s = np.where(np.tril(np.ones((len(x), len(x)))) > 0, s, -np.inf)
+    w = np.exp(s - s.max(1, keepdims=True)); w /= w.sum(1, keepdims=True)
+    return w @ (x @ Wv)
+
+x = rng.normal(size=(n, d))
+x_longer = np.vstack([x, rng.normal(size=(1, d))])   # one more token appended
+for causal in (True, False):
+    before = attend(x, causal)
+    after = attend(x_longer, causal)[:n]
+    print(f"{'causal' if causal else 'bidirectional'}: earlier positions changed by the new token? "
+          f"{not np.allclose(before, after)}")
+
+# So an encoder cannot reuse cached work when generating: every step recomputes everything.
+n_in, n_out = 100, 500
+cached = n_in + n_out
+recomputed = sum(n_in + t for t in range(1, n_out + 1))
+print(f"positions computed for {n_out} new tokens: decoder with cache {cached:,}, encoder {recomputed:,}")
+
+# Classification: a linear head on the final vector at the [CLS] position (position 0).
+h = attend(x, causal=False)
+W_cls = rng.normal(size=(d, 3))
+logits = h[0] @ W_cls
+p = np.exp(logits - logits.max()); p /= p.sum()
+print("class probabilities from h_cls:", np.round(p, 3).tolist())
+# causal: earlier positions changed by the new token? False
+# bidirectional: earlier positions changed by the new token? True
+# positions computed for 500 new tokens: decoder with cache 600, encoder 175,250
+# class probabilities from h_cls: [0.648, 0.313, 0.039]
+```

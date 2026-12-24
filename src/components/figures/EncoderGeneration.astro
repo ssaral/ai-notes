@@ -1,0 +1,22 @@
+---
+// Why encoders are not used to generate text: token positions computed to
+// generate n_out tokens after a 100-token prompt, for a causal decoder that
+// caches its keys and values (each position once) and a bidirectional
+// encoder, whose earlier positions change whenever a token is appended, so
+// every step recomputes everything. src/lib/encoders.ts; computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { generationPositions } from '../../lib/encoders';
+
+const outs = Array.from({ length: 51 }, (_, i) => i * 20);
+const series = [
+  { label: 'bidirectional encoder, recomputed each step', color: RUN_COLORS[1], points: outs.map((n) => [n, generationPositions(100, n).recomputed] as [number, number]) },
+  { label: 'causal decoder with a KV cache', color: RUN_COLORS[0], points: outs.map((n) => [n, generationPositions(100, n).cached] as [number, number]) },
+];
+const g = generationPositions(100, 1000);
+---
+
+<div>
+  <LineChart series={series} xLabel="tokens generated after a 100-token prompt" yLabel="positions computed" xDomain={[0, 1000]} yDomain={[0, 600000]} xTicks={[0, 250, 500, 750, 1000]} yTicks={[0, 200000, 400000, 600000]} yTickLabels={['0', '200K', '400K', '600K']} width={520} height={250} />
+  <p class="fig-note">For 1,000 new tokens the decoder computes {g.cached.toLocaleString('en-US')} positions and the encoder {g.recomputed.toLocaleString('en-US')}, {Math.round(g.recomputed / g.cached)} times as many. The encoder's count grows with the square of the output length.</p>
+</div>
