@@ -3,7 +3,7 @@ id: muon
 title: Muon
 summary: Orthogonalize each weight matrix's momentum update so every direction moves by a similar amount.
 region: optimization
-status: draft
+status: frontier
 requires: [momentum, svd]
 fixes: []
 same_idea_as: []
@@ -23,13 +23,13 @@ import MuonSpectrum from '@/components/figures/MuonSpectrum.astro';
 
 ## Why it exists
 
-Adam treats every weight as an independent number, although most of a network's weights live in matrices. Jordan et al. (2024) observed that the updates SGD with momentum and Adam produce for transformer weight matrices are nearly low-rank: a few directions dominate, and the rest barely move. **Muon** (MomentUm Orthogonalized by Newton-Schulz) takes the momentum update of each hidden weight matrix and replaces it with the nearest semi-orthogonal matrix, which keeps the update's directions but makes every singular value about 1, so rare directions move as much as dominant ones (<C id="svd" />). Muon set speed records on the NanoGPT training speedrun and CIFAR-10, and Liu et al. (2025) reported about twice AdamW's computational efficiency for compute-optimal language-model training once weight decay and per-parameter update scaling were added.
+Adam treats every weight as an independent number, although most of a network's weights live in matrices. Jordan et al. (2024) observed, by inspecting them, that the updates SGD with momentum and Adam produce for transformer weight matrices are nearly low-rank: a few directions dominate, and the rest barely move. **Muon** (MomentUm Orthogonalized by Newton-Schulz) takes the momentum update of each hidden weight matrix and replaces it with the nearest semi-orthogonal matrix, which keeps the update's directions but makes every singular value about 1 (<C id="svd" />); Jordan's hypothesis is that this lets rare but useful directions move as much as dominant ones. Muon set speed records on the NanoGPT training speedrun and CIFAR-10, and Liu et al. (2025) reported about twice AdamW's computational efficiency for compute-optimal language-model training once weight decay and per-parameter update scaling were added.
 
 ## Plain-words intuition
 
 A team where one loud voice usually dominates the discussion. Orthogonalizing is like hearing out every distinct opinion at the same volume: each direction the momentum proposes still counts, but none drowns out the others.
 
-Where the analogy breaks: the "opinions" are the singular directions of a matrix, which only exist for two-dimensional weights. Muon has nothing to say about a bias vector or a single scale, which is why those, and the embedding and output layers, stay with AdamW.
+Where the analogy breaks: the "opinions" are the singular directions of a matrix, which only exist for two-dimensional weights. Muon has nothing to say about a bias vector or a single scale, which is why those stay with AdamW; the embedding and output layers are matrices but also use AdamW, for reasons Jordan gives as theory (the embedding) and empirics (the output head).
 
 ## Picture
 
@@ -48,7 +48,7 @@ Where the analogy breaks: the "opinions" are the singular directions of a matrix
   ]}
 />
 
-Here $M$ is the momentum buffer of one weight matrix (Nesterov-style by default) and $U D V^{\top}$ its singular value decomposition. Computing an SVD every step would be slow on accelerators, so Muon runs a Newton–Schulz iteration: a few matrix multiplications that push all singular values toward 1 at once, with Jordan's coefficients (3.4445, −4.7750, 2.0315) chosen to do it in five steps; Jordan estimates the extra cost below 1% of a language model's training FLOPs. Liu et al. (2025) added weight decay and adjusted each matrix's update scale to train at scale, including Moonlight, a mixture-of-experts model with 3 billion active of 16 billion parameters trained on 5.7 trillion tokens.
+Here $M$, the argument of Ortho, stands for the momentum buffer of one weight matrix (Nesterov-style by default), not an attention mask, and $U D V^{\top}$ its singular value decomposition. Computing an SVD every step would be slow on accelerators, so Muon runs a Newton–Schulz iteration: a few matrix multiplications that push all singular values toward 1 at once, with Jordan's coefficients (3.4445, −4.7750, 2.0315) chosen to do it in five steps; Jordan estimates the extra cost below 1% of a language model's training FLOPs. Liu et al. (2025) added weight decay and adjusted each matrix's update scale to train at scale, including Moonlight, a 3B/16B-parameter mixture-of-experts model trained on 5.7 trillion tokens.
 
 **Worked example.** In the Minimal code, a 48 × 64 momentum matrix built from four strong directions has singular values from 8.03 down to 0.070 and a stable rank of 1.46. After five Newton–Schulz steps they all lie between 0.69 and 1.13, and the stable rank is 32.8 out of 48. The exact target, U Vᵀ, has orthonormal rows.
 
