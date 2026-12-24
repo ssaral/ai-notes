@@ -1,0 +1,21 @@
+---
+// Weight initialization: the size (root mean square) of the activations at
+// each layer of a 50-layer, 64-unit ReLU network, for weights drawn from
+// N(0, gain²/64). Gain √2 is He initialization. Computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { deepSignal } from '../../lib/nnet';
+
+const gains = [
+  { label: 'gain 1 (variance 1/n_in)', g: 1 },
+  { label: 'gain √2 (He: variance 2/n_in)', g: Math.SQRT2 },
+  { label: 'gain 2 (variance 4/n_in)', g: 2 },
+];
+const res = gains.map((r) => ({ ...r, a: deepSignal({ act: 'relu', gain: r.g }).aRms }));
+const series = res.map((r, i) => ({ label: r.label, color: RUN_COLORS[i], points: r.a.map((v, l) => [l + 1, v] as [number, number]) }));
+---
+
+<div>
+  <LineChart series={series} xLabel="layer" yLabel="size of the activations (RMS)" yLog xDomain={[1, 50]} yDomain={[1e-9, 1e9]} xTicks={[1, 10, 20, 30, 40, 50]} yTicks={[1e-8, 1e-4, 1, 1e4, 1e8]} width={560} height={280} />
+  <p class="fig-note">After 50 layers the activations are {res[0].a[49].toExponential(0)} (gain 1), {res[1].a[49].toFixed(2)} (He) and {res[2].a[49].toExponential(0)} (gain 2); the inputs had size 1. The He curve wanders because each layer's 64 random weights only approximate the average.</p>
+</div>

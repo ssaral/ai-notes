@@ -3,7 +3,7 @@ id: weight-initialization
 title: Weight initialization
 summary: Choose random starting weights at the scale that keeps signals steady from layer to layer (Xavier, He).
 region: neural-networks
-status: stub
+status: draft
 requires: [vanishing-exploding-gradients, expectation-variance]
 fixes:
 - node: vanishing-exploding-gradients
@@ -14,5 +14,118 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [glorot-bengio-2010, he-2015-delving, goodfellow-2016, radford-2019]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import InitScales from '@/components/figures/InitScales.astro';
+
+## Why it exists
+
+Training starts from some set of weights, and two choices about them decide whether it gets anywhere.
+
+First, they must be **different from each other**. If two hidden units start with identical weights, they compute the same output, receive the same gradient, and take the same step, forever: the network has fewer distinct units than it seems. Random starting weights break this symmetry (Goodfellow et al., 2016).
+
+Second, they must have the **right scale**. Each layer multiplies its input by its weights; too small and the signal fades layer by layer, too large and it blows up or saturates the activations, and the backward signal does the same (<C id="vanishing-exploding-gradients" />). The right scale depends on how many inputs each unit adds up and on the activation, and working it out is what Xavier (Glorot and Bengio, 2010) and He (He et al., 2015) initialization do.
+
+## Plain-words intuition
+
+A unit adds up its inputs, each times a weight. Add up 512 random terms and the total is about √512 ≈ 23 times larger than a single term. To keep the total at the same size as each input, each weight must be about 1/√512 in size. Then the next layer receives inputs of the same size this layer did, and so on up the stack.
+
+## Picture
+
+<Figure kind="computed" caption="The size of a 50-layer ReLU network's activations at each layer (log scale), for weights drawn with three standard deviations, gain/√n_in with n_in = 64. At gain 1 the signal halves in power at every layer; at gain 2 it doubles; He initialization, gain √2, holds it level.">
+  <InitScales />
+</Figure>
+
+## The equation, decoded
+
+For one unit, $z = \sum_{i=1}^{n_{\text{in}}} W_i x_i$, with weights drawn independently with mean zero:
+
+<Eq
+  tex="\mathrm{Var}(z) = \ta{n_{\text{in}}}\, \tb{\mathrm{Var}(W)}\, \mathbb{E}[x^2] \qquad \Rightarrow \qquad \text{Xavier: } \mathrm{Var}(W) = \frac{2}{n_{\text{in}} + \tc{n_{\text{out}}}}, \qquad \text{He: } \mathrm{Var}(W) = \frac{2}{n_{\text{in}}}"
+  read="a unit's weighted sum has variance equal to the number of inputs, times the weights' variance, times the inputs' mean square; choose the weights' variance so this stays steady from layer to layer."
+  terms={[
+    { tex: 'n_{\\text{in}}', symbol: 'n_in', meaning: 'fan-in: how many inputs each unit adds up' },
+    { tex: '\\mathrm{Var}(W)', symbol: 'Var(·)', meaning: 'the variance of the distribution each weight is drawn from' },
+    { tex: 'n_{\\text{out}}', symbol: 'n_out', meaning: 'fan-out: how many units the layer has, the number of terms each input\'s gradient is summed over on the way back' },
+  ]}
+/>
+
+The left-hand rule is just the variance of a sum of independent terms (<C id="expectation-variance" />); the Minimal code checks it. The two named schemes pick $\mathrm{Var}(W)$ to keep it steady:
+
+- **Xavier (Glorot) initialization.** For activations that behave like the identity near zero, such as tanh, the forward pass wants $n_{\text{in}} \mathrm{Var}(W) = 1$ and the backward pass wants $n_{\text{out}} \mathrm{Var}(W) = 1$; Glorot and Bengio (2010) compromise on $2/(n_{\text{in}} + n_{\text{out}})$, usually drawn from a uniform distribution on $[-\sqrt{6/(n_{\text{in}}+n_{\text{out}})},\, \sqrt{6/(n_{\text{in}}+n_{\text{out}})}]$.
+- **He initialization.** A ReLU zeroes about half its inputs, so its outputs' mean square is half that of its inputs' weighted sums; to make up for the lost half, He et al. (2015) double the variance: $\mathrm{Var}(W) = 2/n_{\text{in}}$, a standard deviation of $\sqrt{2/n_{\text{in}}}$.
+
+**Worked example.** A 512-to-512 ReLU layer: He gives standard deviation $\sqrt{2/512} = 0.0625$. Xavier's uniform bound for the same layer is $\sqrt{6/1024} = 0.0765$. The Minimal code runs 50 such layers: with standard deviation $1/\sqrt{512}$ the activations end at $2.7 \times 10^{-8}$ of where they started, with He's they end at 1.1, and with twice the standard deviation $1/\sqrt{512}$ they reach $3.2 \times 10^{7}$.
+
+## What it does in training
+
+- **It decides whether a deep network trains at all.** He et al. trained a 30-layer ReLU network from scratch with their initialization, while with Xavier's it stalled and did not converge even given more epochs.
+- **Biases usually start at zero.** Some exceptions help: a small positive bias such as 0.1 keeps ReLU units switched on at the start, and LSTM forget-gate biases start at 1 so the cell remembers by default (Goodfellow et al., 2016).
+- **Residual networks need one more correction.** Each block adds its output to a running sum, so the sum grows with depth; GPT-2 scales the weights of its residual layers at initialization by $1/\sqrt{N}$, $N$ being the number of residual layers (Radford et al., 2019; <C id="residual-connections" />).
+- **Normalization makes it less critical, not irrelevant.** Batch and layer normalization reset each layer's scale on the forward pass (<C id="batch-normalization" />, <C id="layer-normalization" />), but how the scale should change with width, for the weights and for the learning rate, is still a design choice; µP is one systematic answer (<C id="mup" />).
+
+## Check yourself
+
+<details>
+<summary>A ReLU layer has 1,024 inputs. What standard deviation does He initialization use?</summary>
+
+$\sqrt{2/1024} \approx 0.044$.
+</details>
+
+<details>
+<summary>Why not start all weights at zero, given that it is perfectly symmetric and small?</summary>
+
+Because it is perfectly symmetric: every hidden unit computes the same thing and gets the same gradient, so they stay identical, and in a ReLU or tanh network with all-zero weights the hidden units' gradients are exactly zero anyway. The Minimal code shows two units that start equal staying equal through 100 steps of gradient descent.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+
+# The variance rule: with independent, zero-mean weights,
+# Var(z) = n_in * Var(w) * E[x^2].
+n_in, var_w = 512, 0.01
+x = rng.normal(0, 1.5, (2000, n_in))
+W = rng.normal(0, np.sqrt(var_w), (256, n_in))
+z = x @ W.T
+print(round(z.var(), 1), round(n_in * var_w * (x ** 2).mean(), 1))
+
+# He and Glorot scales for a 512 -> 512 layer.
+print(round(np.sqrt(2 / 512), 4), round(np.sqrt(6 / (512 + 512)), 4))
+
+# 50 ReLU layers of width 512: RMS of the activations at the end, for weights
+# with standard deviation gain / sqrt(n_in).
+for gain in [1, np.sqrt(2), 2]:
+    a = rng.normal(size=(256, 512))
+    for _ in range(50):
+        a = np.maximum(0, a @ rng.normal(0, gain / np.sqrt(512), (512, 512)).T)
+    print(round(gain, 2), f"{np.sqrt((a ** 2).mean()):.1e}")
+
+# Symmetry: two hidden units that start identical get identical gradients,
+# so gradient descent can never tell them apart.
+X, y = rng.normal(size=(100, 3)), rng.normal(size=100)
+W1, w2 = np.tile(rng.normal(size=3), (2, 1)), np.array([0.5, 0.5])
+for _ in range(100):
+    h = np.tanh(X @ W1.T)
+    err = h @ w2 - y
+    gW1 = ((err[:, None] * w2) * (1 - h ** 2)).T @ X / 100
+    gw2 = h.T @ err / 100
+    W1, w2 = W1 - 0.1 * gW1, w2 - 0.1 * gw2
+print(np.allclose(W1[0], W1[1]), np.isclose(w2[0], w2[1]))
+# 11.5 11.5
+# 0.0625 0.0765
+# 1 2.7e-08
+# 1.41 1.1e+00
+# 2 3.2e+07
+# True True
+```
+
+In PyTorch, `nn.init.kaiming_normal_(w, nonlinearity='relu')` is He initialization and `nn.init.xavier_uniform_(w)` is Xavier's uniform version; `nn.Linear` uses its own default unless you call one of them.
