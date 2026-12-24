@@ -3,7 +3,7 @@ id: data-replay
 title: Replay of old data
 summary: Mix some of the original training data into continued training to keep old skills.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [catastrophic-forgetting, continued-pretraining]
 fixes:
 - node: continued-pretraining
@@ -14,5 +14,99 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [ibrahim-2024, dubey-2024-llama3]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import ReplayTradeoff from '@/components/figures/ReplayTradeoff.astro';
+
+## Why it exists
+
+Continued pretraining (<C id="continued-pretraining" />) adapts a model to a new domain or language by training it on new data. Done naively, it suffers <C id="catastrophic-forgetting" />: what the model knew from the original data fades. **Replay** is the plain fix: keep some of the old data and mix a share of it into every batch of the new training, so the old distribution never leaves the loss entirely.
+
+## Plain-words intuition
+
+Someone moving to a new country takes an intensive course in the new language. If they never speak their first language again, it gets rusty. A phone call home now and then, a small share of their week, keeps most of it alive while the new language still gets almost all the practice.
+
+Where the analogy breaks: for a model, the replayed share is taken out of a fixed training budget, so every old example displaces a new one, and how much is "enough" depends on how far the new data is from the old, which is found by experiment.
+
+## Picture
+
+<Figure kind="computed" caption="Replay in the toy from the forgetting page: continued training on task B with a share of every batch drawn from task A. Final loss on the old task and the new one against the replay share.">
+  <ReplayTradeoff />
+</Figure>
+
+## The equation, decoded
+
+With replay, each batch is drawn from a mixture, so the loss being minimized is a weighted sum of the two:
+
+<Eq
+  tex="\ta{L} = (1 - \tb{\rho_{\text{replay}}})\, \tc{L_{\text{new}}} + \rho_{\text{replay}}\, \td{L_{\text{old}}}"
+  read="the loss is mostly the new data's loss, plus a small share of the old data's."
+  terms={[
+    { tex: 'L', symbol: 'L', meaning: 'the loss that continued training minimizes' },
+    { tex: '\\rho_{\\text{replay}}', symbol: 'ρ_replay', meaning: 'the share of each batch drawn from the old data' },
+    { tex: 'L_{\\text{new}}', symbol: 'L_new', meaning: 'the loss on the new data' },
+    { tex: 'L_{\\text{old}}', symbol: 'L_old', meaning: 'the loss on the old data' },
+  ]}
+/>
+
+Even a small $\rho_{\text{replay}}$ keeps a gradient that pulls toward the old data, which ordinary continued training ($\rho_{\text{replay}} = 0$) does not have.
+
+**Worked example.** In the Minimal code, after 400 steps on task B the old task's loss is 20.56 with no replay, 18.66 with 5%, 12.06 with 25% and 5.78 with 50%, while the new task's loss rises from 0.09 to 0.16, 1.34 and 4.81. In this toy 1% replay does nothing measurable (20.68), because the two tasks fight over every weight. Large models behave better: Ibrahim et al. (2024) found that even 1% replay substantially reduced forgetting of the original data.
+
+## What it does in training
+
+- **How much.** Ibrahim et al. (2024) tested replay from 0.5% to 50% when continuing to pretrain 405M and 10B models. They used 5% for a mild shift (from the Pile to another English corpus) and 25% for a strong one (to German). Up to 10% cost little on the new data; 50% adapted noticeably worse.
+- **It nearly matches retraining.** Their 10B model with 5% replay reached an average final validation loss of 1.89 over both datasets, against 1.87 for a model trained on the two datasets together from scratch, at much lower cost.
+- **It comes with a learning-rate choice.** Continuing from a fully decayed checkpoint means raising the learning rate again (re-warming; <C id="warmup" />), which itself raises the loss for a while. Schedules that never fully decay, such as <C id="wsd-schedule" />, sidestep part of this.
+- **The same idea later in training.** Long-context stages and annealing phases also mix ordinary data back in, so the model keeps its short-context ability while it learns the new skill (Llama 3's long-context stages continued until short-context performance recovered; Dubey et al., 2024).
+
+## Check yourself
+
+<details>
+<summary>With a fixed budget of 100B tokens and 5% replay, how many new-data tokens does the model see?</summary>
+
+95% of 100B, so 95B. The other 5B tokens are old data.
+</details>
+
+<details>
+<summary>Why might a strong shift, such as English to German, need more replay than a mild one?</summary>
+
+The further the new data is from the old, the more the new gradients pull the weights away from what the old data needs, so a larger share of old data is needed to hold them back.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(1)
+d = 20
+on_A, on_B = np.arange(d) < 15, np.arange(d) >= 5
+w_A = np.where(on_A, rng.normal(size=d), 0)
+w_B = np.where(on_B, np.where(on_A, w_A + 1.2 * rng.normal(size=d), rng.normal(size=d)), 0)
+loss = lambda w, truth, on: np.sum(((w - truth) * on) ** 2) + 0.09
+
+def continue_training(replay, steps=400, batch=32, lr=0.05):
+    w = w_A.copy()
+    for _ in range(steps):
+        from_A = rng.random(batch) < replay                   # this share of each batch is old data
+        on = np.where(from_A[:, None], on_A, on_B)
+        X = rng.normal(size=(batch, d)) * on
+        y = np.where(from_A, X @ w_A, X @ w_B) + 0.3 * rng.normal(size=batch)
+        w -= lr * X.T @ (X @ w - y) / batch
+    return loss(w, w_A, on_A), loss(w, w_B, on_B)
+
+for replay in (0.0, 0.01, 0.05, 0.25, 0.5):
+    a, b = continue_training(replay)
+    print(f"replay {replay:4.0%}: loss on old task {a:5.2f}, on new task {b:5.2f}")
+# replay   0%: loss on old task 20.56, on new task  0.09
+# replay   1%: loss on old task 20.68, on new task  0.09
+# replay   5%: loss on old task 18.66, on new task  0.16
+# replay  25%: loss on old task 12.06, on new task  1.34
+# replay  50%: loss on old task  5.78, on new task  4.81
+```

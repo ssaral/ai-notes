@@ -1,0 +1,26 @@
+---
+// Replay in the same toy as the forgetting page: continued training on task B
+// with a share of every batch drawn from task A. Final test loss on the old
+// task (A) and on the new one (B) after 400 steps, against the replay share.
+// Each point averages the last 100 steps. src/lib/longrun.ts continualToy.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { continualToy } from '../../lib/longrun';
+
+const shares = [0, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5];
+const tail = (v: number[]) => v.slice(-100).reduce((s, x) => s + x, 0) / 100;
+const res = shares.map((r) => {
+  const c = continualToy({ replay: r });
+  return { r, a: tail(c.lossA), b: tail(c.lossB) };
+});
+const series = [
+  { label: 'old task (A)', color: RUN_COLORS[0], points: res.map((v) => [v.r * 100, v.a] as [number, number]) },
+  { label: 'new task (B)', color: RUN_COLORS[1], points: res.map((v) => [v.r * 100, v.b] as [number, number]) },
+];
+const at = (r: number) => res.find((v) => v.r === r)!;
+---
+
+<div>
+  <LineChart series={series} xLabel="share of each batch replayed from task A (%)" yLabel="final test loss" xDomain={[0, 50]} yDomain={[0, 12]} xTicks={[0, 5, 10, 25, 50]} yTicks={[0, 3, 6, 9, 12]} width={520} height={260} markers={res.flatMap((v) => [{ x: v.r * 100, y: v.a, color: RUN_COLORS[0] }, { x: v.r * 100, y: v.b, color: RUN_COLORS[1] }])} />
+  <p class="fig-note">No replay: old-task loss {at(0).a.toFixed(1)}, new-task loss {at(0).b.toFixed(2)}. 5%: {at(0.05).a.toFixed(1)} and {at(0.05).b.toFixed(2)}. 25%: {at(0.25).a.toFixed(1)} and {at(0.25).b.toFixed(2)}. 50%: {at(0.5).a.toFixed(1)} and {at(0.5).b.toFixed(2)}. Replay buys back the old task at a price on the new one; in this toy the two tasks share every unit of capacity, so the price is steep.</p>
+</div>
