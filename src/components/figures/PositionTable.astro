@@ -1,0 +1,33 @@
+---
+// Learned positional embeddings: each position 0 … n_ctx − 1 has its own
+// trained vector, looked up and added to the token's embedding. Position
+// n_ctx has no row: the model has never seen it and has no vector for it.
+const nShown = 6;
+const d = 8;
+const rows = Array.from({ length: nShown }, (_, i) => i);
+const cell = 14;
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 640 230" width="100%" role="img" aria-label="A table of position vectors, one row per position from 0 up to n_ctx minus 1, added to token vectors; a row for position n_ctx does not exist">
+    <text x="20" y="20" class="fig-label">position table (learned)</text>
+    {rows.map((p) => (
+      <g>
+        <text x="20" y={44 + p * 20} class="fig-tick">{p === 4 ? '…' : p === 5 ? 'n_ctx − 1' : String(p)}</text>
+        {Array.from({ length: d }, (_, j) => <rect x={80 + j * cell} y={33 + p * 20} width={cell - 2} height={14} rx="2" fill={p === 4 ? 'none' : '#a0cbe8'} />)}
+      </g>
+    ))}
+    <text x="20" y={44 + 6 * 20} class="fig-tick">n_ctx</text>
+    {Array.from({ length: d }, (_, j) => <rect x={80 + j * cell} y={33 + 6 * 20} width={cell - 2} height={14} rx="2" fill="none" stroke="#e15759" stroke-dasharray="3 2" />)}
+    <text x="200" y={44 + 6 * 20} class="fig-tick" style="fill:#c0392b">no row: never trained</text>
+    <text x="330" y="60" class="fig-tick">token "the" at position 2:</text>
+    {Array.from({ length: d }, (_, j) => <rect x={330 + j * cell} y="70" width={cell - 2} height={14} rx="2" fill="#f28e2b" />)}
+    <text x="450" y="81" class="fig-tick">token embedding</text>
+    <text x="380" y="104" class="fig-label">+</text>
+    {Array.from({ length: d }, (_, j) => <rect x={330 + j * cell} y="112" width={cell - 2} height={14} rx="2" fill="#a0cbe8" />)}
+    <text x="450" y="123" class="fig-tick">row 2 of the table</text>
+    <text x="380" y="146" class="fig-label">=</text>
+    {Array.from({ length: d }, (_, j) => <rect x={330 + j * cell} y="154" width={cell - 2} height={14} rx="2" fill="#59a14f" />)}
+    <text x="450" y="165" class="fig-tick">input to the first layer</text>
+  </svg>
+</div>

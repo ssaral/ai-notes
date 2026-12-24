@@ -3,7 +3,7 @@ id: learned-positional-embeddings
 title: Learned positional embeddings
 summary: Learn one vector per position, as GPT-2 and BERT did.
 region: architectures
-status: stub
+status: draft
 requires: [positional-information]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,93 @@ alternative_to: [sinusoidal-positional-encoding]
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [openai-gpt2-code, devlin-2019-bert, vaswani-2017, press-2022-alibi]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import PositionTable from '@/components/figures/PositionTable.astro';
+
+## Why it exists
+
+Attention on its own ignores order: shuffle the tokens and each one gets the same output (<C id="positional-information" />). The simplest fix is to give every position its own vector and learn it like any other weight. Keep a table with one row per position, up to the longest context the model will handle; at the input, add row $t$ to the embedding of the token at position $t$. The original transformer paper tried this and found results nearly identical to its fixed sinusoidal encoding (Vaswani et al., 2017; <C id="sinusoidal-positional-encoding" />). GPT-2 (OpenAI's released code) and BERT (Devlin et al., 2019) used learned position tables, and so did many models of that generation.
+
+## Plain-words intuition
+
+Seats in a theatre, each with a number badge that has been designed by experience: over training, badge 3 comes to mean whatever is useful about being third. The model reads a token together with its badge, so "the" in seat 3 and "the" in seat 40 look different to it from the very first layer.
+
+Where the analogy breaks: the badges are only made for the seats that exist. A theatre with 1,024 seats has no badge for seat 1,025, and the model cannot improvise one; and badges for rarely occupied back seats are learned from few examples, so they can be poorly trained.
+
+## Picture
+
+<Figure kind="sketch" caption="A learned position table: one trained vector per position, from 0 to n_ctx − 1. At the input, the token's embedding and its position's row are added. There is no row for position n_ctx or beyond.">
+  <PositionTable />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="x^{(0)}_t = \ta{W_E}[\,\text{token}_t\,] + \tb{W_{\text{pos}}}[\,t\,], \qquad t = 0, 1, \ldots, \tc{n_{\text{ctx}}} - 1"
+  read="the first layer's input at position t is the token's embedding row plus the position table's row t."
+  terms={[
+    { tex: 'W_E', symbol: 'W_E', meaning: 'the token embedding table, one row per vocabulary entry' },
+    { tex: 'W_{\\text{pos}}', symbol: 'W', meaning: 'the learned position table, one row of width d per position; trained with everything else' },
+    { tex: 'n_{\\text{ctx}}', symbol: 'n_ctx', meaning: 'the context length: the number of rows, and so the longest input the model can take' },
+  ]}
+/>
+
+Nothing forces the rows to encode position in any particular way; training decides. They cost $n_{\text{ctx}} \times d$ weights: 786,432 for GPT-2 small (1,024 positions, width 768) and 393,216 for BERT-base (512 positions, width 768), small next to the token table. The Minimal code builds the lookup and checks that the same token at two positions gives two different inputs.
+
+**The hard limit.** The table has exactly $n_{\text{ctx}}$ rows, so an input one token longer has no position vector at all; in the Minimal code, asking for row 1,024 of a 1,024-row table is an index error. BERT trained on sequences of length 128 for 90% of its steps and 512 only at the end (Devlin et al., 2019), so its later rows also saw far less training than the early ones.
+
+## What it does in training
+
+- **Simple and effective within the trained length,** with no extra machinery at the input: a lookup and an addition. At the lengths Vaswani et al. tried, it matched sinusoidal encodings.
+- **No extrapolation.** Unlike sinusoids, which can be evaluated at any position, a learned table cannot reach beyond its rows; schemes that put position into the attention scores, ALiBi and RoPE, were designed partly to cope with longer inputs (Press et al., 2022; <C id="alibi" />, <C id="rope" />).
+- **Absolute, not relative.** Each position has its own vector, so a pattern learned at positions 10 to 12 is not automatically known at 100 to 102; the model has to learn it at each offset, or learn a representation that generalizes (<C id="relative-position" />).
+- **Mostly replaced** in recent decoder models by rotary embeddings, which encode relative position directly in the attention scores.
+
+## Check yourself
+
+<details>
+<summary>A model with a 2,048-row position table and width 1,024 is given a 3,000-token input. What happens?</summary>
+
+Positions 2,048 to 2,999 have no row, so the input cannot be built without truncating, or without a trick such as reusing or interpolating rows, which the model was never trained on. The table also adds 2,048 × 1,024 = 2,097,152 weights.
+</details>
+
+<details>
+<summary>Why does adding a position vector make the same token at two positions look different to the first layer?</summary>
+
+The first layer sees the sum of the token's row and the position's row. The token row is the same at both positions, but the position rows differ, so the sums differ.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+
+n_ctx, d, V = 1024, 768, 50257                       # GPT-2 small's shape
+W_pos = rng.normal(0, 0.01, (n_ctx, d))              # one learned row per position
+W_tok = rng.normal(0, 0.02, (V, d))
+
+tokens = np.array([464, 3797, 3332])                 # some token ids
+x = W_tok[tokens] + W_pos[np.arange(len(tokens))]    # input to the first layer
+print(x.shape)
+
+# The same token at two positions enters the network as two different vectors.
+print(np.allclose(W_tok[464] + W_pos[0], W_tok[464] + W_pos[5]))
+
+print(n_ctx * d, 512 * 768)                          # extra weights: GPT-2 small, BERT-base
+
+try:                                                  # there is no row for position n_ctx
+    W_pos[n_ctx]
+except IndexError as e:
+    print("IndexError:", e)
+# (3, 768)
+# False
+# 786432 393216
+# IndexError: index 1024 is out of bounds for axis 0 with size 1024
+```
