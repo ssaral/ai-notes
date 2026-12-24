@@ -1,0 +1,25 @@
+---
+// The training loop, run: a one-hidden-layer tanh network (16 units) trained
+// on 400 two-moons points with minibatch SGD (batch 32, learning rate 0.5) for
+// 30 epochs (src/lib/nnet.ts trainMlp). Thin line: each step's minibatch
+// loss; thick lines: full training and validation loss after each epoch.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { moons, trainMlp } from '../../lib/nnet';
+
+const train = moons(400, 1, 0.2);
+const val = moons(400, 2, 0.2);
+const run = trainMlp({ train, val, hidden: 16, epochs: 30, lr: 0.5, batch: 32 });
+const perEpoch = Math.ceil(400 / 32);
+const series = [
+  { label: 'minibatch loss, every step', color: '#b9b5ab', points: run.stepLoss.map((v, s) => [s + 1, v] as [number, number]) },
+  { label: 'training loss, after each epoch', color: RUN_COLORS[0], points: run.trainLoss.map((v, e) => [e * perEpoch, v] as [number, number]) },
+  { label: 'validation loss, after each epoch', color: RUN_COLORS[1], points: run.valLoss.map((v, e) => [e * perEpoch, v] as [number, number]) },
+];
+const steps = run.stepLoss.length;
+---
+
+<div>
+  <LineChart series={series} xLabel={`optimizer step (${perEpoch} steps per epoch)`} yLabel="cross-entropy loss" xDomain={[0, steps]} yDomain={[0, 0.8]} xTicks={[0, 100, 200, 300]} yTicks={[0, 0.2, 0.4, 0.6, 0.8]} width={560} height={270} />
+  <p class="fig-note">{steps} steps in all. Validation loss goes from {run.valLoss[0].toFixed(2)} before training to {run.valLoss[30].toFixed(2)} after 30 epochs, and validation accuracy to {(100 * run.valAcc[30]).toFixed(1)}%. The minibatch losses scatter around the epoch curve because each batch is a different 32 examples.</p>
+</div>

@@ -3,7 +3,7 @@ id: training-loop
 title: The training loop
 summary: 'Forward pass, loss, backward pass, update, repeat: the loop every model in these notes is trained with.'
 region: neural-networks
-status: stub
+status: draft
 requires: [backpropagation, sgd]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,145 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, bottou-curtis-nocedal-2018, pytorch-backward-docs, pytorch-module-docs]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import TrainingLoopCurves from '@/components/figures/TrainingLoopCurves.astro';
+
+## Why it exists
+
+Every model in these notes, from a two-weight regression to a trillion-token language model, is trained by the same loop. Take a small batch of examples, run them through the model (the forward pass), measure how wrong it is (the loss), compute the gradient of that loss with respect to every weight (the backward pass, <C id="backpropagation" />), and nudge the weights against the gradient (the optimizer step, <C id="sgd" />). Repeat until the budget runs out, checking now and then on held-out data that the model is learning something general rather than memorizing. The pieces are covered on their own pages; this page is how they fit together, and what each turn of the loop actually does.
+
+## Plain-words intuition
+
+Practising free throws: shoot a few (forward), see how far you missed (loss), work out which way to adjust your aim (backward), adjust a little (step), shoot again. Every so often, play a real game (validation) to check the practice transfers. The adjustment is small on purpose: one set of shots is a noisy guide, and over-correcting from it would make your aim worse.
+
+## Picture
+
+<Figure kind="computed" caption="The loop, run: a one-hidden-layer network (16 tanh units) learning to separate two interleaved half-moons, 400 training points, batches of 32, learning rate 0.5. Grey: the loss of each step's batch, noisy because each batch is a different sample. Blue and orange: the loss on all training data and on 400 held-out points, measured after each epoch without updating.">
+  <TrainingLoopCurves />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{g_B} = \frac{1}{B}\sum_{i \in \text{batch}} \tb{\nabla \ell_i}(\theta), \qquad \tc{\theta} \leftarrow \theta - \td{\eta}\, g_B"
+  read="average the per-example gradients over the batch, then move every weight a small step against that average."
+  terms={[
+    { tex: 'g_B', symbol: 'g_B', meaning: 'the minibatch gradient: the average over B examples of each example\'s gradient' },
+    { tex: '\\nabla \\ell_i', symbol: 'ℓᵢ', meaning: 'the gradient of example i\'s own loss with respect to all the weights, from one backward pass' },
+    { tex: '\\theta', symbol: 'θ', meaning: 'all the model\'s weights' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate, the size of the step' },
+  ]}
+/>
+
+That is plain SGD; Adam and its relatives replace the update with one that rescales each weight's step (<C id="adam" />, <C id="adamw" />), but the loop around it is the same. One turn of the loop:
+
+1. **Get a batch.** Shuffle the training set once per pass through it (an *epoch*) and take the next $B$ examples. Random batches make $g_B$ an unbiased, noisy estimate of the full gradient (<C id="batch-size" />).
+2. **Forward pass.** Compute the predictions and the loss, recording what the backward pass will need (<C id="computational-graph" />).
+3. **Backward pass.** Compute $g_B$, the gradient of the batch's mean loss.
+4. **Update.** Apply the optimizer step, with the learning rate the schedule gives for this step (<C id="learning-rate-schedules" />).
+5. **Now and then, evaluate.** Measure the loss on held-out data with the weights frozen, to track generalization, choose a checkpoint, or stop (<C id="early-stopping" />). Save checkpoints so a crash does not lose the run (<C id="checkpointing-and-restarts" />).
+
+**Worked example (the figure, rerun by the Minimal code with its own random seed).** 400 examples in batches of 32 is 13 steps per epoch, so 30 epochs is 390 steps. Before training, the validation loss is 0.781 (near $\ln 2 \approx 0.693$, the loss of always guessing 50/50, made a little worse by random starting weights) and accuracy 41%. After one epoch the validation loss is 0.39 and accuracy 81%; after 30 epochs, 0.204 and 92%.
+
+<Deeper title="The same loop in PyTorch">
+
+```python
+for epoch in range(epochs):
+    model.train()                        # dropout and batch norm in training mode
+    for X, y in train_loader:            # shuffled batches
+        optimizer.zero_grad()            # clear the previous step's gradients
+        loss = loss_fn(model(X), y)      # forward pass and loss
+        loss.backward()                  # backward pass: fills each parameter's .grad
+        optimizer.step()                 # update
+    model.eval()                         # inference behaviour for evaluation
+    with torch.no_grad():                # no graph needed: no backward pass follows
+        val_loss = sum(loss_fn(model(X), y).item() for X, y in val_loader) / len(val_loader)
+```
+
+`zero_grad()` is there because `backward()` adds into `.grad` rather than overwriting it (PyTorch docs); leave it out and every step uses the sum of all past gradients. `eval()` switches modules such as dropout and batch norm to their inference behaviour (PyTorch docs).
+
+</Deeper>
+
+## What it does in training
+
+- **The batch loss is noisy; the trend is what matters.** Single batches scatter around the epoch curve in the figure, which is why training curves are smoothed before anyone reads them (<C id="loss-curves" />).
+- **Training and validation loss tell different stories.** Training loss falling while validation loss rises means the model is fitting its training set too specifically (<C id="overfitting-underfitting" />); in the figure both fall together.
+- **At scale, the loop is the same; the work per turn is split.** A batch may be spread across thousands of GPUs (<C id="data-parallelism" />), accumulated over several smaller passes before one update (<C id="gradient-accumulation" />), computed in lower precision (<C id="mixed-precision" />), and guarded by clipping (<C id="gradient-clipping" />). A large language model's pretraining is usually a single pass over its data, so "epochs" are replaced by a token budget (<C id="pretraining-run-anatomy" />).
+
+## Check yourself
+
+<details>
+<summary>A training set has 50,000 examples and the batch size is 100. How many optimizer steps are 10 epochs?</summary>
+
+500 steps per epoch, so 5,000 steps.
+</details>
+
+<details>
+<summary>Why evaluate on held-out data instead of reading the training loss?</summary>
+
+The training loss is measured on the examples the model is being fit to, so it keeps falling even when the model starts memorizing them. Only data the model never trains on shows whether what it learned carries over to new inputs.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+
+def moons(n, noise=0.2):
+    t = np.pi * rng.random(n)
+    c = np.arange(n) % 2
+    X = np.where(c[:, None] == 0, np.c_[np.cos(t), np.sin(t)], np.c_[1 - np.cos(t), 0.5 - np.sin(t)])
+    return X + noise * rng.normal(size=(n, 2)), c
+
+X_train, y_train = moons(400)
+X_val, y_val = moons(400)
+
+# The model: 2 inputs -> 16 tanh units -> 1 sigmoid output.
+params = {"W1": rng.normal(0, 1 / np.sqrt(2), (16, 2)), "b1": np.zeros(16),
+          "w2": rng.normal(0, 1 / np.sqrt(16), 16), "b2": 0.0}
+
+def forward(p, X):
+    h = np.tanh(X @ p["W1"].T + p["b1"])
+    prob = 1 / (1 + np.exp(-(h @ p["w2"] + p["b2"])))
+    return h, prob
+
+def loss_fn(prob, y):                                # binary cross-entropy
+    return -np.mean(y * np.log(prob) + (1 - y) * np.log(1 - prob))
+
+def backward(p, X, y, h, prob):                      # gradients of the mean loss
+    dz = (prob - y) / len(y)
+    dh = np.outer(dz, p["w2"]) * (1 - h ** 2)
+    return {"W1": dh.T @ X, "b1": dh.sum(0), "w2": h.T @ dz, "b2": dz.sum()}
+
+lr, batch, epochs = 0.5, 32, 30
+for epoch in range(epochs + 1):
+    if epoch > 0:
+        order = rng.permutation(len(X_train))         # shuffle once per epoch
+        for start in range(0, len(order), batch):
+            idx = order[start:start + batch]
+            h, prob = forward(params, X_train[idx])          # 1. forward pass
+            grads = backward(params, X_train[idx], y_train[idx], h, prob)  # 2. backward pass
+            for k in params:                                  # 3. update
+                params[k] = params[k] - lr * grads[k]
+    if epoch in (0, 1, 10, 30):                       # 4. evaluate, without updating
+        _, p_tr = forward(params, X_train)
+        _, p_va = forward(params, X_val)
+        acc = np.mean((p_va > 0.5) == y_val)
+        print(epoch, round(loss_fn(p_tr, y_train), 3), round(loss_fn(p_va, y_val), 3), acc)
+print(epochs * int(np.ceil(400 / batch)))            # optimizer steps taken
+print(round(np.log(2), 3))                           # the loss of always answering 50/50
+# 0 0.775 0.781 0.4075
+# 1 0.346 0.39 0.8075
+# 10 0.3 0.356 0.84
+# 30 0.176 0.204 0.9175
+# 390
+# 0.693
+```
