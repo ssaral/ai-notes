@@ -3,7 +3,7 @@ id: amsgrad
 title: AMSGrad
 summary: A variant of Adam that never lets its step-size denominator shrink, which restores convergence guarantees.
 region: optimization
-status: draft
+status: stable
 requires: [adam]
 fixes:
 - node: adam
@@ -26,17 +26,17 @@ import AmsgradSteps from '@/components/figures/AmsgradSteps.astro';
 
 ## Why it exists
 
-Adam divides each step by a moving average of recent squared gradients (<C id="adam" />). Reddi et al. (2018) noticed that this average can shrink, so the effective step size can grow, and that a rare large gradient loses its influence within a few steps. They built simple convex problems on which Adam fails to converge: in the simplest, one large informative gradient every third step is outvoted by two small misleading ones, and Adam ends at the worst point. Their fix, **AMSGrad**, divides by the largest second-moment estimate seen so far instead of the current one, so the step size never grows. It costs the same time and memory as Adam and has a convergence guarantee for convex problems (Reddi et al., 2018), whose proof was later corrected (Phuong and Phong, 2019).
+Adam divides each step by a moving average of recent squared gradients (<C id="adam" />). Reddi et al. (2018) noticed that this average can shrink, so the effective step size can grow, and that a rare large gradient loses its influence within a few steps. They built simple convex problems on which Adam fails to converge: in the simplest, one large informative gradient every third step is outvoted by two small misleading ones, and Adam ends at the worst point. Their fix, **AMSGrad**, divides by the largest second-moment estimate seen so far instead of the current one, so the step size never grows. It costs the same order of time as Adam, keeps one more vector per parameter, and has a regret guarantee for online convex problems, under a step size decaying like 1/√t and a decaying β₁ (Reddi et al., 2018); its proof was later corrected, for that β₁ schedule (Phuong and Phong, 2019).
 
 ## Plain-words intuition
 
-A cautious driver who slowed down sharply after hitting a pothole. Adam's driver forgets the pothole a few seconds later and speeds up again; on a road where potholes come every third block, that driver keeps hitting them at full speed. AMSGrad's driver remembers the worst pothole ever met and never drives faster than that memory allows.
+A navigator who gets one strong, correct bearing every third hour and two weak, wrong ones in between. Adam's navigator shrinks each course change by how loud recent bearings were: the strong one arrives when the volume estimate is high and gets damped, then the estimate fades and the two weak ones get full weight, so the ship drifts the wrong way. AMSGrad's navigator keeps the loudest volume ever heard as the yardstick, so the weak bearings never get more weight than the strong one.
 
-Where the analogy breaks: remembering the worst case forever is not always caution well spent. If gradients really do shrink for good as training proceeds, AMSGrad keeps its steps smaller than it needs to, which is part of why practitioners did not adopt it widely.
+Where the analogy breaks: remembering the loudest signal forever is not always caution well spent. If gradients really do shrink for good as training proceeds, AMSGrad keeps its steps smaller than they need to be, one plausible reason it was not widely adopted.
 
 ## Picture
 
-<Figure kind="computed" caption="Effective step size per step on Reddi et al.'s gradient sequence: +3 on every third step, −1 on the others. Adam takes its smallest step on the large, informative gradient and larger steps on the small, misleading ones; AMSGrad's step stays fixed.">
+<Figure kind="computed" caption="Effective step size per step on Reddi et al.'s gradient sequence, +3 on every third step and −1 on the others, with β₁ = 0 and β₂ = 0.1, the betas their Theorem 1 picks for it. Adam takes its smallest step on the large, informative gradient and larger steps on the small, misleading ones; AMSGrad's step stays at about 0.35.">
   <AmsgradSteps />
 </Figure>
 
@@ -48,25 +48,25 @@ Where the analogy breaks: remembering the worst case forever is not always cauti
   terms={[
     { tex: 'v_{\\max}', symbol: 'v_max', meaning: 'the running maximum of the second-moment estimate, per parameter' },
     { tex: 'v_t', symbol: 'v', meaning: 'Adam\'s moving average of the squared gradient, updated as usual' },
-    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate; Reddi et al.\'s guarantee uses one that decays like 1/√t' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate; Reddi et al.\'s guarantee uses one that decays like 1/√t, with a decaying β₁' },
   ]}
 />
 
-Everything else is Adam's update: the first moment $m_t$ is the same moving average of gradients. The single change, a maximum, guarantees that $\eta/\sqrt{v_{\max}}$ never increases.
+Everything else is Adam's update: the first moment $m_t$ and the second moment $v_t$ are the same moving averages, and AMSGrad stores $v_{\max}$ as a third vector. The single change, a maximum, guarantees that $\eta/\sqrt{v_{\max}}$ never increases. Reddi et al.'s version has no bias correction; implementations that add Adam's bias correction apply it alongside the maximum.
 
 **Worked example.** In the Minimal code, on the sequence +3, −1, −1, … with β₂ = 1/(1 + 3²) = 0.1, Adam's step size goes 0.35, 0.76, 0.97 and repeats, while AMSGrad's stays at 0.35. With step 0.5/√t, after 30,000 steps Adam sits at x = 1.000, the worst point, and AMSGrad at −0.998, next to the best point, −1.
 
 ## What it does in training
 
 - **A guarantee, at the price of speed.** The step size only shrinks, which rules out Reddi et al.'s failure but can make steps needlessly small once gradients settle.
-- **As good as Adam, or slightly better, in its authors' experiments** on MNIST logistic regression, a one-hidden-layer network and CIFAR-10 (Reddi et al., 2018).
-- **Not the usual choice.** Adam and AdamW, with warmup, clipping and tuned β₂, remained the standard optimizers, as the reality check below describes; the failures AMSGrad prevents need an adversarial gradient pattern (<C id="adamw" />).
-- **Same memory as Adam:** one extra comparison per parameter, with $v_{\max}$ replacing the bias-corrected second moment in the division.
+- **Better than Adam in its authors' experiments,** on MNIST logistic regression and a one-hidden-layer network, and considerably so on CIFAR-10 training loss (Reddi et al., 2018); later practice did not confirm a general advantage.
+- **Not the usual choice.** Adam and <C id="adamw" />, with warmup, clipping and tuned β₂, remained the standard optimizers, as the reality check below describes; the failures AMSGrad prevents need a problem constructed for the chosen betas, with β₂ too small for it.
+- **One more vector than Adam:** m, v and v_max, three numbers per parameter against two, and one extra comparison per step.
 
 ## Reality check
 
 <RealityCheckNote id="adam-convergence">
-Reddi et al. (2018) showed that Adam can fail to converge on simple convex problems and proposed AMSGrad as a provably convergent fix. Yet practitioners kept Adam: with β₂ large enough for the problem, Adam converges in theory too (Zhang et al., 2022), and in practice its problems are instabilities that warmup and clipping address.
+Reddi et al. (2018) showed that Adam can fail to converge on simple convex problems and proposed AMSGrad as a provably convergent fix. Yet practitioners kept Adam: with β₂ large enough for the problem (and β₁ < √β₂), Adam provably converges to a neighbourhood of a critical point, whose size grows with the gradient noise (Zhang et al., 2022); in practice, on that page's reading, its problems are instabilities that warmup and clipping address.
 </RealityCheckNote>
 
 ## Check yourself
