@@ -31,9 +31,11 @@ Their weakness is the flat ends. Far from zero both curves are nearly level, so 
 
 Think of a dimmer that only responds in the middle of its range: turn the knob near the middle and the light changes a lot; turn it near either end and nothing happens. Training adjusts knobs by asking how much the light changes; a unit stuck near an end answers "hardly at all", so it receives almost no adjustment.
 
+Where the analogy breaks: a dimmer has one knob position, but a unit's position is set afresh by every input, through its weights. The same unit can be saturated for one example and in its steep middle for another, and changing the weights moves its position for all inputs at once.
+
 ## Picture
 
-<Figure kind="computed" caption="The sigmoid and tanh (solid) and their slopes (dashed). Both curves are S-shaped; tanh is the sigmoid stretched to run from −1 to 1. The slopes peak at zero, at 0.25 for the sigmoid and 1 for tanh, and fall towards zero on both sides: those flat regions are where units saturate.">
+<Figure kind="computed" caption="The sigmoid and tanh (solid) and their slopes (dashed). Both curves are S-shaped; tanh is the sigmoid made twice as steep and stretched to run from −1 to 1. The slopes peak at zero, at 0.25 for the sigmoid and 1 for tanh, and fall towards zero on both sides: those flat regions are where units saturate.">
   <SigmoidTanhSlopes />
 </Figure>
 
@@ -56,9 +58,9 @@ Saturation also depends on how spread out the weighted sums are. With sums drawn
 
 ## What it does in training
 
-- **Sigmoid hidden units saturate early.** Glorot and Bengio (2010) found that the sigmoid's non-zero mean (its output is 0.5 at zero input, never negative) drives the top hidden layer of a deep randomly initialized network into saturation near 0, a state units leave only slowly; deep sigmoid networks of five layers never escaped it in their experiments.
+- **Sigmoid hidden units saturate early.** Glorot and Bengio (2010) found that the sigmoid's non-zero mean (its output is 0.5 at zero input, never negative) drives the top hidden layer of a deep randomly initialized network into saturation near 0, a state units leave only slowly; sigmoid networks with five hidden layers never escaped it in their experiments.
 - **tanh is the better of the two as a hidden unit.** Its output is centred on zero and it looks like the identity near zero, so a network at small weights behaves almost linearly and trains easily (Goodfellow et al., 2016). It still saturates for large inputs.
-- **Both were displaced as hidden units** by <C id="relu" />, which does not saturate for positive inputs; Goodfellow et al. now discourage sigmoidal hidden units.
+- **Both were displaced as hidden units** by <C id="relu" />, which does not saturate for positive inputs; Goodfellow et al. now discourage sigmoidal hidden units in feedforward networks.
 - **Both are still everywhere as gates and outputs.** A sigmoid gives a probability for binary classification and decides how much to let through in LSTM and GRU gates, where a value pinned between 0 and 1 is the point; tanh keeps an LSTM's candidate values between −1 and 1 (details on <C id="lstm-gru" />). SiLU is $x\,\sigma(x)$ (<C id="gelu-silu" />).
 
 ## Check yourself

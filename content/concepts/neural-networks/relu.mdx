@@ -26,17 +26,19 @@ import HingeSum from '@/components/figures/HingeSum.astro';
 
 ## Why it exists
 
-Sigmoid and tanh units go flat for large inputs, and a flat unit passes back almost no gradient (<C id="sigmoid-tanh" />). The rectified linear unit, ReLU, keeps one side perfectly straight: for positive inputs it is the identity, slope exactly 1, so the gradient passes through undiminished however large the input. For negative inputs it outputs zero. That one change made deep networks much easier to train. Nair and Hinton (2010) used rectified units to learn better features in restricted Boltzmann machines; AlexNet (Krizhevsky et al., 2012), the network that won ImageNet 2012 by a wide margin, used them throughout, and reported that a small convolutional network with ReLUs reached 25% training error on CIFAR-10 six times faster than the same network with tanh. It has been the default recommendation for hidden units since (Goodfellow et al., 2016).
+Sigmoid and tanh units go flat for large inputs, and a flat unit passes back almost no gradient (<C id="sigmoid-tanh" />). The rectified linear unit, ReLU, keeps one side perfectly straight: for positive inputs it is the identity, slope exactly 1, so the gradient passes through undiminished however large the input. For negative inputs it outputs zero. That one change made deep networks much easier to train. Nair and Hinton (2010) used noisy rectified units to learn better features in restricted Boltzmann machines (for object recognition on NORB); AlexNet (Krizhevsky et al., 2012), the network that won ImageNet 2012 by a wide margin, used them throughout, and reported that a small convolutional network with ReLUs reached 25% training error on CIFAR-10 six times faster than the same network with tanh. Goodfellow et al. (2016) make it the default recommendation for hidden units.
 
 ## Plain-words intuition
 
 ReLU is a one-way valve: positive signal flows through untouched, negative signal is blocked. A unit is either on, and then perfectly linear, or off.
 
+Where the analogy breaks: a valve passes or blocks the same way every time, but whether a unit is open depends on each input, through its learned weights, and a closed unit blocks the gradient on the way back as well as the signal on the way forward. That is the root of the dead-unit problem below.
+
 A network of such valves is a patchwork of flat pieces. Each unit adds one fold, a kink where it switches on; adding up a few folded lines, shifted and scaled, builds any shape out of straight segments, and enough segments can trace any curve.
 
 ## Picture
 
-<Figure kind="computed" caption="Three ReLU units with different biases and output weights (dashed) and their sum (solid). Each unit is zero on one side of its kink and a straight line on the other; together they make a bump that is zero outside [−1, 1]. Shifted and scaled bumps like this one can be added to draw any curve.">
+<Figure kind="computed" caption="Three ReLU units with different biases, and output weights 1, −2 and 1 (dashed) and their sum (solid). Each unit is zero on one side of its kink and a straight line on the other; together they make a bump that is zero outside [−1, 1]. Shifted and scaled bumps like this one can be added up to approximate any continuous curve on an interval.">
   <HingeSum />
 </Figure>
 
@@ -60,7 +62,7 @@ At exactly $z = 0$ the slope is undefined (the corner); frameworks simply use on
 
 <Deeper title="Dead units, and the variants that avoid them">
 
-A ReLU unit whose weighted sum is negative for every input in the data outputs zero everywhere and has zero slope everywhere, so its weights get no gradient and never change again: a **dead unit**. A large learning-rate step or a strongly negative bias can put a unit there; the Minimal code builds one and shows its gradient is exactly 0.
+A ReLU unit whose weighted sum is negative for every input in the data outputs zero everywhere and has zero slope everywhere, so its weights get no gradient from the loss, and it can stay silent for good: a **dead unit** (weight decay or leftover momentum may still move its weights, and a unit in a deeper layer can revive if the layers below change its inputs). A large learning-rate step or a strongly negative bias can put a unit there; the Minimal code builds one and shows its gradient is exactly 0.
 
 Variants keep a small slope on the negative side so no unit is ever completely silent: **leaky ReLU** uses $\max(0.01z, z)$ (a small fixed slope for negative inputs; 0.01 is a typical value), and **PReLU** learns that slope along with the weights (He et al., 2015). Smooth versions, GELU and SiLU, are the usual choice in transformers (<C id="gelu-silu" />).
 
@@ -78,7 +80,7 @@ Variants keep a small slope on the negative side so no unit is ever completely s
 <details>
 <summary>What does ReLU pass back to the layer below for a unit whose weighted sum is −3? And for one at 2?</summary>
 
-Nothing for the first: the slope at −3 is 0, so that unit contributes no gradient to its weights or to the layer below. For the second, the gradient at its output, unchanged: the slope at 2 is 1.
+Nothing for the first: the slope at −3 is 0, so that unit contributes no gradient to its weights or to the layer below. For the second, the gradient at its output passes to its weighted sum unchanged (the slope at 2 is 1), and from there to the layer below through the unit's incoming weights.
 </details>
 
 <details>

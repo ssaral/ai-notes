@@ -19,5 +19,5 @@ const series = [
 
 <div>
   <LineChart series={series} xLabel="input x" yLabel="output" xDomain={[-3, 3]} yDomain={[-2.8, 2.8]} xTicks={[-3, -2, -1, 0, 1, 2, 3]} yTicks={[-2, -1, 0, 1, 2]} width={560} height={270} />
-  <p class="fig-note">Largest gap from the target: {fits[0].maxErr.toFixed(2)} with linear units (sixteen of them still add up to one straight line), {fits[1].maxErr.toFixed(4)} with tanh and {fits[2].maxErr.toFixed(2)} with ReLU.</p>
+  <p class="fig-note">Largest gap from the target: {fits[0].maxErr.toFixed(2)} with linear units (sixteen of them still add up to one straight line), {fits[1].maxErr.toFixed(3)} with tanh and {fits[2].maxErr.toFixed(3)} with ReLU.</p>
 </div>
