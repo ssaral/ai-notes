@@ -33,23 +33,23 @@ Where the analogy breaks: "longest" means largest variance, and that depends on 
 
 ## Picture
 
-<Figure kind="computed" caption="200 points of two correlated features, with the two principal components drawn from the mean (each two standard deviations long). The first runs along the cloud's long axis and carries almost all its variance; the second, at right angles, carries what is left.">
+<Figure kind="computed" caption="200 points of two correlated features, with the two principal components drawn through the mean, each reaching two standard deviations to either side. The first runs along the cloud's long axis and carries almost all its variance; the second, at right angles, carries what is left.">
   <PcaAxes />
 </Figure>
 
 ## The equation, decoded
 
 <Eq
-  tex="\tb{\Sigma_X}\, \ta{q_k} = \tc{\lambda_k}\, q_k, \qquad \Sigma_X = \frac{1}{N - 1} X_c^{\top} X_c"
+  tex="\tb{\Sigma_X}\, \ta{\mathbf{q}_k} = \tc{\lambda_k}\, \mathbf{q}_k, \qquad \Sigma_X = \frac{1}{N - 1} X_c^{\top} X_c"
   read="the principal components are the eigenvectors of the data's covariance matrix, and each eigenvalue is the variance along its component."
   terms={[
-    { tex: 'q_k', symbol: 'λ_eig, q_eig', meaning: 'the k-th principal component: a unit vector, an eigenvector of the covariance' },
+    { tex: '\\mathbf{q}_k', symbol: 'λ_eig, q_eig', meaning: 'the k-th principal component: a unit vector, an eigenvector of the covariance' },
     { tex: '\\Sigma_X', symbol: 'Σ_X', meaning: 'the covariance matrix of the features, computed from the centred data X_c (each feature minus its mean)' },
     { tex: '\\lambda_k', symbol: 'λ_eig, q_eig', meaning: 'the variance of the data along component k; components are ordered from largest to smallest' },
   ]}
 />
 
-The covariance matrix is symmetric, so its eigenvectors are orthogonal and its eigenvalues are real and non-negative (<C id="eigendecomposition" />). Projecting the centred data onto the eigenvectors gives new coordinates whose covariance is diagonal: uncorrelated. Equivalently, the components are the right singular vectors of the centred data matrix, and the variances are its squared singular values divided by $N - 1$, which is how PCA is usually computed in practice (<C id="svd" />). Keeping the first $k$ components gives the best rank-$k$ approximation of the centred data in squared error (<C id="low-rank-approximation" />).
+The covariance matrix is symmetric, so its eigenvalues are real and its eigenvectors can be chosen orthogonal; and since it is $X_c^\top X_c/(N-1)$, its eigenvalues are also non-negative (<C id="eigendecomposition" />). Projecting the centred data onto the eigenvectors gives new coordinates whose covariance is diagonal: uncorrelated. Equivalently, the components are the right singular vectors of the centred data matrix, and the variances are its squared singular values divided by $N - 1$, which is how PCA is usually computed in practice (<C id="svd" />). Keeping the first $k$ components gives the best rank-$k$ approximation of the centred data in squared error (<C id="low-rank-approximation" />).
 
 **Worked example (the Minimal code: 500 points, two correlated features).** The variances along the two components are 3.345 and 0.149, so the first carries 95.7% of the total. The SVD gives the same directions and variances. In the new coordinates the covariance is diagonal. Keeping only the first component, the average squared reconstruction error per point is 0.149, the variance that was dropped (up to the $N - 1$ versus $N$ in the averages).
 

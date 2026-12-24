@@ -23,7 +23,7 @@ import DensityHist from '@/components/figures/DensityHist.astro';
 
 ## Why it exists
 
-Most data has no labels. Nobody has annotated every photo, sensor reading or document, and labelling is slow and expensive. **Unsupervised learning** finds structure in the inputs alone: which points group together, which directions the data varies along, where it is dense and where it is empty, what a typical example looks like. Goodfellow et al. (2016) list the common goals as estimating the data's density, learning to draw samples from it, denoising, finding the low-dimensional surface the data lies near, and clustering, and describe the aim as representations that keep the information in the data while being simpler: lower-dimensional, sparse, or independent.
+Most data has no labels. Nobody has annotated every photo, sensor reading or document, and labelling is slow and expensive. **Unsupervised learning** finds structure in the inputs alone: which points group together, which directions the data varies along, where it is dense and where it is empty, what a typical example looks like. Goodfellow et al. (2016) list the common goals as estimating the data's density, learning to draw samples from it, denoising, finding the low-dimensional surface the data lies near, and clustering, and describe a classic task: finding a representation that keeps the information in the data while being simpler (lower-dimensional, sparse, or independent).
 
 ## Plain-words intuition
 
@@ -50,7 +50,7 @@ Most unsupervised methods fit a model of the inputs alone. Density estimation, t
   ]}
 />
 
-It is maximum likelihood with the inputs as the data (<C id="maximum-likelihood" />). Other methods optimize a different measure of structure: PCA keeps the directions of largest variance (<C id="pca" />), k-means minimizes distances to cluster centres (<C id="k-means" />). The figure's density estimate is the simplest non-parametric kind, a sum of small bumps, one centred on each data point.
+It is maximum likelihood with the inputs as the data (<C id="maximum-likelihood" />). Other methods optimize a different measure of structure: PCA keeps the directions of largest variance (<C id="pca" />), k-means minimizes distances to cluster centres (<C id="k-means" />). The figure shows two non-parametric density estimates: a histogram, and a kernel density estimate, a sum of small bumps, one centred on each data point.
 
 **Worked example (the Minimal code: 400 numbers from two hidden groups).** The density estimate has a valley at 0.25. Cutting there splits the numbers into two groups that match the hidden ones for 99% of the points, without a single label.
 
@@ -88,8 +88,9 @@ x = np.where(group, -1.5 + 0.7 * rng.normal(size=400), 2 + 0.9 * rng.normal(size
 grid = np.linspace(-4, 5, 181)
 h = 0.4
 density = np.exp(-(grid[:, None] - x[None, :]) ** 2 / (2 * h * h)).sum(axis=1) / (len(x) * h * np.sqrt(2 * np.pi))
-inner = (grid > -1) & (grid < 1.5)
-valley = grid[inner][np.argmin(density[inner])]
+peaks = [i for i in range(1, len(grid) - 1) if density[i - 1] < density[i] > density[i + 1]]
+top2 = sorted(sorted(peaks, key=lambda i: density[i])[-2:])        # the two highest peaks
+valley = grid[top2[0] + np.argmin(density[top2[0]:top2[1] + 1])]   # lowest point between them
 print(round(valley, 2))
 
 # Clustering by cutting at the valley recovers the hidden groups almost exactly.

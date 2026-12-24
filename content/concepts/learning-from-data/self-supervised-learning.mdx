@@ -23,7 +23,7 @@ import SelfSupervisedPairs from '@/components/figures/SelfSupervisedPairs.astro'
 
 ## Why it exists
 
-Supervised learning works well but needs labels, and labels are scarce: there is far more unlabelled text, images and audio than anyone could ever annotate. **Self-supervised learning** makes the labels from the data itself. Hide part of an example and train the model to predict it from the rest: the next word from the words before it, a masked word from both sides, one view of an image from another. Each prediction task is ordinary supervised learning, but no person wrote any label, so every piece of raw data becomes training data. It is how today's language models are pretrained: GPT-2 was trained to predict the next token of web text (Radford et al., 2019), BERT to fill in masked tokens (Devlin et al., 2019).
+Supervised learning works well but needs labels, and labels are scarce: there is far more unlabelled text, images and audio than anyone could ever annotate. **Self-supervised learning** makes the labels from the data itself. Hide part of an example and train the model to predict it from the rest: the next word from the words before it, a masked word from both sides, one view of an image from another. Each prediction task is ordinary supervised learning, but no person wrote any label, so every piece of raw data becomes training data. It is how today's language models are pretrained: GPT-2 was trained to predict the next token of web text (Radford et al., 2019), BERT to fill in masked tokens and to tell whether one sentence follows another (Devlin et al., 2019).
 
 ## Plain-words intuition
 
@@ -50,7 +50,7 @@ The next-token objective, the one language models are pretrained with:
   ]}
 />
 
-Every position is a labelled example, with the true next token as its target, so a sequence of $T$ tokens gives $T$ predictions in one pass (with causal masking, <C id="causal-masking" />). It is maximum likelihood on text (<C id="maximum-likelihood" />), and the loss per token is cross-entropy (<C id="cross-entropy-loss" />). The masked version predicts hidden positions from both sides (<C id="masked-language-modeling" />). For images, a common alternative is contrastive: two random augmentations of the same image should get similar representations and different images dissimilar ones (Chen et al., 2020; <C id="contrastive-learning" />).
+Every position is a labelled example, with the true next token as its target, so a sequence of $T$ tokens gives $T$ predictions in one pass (counting the first token as predicted from a start token; $T - 1$ without one) (with causal masking, <C id="causal-masking" />). It is maximum likelihood on text (<C id="maximum-likelihood" />), and the loss per token is cross-entropy (<C id="cross-entropy-loss" />). The masked version predicts hidden positions from both sides (<C id="masked-language-modeling" />). For images, a common alternative is contrastive: two random augmentations of the same image should get similar representations and different images dissimilar ones (Chen et al., 2020; <C id="contrastive-learning" />).
 
 **Worked example (the Minimal code).** "the cat sat on the mat" gives five next-word examples, from "the → cat" to "the cat sat on the → mat"; a 1,200-word document gives 1,199, all without labelling anything.
 

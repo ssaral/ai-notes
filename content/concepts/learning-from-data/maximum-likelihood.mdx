@@ -53,15 +53,15 @@ The examples are assumed independent, so the probability of all of them is a pro
 
 Three cases:
 
-- **Coin.** $h$ heads in $n$ flips: log-likelihood $h \log p + (n - h)\log(1 - p)$, maximized at $p = h/n$. The Minimal code finds 0.7 for 7 of 10.
-- **Regression with Gaussian noise.** If $y = \hat{y}(x) + $ noise with fixed variance, the negative log-likelihood is the sum of squared errors divided by $2\sigma^2$, plus a constant: maximizing likelihood *is* least squares. The Minimal code's grid search over the likelihood finds slope 1.96 and intercept 0.94, matching least squares (1.97 and 0.93) to the grid's resolution.
+- **Coin.** With $n_{\text{heads}}$ heads and $n_{\text{tails}}$ tails: log-likelihood $n_{\text{heads}} \log p + n_{\text{tails}} \log(1 - p)$, maximized at $p = n_{\text{heads}}/(n_{\text{heads}} + n_{\text{tails}})$, the observed share. The Minimal code finds 0.7 for 7 of 10.
+- **Regression with Gaussian noise.** If $y = \hat{y}(x) + $ noise with fixed variance, the negative log-likelihood is the sum of squared errors divided by $2\sigma^2$, plus a constant: maximizing likelihood *is* least squares. The Minimal code's grid search over the likelihood finds slope 1.965 and intercept 0.935, matching least squares (1.969 and 0.934) to the grid's resolution of 0.005.
 - **Classification.** If the model gives the true class probability 0.7, that example's negative log-likelihood is $-\ln 0.7 = 0.3567$: exactly its cross-entropy loss.
 
 ## What it does in training
 
-- **It is what "train on the loss" usually means.** Next-token pretraining maximizes the likelihood of the training text under the model (<C id="next-token-pretraining" />); perplexity is the same quantity, exponentiated (<C id="perplexity" />).
+- **It is what "train on the loss" usually means.** Next-token pretraining maximizes the likelihood of the training text under the model (<C id="next-token-pretraining" />); perplexity is the per-token negative log-likelihood, exponentiated (<C id="perplexity" />).
 - **It overfits with too little data.** With few examples, the parameters that make *this* sample most probable can be extreme (p = 1 after three heads). Priors and penalties pull them back (<C id="map-estimation" />, <C id="l2-regularization" />).
-- **It has good large-sample properties.** As data grows the estimate converges to the true parameters, if the model family contains them, and Goodfellow et al. (2016) note it is also statistically efficient: as data grows, no consistent estimator gets lower mean squared error.
+- **It has good large-sample properties.** As data grows the estimate converges to the true parameters, if the model family contains the true distribution and exactly one parameter setting produces it, and Goodfellow et al. (2016) note it is also statistically efficient: as data grows, no consistent estimator gets lower mean squared error.
 - **The likelihood is a modelling choice.** Squared error assumes Gaussian noise; heavy-tailed noise calls for a different likelihood, such as the absolute error's (<C id="mae-loss" />, <C id="huber-loss" />).
 
 ## Check yourself
@@ -99,12 +99,12 @@ ws = np.linspace(1, 3, 401); bs = np.linspace(0, 2, 401)
 nll = np.array([[neg_loglik(w, b) for b in bs] for w in ws])
 i, j = np.unravel_index(np.argmin(nll), nll.shape)
 w_ls, b_ls = np.polyfit(x, y, 1)                      # ordinary least squares
-print(round(ws[i], 2), round(bs[j], 2), round(w_ls, 2), round(b_ls, 2))
+print(round(ws[i], 3), round(bs[j], 3), round(w_ls, 3), round(b_ls, 3))
 
 # Classification: the negative log-likelihood of a categorical model is cross-entropy.
 probs = np.array([0.7, 0.2, 0.1]); true_class = 0
 print(round(-np.log(probs[true_class]), 4))
 # 0.7
-# 1.96 0.94 1.97 0.93
+# 1.965 0.935 1.969 0.934
 # 0.3567
 ```

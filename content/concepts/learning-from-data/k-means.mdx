@@ -23,11 +23,11 @@ import KmeansSteps from '@/components/figures/KmeansSteps.astro';
 
 ## Why it exists
 
-Clustering groups unlabelled points that are close together (<C id="unsupervised-learning" />). **k-means** is the simplest and most used method: choose a number of clusters, $k$, and find $k$ centres, so that each point belongs to its nearest centre and the points are as close to their centres as possible. The standard algorithm alternates two easy steps, assign every point to its nearest centre and move every centre to the mean of its points, and was first written down by Lloyd at Bell Labs in 1957 (published 1982) for quantizing signals, where the "centres" are the levels a signal is rounded to (Lloyd, 1982).
+Clustering groups unlabelled points that are close together (<C id="unsupervised-learning" />). **k-means** is the simplest and most used method: choose a number of clusters, $k$, and find $k$ centres, so that each point belongs to its nearest centre and the points are as close to their centres as possible. The standard algorithm alternates two easy steps, assign every point to its nearest centre and move every centre to the mean of its points, Lloyd described the same alternation at Bell Labs in 1957 (published 1982) for quantizing a one-dimensional signal, where the "centres" are the levels it is rounded to (Lloyd, 1982); applied to points in several dimensions, it is the standard k-means algorithm.
 
 ## Plain-words intuition
 
-Placing $k$ post offices in a town. Each household uses its nearest office; then each office moves to the middle of the households it serves; households re-pick their nearest office; repeat until nobody switches. Each round can only shorten the total walking distance, so it settles down.
+Placing $k$ post offices in a town. Each household uses its nearest office; then each office moves to the middle of the households it serves; households re-pick their nearest office; repeat until nobody switches. Each round can only shorten the total of the squared walking distances, so it settles down. (The middle here is the average position, which is what keeps squared distances small, not plain distances.)
 
 Where the analogy breaks: settling down is not the same as finding the best layout. Start the offices in a poor arrangement and they can settle into one that is worse than another stable arrangement, with no step that improves it.
 
@@ -40,22 +40,22 @@ Where the analogy breaks: settling down is not the same as finding the best layo
 ## The equation, decoded
 
 <Eq
-  tex="\min_{\text{assignments},\ \ta{\mu_1}, \ldots, \mu_{\tb{k}}} \ \sum_{i=1}^{N} \bigl\lVert x_i - \mu_{c(i)} \bigr\rVert^2"
+  tex="\min_{\text{assignments},\ \ta{\mu_1}, \ldots, \mu_{\tb{k}}} \ \sum_{i=1}^{N} \bigl\lVert x_i - \mu_{a(i)} \bigr\rVert^2"
   read="choose the centroids, and which centroid each point belongs to, to make the total squared distance from points to their centroids as small as possible."
   terms={[
-    { tex: '\\mu_1', symbol: 'μ_j, k_cl', meaning: 'the centroids, one per cluster; μ_c(i) is the centroid of the cluster point i is assigned to' },
+    { tex: '\\mu_1', symbol: 'μ_j, k_cl', meaning: 'the centroids, one per cluster; μ_a(i) is the centroid of the cluster point i is assigned to' },
     { tex: 'k', symbol: 'μ_j, k_cl', meaning: 'the number of clusters, chosen in advance' },
   ]}
 />
 
-Each step of Lloyd's algorithm solves half of this problem exactly. With the centroids fixed, the best assignment sends each point to its nearest centroid. With the assignments fixed, the best centroid is the mean of its points (the mean minimizes the sum of squared distances). Neither step can raise the total, which is why it never increases and the algorithm stops, at a point where neither step changes anything (Lloyd, 1982). That point need not be the global minimum (Lloyd, 1982), and which one it reaches depends on the start.
+Each step of Lloyd's algorithm solves half of this problem exactly. With the centroids fixed, the best assignment sends each point to its nearest centroid. With the assignments fixed, the best centroid is the mean of its points (the mean minimizes the sum of squared distances). Neither step can raise the total, so it never increases (Lloyd shows the same for his quantizer, whose limit satisfies both conditions). On a finite set of points it stops, because there are finitely many assignments, at a point where neither step changes anything. That point need not be the global minimum, and which one it reaches depends on the start.
 
 **Worked example (the Minimal code).** Three blobs of 50 points, centroids started bunched in one corner: the within-cluster sum of squares is 2,208.7 after the first assignment, 402.4 after one update, 203.2 at the end, never increasing; the centroids end near the blob centres. On five blobs with $k = 5$ and 20 random starts, the best run reaches 230.3 and the worst stalls at 598.6; 16 of the 20 get within 1% of the best.
 
 ## What it does in training
 
 - **Run it several times.** Because the result depends on the start, restart from several random initializations and keep the lowest total, as the Minimal code's 20 starts do.
-- **Choosing $k$** is not settled by the objective, which always falls as $k$ grows. Clustering is ill-posed: different groupings can be equally reasonable, and nothing in the data alone says which one is right (Goodfellow et al., 2016).
+- **Choosing $k$** is not settled by the objective, whose best value always falls as $k$ grows. Clustering is ill-posed: different groupings can be equally reasonable, and nothing in the data alone says which one is right (Goodfellow et al., 2016).
 - **It assumes round, similar-sized clusters,** because it uses plain distance to a centre. Scale the features first (<C id="feature-scaling" />).
 - **It reappears inside modern systems** as vector quantization: snapping vectors to the nearest of a learned set of codes, for example to compress embeddings for retrieval (<C id="retrieval-augmented-generation" />) or to turn continuous signals into discrete tokens.
 
@@ -70,7 +70,7 @@ To their mean: $((0 + 2 + 1)/3, (0 + 0 + 3)/3) = (1, 1)$.
 <details>
 <summary>Why does Lloyd's algorithm always stop?</summary>
 
-Neither step can increase the total squared distance, and there are only finitely many ways to assign the points to clusters, so the total cannot keep decreasing forever; it reaches a state where the assignments stop changing.
+Neither step can increase the total squared distance, a point only switches when another centre is strictly nearer (so every change lowers the total), and there are only finitely many ways to assign the points to clusters, so the total cannot keep decreasing forever; it reaches a state where the assignments stop changing.
 </details>
 
 ## Minimal code
