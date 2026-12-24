@@ -1,0 +1,22 @@
+---
+// Why seeing both sides helps: the uncertainty, in bits, about a hidden token
+// of a random 8-state Markov chain (seeded, peaked transition rows) with no
+// context, given the token before, given the token after, and given both.
+// src/lib/encoders.ts contextEntropies; exact sums at build time.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { contextEntropies, markovChain } from '../../lib/encoders';
+
+const e = contextEntropies(markovChain(8));
+const rows = [
+  { name: 'no context', v: e.none, c: '#8a867d' },
+  { name: 'token before (causal)', v: e.left, c: RUN_COLORS[0] },
+  { name: 'token after', v: e.right, c: RUN_COLORS[0] },
+  { name: 'both neighbours (masked LM)', v: e.both, c: RUN_COLORS[1] },
+].map((r) => ({ name: r.name, bars: [{ v: r.v, color: r.c, text: `${r.v.toFixed(2)} bits` }] }));
+---
+
+<div>
+  <HBars rows={rows} max={3} left={200} width={600} label="uncertainty about the hidden token (bits)" ticks={[0, 1, 2, 3]} ariaLabel="Entropy of a hidden token given no context, one side, or both sides" />
+  <p class="fig-note">The token before and the token after are exactly as informative here, {e.left.toFixed(2)} bits each: for a chain in its steady state they must be. Seeing both cuts the uncertainty to {e.both.toFixed(2)} bits, {(e.left - e.both).toFixed(2)} bits less than one side alone.</p>
+</div>
