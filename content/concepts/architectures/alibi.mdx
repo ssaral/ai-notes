@@ -3,7 +3,7 @@ id: alibi
 title: ALiBi
 summary: Add a penalty to attention scores that grows linearly with distance, with no position embeddings at all.
 region: architectures
-status: stub
+status: draft
 requires: [relative-position]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,99 @@ alternative_to: [rope]
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [press-2022-alibi, touvron-2023-llama]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import AlibiHeads from '@/components/figures/AlibiHeads.astro';
+
+## Why it exists
+
+A model trained on 1,024-token inputs usually falls apart on longer ones: with sinusoidal or learned positions, it meets position encodings it never trained on (<C id="learned-positional-embeddings" />). **ALiBi** (Attention with Linear Biases) adds no position vectors at all. Instead, each attention score is lowered by a penalty proportional to how far back the key is, with a different fixed slope in each head (Press et al., 2022). The penalty is defined for any distance, so a longer input simply means larger penalties for far-away tokens. Press et al. trained a 1.3B model on 1,024 tokens that ran on 2,048 with the perplexity of a sinusoidal model trained on 2,048, while training 11% faster and with 11% less memory.
+
+## Plain-words intuition
+
+Each head wears glasses with a different strength of blur for distance. A strongly blurring head sees only the last few words clearly; a mildly blurring one still sees a page back. Content decides what is worth looking at, and the blur makes nearer words win ties.
+
+Where the analogy breaks: the blur is not learned. The slopes are fixed before training, so a head cannot decide it would rather look far back; it can only overcome the penalty with strong content scores. And recency is built in as a prior: a model where distant tokens should matter as much as near ones has to fight it.
+
+## Picture
+
+<Figure kind="computed" caption="ALiBi's eight heads, each subtracting its own slope times the distance from every attention score. If all 128 earlier tokens were equally relevant on content, the attention weights would fall off with distance like this (log scale): steeply in head 1, slope 1/2; hardly at all in head 8, slope 1/256.">
+  <AlibiHeads />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{score}_{ij} = \frac{\mathbf{q}_i \cdot \mathbf{k}_j}{\sqrt{d_k}} \;-\; \ta{m_h}\,(\tb{i - j}), \qquad m_h = 2^{-8h/H}"
+  read="each attention score is the usual scaled dot product minus the head's slope times the distance back to the key; the slopes form a fixed geometric sequence across heads."
+  terms={[
+    { tex: 'm_h', symbol: 'b_rel, m_h', meaning: 'the slope of head h, fixed before training: 2^(−8/H), 2^(−16/H), ..., 2^(−8) for H heads' },
+    { tex: 'i - j', symbol: 'b_rel, m_h', meaning: 'how many positions back key j is from query i (0 for the query itself; later positions are masked)' },
+  ]}
+/>
+
+With 8 heads the slopes are 1/2, 1/4, ..., 1/256. Applied to an equal-content row of 128 keys, half of each head's attention falls within the nearest 2, 3, 6, 12, 22, 37, 49 and 57 tokens respectively (the Minimal code): the heads together cover a range of scales. The penalty is part of the score before the softmax, so it multiplies the weight of a key $k$ positions back by $e^{-m_h k}$ relative to the query's own position.
+
+**Why it extrapolates.** No vector or table depends on the training length: a distance of 10,000 simply gives a penalty of $-10{,}000 \, m_h$ ($-39.06$ for head 8 in the Minimal code). The model never sees an unfamiliar encoding, only larger penalties on tokens so far away that they barely matter for most heads.
+
+## What it does in training
+
+- **Cheap.** A fixed bias added to the scores, with nothing learned and no extra memory for position vectors; Press et al. report faster training than the sinusoidal baseline.
+- **Graceful on longer inputs,** which was its purpose. It does not make far-away information *usable*: with strong recency penalties, tokens far back get little weight, so a longer input mostly adds context the model attends to weakly.
+- **An alternative to rotary embeddings,** which Llama and many later decoder models use instead (Touvron et al., 2023), extending them to longer contexts by rescaling (<C id="rope" />, <C id="context-extension" />).
+- **A fixed prior.** Like other relative schemes it encodes distance rather than absolute position (<C id="relative-position" />).
+
+## Check yourself
+
+<details>
+<summary>A head has slope 1/4. Two keys have equal content scores, one 2 tokens back and one 10 back. How do their attention weights compare?</summary>
+
+Their scores differ by (10 − 2) × 1/4 = 2, so the nearer key's weight is $e^2 \approx 7.4$ times the farther one's.
+</details>
+
+<details>
+<summary>Why can ALiBi run on inputs longer than any it was trained on, when a learned position table cannot?</summary>
+
+ALiBi's only position information is a penalty computed from the distance, which is defined for any distance. A learned table has a row per trained position and nothing beyond.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def slopes(n_heads):                                  # 2^(-8/n), 2^(-16/n), ..., 2^(-8)
+    return np.array([2 ** (-8 * (h + 1) / n_heads) for h in range(n_heads)])
+
+m = slopes(8)
+print(m)
+
+# The bias for head h: -m_h times the distance from query i back to key j (causal).
+T = 5
+i, j = np.arange(T)[:, None], np.arange(T)[None, :]
+bias = np.where(j <= i, -m[0] * (i - j), -np.inf) + 0.0   # + 0.0 turns -0.0 into 0.0
+print(bias)
+
+# With equal content scores, how far back does half of each head's attention reach?
+def half_reach(slope, n=128):
+    w = np.exp(-slope * np.arange(n)); w /= w.sum()
+    return int(np.searchsorted(np.cumsum(w), 0.5)) + 1
+print([half_reach(s) for s in m])
+
+# The bias needs no table: it is defined for any distance, including ones never seen in training.
+print(-m[7] * 10_000)
+# [0.5        0.25       0.125      0.0625     0.03125    0.015625
+#  0.0078125  0.00390625]
+# [[ 0.  -inf -inf -inf -inf]
+#  [-0.5  0.  -inf -inf -inf]
+#  [-1.  -0.5  0.  -inf -inf]
+#  [-1.5 -1.  -0.5  0.  -inf]
+#  [-2.  -1.5 -1.  -0.5  0. ]]
+# [2, 3, 6, 12, 22, 37, 49, 57]
+# -39.0625
+```

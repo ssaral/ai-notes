@@ -1,0 +1,27 @@
+---
+// ALiBi: each head subtracts m_h × distance from every attention score, with
+// slopes m_h = 2^(−8h/8) for 8 heads. If all keys were equally relevant
+// (equal content scores), the attention weights a query at position 128
+// gives the last 128 tokens would fall off with distance at a different
+// rate in each head. Computed at build time (src/lib/arch.ts).
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { alibiSlopes, softmax } from '../../lib/arch';
+
+const slopes = alibiSlopes(8);
+const n = 128;
+const shown = [0, 2, 4, 7];
+const dists = Array.from({ length: n }, (_, k) => k);
+const weights = shown.map((h) => softmax(dists.map((k) => -slopes[h] * k)));
+const series = shown.map((h, i) => ({ label: `head ${h + 1}, slope 1/${Math.round(1 / slopes[h])}`, color: RUN_COLORS[i], points: dists.map((k) => [k, weights[i][k]] as [number, number]) }));
+const halfway = (w: number[]) => {
+  let c = 0;
+  for (let k = 0; k < w.length; k++) if ((c += w[k]) >= 0.5) return k;
+  return w.length;
+};
+---
+
+<div>
+  <LineChart series={series} xLabel="distance back from the query (tokens)" yLabel="attention weight (log scale)" yLog xDomain={[0, 127]} yDomain={[1e-6, 1]} xTicks={[0, 32, 64, 96, 127]} yTicks={[1e-6, 1e-4, 1e-2, 1]} width={560} height={270} />
+  <p class="fig-note">With equal content scores, half the attention falls within the nearest {halfway(weights[0]) + 1} tokens for head 1 (slope 1/2), {halfway(weights[1]) + 1} for head 3, {halfway(weights[2]) + 1} for head 5 and {halfway(weights[3]) + 1} for head 8 (slope 1/256): the steep heads look locally, the shallow ones far back.</p>
+</div>
