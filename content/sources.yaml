@@ -427,7 +427,7 @@
   authors: Colin Raffel, Noam Shazeer, Adam Roberts, et al.
   year: 2020
   url: https://arxiv.org/abs/1910.10683
-  note: Section 2.2 builds C4 (about 750 GB) from Common Crawl — keep lines ending in terminal punctuation with at least 5 words; drop pages under 3 sentences, with a word from a bad-words list, "lorem ipsum" or a curly bracket; drop lines mentioning Javascript or policy notices; keep one copy of any repeated three-sentence span; keep pages langdetect calls English with probability ≥ 0.99. Section 2.1 — relative position "embeddings" are scalars added to the attention logits, shared across layers and different per head; 32 of them, covering offsets in ranges that grow logarithmically up to 128, beyond which all offsets share one; layer norm only rescales, with no additive bias; later layers can become sensitive to larger offsets by combining local information from earlier layers.
+  note: Section 2.2 builds C4 (about 750 GB) from Common Crawl — keep lines ending in terminal punctuation with at least 5 words; drop pages under 3 sentences, with a word from a bad-words list, "lorem ipsum" or a curly bracket; drop lines mentioning Javascript or policy notices; keep one copy of any repeated three-sentence span; keep pages langdetect calls English with probability ≥ 0.99. Section 2.1 — relative position "embeddings" are scalars added to the attention logits, shared across layers and different per head; 32 of them, covering offsets in ranges that grow logarithmically up to 128, beyond which all offsets share one; layer norm only rescales, with no additive bias; later layers can become sensitive to larger offsets by combining local information from earlier layers. Every task is cast as text in, text out with a task prefix (such as 'translate English to German:'); pretraining uses span corruption - about 15% of tokens dropped, each consecutive span replaced by a unique sentinel, the target being the dropped spans (mean span length 3); in the architecture comparison the encoder-decoder with the denoising objective did best on all tasks, ahead of decoder-only and prefix language models; models up to 11B parameters.
 - id: rae-2021-gopher
   title: "Scaling Language Models: Methods, Analysis & Insights from Training Gopher"
   authors: Jack W. Rae, et al.
@@ -662,13 +662,13 @@
   authors: Noam Shazeer, Azalia Mirhoseini, Krzysztof Maziarz, Andy Davis, Quoc Le, Geoffrey Hinton, Jeff Dean
   year: 2017
   url: https://arxiv.org/abs/1701.06538
-  note: A sparsely gated mixture-of-experts layer with up to thousands of feed-forward experts and a trainable gate choosing a sparse combination per example; more than 1000x capacity at minor loss of computational efficiency; up to 137B parameters between stacked LSTM layers.
+  note: A sparsely gated mixture-of-experts layer with up to thousands of feed-forward experts and a trainable gate choosing a sparse combination per example; more than 1000x capacity at minor loss of computational efficiency; up to 137B parameters between stacked LSTM layers. Section 2.1 - noisy top-k gating adds tunable Gaussian noise to the gate logits, keeps the top k and sets the rest to −∞ before the softmax. Section 4 - the gating network tends to converge to always giving large weights to the same few experts, a self-reinforcing imbalance because favoured experts train faster; an importance loss (weight times the squared coefficient of variation of the batchwise sum of gate values) and a separate load loss encourage balance.
 - id: jiang-2024-mixtral
   title: Mixtral of Experts
   authors: Albert Q. Jiang et al. (Mistral AI)
   year: 2024
   url: https://arxiv.org/abs/2401.04088
-  note: Mixtral 8x7B has 8 feed-forward experts per layer with 2 chosen per token by a router; 47B parameters in total, 13B active per token; 32K context; matches or beats Llama 2 70B and GPT-3.5 on the benchmarks evaluated.
+  note: Mixtral 8x7B has 8 feed-forward experts per layer with 2 chosen per token by a router; 47B parameters in total, 13B active per token; 32K context; matches or beats Llama 2 70B and GPT-3.5 on the benchmarks evaluated. Section 2.1 - the gate is G(x) = Softmax(TopK(x·W_g)), with logits outside the top K set to −∞ before the softmax, so the two chosen weights sum to 1; each expert is a SwiGLU block.
 - id: geva-2021-ffn-memories
   title: Transformer Feed-Forward Layers Are Key-Value Memories
   authors: Mor Geva, Roei Schuster, Jonathan Berant, Omer Levy
@@ -773,7 +773,7 @@
   authors: Alec Radford, Jong Wook Kim, Chris Hallacy, et al.
   year: 2021
   url: https://arxiv.org/abs/2103.00020
-  note: CLIP; pre-trained to match images with their captions on 400 million image-text pairs from the internet; zero-shot transfer to over 30 vision datasets, matching the original ResNet-50's ImageNet accuracy without using its training examples.
+  note: CLIP; pre-trained to match images with their captions on 400 million image-text pairs from the internet; zero-shot transfer to over 30 vision datasets, matching the original ResNet-50's ImageNet accuracy without using its training examples. Trained to predict which of the N × N possible (image, text) pairings in a batch occurred, with a symmetric cross-entropy over cosine similarities scaled by a learned temperature; batch size 32,768; zero-shot classification by embedding prompts such as 'A photo of a {label}.' (1.3% better on ImageNet than the bare label); 76.2% zero-shot ImageNet accuracy, matching the original ResNet-50 trained on its 1.28 million labelled examples; the contrastive objective was 4 times more efficient than a bag-of-words prediction baseline, which itself learned 3 times faster than transformer captioning. The temperature starts at the equivalent of 0.07 and is clipped so logits are scaled by at most 100; image encoders are five ResNets and three ViTs (ViT-B/32, ViT-B/16, ViT-L/14, the best at 336 px); the text encoder is a 63M-parameter, 12-layer, 512-wide transformer with a 49,152-entry BPE vocabulary and at most 76 tokens; in zero-shot use the text encoder acts as a hypernetwork that generates the weights of a linear classifier from class names.
 - id: girshick-2015-fast-rcnn
   title: Fast R-CNN
   authors: Ross Girshick
@@ -1349,7 +1349,7 @@
   authors: DeepSeek-AI
   year: 2024
   url: https://arxiv.org/abs/2412.19437
-  note: 671B-parameter MoE (37B active) trained on 14.8T tokens in 2.788M H800 GPU hours; FP8 GEMMs with 1×128 activation tiles and 128×128 weight blocks, loss within 0.25% of BF16; 64-way expert parallelism, 16-way pipeline, ZeRO-1, no tensor parallelism. Each MoE layer has 1 shared and 256 routed experts (intermediate width 2,048), 8 routed experts active per token; auxiliary-loss-free balancing adds a per-expert bias to the affinity scores, used only to choose experts and nudged down for overloaded experts and up for underloaded ones after each step. Multi-head latent attention (section 2.1.1) caches one compressed latent vector per token, a low-rank down-projection of the attention input from which keys and values are rebuilt, plus a small decoupled key that carries the rotary positions.
+  note: 671B-parameter MoE (37B active) trained on 14.8T tokens in 2.788M H800 GPU hours; FP8 GEMMs with 1×128 activation tiles and 128×128 weight blocks, loss within 0.25% of BF16; 64-way expert parallelism, 16-way pipeline, ZeRO-1, no tensor parallelism. Each MoE layer has 1 shared and 256 routed experts (intermediate width 2,048), 8 routed experts active per token; auxiliary-loss-free balancing adds a per-expert bias to the affinity scores, used only to choose experts and nudged down for overloaded experts and up for underloaded ones after each step. Multi-head latent attention (section 2.1.1) caches one compressed latent vector per token, a low-rank down-projection of the attention input from which keys and values are rebuilt, plus a small decoupled key that carries the rotary positions. Section 2.1.2 - the bias is lowered by γ for overloaded and raised by γ for underloaded experts at the end of each step (γ = 0.001 for the first 14.3T tokens, then 0); the gating value still uses the original affinity; a small sequence-wise balance loss remains (α = 0.0001); no tokens are dropped in training or inference. Section 2.2 - multi-token prediction with depth 1 (one extra token beyond the next), computed by a sequential module that keeps the causal chain; loss weight 0.3 for the first 10T tokens and 0.1 after; the module can be discarded at inference or used for speculative decoding. Equations 12-15 - affinities are sigmoids of the dot product between the token and each expert's centroid (unlike DeepSeek-V2), normalized among the selected experts to give the gates; the shared expert's output is added for every token; each token is sent to at most 4 nodes.
 - id: yang-hu-2021
   title: Feature Learning in Infinite-Width Neural Networks
   authors: Greg Yang, Edward J. Hu
@@ -2095,3 +2095,52 @@
   venue: ICLR 2017
   url: https://arxiv.org/abs/1611.01462
   note: "A loss framework for language modeling that ties the input embedding and output projection matrices, greatly reducing the number of trainable variables, with state-of-the-art results on the Penn Treebank across several models."
+- id: dai-2024-deepseekmoe
+  title: "DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models"
+  authors: Damai Dai, Chengqi Deng, Chenggang Zhao, et al.
+  year: 2024
+  venue: arXiv
+  url: https://arxiv.org/abs/2401.06066
+  note: "Two changes for expert specialization - fine-grained expert segmentation (split N experts into mN smaller ones and activate mK, for more flexible combinations) and shared expert isolation (Ks experts always active to capture common knowledge and cut redundancy among the routed ones). DeepSeekMoE 2B matches GShard 2.9B, which has 1.5 times the expert parameters and compute; DeepSeekMoE 16B matches LLaMA2 7B with about 40% of the computation."
+- id: wang-2024-lossfree
+  title: Auxiliary-Loss-Free Load Balancing Strategy for Mixture-of-Experts
+  authors: Lean Wang, Huazuo Gao, Chenggang Zhao, Xu Sun, Damai Dai
+  year: 2024
+  venue: arXiv
+  url: https://arxiv.org/abs/2408.15664
+  note: "A large auxiliary balancing loss adds interference gradients that can hurt performance. Loss-Free Balancing adds an expert-wise bias to the routing scores before the top-K choice and updates it from each expert's recent load, keeping loads balanced without an auxiliary loss; on MoE models up to 3B parameters trained on up to 200B tokens it gives better performance and better balance than auxiliary-loss methods."
+- id: gloeckle-2024-mtp
+  title: Better & Faster Large Language Models via Multi-token Prediction
+  authors: Fabian Gloeckle, Badr Youbi Idrissi, Baptiste Rozière, David Lopez-Paz, Gabriel Synnaeve
+  year: 2024
+  venue: ICML 2024
+  url: https://arxiv.org/abs/2404.19737
+  note: "At each position, predict the next n tokens with n independent output heads on a shared trunk; improves sample efficiency, more so for larger models and most on code - a 13B model solves 12% more problems on HumanEval and 17% more on MBPP than comparable next-token models; models trained with 4-token prediction are up to 3 times faster at inference, even with large batch sizes."
+- id: dosovitskiy-2021-vit
+  title: "An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale"
+  authors: Alexey Dosovitskiy, Lucas Beyer, Alexander Kolesnikov, et al.
+  year: 2021
+  venue: ICLR 2021
+  url: https://arxiv.org/abs/2010.11929
+  note: "A pure transformer applied to sequences of image patches. Section 3.1 - an H × W image is cut into N = HW/P² patches of P × P pixels, each flattened and linearly projected; a learnable class token is prepended and learnable 1-D position embeddings are added. ViT has much less image-specific inductive bias than CNNs and, trained on mid-sized data such as ImageNet without strong regularization, lands a few points below ResNets of comparable size; pretrained on large data (JFT-300M) it reaches 88.55% on ImageNet, excellent against state-of-the-art CNNs at substantially less training compute."
+- id: liu-2023-llava
+  title: Visual Instruction Tuning
+  authors: Haotian Liu, Chunyuan Li, Qingyang Wu, Yong Jae Lee
+  year: 2023
+  venue: NeurIPS 2023
+  url: https://arxiv.org/abs/2304.08485
+  note: "LLaVA connects a pretrained CLIP visual encoder (ViT-L/14) to the Vicuna language model with a trainable projection matrix that turns visual features into language-embedding tokens; stage 1 trains only the projection on 595K image-text pairs (a compatible visual tokenizer for the frozen LLM), stage 2 fine-tunes the projection and the LLM with the encoder frozen, on instruction data generated with text-only GPT-4. 85.1% relative score against GPT-4 on a synthetic multimodal instruction set."
+- id: alayrac-2022-flamingo
+  title: "Flamingo: a Visual Language Model for Few-Shot Learning"
+  authors: Jean-Baptiste Alayrac, Jeff Donahue, Pauline Luc, et al.
+  year: 2022
+  venue: NeurIPS 2022
+  url: https://arxiv.org/abs/2204.14198
+  note: "Bridges a frozen pretrained vision encoder and a frozen language model (Chinchilla 70B in Flamingo-80B) to handle interleaved images and text with few-shot in-context learning. A Perceiver Resampler turns each image's features into a fixed set of 64 visual tokens; new gated cross-attention layers between the frozen LM layers have a tanh gate initialised at 0, so the model starts out exactly as the pretrained LM."
+- id: liu-2019-roberta
+  title: "RoBERTa: A Robustly Optimized BERT Pretraining Approach"
+  authors: Yinhan Liu, Myle Ott, Naman Goyal, et al.
+  year: 2019
+  venue: arXiv
+  url: https://arxiv.org/abs/1907.11692
+  note: "BERT was significantly undertrained; trained longer, it matches or exceeds every model published after it. Dynamic masking (a new mask each time a sequence is seen) is comparable or slightly better than static; removing next sentence prediction matches or slightly improves downstream results; batches of 8K sequences against BERT's 256, over 160GB of text against 16GB, up to 500K steps, and a 50K byte-level BPE vocabulary."
