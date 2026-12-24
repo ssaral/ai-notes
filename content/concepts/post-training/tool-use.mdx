@@ -3,8 +3,8 @@ id: tool-use
 title: Tool use and function calling
 summary: Train models to call search, code and other tools through structured outputs.
 region: post-training
-status: draft
-requires: [supervised-fine-tuning, special-tokens-chat-templates, constrained-decoding]
+status: evolving
+requires: [supervised-fine-tuning, special-tokens-chat-templates]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -51,11 +51,11 @@ Where the analogy breaks: the model never "uses" a tool itself. It only writes t
 
 This is Toolformer's self-supervised filter (Schick et al., 2023, section 2): the model samples candidate calls in ordinary text, the calls are executed, and only those whose results help predict what comes next become fine-tuning data. Calls are written inline with ordinary characters, so no new tokens are needed. Another route is to fine-tune on conversations whose calls follow a fixed structured format, such as JSON between special markers in the chat template (<C id="special-tokens-chat-templates" />), and to force valid output with constrained decoding (<C id="constrained-decoding" />).
 
-**Worked example.** In the Minimal code, a model's output contains a JSON calculator call for 1234 × 5678; the program parses it, computes 7,006,652 and appends the result for the model to continue from. Toolformer's filter, with threshold 1.0, keeps a calculator call that lowers the next tokens' loss by 1.17 and discards a search call before a filler word that lowers it by only 0.02.
+**Worked example.** In the Minimal code, a model's output contains a JSON calculator call for 1234 × 5678; the program parses it, computes 7,006,652 and appends the result for the model to continue from. Toolformer's filter, with threshold 1.0 (its default; it used 0.5 for the calculator, which gives the same outcome here), keeps a calculator call that lowers the next tokens' loss by 1.17 and discards a search call before a filler word that lowers it by only 0.02.
 
 ## What it does in training
 
-- **Offloads what models do badly:** exact arithmetic, fresh facts, code execution (Schick et al., 2023).
+- **Offloads what models do badly:** exact arithmetic, fresh facts, dates and translation (Schick et al., 2023), and, in later systems, running code.
 - **Grounds reasoning.** Interleaving thoughts with actions lets the model check facts as it goes (Yao et al., 2023; <C id="retrieval-augmented-generation" />).
 - **Needs a strict interface.** Calls must parse; malformed arguments or invented tools are failures the training data and decoding must prevent.
 - **The basis of agents,** which chain many calls toward a goal and can be trained with reinforcement learning on the outcome (<C id="agentic-rl" />).
