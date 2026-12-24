@@ -3,7 +3,7 @@ id: weight-tying
 title: Weight tying
 summary: Share one matrix between the input embedding and the output layer.
 region: architectures
-status: draft
+status: stable
 requires: [output-logits, embedding-layer]
 fixes: []
 same_idea_as: []
@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: [press-wolf-2017-tied, inan-2017-tying, openai-gpt2-code, llama3-8b-config, radford-2019]
+sources: [press-wolf-2017-tied, inan-2017-tying, openai-gpt2-code, llama3-8b-config, radford-2019, gemma-2024-gemma2]
 last_reviewed: 2026-12-24
 ---
 
@@ -23,17 +23,17 @@ import EmbeddingShare from '@/components/figures/EmbeddingShare.astro';
 
 ## Why it exists
 
-A language model has two vocabulary-sized matrices: the input embedding, which turns each token into a vector, and the output matrix, which turns the final hidden state into a score for each token (<C id="embedding-layer" />, <C id="output-logits" />). Both relate tokens to the same vector space. **Weight tying** uses one matrix for both jobs. Press and Wolf (2017) showed that the output matrix is itself a good word embedding and that tying the two lowered perplexity across several models and cut translation models to under half their size without hurting them; Inan et al. (2017) derived the same tying from a loss framework, greatly reducing the number of trainable weights. GPT-2 ties its embeddings (OpenAI's released code); Llama 3 keeps them separate (its released configuration).
+A language model has two vocabulary-sized matrices: the input embedding, which turns each token into a vector, and the output matrix, which turns the final hidden state into a score for each token (<C id="embedding-layer" />, <C id="output-logits" />). Both relate tokens to the same vector space. **Weight tying** uses one matrix for both jobs. Press and Wolf (2016) showed that the output matrix is itself a good word embedding and that tying the two lowered perplexity across several models and cut translation models to under half their size without hurting them; Inan et al. (2017) derived the same tying from a loss framework, greatly reducing the number of trainable weights. GPT-2 ties its embeddings (OpenAI's released code); Llama 3 keeps them separate (its released configuration).
 
 ## Plain-words intuition
 
 A dictionary used in both directions: the same entry for a word tells you how to read it (input) and how to recognize when to say it (output). Keeping one dictionary instead of two halves the book and makes sure the two directions agree.
 
-Where the analogy breaks: reading a word and predicting it are not quite the same job. The input side wants to say what a token means; the output side wants to say in which contexts it comes next. With a large model the cost of a second matrix is small, and many recent models prefer the freedom of two.
+Where the analogy breaks: reading a word and predicting it are not quite the same job. The input side wants to say what a token means; the output side wants to say in which contexts it comes next. With a large model the cost of a second matrix is small, and some large models, such as Llama 3, keep two.
 
 ## Picture
 
-<Figure kind="computed" caption="Share of all weights in the embedding and output matrices, from published configurations. In GPT-2 small, tied, the one shared table is about a third of the model; in larger models, even untied, the two tables are a smaller and smaller share.">
+<Figure kind="computed" caption="Share of all weights in the embedding and output matrices, from published configurations, counting only the transformer layers and the token tables (no position embeddings, biases or norms; Llama 3 with the paper's 128,000-token vocabulary). In GPT-2 small, tied, the one shared table is about a third of the model; in larger models, even untied, the two tables are a smaller and smaller share.">
   <EmbeddingShare />
 </Figure>
 
@@ -41,7 +41,7 @@ Where the analogy breaks: reading a word and predicting it are not quite the sam
 
 <Eq
   tex="\text{logits} = \tb{W_U}\, h_T \quad\text{with}\quad W_U = \ta{W_E}, \qquad\text{so}\qquad \text{logit}_v = W_E[v] \cdot h_T"
-  read="with tying, the score for token v is the dot product of the final hidden state with v's own embedding row."
+  read="with tying, the score for token v is the dot product of the final hidden state with v's own embedding row (h_T: the last layer's output at the last position T)."
   terms={[
     { tex: 'W_E', symbol: 'W_E', meaning: 'the token embedding table, V rows of width d' },
     { tex: 'W_U', symbol: 'W_U', meaning: 'the output (unembedding) matrix, here the same table' },
@@ -50,14 +50,14 @@ Where the analogy breaks: reading a word and predicting it are not quite the sam
 
 A tied row is trained from both ends: as an input, whenever its token appears in the context, and as an output, through the softmax gradient at every position, where even tokens that did not occur get pushed down a little. Rare tokens' rows therefore still get output-side updates (the Minimal code's toy shows every row receiving a gradient from the output side).
 
-**Worked example (the Minimal code).** GPT-2 small's table is $50{,}257 \times 768 = 38{,}597{,}376$ weights, 31% of its 124 million; untied, a second copy would make the two tables 24% of a larger model. Llama 3 8B's table is $128{,}256 \times 4{,}096 = 525{,}336{,}576$ weights, and it keeps two of them, 1,050,673,152 weights in all.
+**Worked example (the Minimal code).** GPT-2 small's table is $50{,}257 \times 768 = 38{,}597{,}376$ weights, 31% of its 124 million (counting position embeddings, biases and norms; the GPT-2 paper's 117M is an earlier count); untied, the model would grow to 163 million and the two tables would be 47% of it, 24% each. Llama 3 8B's table is $128{,}256 \times 4{,}096 = 525{,}336{,}576$ weights, and it keeps two of them, 1,050,673,152 weights in all.
 
 ## What it does in training
 
 - **Saves parameters,** a lot in small models with large vocabularies; little in large models, where the tables are a small share (<C id="vocabulary-size" />, <C id="parameter-count-flops" />).
 - **Acts as a regularizer:** one matrix must serve both roles, and Press and Wolf report lower perplexity with tying.
 - **Constrains the geometry:** with tying, a hidden state scores tokens by similarity to their input embeddings, so a token is always predicted most strongly where the hidden state looks like that token's own embedding.
-- **Often untied at scale,** as in Llama 3, where the saving is small and the two roles can specialize.
+- **Sometimes untied at scale,** as in Llama 3, where the saving is small and the two roles can specialize; others tie even at scale, as Gemma 2 does at 2B, 9B and 27B (Gemma Team, 2024).
 
 ## Check yourself
 
@@ -79,8 +79,12 @@ The softmax output gives every token some probability, and the cross-entropy gra
 import numpy as np
 rng = np.random.default_rng(5)
 
-V, d, total = 50_257, 768, 124_439_808               # GPT-2 small: vocabulary, width, all weights (tied)
-print(V * d, round(V * d / total, 3), round(V * d / (total + V * d), 3))   # one table's share, tied vs untied
+V, d, n_ctx, layers = 50_257, 768, 1_024, 12          # GPT-2 small
+block = 12 * d * d + 13 * d                           # attention, MLP, their biases and two norms
+total = V * d + n_ctx * d + layers * block + 2 * d     # tied: one token table, plus positions and final norm
+untied = total + V * d
+print(total, V * d, round(V * d / total, 3))           # all weights, one table, its share (tied)
+print(untied, round(2 * V * d / untied, 3), round(V * d / untied, 3))   # untied: two tables' share, each
 
 V3, d3 = 128_256, 4_096                               # Llama 3 8B keeps two separate tables
 print(V3 * d3, 2 * V3 * d3)
@@ -92,9 +96,10 @@ logits = h @ W_E.T                                    # W_U = W_E
 print(np.isclose(logits[42], h @ W_E[42]))
 
 # With tying, a row receives gradient from both ends: as an input and as an output.
-grad_from_output = np.outer(np.eye(1000)[42] - 1 / 1000, h)       # (p - one-hot) h^T for a uniform p
+grad_from_output = np.outer(1 / 1000 - np.eye(1000)[42], h)       # (p - one-hot) h^T for a uniform p
 print(np.count_nonzero(np.abs(grad_from_output).sum(axis=1)))   # every row gets an output-side gradient
-# 38597376 0.31 0.237
+# 124439808 38597376 0.31
+# 163037184 0.473 0.237
 # 525336576 1050673152
 # True
 # 1000
