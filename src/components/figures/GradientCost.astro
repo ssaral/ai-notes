@@ -1,0 +1,23 @@
+---
+// Elementary operations spent to get the full gradient of a function of n
+// inputs, counted while computing it (src/lib/nnet.ts gradientCost): one plain
+// evaluation, finite differences, forward mode, reverse mode. Log-log.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { gradientCost } from '../../lib/nnet';
+
+const ns = [10, 20, 50, 100, 200, 500, 1000];
+const c = ns.map((n) => ({ n, ...gradientCost(n) }));
+const series = [
+  { label: 'finite differences (n + 1 evaluations)', color: RUN_COLORS[2], points: c.map((r) => [r.n, r.fdOps] as [number, number]) },
+  { label: 'forward mode (n passes)', color: RUN_COLORS[1], points: c.map((r) => [r.n, r.fwdOps] as [number, number]) },
+  { label: 'reverse mode (one forward, one backward)', color: RUN_COLORS[0], points: c.map((r) => [r.n, r.revOps] as [number, number]) },
+  { label: 'one plain evaluation of f', color: '#8a867d', dashed: true, points: c.map((r) => [r.n, r.evalOps] as [number, number]) },
+];
+const last = c[c.length - 1];
+---
+
+<div>
+  <LineChart series={series} xLabel="number of inputs n (log scale)" yLabel="operations for the whole gradient" xLog yLog xDomain={[10, 1000]} yDomain={[30, 3e7]} xTicks={[10, 100, 1000]} yTicks={[100, 1e4, 1e6]} yTickLabels={['100', '10K', '1M']} width={560} height={280} />
+  <p class="fig-note">At n = 1,000: reverse mode costs {(last.revOps / last.evalOps).toFixed(1)} times one evaluation; forward mode {(last.fwdOps / last.evalOps).toLocaleString('en-US', { maximumFractionDigits: 0 })} times. The two exact modes agree to within {last.maxDiff.toExponential(0)}.</p>
+</div>

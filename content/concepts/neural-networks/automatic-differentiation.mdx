@@ -3,7 +3,7 @@ id: automatic-differentiation
 title: Automatic differentiation
 summary: Get exact derivatives of any program built from differentiable operations; backpropagation is the reverse-mode case.
 region: neural-networks
-status: stub
+status: draft
 requires: [backpropagation]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,160 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [baydin-2018, goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import GradientCost from '@/components/figures/GradientCost.astro';
+
+## Why it exists
+
+Training needs the gradient of a loss with respect to millions or billions of parameters, at every step. There are three ways to get derivatives by computer, and only one of them works at that scale (Baydin et al., 2018):
+
+- **Symbolic differentiation** applies calculus rules to the formula and returns a new formula. For long compositions the expression swells, repeating the same subexpressions over and over.
+- **Numerical differentiation** nudges each input and measures the change, $(f(x + h) - f(x))/h$. It is approximate, with truncation and rounding errors fighting over the choice of $h$ (<C id="derivatives" />), and a gradient in $n$ dimensions needs on the order of $n$ evaluations of $f$.
+- **Automatic differentiation (AD)** runs the program itself and applies the chain rule to each elementary operation as it goes, keeping numbers rather than formulas. The result is exact up to floating-point rounding, and the cost is a small multiple of running the program.
+
+AD comes in two modes, and which one you pick decides the cost. For a function with many inputs and one output, like a loss, **reverse mode** gets the whole gradient in one backward sweep; <C id="backpropagation" /> is reverse-mode AD applied to a neural network (Baydin et al., 2018).
+
+## Plain-words intuition
+
+Run the program on a <C id="computational-graph" />. **Forward mode** asks "if I wiggle this one input, how does every value downstream wiggle?" and carries that answer along with the computation: one pass per input. **Reverse mode** asks "how much does the output depend on each value?" and answers it backwards from the output: one pass per output. A loss has one output and many inputs, so reverse mode wins by a factor of the number of inputs.
+
+## Picture
+
+<Figure kind="computed" caption="The work needed for the full gradient of one function of n inputs, counted operation by operation while computing it four ways (log scales). Finite differences and forward mode grow like n², because each needs on the order of n passes; reverse mode stays a small constant multiple of one plain evaluation.">
+  <GradientCost />
+</Figure>
+
+## The equation, decoded
+
+Number the intermediate values of the computation $v_1, v_2, \ldots$ in the order they are computed. The two modes are the chain rule applied in opposite directions:
+
+<Eq
+  tex="\ta{\dot{v}_j} = \sum_{i \,\to\, j} \frac{\partial v_j}{\partial v_i}\, \dot{v}_i \qquad\qquad \tb{\bar{v}_i} = \sum_{j \,:\, i \,\to\, j} \bar{v}_j\, \frac{\partial v_j}{\partial v_i}"
+  read="forward mode: each value's tangent is a weighted sum of the tangents of the values it was computed from; reverse mode: each value's adjoint is a weighted sum of the adjoints of the values computed from it."
+  terms={[
+    { tex: '\\dot{v}_j', symbol: 'v̇_i', meaning: 'tangent: how much v_j changes per unit change of the one input chosen for this pass; computed alongside v_j, in the forward direction' },
+    { tex: '\\bar{v}_i', symbol: 'v̄_i', meaning: 'adjoint: how much the output changes per unit change of v_i, ∂L/∂v_i; computed after the forward pass, from the output back' },
+  ]}
+/>
+
+Both use the same local derivatives $\partial v_j / \partial v_i$, which each elementary operation knows how to supply. Forward mode seeds the chosen input's tangent with 1 and every other input's with 0, and reads off one column of the Jacobian (<C id="jacobian-hessian" />), the derivatives of every output with respect to that input; for a function of $n$ inputs and one output, the full gradient takes $n$ passes. Reverse mode seeds the output's adjoint with 1 and reads off a row, all derivatives of that output, in one sweep. Baydin et al. put its cost at a constant multiple of evaluating the function, guaranteed under 6 and typically 2 to 3.
+
+**Worked example.** $f(x_1, x_2) = x_1 x_2 + \sin x_1$ at $(2, 3)$. By hand, $\partial f / \partial x_1 = x_2 + \cos x_1 = 2.5839$ and $\partial f / \partial x_2 = x_1 = 2$.
+
+- *Forward mode*, pass 1, tangents $(\dot{x}_1, \dot{x}_2) = (1, 0)$: the product carries $\dot{x}_1 x_2 + x_1 \dot{x}_2 = 3$, the sine carries $\cos(2) \cdot 1 = -0.4161$, and the sum carries 2.5839. Pass 2, tangents $(0, 1)$, gives 2.
+- *Reverse mode*, one forward pass recording the operations, then one sweep from $\bar{f} = 1$: the sum passes 1 to both branches; the product sends $1 \times x_2 = 3$ to $x_1$ and $1 \times x_1 = 2$ to $x_2$; the sine sends $\cos(2) = -0.4161$ to $x_1$. Adding the two paths into $x_1$ gives 2.5839, and $x_2$ gets 2: both derivatives from one sweep.
+
+The Minimal code implements both modes in a few lines each and checks them against the hand result. On a function with 1,000 inputs, its forward mode spends 579 times the operations of its reverse mode for the same gradient.
+
+<Deeper title="What reverse mode costs: memory">
+
+Reverse mode needs the forward values in the backward sweep (the sine needs $\cos x_1$, the product needs the other input), so it stores them, and in the worst case that storage grows in proportion to the number of operations evaluated (Baydin et al., 2018). Forward mode needs no such record: each tangent is used as soon as it is computed. For a network this storage is the saved activations, the main reason training needs more memory than running the model, traded back against compute by <C id="activation-checkpointing" />.
+
+</Deeper>
+
+## What it does in training
+
+- **It is how deep-learning frameworks get gradients.** They implement reverse-mode AD: write the forward computation as ordinary code, and the backward pass comes for free, for any architecture built from differentiable operations.
+- **The cost of a training step is a few forward passes,** not millions. For a transformer the usual count puts the backward pass at about twice the forward, so a training step costs about three forward passes (<C id="parameter-count-flops" />), in line with Baydin et al.'s typical factor.
+- **Forward mode still has uses:** derivatives of many outputs with respect to a few inputs, and Jacobian-vector products; combining the two modes gives Hessian-vector products without forming the Hessian (<C id="second-order-methods" />).
+- **It differentiates the program, not the maths.** Operations with no useful derivative, like rounding or sampling a discrete token, pass back zero or nothing; getting gradients through them needs a workaround such as the policy-gradient estimator (<C id="policy-gradient" />).
+
+## Check yourself
+
+<details>
+<summary>You need the gradient of a scalar loss with respect to 10 million parameters. Roughly how many passes does each mode need?</summary>
+
+Reverse mode: one forward pass and one backward sweep. Forward mode: 10 million passes, one per parameter, each about as expensive as a forward pass.
+</details>
+
+<details>
+<summary>A function maps 3 inputs to 1,000 outputs, and you need its full Jacobian. Which mode?</summary>
+
+Forward mode: 3 passes, one per input, each giving all 1,000 derivatives with respect to that input. Reverse mode would need 1,000 sweeps, one per output.
+</details>
+
+## Minimal code
+
+```python
+import math
+ops = 0
+
+class Dual:                            # forward mode: a value and its tangent
+    def __init__(s, v, d=0.0): s.v, s.d = v, d
+    def __add__(s, o):
+        global ops; ops += 2
+        return Dual(s.v + o.v, s.d + o.d)
+    def __mul__(s, o):
+        global ops; ops += 4
+        return Dual(s.v * o.v, s.d * o.v + s.v * o.d)
+    def sin(s):
+        global ops; ops += 3
+        return Dual(math.sin(s.v), math.cos(s.v) * s.d)
+
+class Var:                             # reverse mode: record, then sweep back
+    tape = []
+    def __init__(s, v, parents=()):
+        s.v, s.parents, s.g = v, parents, 0.0
+        Var.tape.append(s)
+    def __add__(s, o):
+        global ops; ops += 1
+        return Var(s.v + o.v, ((s, 1.0), (o, 1.0)))
+    def __mul__(s, o):
+        global ops; ops += 1
+        return Var(s.v * o.v, ((s, o.v), (o, s.v)))
+    def sin(s):
+        global ops; ops += 2           # sin now, cos kept for the sweep
+        return Var(math.sin(s.v), ((s, math.cos(s.v)),))
+
+def backward(out):
+    global ops
+    out.g = 1.0
+    for node in reversed(Var.tape):    # the tape is already in execution order
+        for p, local in node.parents:
+            p.g += node.g * local
+            ops += 2
+
+f = lambda x1, x2: x1 * x2 + x1.sin()
+
+# Forward mode: one pass per input, each seeded with that input's tangent = 1.
+print(round(f(Dual(2.0, 1.0), Dual(3.0)).d, 4), round(f(Dual(2.0), Dual(3.0, 1.0)).d, 4))
+# Reverse mode: one pass forward, one sweep back, all partial derivatives at once.
+x1, x2 = Var(2.0), Var(3.0)
+backward(f(x1, x2))
+print(round(x1.g, 4), x2.g)
+print(round(3 + math.cos(2.0), 4))     # by hand: df/dx1 = x2 + cos(x1)
+
+# Cost of a full gradient of g(x) = sum of x_i * x_(i+1) + sum of sin(x_i), n inputs.
+def g(xs):
+    s = xs[0] * xs[1]
+    for i in range(1, len(xs) - 1):
+        s = s + xs[i] * xs[i + 1]
+    for xi in xs:
+        s = s + xi.sin()
+    return s
+
+for n in [10, 100, 1000]:
+    vals = [math.sin(i) for i in range(n)]
+    ops = 0
+    for k in range(n):                 # forward mode: n passes
+        g([Dual(v, 1.0 if i == k else 0.0) for i, v in enumerate(vals)])
+    fwd = ops
+    ops, Var.tape = 0, []
+    backward(g([Var(v) for v in vals]))
+    print(n, fwd, ops, round(fwd / ops))
+# 2.5839 2.0
+# 2.5839 2.0
+# 2.5839
+# 10 1020 175 6
+# 100 109200 1885 58
+# 1000 10992000 18985 579
+```
+
+The last column is how many times more operations forward mode spends than reverse mode for the same gradient; it grows in proportion to the number of inputs.
