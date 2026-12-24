@@ -3,7 +3,7 @@ id: lora
 title: LoRA
 summary: Learn a low-rank update to each weight matrix while the original weights stay frozen.
 region: post-training
-status: stub
+status: draft
 requires: [parameter-efficient-fine-tuning, low-rank-approximation]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,103 @@ alternative_to: []
 tension: []
 threads: [low-rank]
 aliases: []
-sources: []
+sources: [hu-2021-lora]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import LoraRanks from '@/components/figures/LoraRanks.astro';
+
+## Why it exists
+
+Fine-tuning changes a pretrained weight matrix by some amount ΔW. Hu et al. (2021) hypothesized that this change has a low "intrinsic rank": it can be written as the product of two thin matrices. **LoRA** (low-rank adaptation) freezes the pretrained weights and trains only those two factors, $B$ and $A$, for chosen weight matrices (<C id="low-rank-approximation" />). Against full fine-tuning of GPT-3 175B with Adam, it cut trainable parameters by 10,000 times and GPU memory by 3 times, matched or beat fine-tuning quality on RoBERTa, DeBERTa, GPT-2 and GPT-3, and adds no latency at inference, because the product can be merged into the frozen weight (<C id="parameter-efficient-fine-tuning" />).
+
+## Plain-words intuition
+
+Editing a large spreadsheet by writing down a few "row recipes" and "column recipes" whose combinations give the change to every cell, instead of rewriting every cell. If the edit really is simple, a few recipes describe it exactly.
+
+Where the analogy breaks: whether the needed change is simple is an assumption, not a guarantee. If fine-tuning really needs a change with many independent directions, a small rank cannot express it, and the rank becomes a cap on what can be learned.
+
+## Picture
+
+<Figure kind="computed" caption="LoRA of ranks 1, 2, 4 and 8 learning a weight change that has rank 4 plus small noise, against training the full change, in a 32 × 32 linear toy. Loss per step on a log scale.">
+  <LoraRanks />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="h = \ta{W_0}\, x + \frac{\td{\alpha}}{\tc{r}}\, \tb{B}\, \tb{A}\, x, \qquad B \in \mathbb{R}^{d \times r},\ A \in \mathbb{R}^{r \times k},\ \tc{r} \ll \min(d, k)"
+  read="the layer computes the frozen weight's output plus a scaled low-rank correction; only B and A are trained."
+  terms={[
+    { tex: 'W_0', symbol: 'W_0, B_lora, A_lora, r_lora, α_lora', meaning: 'the frozen pretrained weight matrix, d × k' },
+    { tex: 'B, A', symbol: 'W_0, B_lora, A_lora, r_lora, α_lora', meaning: 'the trainable factors; A starts random and B at zero, so the change starts at exactly zero' },
+    { tex: 'r', symbol: 'W_0, B_lora, A_lora, r_lora, α_lora', meaning: 'the rank of the change; LoRA trains r(d + k) numbers instead of dk' },
+    { tex: '\\alpha', symbol: 'W_0, B_lora, A_lora, r_lora, α_lora', meaning: 'a constant scale; the change is multiplied by α/r' },
+  ]}
+/>
+
+Starting $B$ at zero means training begins from exactly the pretrained model. Hu et al. mostly applied LoRA to the attention query and value projections, and found that a very low rank, even 1 or 2, could suffice for GPT-3. For GPT-3 175B, training memory fell from 1.2 TB to 350 GB, and with rank 4 on the query and value projections a task's checkpoint shrank from 350 GB to 35 MB (Hu et al., 2021).
+
+**Worked example.** In the Minimal code, a 32 × 32 change built from four directions (singular values 3, 2, 1.5 and 1) plus small noise is fitted by LoRA of several ranks. Rank 1 ends at a loss of 3.7740 and rank 2 at 1.9260, each missing whole directions; rank 4 reaches 0.0303 with 256 trainable numbers, and rank 8 0.0218 with 512, against 1,024 for the full change. Merging the trained factors into the frozen weight gives the same outputs.
+
+## What it does in training
+
+- **Cheap per task.** Only the factors get gradients and optimizer state, and each task is a small file; the base model is shared.
+- **No inference cost once merged.** W₀ + (α/r)BA is an ordinary weight matrix; adapters can also be kept separate and swapped per request.
+- **Rank is a capacity limit.** Too low a rank cannot express a change with more independent directions (figure); the choice of which matrices to adapt matters as well.
+- **Pairs with a quantized base:** QLoRA trains LoRA factors on top of 4-bit frozen weights (<C id="qlora" />).
+
+## Check yourself
+
+<details>
+<summary>A 4,096 × 4,096 projection gets LoRA of rank 16. How many trainable numbers is that, and what fraction of the matrix?</summary>
+
+16 × (4,096 + 4,096) = 131,072, against 4,096² = 16,777,216: about 0.78%.
+</details>
+
+<details>
+<summary>Why initialize B at zero rather than both factors at random?</summary>
+
+With B = 0 the product BA is zero, so the adapted model starts exactly equal to the pretrained one, and fine-tuning departs from it gradually. Random B and A would add a random change to every adapted layer at step 0.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+d, n = 32, 256
+# The weight change fine-tuning needs: rank 4 (singular values 3, 2, 1.5, 1) plus small full-rank noise.
+U, _ = np.linalg.qr(rng.normal(size=(d, 4))); V, _ = np.linalg.qr(rng.normal(size=(d, 4)))
+target = U @ np.diag([3, 2, 1.5, 1]) @ V.T + 0.05 * rng.normal(size=(d, d)) / np.sqrt(d)
+X = rng.normal(size=(n, d))
+S = X.T @ X / n
+loss = lambda D: 0.5 * np.trace((D - target) @ S @ (D - target).T)
+
+def train_lora(r, steps=600, lr=0.2):
+    B = np.zeros((d, r))                               # B starts at zero, so the change starts at zero
+    A = rng.normal(size=(r, d)) / np.sqrt(d)
+    for _ in range(steps):
+        G = (B @ A - target) @ S                       # gradient with respect to the change BA
+        B, A = B - lr * G @ A.T, A - lr * B.T @ G
+    return loss(B @ A)
+
+for r in (1, 2, 4, 8):
+    print(f"rank {r}: final loss {train_lora(r):.4f}, {2 * d * r} trainable numbers (full: {d * d})")
+s = np.linalg.svd(target, compute_uv=False)
+print("singular values of the needed change:", np.round(s[:6], 3).tolist())
+
+# After training, B A merges into the frozen weight: no extra cost at inference.
+W0 = rng.normal(size=(d, d)); B = rng.normal(size=(d, 4)); A = rng.normal(size=(4, d)); x = rng.normal(size=d)
+print("merged equals separate:", np.allclose((W0 + B @ A) @ x, W0 @ x + B @ (A @ x)))
+# rank 1: final loss 3.7740, 64 trainable numbers (full: 1024)
+# rank 2: final loss 1.9260, 128 trainable numbers (full: 1024)
+# rank 4: final loss 0.0303, 256 trainable numbers (full: 1024)
+# rank 8: final loss 0.0218, 512 trainable numbers (full: 1024)
+# singular values of the needed change: [2.998, 2.0, 1.507, 1.005, 0.082, 0.081]
+# merged equals separate: True
+```

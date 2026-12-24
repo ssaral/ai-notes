@@ -1,0 +1,22 @@
+---
+// LoRA fitting a weight change that has rank 4 plus small full-rank noise
+// (a 32 × 32 linear map, 256 random inputs, gradient descent): loss per step
+// for ranks 1, 2, 4 and 8 and for training the full change. Log scale.
+// src/lib/finetune.ts loraFit; seeded.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { loraFit } from '../../lib/finetune';
+
+const f = loraFit();
+const pts = (a: number[]) => a.map((v, t) => [t, Math.max(v, 1e-6)] as [number, number]);
+const series = [
+  ...f.lora.map((o, i) => ({ label: `LoRA rank ${o.rank}`, color: RUN_COLORS[i], points: pts(o.loss) })),
+  { label: 'full change (rank 32)', color: '#8a867d', dashed: true, points: pts(f.full) },
+];
+const last = (a: number[]) => a[a.length - 1];
+---
+
+<div>
+  <LineChart series={series} xLabel="step" yLabel="loss (log scale)" yLog xDomain={[0, 600]} yDomain={[1e-6, 20]} xTicks={[0, 200, 400, 600]} yTicks={[1e-6, 1e-4, 0.01, 1, 10]} yTickLabels={['1e−6', '1e−4', '0.01', '1', '10']} width={520} height={260} />
+  <p class="fig-note">Final losses: rank 1, {last(f.lora[0].loss).toFixed(2)}; rank 2, {last(f.lora[1].loss).toFixed(2)}; rank 4, {last(f.lora[2].loss).toFixed(3)}; rank 8, {last(f.lora[3].loss).toFixed(3)}. Ranks below 4 miss whole directions of the change; from rank 4 on, only the small noise part is left. Training the full {f.d} × {f.d} change fits even the noise, using {f.d * f.d} numbers against rank 4's {2 * f.d * 4}.</p>
+</div>
