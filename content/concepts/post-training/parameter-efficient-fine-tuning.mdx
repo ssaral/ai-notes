@@ -3,7 +3,7 @@ id: parameter-efficient-fine-tuning
 title: Parameter-efficient fine-tuning
 summary: Adapt a large model by training only a small number of added or selected parameters.
 region: post-training
-status: draft
+status: evolving
 requires: [supervised-fine-tuning]
 fixes:
 - node: supervised-fine-tuning
@@ -31,7 +31,7 @@ Full fine-tuning updates every weight, so it needs the memory of pretraining (we
 
 Adding a short set of clip-on lens filters to a camera instead of building a new camera for every kind of photo. The camera (the pretrained model) stays the same; each job gets its own small, cheap filter.
 
-Where the analogy breaks: a filter cannot change what the camera's sensor can capture, and a PEFT method mostly redirects abilities the pretrained model already has; it is not a reliable way to teach large amounts of new knowledge.
+Where the analogy breaks: a filter cannot change what the camera's sensor can capture, and a PEFT method can only make the changes its small set of parameters, acting through the frozen network, is able to express; how much new knowledge that allows is a separate question from how well it adapts behaviour.
 
 ## Picture
 
