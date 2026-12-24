@@ -1,0 +1,177 @@
+---
+// The search palette: a search box whose results update as you type. It runs
+// inline on the home page and inside the dialog that the top bar's search
+// button (or ⌘K / Ctrl+K, or /) opens on every page. Results come from
+// /search-index.json, fetched on first use, and are scored by src/lib/search.ts.
+import { href } from '../lib/graph';
+import { graph } from '../lib/graph';
+
+interface Props {
+  /** A unique prefix for element ids. */
+  uid: string;
+  /** Inline on a page, or inside the global dialog. */
+  mode?: 'inline' | 'dialog';
+  /** Concept ids suggested while the box is empty. */
+  suggest?: string[];
+}
+const { uid, mode = 'inline', suggest = [] } = Astro.props;
+const count = graph.nodes.length;
+---
+
+<div class:list={['sp', `sp-${mode}`]} data-search-palette data-index={href('/search-index.json')} data-map={href('/map/')} data-suggest={suggest.join(',')}>
+  <div class="sp-in">
+    <svg class="sp-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg>
+    <input
+      id={`${uid}-input`}
+      type="search"
+      role="combobox"
+      aria-expanded="false"
+      aria-controls={`${uid}-list`}
+      aria-autocomplete="list"
+      aria-label="Search the notes"
+      autocomplete="off"
+      spellcheck="false"
+      placeholder={`Search ${count} concepts, tracks and reality checks`}
+    />
+    {mode === 'dialog' && <button type="button" class="sp-close" data-close aria-label="Close search">esc</button>}
+  </div>
+  <p class="sp-hint" data-hint>Try one of these:</p>
+  <ul class="sp-list" id={`${uid}-list`} role="listbox" aria-label="Results"></ul>
+  <p class="sp-empty" data-empty hidden>Nothing matches. Try a shorter word, or browse the <a href={href('/contents/')}>Contents</a>.</p>
+  <div class="sp-foot" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>↵</kbd> to open</span><span><kbd>⇧</kbd><kbd>↵</kbd> to see it on the map</span></div>
+</div>
+
+<script>
+  import { search, type SearchItem } from '../lib/search';
+  import { regionColor } from '../lib/regions';
+
+  let index: Promise<SearchItem[]> | null = null;
+  const load = (url: string) => (index ??= fetch(url).then((r) => r.json() as Promise<SearchItem[]>));
+
+  function setup(root: HTMLElement) {
+    const input = root.querySelector('input')!;
+    const list = root.querySelector<HTMLUListElement>('.sp-list')!;
+    const hint = root.querySelector<HTMLElement>('[data-hint]')!;
+    const empty = root.querySelector<HTMLElement>('[data-empty]')!;
+    const mapUrl = root.dataset.map!;
+    const suggestIds = (root.dataset.suggest ?? '').split(',').filter(Boolean);
+    let items: SearchItem[] = [];
+    let shown: SearchItem[] = [];
+    let active = 0;
+
+    const render = () => {
+      list.replaceChildren();
+      shown.forEach((it, i) => {
+        const li = document.createElement('li');
+        li.id = `${list.id}-${i}`;
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', String(i === active));
+        const a = document.createElement('a');
+        a.href = it.url;
+        a.tabIndex = -1;
+        const dot = document.createElement('span');
+        dot.className = 'sp-dot';
+        dot.style.background = it.region ? regionColor(it.region) : 'var(--muted)';
+        if (it.kind !== 'concept') dot.classList.add('sp-dot-kind');
+        const text = document.createElement('span');
+        text.className = 'sp-text';
+        const b = document.createElement('b');
+        b.textContent = it.title;
+        const s = document.createElement('span');
+        s.textContent = it.summary;
+        text.append(b, s);
+        const label = document.createElement('em');
+        label.textContent = it.label;
+        a.append(dot, text, label);
+        li.append(a);
+        if (it.kind === 'concept') {
+          const m = document.createElement('a');
+          m.href = `${mapUrl}#${it.id}`;
+          m.className = 'sp-map';
+          m.tabIndex = -1;
+          m.textContent = 'map';
+          m.setAttribute('aria-label', `See ${it.title} on the map`);
+          li.append(m);
+        }
+        li.addEventListener('mousemove', () => {
+          if (active !== i) {
+            active = i;
+            mark();
+          }
+        });
+        list.append(li);
+      });
+      mark();
+      input.setAttribute('aria-expanded', String(shown.length > 0));
+    };
+    const mark = () => {
+      [...list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === active)));
+      if (shown.length) input.setAttribute('aria-activedescendant', `${list.id}-${active}`);
+      else input.removeAttribute('aria-activedescendant');
+      list.children[active]?.scrollIntoView({ block: 'nearest' });
+    };
+    const update = () => {
+      const q = input.value.trim();
+      active = 0;
+      if (!q) {
+        shown = suggestIds.map((id) => items.find((it) => it.kind === 'concept' && it.id === id)).filter((x): x is SearchItem => !!x);
+        hint.hidden = shown.length === 0;
+        empty.hidden = true;
+      } else {
+        shown = search(items, q);
+        hint.hidden = true;
+        empty.hidden = shown.length > 0;
+      }
+      render();
+    };
+    const ready = () =>
+      load(root.dataset.index!).then((all) => {
+        items = all;
+        update();
+      });
+    input.addEventListener('focus', ready, { once: true });
+    input.addEventListener('input', () => (items.length ? update() : ready()));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!shown.length) return;
+        e.preventDefault();
+        active = (active + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length;
+        mark();
+      } else if (e.key === 'Enter') {
+        const it = shown[active];
+        if (!it) return;
+        e.preventDefault();
+        window.location.href = e.shiftKey && it.kind === 'concept' ? `${mapUrl}#${it.id}` : it.url;
+      }
+    });
+    if (suggestIds.length && !root.closest('dialog')) ready();
+  }
+
+  for (const el of document.querySelectorAll<HTMLElement>('[data-search-palette]')) setup(el);
+
+  // The global dialog: the top bar's button, ⌘K / Ctrl+K, or / outside a text field.
+  const dialog = document.querySelector<HTMLDialogElement>('#search-dialog');
+  if (dialog) {
+    const input = dialog.querySelector('input')!;
+    const open = () => {
+      if (!dialog.open) dialog.showModal();
+      input.focus();
+      input.select();
+    };
+    document.querySelectorAll('[data-open-search]').forEach((b) => b.addEventListener('click', open));
+    document.addEventListener('keydown', (e) => {
+      const typing = (e.target as HTMLElement).closest('input, textarea, select, [contenteditable]');
+      if ((e.key === 'k' || e.key === 'K') && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        open();
+      } else if (e.key === '/' && !typing && !dialog.open) {
+        e.preventDefault();
+        open();
+      }
+    });
+    dialog.querySelector('[data-close]')?.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+  }
+</script>

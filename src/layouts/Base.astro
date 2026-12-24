@@ -2,15 +2,18 @@
 import 'katex/dist/katex.min.css';
 import '../styles/global.css';
 import { href } from '../lib/graph';
+import SearchPalette from '../components/SearchPalette.astro';
 
 interface Props {
   title: string;
   description?: string;
   /** Use the full page width (for the map). */
   wide?: boolean;
+  /** The home page: dark top bar, and the page lays out its own width. */
+  home?: boolean;
 }
 
-const { title, description, wide = false } = Astro.props;
+const { title, description, wide = false, home = false } = Astro.props;
 const siteTitle = 'AI field notes';
 const fullTitle = title === siteTitle ? title : `${title} · ${siteTitle}`;
 const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined;
@@ -27,17 +30,25 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
     {canonical && <link rel="canonical" href={canonical} />}
     <slot name="head" />
   </head>
-  <body>
+  <body class:list={[{ home }]}>
     <header class="site-header">
-      <a class="brand" href={href('/')}>AI field notes</a>
+      <a class="brand" href={href('/')}><span class="brand-mark" aria-hidden="true"></span>AI field notes</a>
       <nav aria-label="Main">
-        <a href={href('/')}>Contents</a>
+        <a href={href('/contents/')}>Contents</a>
         <a href={href('/map/')}>Map</a>
         <a href={href('/tracks/')}>Tracks</a>
         <a href={href('/capstones/')}>Capstones</a>
+        <a href={href('/reality-checks/')}>Reality checks</a>
       </nav>
+      <button type="button" class="search-btn" data-open-search aria-label="Search (Ctrl K or ⌘K)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg>
+        <span class="search-btn-text">Search</span><kbd data-shortcut>⌘K</kbd>
+      </button>
     </header>
-    <main class:list={[{ wide }]}>
+    <dialog id="search-dialog" class="search-dialog" aria-label="Search">
+      <SearchPalette uid="global-search" mode="dialog" />
+    </dialog>
+    <main class:list={[{ wide, bare: home }]}>
       <slot />
     </main>
     <div id="cref-preview" role="tooltip" hidden></div>
@@ -86,6 +97,10 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') hide();
       });
+      // Show the search shortcut the reader's keyboard has.
+      if (!/Mac|iPhone|iPad/.test(navigator.platform)) {
+        document.querySelectorAll('[data-shortcut]').forEach((k) => (k.textContent = 'Ctrl K'));
+      }
     </script>
   </body>
 </html>
