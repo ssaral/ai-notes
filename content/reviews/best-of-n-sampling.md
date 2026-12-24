@@ -1,0 +1,20 @@
+---
+page: best-of-n-sampling
+kind: concept
+reviewed: 2026-12-24
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | error | "D_{\mathrm{KL}}(\pi_{\text{best-of-}n} \,\|\, \pi_{\text{ref}}) = \log n - \frac{n - 1}{n}" | Stated as an equality with no conditions, it is false in general. Beirami et al. (2024, Theorem 3.1) prove that log n − (n − 1)/n is an upper bound on the KL of the best-of-n policy, and its abstract says they "disprove the validity of this claim". The gap is at most 2n(n − 1)δ when every response has probability at most δ under π_ref (Corollary 3.5), so the formula is close only when single responses are very unlikely; when one response has large probability the gap grows without limit (Corollary 3.7; with two equally likely responses the true KL never exceeds log 2). Gao et al. and Stiennon et al. give the formula without conditions. It also assumes distinct rewards (no ties). The same equality runs through the Eq term ("computed analytically"), the paragraph ("measures how much selection changes the output distribution"), the figure caption and right panel ("how far, in KL divergence, the selected outputs drift"), the Worked example, Check-yourself 1 and the code comment in src/lib/finetune.ts. | Fixed: the equation uses ≤, the read text, term meaning, prose, worked example, figure panel and Check-yourself call it an upper bound, with Beirami et al.'s conditions for when it is nearly exact or loose; beirami-2024-bon added to sources and the page. |
+| 2 | nit | "targets with a mean score of 1.26, against a median of −0.07" | Compares the mean of one group with the median of another. The code also prints both, so the numbers are right, but the like-for-like comparison is the mean of all samples. | Fixed: the code and prose compare the mean of the kept samples with the mean of all samples (1.26 against −0.26). |
+| 3 | nit | "the expected best grows roughly like √(2 ln n)" | √(2 ln n) is the large-n asymptote and overstates the level at these n (2.88 at n = 64 against 2.35 computed). As a growth rate it is fine. | Fixed: "for large n the expected best grows like √(2 ln n)". |
+
+Sources opened: nakano-2021-webgpt: arXiv abstract (behaviour cloning then rejection sampling against a reward model; preferred 56% over demonstrators and 69% over the top Reddit answer; matches). gao-2022-overopt: arXiv PDF (KL_bon = log n − (n − 1)/n "computed analytically", citing Stiennon et al. Appendix G.3; BoN run up to n = 60,000, KL ≈ 10 nats; gold reward rises then falls; matches, and the paper states no conditions for the formula). touvron-2023-llama2: arXiv PDF (Section 3.2.3: sample K outputs, keep the highest-scoring by the reward model, fine-tune; only rejection sampling until RLHF V4, then PPO on top; matches). stiennon-2020: arXiv PDF (the formula is in footnote 15 and the Table 10 caption, "computed analytically", with no stated assumptions). Also opened, not cited on the page: Beirami et al. (2024), "Theoretical guarantees on the best-of-n alignment policy", arXiv 2401.01879, abstract and PDF (Theorem 3.1, Corollaries 3.5 and 3.7), for finding 1.
+
+Checks run: Python block with `python3 -I` from /tmp: output matches every comment and the Worked example (1.037, 1.766, 2.339, 2.593; KL 0.64, 1.84, 3.17, 3.86; kept-sample mean 1.26, median −0.07). `expectedMax` and `bestOfNKL` from src/lib/finetune.ts run with `npx tsx`: 1.030, 2.348, 3.258 and 3.17 nats at n = 64, matching the rendered fig-note in dist/concepts/best-of-n-sampling/index.html. Check-yourself 1: log 2 − 1/2 = 0.193, arithmetic correct. Eq symbols n, π_ref, r and D_KL registered with matching meanings. No quotation of 15+ words. "Where the analogy breaks" present.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.
