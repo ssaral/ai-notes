@@ -1022,3 +1022,48 @@
   meaning: on the convolution page, the j-th weight of a convolution kernel (the same weights are used at every position), and the kernel's size
   shape: scalars; integer
   introduced_in: convolutional-networks
+- symbol: ψ_j(·)
+  latex: \psi_j
+  meaning: a basis function, a fixed transformation of the input (a power of x, a bump) used as feature j of a linear model
+  shape: maps an input to a scalar
+  introduced_in: basis-functions
+- symbol: X_data
+  latex: X
+  meaning: the design matrix, all N training inputs (or their features) stacked as rows, on the regression pages
+  shape: matrix, [N, d]
+  introduced_in: normal-equations
+- symbol: x̄_j, s_j
+  latex: \bar{x}_j, s_j
+  meaning: the mean and standard deviation of feature j over the training set, used to standardize it
+  shape: scalars, one pair per feature
+  introduced_in: feature-scaling
+- symbol: TP, FP, FN, TN
+  latex: \mathrm{TP}, \mathrm{FP}, \mathrm{FN}, \mathrm{TN}
+  meaning: counts of true positives, false positives, false negatives and true negatives, the four cells of a binary classifier's confusion matrix
+  shape: integers
+  introduced_in: classification-metrics
+- symbol: n_fold
+  latex: n_{\text{fold}}
+  meaning: the number of folds in k-fold cross-validation
+  shape: integer
+  introduced_in: cross-validation
+- symbol: λ_L1
+  latex: \lambda_{\mathrm{L1}}
+  meaning: the strength of an L1 penalty, multiplying the sum of the weights' absolute values (bare λ is the L2 or weight-decay strength)
+  shape: scalar ≥ 0
+  introduced_in: l1-regularization
+- symbol: θ̂_ML, θ̂_MAP
+  latex: \hat{\theta}_{\mathrm{ML}}, \hat{\theta}_{\mathrm{MAP}}
+  meaning: the maximum-likelihood estimate of the parameters, and the maximum a posteriori estimate (likelihood times prior)
+  shape: same as θ
+  introduced_in: maximum-likelihood
+- symbol: Σ_X
+  latex: \Sigma_X
+  meaning: the covariance matrix of the data's features (on the PCA page); bare Σ is the covariance of per-example gradients
+  shape: matrix, [d, d]
+  introduced_in: pca
+- symbol: μ_j, k_cl
+  latex: \mu_j, k
+  meaning: on the k-means page, the centroid of cluster j, and the number of clusters (the k in the name)
+  shape: vector, same size as an input; integer
+  introduced_in: k-means
