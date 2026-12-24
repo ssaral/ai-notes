@@ -3,7 +3,7 @@ id: loss-landscape
 title: Loss landscapes
 summary: 'Picture the loss as a surface over the parameters: valleys, ridges, plateaus and the paths optimizers take across them.'
 region: optimization
-status: draft
+status: stable
 requires: [gradient, mse-loss]
 fixes: []
 same_idea_as: []
@@ -33,30 +33,30 @@ Where the analogy breaks: the real terrain has millions of directions, not two. 
 
 ## Picture
 
-<Figure kind="computed" caption="Slices through the loss of a small network (2 inputs, 16 tanh units, 1 output: 65 weights) trained on two moons. Left: along the straight line from the initial weights to the trained ones. Right: along two random directions through the trained weights, each rescaled unit by unit to the trained weights' norms.">
+<Figure kind="computed" caption="Slices through the loss of a small network (2 inputs, 16 tanh units, 1 output: 65 weights) trained on two moons. Left: along the straight line from the initial weights to the trained ones. Right: along two random directions through the trained weights, each rescaled hidden unit by hidden unit to the trained weights' norms.">
   <LossSlices />
 </Figure>
 
 ## The equation, decoded
 
 <Eq
-  tex="\text{line: } L\big(\theta_{\text{init}} + \ta{\rho}\,(\theta_{\text{end}} - \theta_{\text{init}})\big), \qquad \text{random slice: } L\big(\theta_{\text{end}} + \tb{\nu}\, \tc{d}\big)"
+  tex="\text{line: } L\big(\theta_{\text{init}} + \ta{\rho}\,(\theta_{\text{end}} - \theta_{\text{init}})\big), \qquad \text{random slice: } L\big(\theta_{\text{end}} + \tb{\nu}\, \tc{d_{\text{rand}}}\big)"
   read="evaluate the loss along the line from the starting weights to the trained ones, or along a random direction through the trained weights."
   terms={[
     { tex: '\\rho', symbol: 'ρ, ν, d_rand', meaning: 'the position along the line: 0 at the initial weights, 1 at the trained ones; values outside [0, 1] extend the line' },
     { tex: '\\nu', symbol: 'ρ, ν, d_rand', meaning: 'the distance along the random direction from the trained weights' },
-    { tex: 'd', symbol: 'ρ, ν, d_rand', meaning: 'a random direction, with each filter or unit rescaled to the norm of the corresponding trained weights (filter normalization)' },
+    { tex: 'd_{\\text{rand}}', symbol: 'ρ, ν, d_rand', meaning: 'a random direction, with each filter rescaled to the norm of the corresponding trained filter (filter normalization); here, a unit-wise variant' },
   ]}
 />
 
-Why rescale the random direction? With ReLU units or batch normalization, multiplying some weights by a constant can leave the network's function unchanged, so the same distance means very different things for differently scaled networks; without filter normalization, sharpness comparisons between plots can be meaningless (Li et al., 2018; <C id="sharp-flat-minima" />). Two random directions give a two-dimensional contour plot in the same way.
+Why rescale the random direction? With ReLU units or batch normalization, multiplying some weights by a constant can leave the network's function unchanged, so the same distance means very different things for differently scaled networks; without filter normalization, sharpness comparisons between plots can be meaningless (Li et al., 2018; <C id="sharp-flat-minima" />). Two random directions give a two-dimensional contour plot in the same way. The toy network here uses tanh, which has no such rescaling symmetry; it is normalized anyway to follow the recipe, in a unit-wise variant that rescales each hidden unit's incoming weights, bias and outgoing weight together (Li et al. normalize each neuron's incoming weights).
 
 **Worked example.** In the Minimal code, a 65-weight network on two moons goes from a loss of 0.643 to 0.136 under gradient descent. Along the line from the initial to the trained weights, the loss falls steadily from 0.643 to 0.136 and rises again beyond the trained point (0.258 at ρ = 1.5); along a random filter-normalized direction, the trained point sits at the bottom of a single valley.
 
 ## What it does in training
 
 - **A way to see architectural choices.** Li et al. (2018) found that skip connections and width make landscapes smoother and minima flatter, consistent with those choices making networks easier to train (<C id="residual-connections" />).
-- **A way to compare minima,** once directions are normalized: wide valleys and narrow ones, for example from small and large batches (Keskar et al., 2017).
+- **A way to compare minima,** once directions are normalized: wide valleys and narrow ones, for example from small and large batches, a question Keskar et al. (2017) raised and Li et al. (2018) revisited with normalized plots.
 - **Not a map.** One or two directions out of millions can hide whatever is in the others; a smooth slice does not prove a smooth landscape, and saddles are typically invisible in random slices (<C id="saddle-points-local-minima" />).
 - **A source of intuition for optimizers.** Valleys explain why momentum helps, plateaus why training can stall, curvature why step sizes have a ceiling (<C id="momentum" />, <C id="conditioning" />).
 
