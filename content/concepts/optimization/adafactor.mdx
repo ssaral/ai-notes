@@ -3,7 +3,7 @@ id: adafactor
 title: Adafactor
 summary: Store Adam-like second-moment statistics as row and column factors to save memory.
 region: optimization
-status: draft
+status: stable
 requires: [adam, low-rank-approximation]
 fixes:
 - node: adam
@@ -31,7 +31,7 @@ Adam keeps two extra numbers for every parameter, a moving average of the gradie
 
 A teacher who, instead of recording how variable each student's marks are in each subject, records only how variable each student is overall and how variable each subject is overall, then estimates any student-subject pair by multiplying the two. The estimate misses individual quirks but captures the main pattern, at a fraction of the bookkeeping.
 
-Where the analogy breaks: the estimate only needs to set each weight's step size roughly right, not reproduce the true second moment. Errors that would ruin a gradebook are tolerable here, and Shazeer and Stern added update clipping to cap the damage when the estimate is too low.
+Where the analogy breaks: the estimate only needs to set each weight's step size roughly right, not reproduce the true second moment. Errors that would ruin a gradebook are tolerable here, because a step size only needs to be about right.
 
 ## Picture
 
@@ -42,23 +42,23 @@ Where the analogy breaks: the estimate only needs to set each weight's step size
 ## The equation, decoded
 
 <Eq
-  tex="\hat{V}_{ij} = \frac{\ta{r_i}\, \ta{c_j}}{\sum_k r_k}, \qquad r = \text{EMA of } (G \circ G)\,\mathbf{1}, \quad c = \text{EMA of } \mathbf{1}^{\top}(G \circ G)"
+  tex="\hat{v}_{ij} = \frac{\ta{r_i}\, \ta{c_j}}{\sum_k r_k}, \qquad r_i = \text{EMA of } \textstyle\sum_j g_{ij}^2, \quad c_j = \text{EMA of } \textstyle\sum_i g_{ij}^2"
   read="estimate each entry's mean squared gradient from its row's total times its column's total, divided by the grand total."
   terms={[
     { tex: 'r_i, c_j', symbol: 'r_row, c_col', meaning: 'moving averages of the squared gradient summed over row i and over column j of the weight matrix: m + n numbers in all' },
   ]}
 />
 
-The update then divides the gradient entry by $\sqrt{\hat{V}_{ij}}$ as Adam would. Shazeer and Stern add four more changes: no momentum (β₁ = 0), update clipping (if the update's root-mean-square exceeds 1, scale it down to 1), a second-moment decay that starts fast and slows over training, $1 - t^{-0.8}$, and step sizes relative to each parameter's own scale. On WMT'14 English-German, momentum-free factored variants matched Adam with momentum (25.9 against 25.6 BLEU for one of them).
+Here $g_{ij}$ is the gradient of weight $(i, j)$, and the update divides it by $\sqrt{\hat{v}_{ij}}$ as Adam would. Shazeer and Stern add four more changes: no momentum (β₁ = 0), update clipping (if the update's root-mean-square exceeds a threshold d, scale it down to d; d = 1 in the paper), a second-moment decay that starts fast and slows over training, $1 - t^{-0.8}$, and step sizes relative to each parameter's own scale. On WMT'14 English-German, with warmup, the factored, momentum-free variant with update clipping scored 25.6 BLEU against 25.4 for Adam with momentum (Shazeer and Stern, 2018, Table 2).
 
 **Worked example.** In the Minimal code, a 64 × 96 matrix of mean squared gradients that varies by row, by column and by noise is stored as 160 numbers instead of 6,144; the rank-1 estimate has a relative error of 0.264, against 0.859 for a single global mean. For a 4,096 × 16,384 matrix, AdamW keeps 134,217,728 numbers and Adafactor without momentum 20,480.
 
 ## What it does in training
 
 - **Memory for model size.** Freed optimizer memory can go to a larger model or a larger batch; with no momentum the state is negligible.
-- **Some stability tricks are part of the method.** Without momentum and with a fast-adapting second moment, updates can be too large; update clipping and the slowly increasing decay keep them in check (Shazeer and Stern, 2018).
+- **Some stability tricks are part of the method.** Without momentum and with a slowly decaying second moment, the estimate goes out of date and updates can be too large; update clipping and the increasing decay keep them in check, factored or not (Shazeer and Stern, 2018).
 - **Matrices only.** The factoring applies to two-dimensional weights; a vector such as a bias has nothing to factor, and a full second moment for it is small anyway.
-- **Related to Shampoo and Adam.** Shampoo also keeps per-side statistics of a matrix but uses them as full matrices (<C id="shampoo" />); Adafactor keeps only their diagonals' sums, so it is a factored Adam rather than a second-order method.
+- **Related to Shampoo and Adam.** Shampoo also keeps per-side statistics of a matrix but uses them as full matrices (<C id="shampoo" />); Adafactor keeps only moving averages of their diagonals, the row and column sums of the squared gradients, so it is a factored Adam rather than a second-order method.
 
 ## Check yourself
 
