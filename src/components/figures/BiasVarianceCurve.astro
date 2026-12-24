@@ -1,0 +1,28 @@
+---
+// The bias-variance decomposition, measured: polynomial fits of each degree
+// to 10 evenly spaced noisy sine points, repeated on 200 independent training
+// sets (src/lib/classic.ts biasVariance). Bias² is how far the average fit
+// is from the true curve; variance is how much the fits scatter around their
+// average; both averaged over x in [0, 1]. Expected test error = bias² +
+// variance + noise variance.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { biasVariance } from '../../lib/classic';
+
+const degs = Array.from({ length: 10 }, (_, d) => d);
+const bv = degs.map((d) => biasVariance(d, 10, 200));
+const noise = bv[0].noise2;
+const series = [
+  { label: 'bias²', color: RUN_COLORS[0], points: bv.map((b, d) => [d, b.bias2] as [number, number]) },
+  { label: 'variance', color: RUN_COLORS[1], points: bv.map((b, d) => [d, b.variance] as [number, number]) },
+  { label: 'bias² + variance + noise (expected test error)', color: '#222', points: bv.map((b, d) => [d, b.bias2 + b.variance + noise] as [number, number]) },
+  { label: 'noise variance', color: '#8a867d', dashed: true, points: [[0, noise], [9, noise]] as [number, number][] },
+];
+const total = bv.map((b) => b.bias2 + b.variance + noise);
+const best = total.indexOf(Math.min(...total));
+---
+
+<div>
+  <LineChart series={series} xLabel="polynomial degree (10 training points)" yLabel="squared error, averaged over x" xDomain={[0, 9]} yDomain={[0, 0.7]} xTicks={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]} yTicks={[0, 0.2, 0.4, 0.6]} width={560} height={280} />
+  <p class="fig-note">Degree 1: bias² {bv[1].bias2.toFixed(3)}, variance {bv[1].variance.toFixed(3)}. Degree 9: bias² {bv[9].bias2.toFixed(3)}, variance {bv[9].variance.toFixed(3)}. The expected test error is lowest at degree {best} ({total[best].toFixed(3)}), where neither term dominates.</p>
+</div>

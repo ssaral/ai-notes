@@ -3,7 +3,7 @@ id: bias-variance-tradeoff
 title: The bias-variance trade-off
 summary: Error from wrong assumptions versus error from sensitivity to the particular training sample.
 region: learning-from-data
-status: stub
+status: draft
 requires: [overfitting-underfitting, expectation-variance]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,98 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [geman-1992, goodfellow-2016, neal-2018, belkin-2019-double-descent]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import BiasVarianceCurve from '@/components/figures/BiasVarianceCurve.astro';
+
+## Why it exists
+
+A model trained on one particular sample of data can be wrong for two different reasons. It can be wrong on average, because its form cannot represent the truth (a straight line fit to a curve): that is **bias**. Or it can depend too much on which sample it happened to get, so a different sample would give a quite different model: that is **variance**. For squared error, the expected test error splits exactly into these two parts plus the irreducible noise. Geman et al. (1992) made the decomposition central to thinking about neural networks: models with too little flexibility have high bias, model-free methods suffer from high variance, and reducing the variance can need prohibitively large training sets.
+
+## Plain-words intuition
+
+Throwing darts. Bias is how far the centre of your cluster of throws sits from the bullseye; variance is how scattered the throws are around that centre. A rigid throwing style lands in a tight cluster, but in the wrong place; a loose one centres on the bullseye but sprays everywhere. The trade-off is that the knobs which fix one tend to worsen the other.
+
+Where the analogy breaks: each "throw" here is a whole training run on a different sample of data, which you never actually see; in practice you train once and get one model. Bias and variance describe the population of models you could have got, which is why they are measured in simulations like the one below, not on a real project.
+
+## Picture
+
+<Figure kind="computed" caption="Polynomial fits of each degree to 10 noisy points of a sine, repeated on 200 independent training sets. Bias² (how far the average fit is from the truth) falls with the degree; variance (how much fits scatter around their average) rises, slowly and then steeply. Their sum plus the noise is the expected test error, lowest in the middle.">
+  <BiasVarianceCurve />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\mathbb{E}\bigl[(y - \hat{y}(x))^2\bigr] = \underbrace{\bigl(\mathbb{E}[\hat{y}(x)] - \ta{f^{*}(x)}\bigr)^2}_{\text{bias}^2} + \underbrace{\tb{\mathrm{Var}}\bigl(\hat{y}(x)\bigr)}_{\text{variance}} + \underbrace{\tc{\sigma^2}}_{\text{noise}}"
+  read="at a given input, the expected squared error of the prediction equals its squared bias, plus its variance across training sets, plus the noise in the target."
+  terms={[
+    { tex: 'f^{*}(x)', symbol: 'f*', meaning: 'the true function: the average target at x' },
+    { tex: '\\mathrm{Var}', symbol: 'Var(·)', meaning: 'the variance of the prediction across training sets drawn from the same source' },
+    { tex: '\\sigma^2', symbol: 'σ²', meaning: 'the variance of the noise in y around f*(x), which no model can predict' },
+  ]}
+/>
+
+The expectations run over everything random: the training set the model was fit on (which makes $\hat{y}$ random) and the noise in the new target $y$. The cross terms vanish because the new noise is independent of the training set, which is why the three parts simply add (Goodfellow et al., 2016 write the same split for estimators: mean squared error = bias² + variance).
+
+**Worked example (the Minimal code, 500 training sets of 10 points).** Degree 1: bias² 0.224, variance 0.016: a stiff model, wrong on average. Degree 3: bias² 0.007, variance 0.031. Degree 9: bias² 0.003, variance 0.538: right on average, but each fit swings wildly. Adding the noise variance 0.09 gives expected test errors of 0.33, 0.128 and 0.631: the middle wins. The code also checks the decomposition at one point by brute force (0.126 measured against 0.1264 from the three terms).
+
+## What it does in training
+
+- **The classical recipe** is to pick model complexity (degree, number of features, penalty strength) at the bottom of the U, using held-out data (<C id="cross-validation" />). Regularization trades a little bias for a large cut in variance (<C id="l2-regularization" />).
+- **More data lowers variance** without raising bias, which is why the gap in a learning curve shrinks as examples are added (<C id="generalization" />).
+- **Large neural networks do not follow the U.** Neal et al. (2018) found that both bias and variance can fall as networks get wider, and past the point where a model fits its training data exactly, test error can fall again (Belkin et al., 2019; <C id="double-descent" />). The decomposition still holds exactly; what fails is the assumption that variance must grow with size.
+
+## Check yourself
+
+<details>
+<summary>Averaged over many training sets, a model's predictions match the true function closely, but any single trained model is far off. High bias or high variance?</summary>
+
+High variance: the average is right (low bias), but individual models scatter widely around it.
+</details>
+
+<details>
+<summary>Why can no amount of model tuning remove the σ² term?</summary>
+
+It is the noise in the targets themselves: given $x$, $y$ still varies around $f^*(x)$ in a way nothing in $x$ predicts. Even a perfect model, $\hat{y} = f^*$, pays it.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(2)
+f = lambda x: np.sin(2 * np.pi * x)
+x = np.linspace(0, 1, 10)
+grid = np.linspace(0, 1, 101)
+
+def bias_variance(deg, draws=500, noise=0.3):
+    fits = np.array([np.polynomial.Polynomial.fit(x, f(x) + noise * rng.normal(size=10), deg)(grid)
+                     for _ in range(draws)])                  # one fit per fresh training set
+    mean_fit = fits.mean(axis=0)
+    bias2 = np.mean((mean_fit - f(grid)) ** 2)
+    var = np.mean(fits.var(axis=0))
+    return bias2, var
+
+for deg in [1, 3, 9]:
+    b, v = bias_variance(deg)
+    print(deg, round(b, 3), round(v, 3), round(b + v + 0.09, 3))
+
+# Check the decomposition directly at one point, x0 = 0.3, for degree 3:
+x0, fits = 0.3, []
+for _ in range(20_000):
+    fits.append(np.polynomial.Polynomial.fit(x, f(x) + 0.3 * rng.normal(size=10), 3)(x0))
+fits = np.array(fits)
+y0 = f(x0) + 0.3 * rng.normal(size=20_000)                   # fresh noisy targets at x0
+print(round(np.mean((y0 - fits) ** 2), 4),
+      round((fits.mean() - f(x0)) ** 2 + fits.var() + 0.09, 4))
+# 1 0.224 0.016 0.33
+# 3 0.007 0.031 0.128
+# 9 0.003 0.538 0.631
+# 0.126 0.1264
+```
