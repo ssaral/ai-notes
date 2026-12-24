@@ -3,7 +3,7 @@ id: saddle-points-local-minima
 title: Saddle points and local minima
 summary: The flat spots of non-convex losses; in high dimensions, saddles are far more common than bad local minima.
 region: optimization
-status: draft
+status: evolving
 requires: [loss-landscape, jacobian-hessian]
 fixes: []
 same_idea_as: []
@@ -33,7 +33,7 @@ Where the analogy breaks: a pass has one downhill direction out of two. A saddle
 
 ## Picture
 
-<Figure kind="computed" caption="Left: three methods near the saddle of a two-dimensional loss, starting a little off the ridge. Right: how often a random symmetric matrix is positive definite, which is what a minimum's Hessian must be, as the dimension grows.">
+<Figure kind="computed" caption="Left: three methods near the saddle of a two-dimensional loss, starting a little off the ridge. Right: how often a random symmetric matrix is positive definite, which makes a critical point a strict minimum, as the dimension grows.">
   <SaddleEscape />
 </Figure>
 
@@ -41,7 +41,7 @@ Where the analogy breaks: a pass has one downhill direction out of two. A saddle
 
 <Eq
   tex="\ta{\nabla L}(\theta^\star) = 0: \quad \text{all } \tb{\lambda_i}(\tc{H}) > 0 \Rightarrow \text{minimum}, \quad \text{some} > 0 \text{ and some} < 0 \Rightarrow \text{saddle}"
-  read="at a point where the gradient vanishes, the Hessian's eigenvalues decide: all positive is a minimum, mixed signs a saddle, all negative a maximum."
+  read="at a point where the gradient vanishes, the Hessian's eigenvalues decide: all positive is a strict minimum, mixed signs a saddle, all negative a strict maximum; if some are zero and the rest share a sign, this test cannot tell."
   terms={[
     { tex: '\\nabla L', symbol: '∇L', meaning: 'the gradient of the loss; zero at every critical point' },
     { tex: '\\lambda_i', symbol: 'λᵢ', meaning: 'the curvatures along the Hessian\'s eigen-directions' },
@@ -49,7 +49,7 @@ Where the analogy breaks: a pass has one downhill direction out of two. A saddle
   ]}
 />
 
-The fraction of negative eigenvalues is a saddle's index. Dauphin et al. (2014) found that critical points of networks on MNIST and CIFAR-10 with higher error had a larger index. The figure's right panel is a cartoon of why minima become rare as dimension grows: a minimum needs every eigenvalue positive, and for random symmetric matrices that happens less and less often.
+The fraction of negative eigenvalues is what Dauphin et al. call a saddle's index (usually the index is their count). Dauphin et al. (2014) found that critical points of networks on MNIST and CIFAR-10 with higher error had a larger index. The figure's right panel is a cartoon of why minima become rare as dimension grows: a strict minimum needs every eigenvalue positive (a minimum needs none negative), and for random symmetric matrices that happens less and less often.
 
 **Worked example.** In the Minimal code, the loss ½x² − ½y² + y⁴/16 has a saddle at the origin (eigenvalues −1 and 1) and minima at y = ±2 (eigenvalues 1 and 2). Gradient descent started a millionth of a unit off the ridge has moved only to y = 0.0138 after 100 steps: escape is exponential, but from such a small start it takes time. Of 100,000 random symmetric matrices, 2,479 are positive definite at n = 3, 255 at n = 4, 15 at n = 5 and none at n = 6.
 
@@ -84,7 +84,8 @@ grad = lambda w: np.array([w[0], -w[1] + w[1] ** 3 / 4])
 hess = lambda w: np.diag([1.0, -1 + 3 * w[1] ** 2 / 4])
 for p in [(0, 0), (0, 2)]:
     ev = np.linalg.eigvalsh(hess(np.array(p, float)))
-    kind = "minimum" if (ev > 0).all() else "saddle" if (ev < 0).any() and (ev > 0).any() else "maximum"
+    kind = ("minimum" if (ev > 0).all() else "saddle" if (ev < 0).any() and (ev > 0).any()
+            else "maximum" if (ev < 0).all() else "degenerate: the test cannot tell")
     print(f"critical point {p}: Hessian eigenvalues {ev.round(2).tolist()} -> {kind}")
 
 # Gradient descent started almost exactly on the ridge creeps, then escapes.
