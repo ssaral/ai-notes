@@ -3,7 +3,7 @@ id: context-extension
 title: Extending the context window
 summary: Stretch a trained model's RoPE frequencies (position interpolation, NTK-aware scaling, YaRN) to handle longer inputs.
 region: architectures
-status: stub
+status: draft
 requires: [rope]
 fixes:
 - node: rope
@@ -14,5 +14,100 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [chen-2023-pi, peng-2023-yarn, su-2021-roformer, dubey-2024-llama3]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import RopeStretch from '@/components/figures/RopeStretch.astro';
+
+## Why it exists
+
+Training on long sequences is expensive, because attention's cost grows with the square of the length, so models are mostly pretrained on shorter contexts and extended afterwards (<C id="attention-cost" />). With rotary position embeddings, a position is encoded as rotation angles: each pair of coordinates turns by its own frequency times the position (<C id="rope" />). Past the training length, the slow pairs reach angles they never saw, and quality collapses. **Context-extension** methods rescale those rotations so that a longer input maps onto angles the model knows, then fine-tune briefly. Position Interpolation stretched LLaMA models to 32,768 tokens with 1,000 fine-tuning steps or fewer (Chen et al., 2023); YaRN extended Llama 2 to 128K with 10 times fewer tokens and 2.5 times fewer steps than earlier methods (Peng et al., 2023).
+
+## Plain-words intuition
+
+A clock with many hands, each turning at its own speed, tells a token's position. During training the fast hands go round many times, but the slowest hand only ever covers part of its dial. Feed in a longer input and that slow hand points somewhere never seen before. Extension methods slow the hands down so the longer input fits into the angles already seen. Slowing every hand equally (position interpolation) crowds the fast hands, which tell nearby tokens apart; the better methods slow mainly the slow hands.
+
+Where the analogy breaks: the model reads these angles through the dot products between queries and keys, not as clock readings, and a short fine-tune is still needed for it to adjust to the squeezed angles.
+
+## Picture
+
+<Figure kind="computed" caption="How much each rotation pair's frequency is divided by when a model trained on 4,096 tokens is stretched 8 times (64 pairs, base 10,000). Position interpolation slows every pair 8 times; the NTK-aware base change slows fast pairs barely and slow pairs fully; NTK-by-parts, used by YaRN, leaves pairs that turn many times untouched and interpolates those that turn less than once.">
+  <RopeStretch />
+</Figure>
+
+## The equation, decoded
+
+With rotary embeddings, pair $i$ at position $t$ is turned by the angle $t\,\theta_i$, with $\theta_i = b^{-2i/d}$ for base $b$. To run at $s_{\text{ctx}}$ times the training length:
+
+<Eq
+  tex="\text{PI: } t\,\theta_i \;\to\; \frac{t}{\ta{s_{\text{ctx}}}}\,\theta_i, \qquad \text{NTK-aware: } \tb{b} \;\to\; b \cdot s_{\text{ctx}}^{\,d/(d-2)}"
+  read="position interpolation divides every position by the stretch factor; the NTK-aware variant instead raises the base, which slows slow rotations a lot and fast ones hardly at all."
+  terms={[
+    { tex: 's_{\\text{ctx}}', symbol: 's_ctx', meaning: 'the stretch: new context length divided by the training length' },
+    { tex: 'b', symbol: 'R_m, θ_i', meaning: 'RoPE\'s base, which sets the frequencies θ_i = b^(−2i/d) (10,000 originally; 500,000 in Llama 3)' },
+  ]}
+/>
+
+**Position interpolation** (Chen et al., 2023) divides positions by $s_{\text{ctx}}$: the longest new input then produces exactly the angles of the old longest input. Chen et al. show the resulting attention scores are far better behaved than when extrapolating, by a bound at least about 600 times smaller. The cost is resolution: neighbouring tokens now differ by $1/s_{\text{ctx}}$ of a step, and Peng et al. report that it degrades beyond a stretch of about 8.
+
+**NTK-aware scaling and YaRN** (Peng et al., 2023, describing a method first posted by bloc97). Raising the base by $s_{\text{ctx}}^{d/(d-2)}$ leaves the fastest pair as it was and slows the slowest by exactly $s_{\text{ctx}}$. "NTK-by-parts" goes further: pairs that complete many turns within the training context (above 32 in Peng et al.'s suggestion for Llama) are left alone, pairs that complete less than one are fully interpolated, and those in between are blended. YaRN adds a temperature, scaling queries and keys by $0.1 \ln s_{\text{ctx}} + 1$ (1.208 for a stretch of 8).
+
+**Worked example (the Minimal code: head dimension 128, base 10,000, trained on 4,096 tokens, stretched 8 times).** The fastest pair turns every 6.3 tokens and the slowest every 54,410; 18 of the 64 pairs never complete a turn within 4,096 tokens. The slowest pair's largest training angle is 0.473 radians; at 8 times the length it would reach 3.784, never seen. Interpolation brings it back to 0.473. The NTK-aware base becomes 82,685, slowing the fastest pair by a factor 1.0 and the slowest by 8.0.
+
+## What it does in training
+
+- **Cheap extension.** A few hundred to a thousand fine-tuning steps on longer data, instead of pretraining at full length: Peng et al. took Llama 2 from 4K to 64K in 400 steps, then to 128K in 200 more.
+- **Base choice is part of the recipe.** Llama 3 raised RoPE's base to 500,000 to support longer contexts and lengthened its context in six stages from 8K to 128K tokens late in pretraining (Dubey et al., 2024).
+- **Extension is not the same as using the context well.** A model can accept a long input and still retrieve or reason over it poorly; how to train and test for that is the subject of <C id="long-context" />.
+
+## Check yourself
+
+<details>
+<summary>A model trained on 8,192 tokens is extended to 32,768 with position interpolation. What position does token 20,000 get?</summary>
+
+$s_{\text{ctx}} = 32{,}768 / 8{,}192 = 4$, so it is treated as position $20{,}000 / 4 = 5{,}000$, within the trained range.
+</details>
+
+<details>
+<summary>Why do the fast rotation pairs not need slowing down?</summary>
+
+They already complete many turns within the training context, so every angle they reach at longer positions has been seen many times. Only pairs that never completed a turn meet unfamiliar angles. Slowing the fast pairs would also blur the distinction between neighbouring tokens, which is what they encode.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+d, base, L, s = 128, 10_000, 4096, 8                 # head dim, RoPE base, trained length, stretch
+i = np.arange(d // 2)
+theta = base ** (-2 * i / d)                          # frequency of each rotation pair
+wavelength = 2 * np.pi / theta
+
+print(round(wavelength[0], 1), round(wavelength[-1]))  # fastest and slowest pair, in tokens
+print(int(np.sum(wavelength > L)))                    # pairs that never complete a turn in training
+
+# The slowest pair's largest angle in training, and at 8x the length:
+print(round(L * theta[-1], 3), round(s * L * theta[-1], 3))
+
+# Position interpolation: divide positions by s, so 8x the length gives the trained angles.
+print(round((s * L / s) * theta[-1], 3))
+
+# "NTK-aware": a larger base, b * s^(d / (d - 2)); the slowest pair is slowed by s, the fastest not at all.
+base_ntk = base * s ** (d / (d - 2))
+theta_ntk = base_ntk ** (-2 * i / d)
+print(round(base_ntk), round(theta[0] / theta_ntk[0], 3), round(theta[-1] / theta_ntk[-1], 3))
+
+# YaRN's attention temperature: scale queries and keys by 0.1 ln(s) + 1.
+print(round(0.1 * np.log(s) + 1, 3))
+# 6.3 54410
+# 18
+# 0.473 3.784
+# 0.473
+# 82685 1.0 8.0
+# 1.208
+```
