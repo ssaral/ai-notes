@@ -1,0 +1,138 @@
+---
+// The live concept map in the home page's opening section: every concept as a
+// dot, placed as on the full map. Hovering a dot shows its card, clicking opens
+// its page, and one track at a time is highlighted, changing every few seconds
+// (paused while the pointer is over the map, and not at all for readers who
+// ask for reduced motion). The picture is drawn at build time.
+import { heroMap } from '../lib/heromap';
+import { href } from '../lib/graph';
+
+interface Props { first?: string; card?: string }
+const { first = 'inside-the-transformer', card = 'grouped-query-attention' } = Astro.props;
+const m = heroMap();
+const startTrack = m.tracks.find((t) => t.id === first) ?? m.tracks[0];
+const on = new Set(startTrack.concepts);
+const c0 = m.cards[card];
+const order = [startTrack, ...m.tracks.filter((t) => t.id !== startTrack.id)];
+---
+
+<div class="hm" data-hero-map>
+  <svg viewBox={`0 0 ${m.width} ${m.height}`} class="hm-svg" role="img" aria-label="The concept map: every concept as a dot, grouped into fourteen regions. Open the full map for an interactive version.">
+    <defs>
+      <filter id="hm-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4" result="b"></feGaussianBlur><feMerge><feMergeNode in="b"></feMergeNode><feMergeNode in="SourceGraphic"></feMergeNode></feMerge></filter>
+    </defs>
+    <g class="hm-lines">
+      {m.lines.map((l) => <line x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} data-a={l.a} data-b={l.b} class:list={[{ on: on.has(l.a) && on.has(l.b) }]} />)}
+    </g>
+    <g class="hm-dots">
+      {m.dots.map((d) => <circle cx={d.x} cy={d.y} r={d.r} fill={d.color} data-id={d.id} class:list={[{ on: on.has(d.id), big: d.r > 6 }]} />)}
+    </g>
+    <g class="hm-labels" aria-hidden="true">
+      {m.labels.map((l) => <text x={l.x} y={l.y} text-anchor="middle">{l.text}</text>)}
+    </g>
+  </svg>
+  <div class="hm-card" data-card aria-live="polite">
+    <span class="hm-region" style={`color:${c0.c}`}>{c0.r}</span>
+    <a class="hm-title" href={c0.u}>{c0.t}</a>
+    <p class="hm-sum">{c0.s}</p>
+    <p class="hm-edges">{c0.b.length > 0 && <>Builds on <b>{c0.b.join(', ')}</b></>}{c0.b.length > 0 && c0.f.length > 0 && ' · '}{c0.f.length > 0 && <>fixes a problem in <b>{c0.f[0]}</b></>}</p>
+  </div>
+  <p class="hm-legend"><i></i>Highlighted: the <a data-track-link href={startTrack.url}>{startTrack.title}</a> track · <a href={href('/map/')}>open the full map</a></p>
+  <script type="application/json" data-cards set:html={JSON.stringify({ cards: m.cards, tracks: order })}></script>
+</div>
+
+<script>
+  type Card = { t: string; s: string; r: string; c: string; u: string; b: string[]; f: string[] };
+  type Track = { id: string; title: string; url: string; concepts: string[] };
+  for (const root of document.querySelectorAll<HTMLElement>('[data-hero-map]')) {
+    const data = JSON.parse(root.querySelector('[data-cards]')!.textContent!) as { cards: Record<string, Card>; tracks: Track[] };
+    const svg = root.querySelector('svg')!;
+    const card = root.querySelector<HTMLElement>('[data-card]')!;
+    const link = root.querySelector<HTMLAnchorElement>('[data-track-link]')!;
+    const dots = [...svg.querySelectorAll<SVGCircleElement>('circle')];
+    const lines = [...svg.querySelectorAll<SVGLineElement>('line')];
+    let current: SVGCircleElement | null = null;
+
+    const showCard = (id: string) => {
+      const c = data.cards[id];
+      if (!c) return;
+      card.querySelector<HTMLElement>('.hm-region')!.textContent = c.r;
+      card.querySelector<HTMLElement>('.hm-region')!.style.color = c.c;
+      const t = card.querySelector<HTMLAnchorElement>('.hm-title')!;
+      t.textContent = c.t;
+      t.href = c.u;
+      card.querySelector('.hm-sum')!.textContent = c.s;
+      const e = card.querySelector<HTMLElement>('.hm-edges')!;
+      e.replaceChildren();
+      const add = (lead: string, items: string[]) => {
+        if (!items.length) return;
+        if (e.childNodes.length) e.append(' · ');
+        const b = document.createElement('b');
+        b.textContent = items.join(', ');
+        e.append(lead, b);
+      };
+      add('Builds on ', c.b);
+      add('fixes a problem in ', c.f);
+    };
+    svg.addEventListener('pointerover', (ev) => {
+      const dot = (ev.target as Element).closest('circle');
+      if (!dot) return;
+      current?.classList.remove('hover');
+      current = dot as SVGCircleElement;
+      current.classList.add('hover');
+      showCard(current.dataset.id!);
+    });
+    svg.addEventListener('click', (ev) => {
+      const dot = (ev.target as Element).closest('circle');
+      if (dot) window.location.href = data.cards[(dot as SVGCircleElement).dataset.id!].u;
+    });
+
+    const highlight = (t: Track) => {
+      const on = new Set(t.concepts);
+      for (const d of dots) d.classList.toggle('on', on.has(d.dataset.id!));
+      for (const l of lines) l.classList.toggle('on', on.has(l.dataset.a!) && on.has(l.dataset.b!));
+      link.textContent = t.title;
+      link.href = t.url;
+    };
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let i = 0;
+    let paused = false;
+    root.addEventListener('pointerenter', () => (paused = true));
+    root.addEventListener('pointerleave', () => (paused = false));
+    root.addEventListener('focusin', () => (paused = true));
+    root.addEventListener('focusout', () => (paused = false));
+    window.setInterval(() => {
+      if (paused || reduce.matches || document.hidden) return;
+      i = (i + 1) % data.tracks.length;
+      highlight(data.tracks[i]);
+    }, 5000);
+  }
+</script>
+
+<style>
+  .hm { position: relative; background: radial-gradient(ellipse at 50% 45%, #18213d 0%, #0d1120 72%); border: 1px solid #1f2742; border-radius: 22px; overflow: hidden; }
+  .hm-svg { display: block; width: 100%; height: auto; }
+  .hm-lines line { stroke: #9fb3d9; stroke-opacity: 0.09; stroke-width: 0.6; transition: stroke 0.4s, stroke-opacity 0.4s; }
+  .hm-lines line.on { stroke: #ffd27a; stroke-opacity: 0.8; stroke-width: 1.5; }
+  .hm-dots circle { fill-opacity: 0.78; cursor: pointer; transition: fill-opacity 0.4s, stroke-width 0.2s; stroke: transparent; stroke-width: 0; }
+  .hm-dots circle.big { filter: url(#hm-glow); }
+  .hm-dots circle.on { fill-opacity: 0.95; stroke: #ffd27a; stroke-width: 1.6; }
+  .hm-dots circle.hover { stroke: #fff; stroke-width: 2.4; fill-opacity: 1; }
+  .hm-labels text { font-size: 12px; font-weight: 600; fill: #e9eefb; fill-opacity: 0.85; pointer-events: none; }
+  .hm-card { position: absolute; right: 22px; bottom: 58px; width: 270px; background: rgba(255, 255, 255, 0.97); color: #1e1d1a; border-radius: 12px; padding: 13px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45); }
+  .hm-region { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+  .hm-title { display: block; margin: 3px 0 5px; font-size: 16px; font-weight: 650; color: #1e1d1a; text-decoration: none; line-height: 1.3; }
+  .hm-title:hover { text-decoration: underline; }
+  .hm-sum { margin: 0 0 7px; font-size: 13px; color: #55534e; line-height: 1.45; }
+  .hm-edges { margin: 0; font-size: 12px; color: #55534e; line-height: 1.4; }
+  .hm-edges b { color: #1e1d1a; font-weight: 600; }
+  .hm-legend { margin: 0; padding: 0 22px 16px; color: #c9d3ea; font-size: 12.5px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .hm-legend i { width: 22px; height: 3px; background: #ffd27a; display: inline-block; border-radius: 2px; }
+  .hm-legend a { color: #ffd27a; }
+  @media (max-width: 52rem) {
+    .hm-card { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hm-lines line, .hm-dots circle { transition: none; }
+  }
+</style>
