@@ -3,7 +3,7 @@ id: aux-loss-free-balancing
 title: Auxiliary-loss-free load balancing
 summary: Balance experts by adjusting per-expert routing biases instead of adding a loss term.
 region: architectures
-status: stub
+status: draft
 requires: [load-balancing-loss]
 fixes:
 - node: load-balancing-loss
@@ -14,5 +14,102 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [wang-2024-lossfree, deepseek-2024-v3, fedus-2021-switch]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import BiasBalancing from '@/components/figures/BiasBalancing.astro';
+
+## Why it exists
+
+A balancing loss spreads tokens across experts, but its gradient competes with the language-modeling gradient: too large a weight hurts quality, too small leaves experts idle (<C id="load-balancing-loss" />). Wang et al. (2024) balance without any loss. Each expert gets a bias that is added to its routing score only when choosing the top experts, and after each step the bias of every overloaded expert goes down by a small fixed amount and that of every underloaded expert goes up. The gate weights still come from the raw scores, so the bias changes which experts a token visits but never how their outputs are mixed. DeepSeek-V3 uses this as its main balancing method (DeepSeek-AI, 2024).
+
+## Plain-words intuition
+
+A maître d' who seats guests at the table they like best, but quietly adds a handicap to tables that were crowded last night and a bonus to empty ones. Guests near the line between two tables are nudged to the emptier one; guests with a strong preference still get it.
+
+Where the analogy breaks: the handicap only decides where a guest sits. Once seated, how much the guest enjoys each table's food (the gate weight) is judged on the table's own merits, with no handicap mixed in.
+
+## Picture
+
+<Figure kind="computed" caption="An untrained router over 8 experts, two per token, with a fresh batch of 256 random tokens each step. Left: the busiest expert's load divided by the mean, for three bias step sizes. Right: the loads at the first and the last step with a bias step of 0.01.">
+  <BiasBalancing />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{chosen} = \mathrm{TopK}\big(\tb{\sigma(z_e)} + \ta{b_e}\big), \qquad \tc{g_e(x)} = \frac{\sigma(z_e)}{\sum_{j \in \text{chosen}} \sigma(z_j)}, \qquad b_e \leftarrow b_e - \ta{\eta_b} \, \operatorname{sign}\big(\text{load}_e - \overline{\text{load}}\big)"
+  read="add each expert's bias to its score only to pick the top experts; weight the chosen experts by their scores alone; after each step, lower the bias of experts that got more than the average load and raise it for those that got less."
+  terms={[
+    { tex: 'b_e, \\eta_b', symbol: 'b_e, η_b', meaning: 'expert e\'s routing bias and the step by which it moves (γ in DeepSeek-V3: 0.001 for most of training, then 0)' },
+    { tex: '\\sigma(z_e)', symbol: 'σ(·)', meaning: 'DeepSeek-V3\'s affinity score: a sigmoid of expert e\'s router logit z_e' },
+    { tex: 'g_e(x)', symbol: 'g_e(x), E_e(·)', meaning: 'the gate weight of a chosen expert, normalized among the chosen ones; the bias does not appear in it' },
+  ]}
+/>
+
+The bias acts like a price: it rises for experts nobody picks and falls for overbooked ones, until demand evens out. Because it never enters $g_e(x)$, it adds no gradient to the model; the only training signal on the router is the main loss. DeepSeek-V3 sets the step to 0.001 for the first 14.3 trillion tokens and then to 0, keeps a tiny sequence-wise balancing loss (weight 0.0001) against extreme imbalance within one sequence, and drops no tokens (DeepSeek-AI, 2024). Wang et al. (2024) report better performance and better balance than with an auxiliary loss, on models up to 3 billion parameters trained on up to 200 billion tokens.
+
+**Worked example.** In the Minimal code, an untrained router puts 239 of 512 token-slots on one expert at step 0, 3.73 times the mean of 64. With a bias step of 0.01 and a fresh batch each step, the busiest expert is down to 1.20 times the mean by step 300, while each token's gate weights still come from its sigmoid scores alone.
+
+## What it does in training
+
+- **Balance without a competing gradient.** The main loss alone shapes the router's scores; the bias only steers the choice at the margin.
+- **The step size is a trade-off.** Too small and balance arrives slowly (left panel); too large relative to the gaps between scores and the biases overshoot, so the loads keep swinging instead of settling.
+- **It uses past loads.** The bias reacts to the batches it has seen, so it corrects persistent imbalance, not the random fluctuation within any one batch.
+- **Strong preferences survive.** A token whose favourite expert is far ahead keeps it; only tokens near the boundary between experts are redirected, which is why the quality cost is small.
+
+## Check yourself
+
+<details>
+<summary>Why not add the bias to the gate weights too?</summary>
+
+Then the bias would change the layer's output, not just the routing: balancing would distort what the model computes, which is the interference a balancing loss causes and this method avoids.
+</details>
+
+<details>
+<summary>An expert is overloaded on every step. With a bias step of 0.001, how many steps until its bias has fallen by 0.5?</summary>
+
+0.5 / 0.001 = 500 steps, if it stays overloaded throughout.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(3)
+d, n_exp, k_act, T = 16, 8, 2, 256
+common = rng.normal(size=d)
+W_r = rng.normal(size=(d, n_exp)) / np.sqrt(d)
+b = np.zeros(n_exp)                       # routing bias: chooses, never weighs
+eta_b = 0.01
+mean = T * k_act / n_exp
+
+def batch():
+    return rng.normal(size=(T, d)) + 1.5 * common   # fresh tokens each step
+
+def sigmoid(v):
+    return 1 / (1 + np.exp(-v))
+
+for step in range(301):
+    z = batch() @ W_r
+    chosen = np.argsort(-(z + b), axis=1)[:, :k_act]          # bias used to choose
+    s = np.take_along_axis(sigmoid(z), chosen, axis=1)          # gates from the scores alone
+    g = s / s.sum(1, keepdims=True)                             # normalized among the chosen
+    load = np.bincount(chosen.ravel(), minlength=n_exp)
+    if step in (0, 100, 300):
+        print(f"step {step:3d}: loads {load.tolist()}, busiest / mean = {load.max() / mean:.2f}")
+    b -= eta_b * np.sign(load - mean)                           # overloaded down, underloaded up
+
+print("final biases:", np.round(b, 2).tolist())
+print("gate weights of token 0 come from its scores only:", np.round(g[0], 3).tolist())
+# step   0: loads [239, 0, 0, 5, 138, 129, 0, 1], busiest / mean = 3.73
+# step 100: loads [218, 13, 0, 62, 106, 100, 7, 6], busiest / mean = 3.41
+# step 300: loads [77, 71, 30, 66, 73, 61, 73, 61], busiest / mean = 1.20
+# final biases: [-3.01, 1.98, 3.01, 0.76, -1.62, -1.45, 2.02, 2.06]
+# gate weights of token 0 come from its scores only: [0.535, 0.465]
+```

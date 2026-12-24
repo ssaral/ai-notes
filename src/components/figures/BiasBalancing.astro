@@ -1,0 +1,40 @@
+---
+// Bias-based balancing over a stream of batches: 8 experts, top 2, 256 fresh
+// random tokens per step that share a common direction, so an untrained
+// router favours a few experts. Left: busiest expert's load over the mean,
+// per step, for three bias step sizes. Right: the loads at the first and the
+// last step for the middle step size. src/lib/experts.ts biasBalancing;
+// computed at build time.
+import LineChart from './LineChart.astro';
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { biasBalancing } from '../../lib/experts';
+
+const steps = 300;
+const sizes = [0.001, 0.01, 0.05];
+const runs = sizes.map((s) => biasBalancing({ steps, step: s }));
+const left = runs.map((r, i) => ({ label: `step ${sizes[i]}`, color: RUN_COLORS[i], points: r.ratio.map((v, t) => [t, v] as [number, number]) }));
+const mid = runs[1];
+const rows = mid.first.map((l, e) => ({
+  name: `expert ${e}`,
+  bars: [
+    { v: l, color: '#8a867d', text: `${l}` },
+    { v: mid.last[e], color: RUN_COLORS[1], text: `${mid.last[e]}` },
+  ],
+}));
+const tail = (r: { ratio: number[] }) => (r.ratio.slice(-50).reduce((a, v) => a + v, 0) / 50).toFixed(2);
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">Busiest expert's load over the mean</p>
+      <LineChart series={left} xLabel="balancing step" yLabel="busiest / mean" xDomain={[0, steps]} yDomain={[1, 3]} xTicks={[0, 100, 200, 300]} yTicks={[1, 1.5, 2, 2.5, 3]} width={300} height={230} />
+    </div>
+    <div>
+      <p class="fig-panel-title">Loads per expert: <span style="color:#8a867d">step 0</span>, <span style={`color:${RUN_COLORS[1]}`}>step {steps}</span> (bias step 0.01)</p>
+      <HBars rows={rows} max={160} left={70} width={300} rowH={22} label="tokens (mean 64)" ticks={[0, 64, 128]} ariaLabel="Loads per expert before and after bias balancing" />
+    </div>
+  </div>
+  <p class="fig-note">Over the last 50 steps the busiest expert carries {tail(runs[0])}, {tail(runs[1])} and {tail(runs[2])} times the mean for bias steps of {sizes.join(', ')}. The smallest step has not finished correcting after {steps} steps; the two larger ones settle at about the same level, the largest getting there first, and a step too large for the scores would overshoot and keep the loads swinging. Even perfect biases leave some spread, because each batch is a fresh random draw.</p>
+</div>
