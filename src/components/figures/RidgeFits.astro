@@ -1,0 +1,41 @@
+---
+// L2 regularization: a degree-9 polynomial fit to the same 10 noisy sine
+// points with three penalty strengths λ (left), and training and test error
+// across λ (right; test on 2,000 fresh points). The intercept is not
+// penalized. src/lib/classic.ts; computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { evenSine, noisySine, polyErrors, sineTarget } from '../../lib/classic';
+
+const train = evenSine(10, 1);
+const test = noisySine(2000, 2);
+const grid = Array.from({ length: 201 }, (_, i) => i / 200);
+const shown = [0, 0.1, 10];
+const fits = shown.map((l) => polyErrors(train, test, 9, l));
+const left = [
+  { label: 'true curve', color: '#8a867d', dashed: true, points: grid.map((x) => [x, sineTarget(x)] as [number, number]) },
+  ...fits.map((f, i) => ({ label: shown[i] === 0 ? 'λ = 0' : `λ = ${shown[i]}`, color: RUN_COLORS[i], points: grid.map((x) => [x, f.f(x)] as [number, number]) })),
+];
+const lams = Array.from({ length: 25 }, (_, i) => 10 ** (-8 + i * 0.375));
+const errs = lams.map((l) => polyErrors(train, test, 9, l));
+const right = [
+  { label: 'training error', color: RUN_COLORS[0], points: errs.map((e, i) => [lams[i], e.train] as [number, number]) },
+  { label: 'test error', color: RUN_COLORS[1], points: errs.map((e, i) => [lams[i], e.test] as [number, number]) },
+];
+const bi = errs.reduce((b, e, i) => (e.test < errs[b].test ? i : b), 0);
+const norm = (w: number[]) => Math.sqrt(w.slice(1).reduce((a, v) => a + v * v, 0));
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">Degree 9, three penalty strengths</p>
+      <LineChart series={left} xLabel="x" yLabel="y" xDomain={[0, 1]} yDomain={[-1.6, 1.6]} xTicks={[0, 0.5, 1]} yTicks={[-1, 0, 1]} width={300} height={230} markers={train.x.map((x, i) => ({ x, y: train.y[i], color: '#222' }))} />
+    </div>
+    <div>
+      <p class="fig-panel-title">Error against λ</p>
+      <LineChart series={right} xLabel="penalty strength λ (log scale)" yLabel="mean squared error" xLog xDomain={[1e-8, 10]} yDomain={[0, 0.6]} xTicks={[1e-8, 1e-5, 1e-2, 10]} yTicks={[0, 0.2, 0.4, 0.6]} width={300} height={230} />
+    </div>
+  </div>
+  <p class="fig-note">λ = 0 interpolates the points (test error {fits[0].test.toFixed(3)}); λ = 0.1 keeps the curve smooth (test {fits[1].test.toFixed(3)}); λ = 10 flattens it too much (test {fits[2].test.toFixed(3)}). Weight size (excluding the intercept): {norm(fits[0].w).toFixed(2)}, {norm(fits[1].w).toFixed(2)} and {norm(fits[2].w).toFixed(2)}. Lowest test error near λ = {lams[bi].toPrecision(1)}.</p>
+</div>

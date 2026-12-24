@@ -3,7 +3,7 @@ id: l2-regularization
 title: L2 regularization
 summary: Penalize large weights by adding their squared size to the loss.
 region: learning-from-data
-status: stub
+status: draft
 requires: [overfitting-underfitting, norms]
 fixes:
 - node: linear-regression
@@ -14,5 +14,99 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, loshchilov-hutter-2019]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import RidgeFits from '@/components/figures/RidgeFits.astro';
+
+## Why it exists
+
+A flexible model fit to limited, noisy data can drive its training error down with large weights that bend it wildly through every point (<C id="overfitting-underfitting" />). **L2 regularization** adds the squared size of the weights to the loss, so every unit of weight has a price. The fit now balances fitting the data against keeping the weights small, and small weights mean a smoother, less noise-driven function. Goodfellow et al. (2016) define regularization as any change meant to reduce generalization error but not training error; this one, also called ridge regression or weight decay, is the most common.
+
+## Plain-words intuition
+
+A tailor fitting a suit at one measurement session: told to match every measurement exactly, the tailor follows every slouch and fidget of that day. Charged a little for every adjustment, the tailor makes only the adjustments that are worth it, and the suit fits on other days too.
+
+Where the analogy breaks: the penalty does not know which adjustments are real. It shrinks every weight towards zero, useful ones included, which adds some bias; how much to charge, the strength λ, has to be tuned on held-out data.
+
+## Picture
+
+<Figure kind="computed" caption="Left: a degree-9 polynomial fit to 10 noisy points with three penalty strengths. Without a penalty it passes through every point and swings between them; λ = 0.1 keeps it smooth; λ = 10 flattens it. Right: training error rises steadily with λ while test error first falls, then rises.">
+  <RidgeFits />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="J(w) = \underbrace{\frac{1}{N}\sum_{i=1}^{N} \bigl(y_i - \hat{y}_i\bigr)^2}_{\text{fit the data}} + \ta{\lambda}\, \tb{\lVert w \rVert_2^2}"
+  read="the training objective is the usual error plus λ times the sum of the squared weights."
+  terms={[
+    { tex: '\\lambda', symbol: 'λ', meaning: 'the penalty strength; 0 is plain least squares, larger values pull the weights harder towards zero' },
+    { tex: '\\lVert w \\rVert_2^2', symbol: '‖·‖_p', meaning: 'the squared L2 norm of the weights, the sum of their squares (the intercept is usually left out)' },
+  ]}
+/>
+
+For linear least squares the penalty keeps a closed form: $w = (X^\top X + \lambda I)^{-1} X^\top y$, up to how the error is scaled (<C id="normal-equations" />). Adding λ to the diagonal also makes the matrix invertible even when features outnumber examples. Along each direction of the data it shrinks the fit by a factor $\lambda_i / (\lambda_i + \lambda)$, where $\lambda_i$ is the curvature in that direction: well-determined directions (large $\lambda_i$) are barely touched, poorly determined ones are pulled towards zero (Goodfellow et al., 2016). In the Minimal code at λ = 0.1, the best-determined direction keeps a factor 0.992 and the worst a factor 0.1686.
+
+**Worked example (the Minimal code: degree 9, 10 points).** With λ = 0: training error 0, test error 0.278, weight size 2.16. With λ = 0.1: training error 0.006, test 0.135, weight size 1.54. With λ = 10: training 0.314, test 0.436: now the fit is too flat, and too much penalty underfits.
+
+A Bayesian reading: minimizing this objective finds the most probable weights under a Gaussian prior centred on zero (<C id="map-estimation" />).
+
+## What it does in training
+
+- **λ is a hyperparameter,** tuned on held-out data (<C id="cross-validation" />). Features should be on similar scales first, or the penalty hits some far harder than others (<C id="feature-scaling" />).
+- **In neural networks it appears as weight decay,** shrinking every weight a little at each step. With plain SGD the two are the same; with Adam they differ, and decoupled weight decay (AdamW) applies the shrinkage directly instead of through the gradient (Loshchilov and Hutter, 2019; <C id="weight-decay" />, <C id="adamw" />).
+- **It shrinks, it does not select.** Weights get small but almost never exactly zero; for sparse solutions, use an L1 penalty (<C id="l1-regularization" />).
+
+## Check yourself
+
+<details>
+<summary>What happens to the fitted weights as λ grows very large? As λ goes to 0?</summary>
+
+As λ grows, every penalized weight is pushed towards zero and the model approaches a constant, the intercept. As λ goes to 0, the fit returns to plain least squares.
+</details>
+
+<details>
+<summary>Why does adding λ to the diagonal of XᵀX guarantee a unique solution?</summary>
+
+XᵀX is positive semidefinite, so its eigenvalues are at least 0; adding λI raises every eigenvalue by λ > 0, so none is zero and the matrix is invertible.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(1)
+f = lambda x: np.sin(2 * np.pi * x)
+x = np.linspace(0, 1, 10); y = f(x) + 0.3 * rng.normal(size=10)
+x_test = rng.random(5000); y_test = f(x_test) + 0.3 * rng.normal(size=5000)
+
+def features(x, deg=9):                     # Legendre polynomials of 2x - 1: same span as powers of x
+    return np.polynomial.legendre.legvander(2 * x - 1, deg)
+
+def ridge(lam):
+    F = features(x)
+    P = lam * np.eye(F.shape[1]); P[0, 0] = 0          # do not penalize the intercept
+    return np.linalg.solve(F.T @ F + P + 1e-10 * np.eye(F.shape[1]), F.T @ y)
+
+for lam in [0, 1e-3, 1e-1, 1, 10]:
+    w = ridge(lam)
+    train = np.mean((features(x) @ w - y) ** 2)
+    test = np.mean((features(x_test) @ w - y_test) ** 2)
+    print(lam, round(train, 3), round(test, 3), round(np.linalg.norm(w[1:]), 2))
+
+# At lam = 0.1, each direction of the data is shrunk by eig / (eig + lam): barely along
+# the best-determined direction, heavily along the worst-determined one.
+F = features(x); eig = np.linalg.eigvalsh(F.T @ F)
+print(np.round(eig.max() / (eig.max() + 0.1), 4), np.round(eig.min() / (eig.min() + 0.1), 4))
+# 0 0.0 0.278 2.16
+# 0.001 0.0 0.266 2.13
+# 0.1 0.006 0.135 1.54
+# 1 0.063 0.165 0.98
+# 10 0.314 0.436 0.25
+# 0.992 0.1686
+```
