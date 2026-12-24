@@ -1,0 +1,26 @@
+---
+// Gradient descent on convex functions: the gap to the minimum per step, log scale
+// (floored at 1e−16 for drawing).
+// Two quadratics with condition numbers 10 and 100 (step 1/β), which shrink
+// the gap by a fixed factor per step, and x⁴/4, convex but flat at its
+// minimum, whose gap shrinks only polynomially. src/lib/landscape.ts; exact.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { gdQuadraticGap, gdQuarticGap } from '../../lib/landscape';
+
+const T = 300;
+const k10 = gdQuadraticGap(10, T);
+const k100 = gdQuadraticGap(100, T);
+const q = gdQuarticGap(T);
+const pts = (g: number[]) => g.map((v, t) => [t, Math.max(v, 1e-16)] as [number, number]);
+const series = [
+  { label: 'quadratic, κ = 10', color: RUN_COLORS[0], points: pts(k10) },
+  { label: 'quadratic, κ = 100', color: RUN_COLORS[1], points: pts(k100) },
+  { label: 'x⁴/4 (not strongly convex)', color: RUN_COLORS[2], points: pts(q) },
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="step" yLabel="loss − minimum (log scale)" yLog xDomain={[0, T]} yDomain={[1e-16, 100]} xTicks={[0, 100, 200, 300]} yTicks={[1e-15, 1e-10, 1e-5, 1, 100]} yTickLabels={['1e−15', '1e−10', '1e−5', '1', '100']} width={520} height={260} />
+  <p class="fig-note">After 100 steps the gap is {k10[100].toExponential(1)} at κ = 10 and {k100[100].toExponential(1)} at κ = 100: on a log scale each quadratic falls along a straight line, steeper when the problem is better conditioned. For x⁴/4 the gap after 100 steps is {q[100].toExponential(1)} and after 300 still {q[300].toExponential(1)}: with no curvature at the minimum, the steps shrink as the gradient does.</p>
+</div>
