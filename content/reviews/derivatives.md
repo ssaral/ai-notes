@@ -1,0 +1,23 @@
+---
+page: derivatives
+kind: concept
+reviewed: 2026-12-24
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: stable
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | error | "carry rounding errors larger than their difference" | False for the page's own example. At x = 2, h = 1e-14, the exact difference f(x+h) − f(x) is about 3e-14, while f's rounding errors are about one ulp of 2/3 (≈1.1e-16), some 300 times *smaller*. If they were larger than the difference, the error would be 100% or more, not 2%. Diagnostic: 2 + 1e-14 rounds to a step of 1.0214e-14 (the float spacing near 2 is 4.4e-16), i.e. 2.1% longer than h. Dividing the computed difference by that actual step gives the derivative with error 0.0, so the whole 0.064 error comes from the rounded step. Goldberg's account of cancellation is that the leading digits cancel and expose earlier rounding errors, which then dominate the few digits left. That is a different statement from the page's. | Rewritten: x + h is itself rounded (spacing about 4.4×10⁻¹⁶ near 2), so the step taken is about 2% longer than h, and the rounding errors become a large fraction of the shrinking difference. |
+| 2 | imprecise | "the function is flat, which is where minima and maxima live" | The cited chapter (Goodfellow §4.3) lists saddle points among critical points as well. In one dimension, x³ at 0 has f′ = 0 but is neither a minimum nor a maximum. As written, a reader may take f′ = 0 to mean an extremum. | Added "though a flat point can also be neither, like x³ at 0". |
+| 3 | nit | "Frameworks compute it exactly." | AD is exact up to floating-point rounding ("at machine precision", Baydin et al. 2018), which is not a source of this page. | Now "exactly, up to rounding", citing Baydin et al. (2018), added to sources. |
+| 4 | nit | "with a step around $10^{-5}$ to $10^{-6}$ in 64-bit floats" | No code or source on the page produces this range; the code only sweeps the one-sided difference. The centred sweep above confirms it (best error about 6e-11 near h = 1e-5 to 1e-6, ε^(1/3) ≈ 6e-6). | The code now sweeps the centred difference too (best near 1e-5 to 1e-6), and the prose points to it. |
+| 5 | nit | "zero at x = −1/3" (check yourself) | The check-yourself answers (6x + 2, −1/3) are not printed by the code, unlike on the low-rank page. Correct as stated. | Covered by the exemption recorded in CLAUDE.md on 2026-12-24: Check yourself answers with their arithmetic written out, and sizes chosen to set up an example, need no code. |
+| 6 | nit | Eq term h → h_step | CLAUDE.md rule 5 says bare h is the number of heads. The registry adds h_step with the same latex `h`, but the decision log has no entry for this collision (nor for g_fn vs g, the gradient). The checklist says collisions are recorded there. | Recorded in CLAUDE.md rule 5 on 2026-12-24: on the math-toolkit pages f, g, h, A, B, X, Y are generic objects under their own registry ids (f_fn, g_fn, h_step, A_mat, X_rv). |
+
+Sources opened: goodfellow-2016: chapter 4 web page (deeplearningbook.org/contents/numerical.html), §4.3 checked: points where f′(x) = 0 are critical (stationary) points, and these include local minima, local maxima **and saddle points**. goldberg-1991: Oracle HTML copy, first 100k characters checked: cancellation "exposes" rounding error introduced earlier, so leading digits cancel and leave digits contaminated by rounding. It does not say the rounding errors exceed the difference, and no finite-difference discussion appears in the part read. mml-book-2020: PDF chapter 5 (differentiation, chain rule), consistent with the rules listed. Also opened for row 3: baydin-2018 (JMLR PDF), where AD evaluates derivatives "at machine precision" (not cited by this page).
+
+Checks run: Python block with `python3 -I` from /tmp: all nine output lines match the comments, and the prose quotes them correctly (0.2 at h = 0.1, 1.8e-8 at 1e-8, 0.064 at 1e-14). TangentLines figure: slopes rendered in dist as 2.24, −1.00, 0.00 at x = −1.8, 0, 1; f″(1) = 2 > 0, so x = 1 is a local minimum (caption correct). I also ran an extra diagnostic of the h = 1e-14 case at x = 2, shown in row 1. I also ran the centred difference against h at x = 2: errors 3.3e-7 (1e-3), 3.3e-9 (1e-4), 6.4e-11 (1e-5), 8.6e-11 (1e-6), 1.6e-9 (1e-7); ε^(1/3) ≈ 6.1e-6. This supports the "10⁻⁵ to 10⁻⁶" advice, but the page itself does not compute it. Eq terms: f, f′ → "f_fn, g_fn, f′"; h → h_step; meanings fit. No quotation of 15+ words.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

@@ -1,0 +1,20 @@
+# A track is an ordered walk through the graph. This file is the single source of
+# truth for which concepts belong to the track and in what order.
+id: math-toolkit-probability
+title: "The math toolkit, part 2: probability, information and numbers"
+goal: By the end you can read the probability and information theory the rest of the site uses, from distributions, Bayes' rule and averaging to entropy, KL divergence and mutual information, then the softmax and log-sum-exp, and say how floating-point arithmetic limits all of it.
+entry: [math-toolkit]
+status: stable
+concepts:
+- probability-basics
+- conditional-probability-bayes
+- common-distributions
+- expectation-variance
+- averaging-reduces-variance
+- monte-carlo-estimation
+- entropy
+- kl-divergence
+- mutual-information
+- softmax
+- log-sum-exp
+- floating-point

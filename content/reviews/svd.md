@@ -1,0 +1,22 @@
+---
+page: svd
+kind: concept
+reviewed: 2026-12-24
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass
+status_after: stable
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | imprecise | "The singular values are the square roots of the eigenvalues of $A^{\top}A$" | Both sources state this for the *nonzero* singular values (Goodfellow §2.8; MML §4.5). An m × n matrix has min(m, n) singular values but AᵀA has n eigenvalues: the page's own code prints three values, [3.4641 3.1623 0.], for a 2 × 3 matrix that has two singular values. A reader comparing the sentence with the output will be confused. | Now "The nonzero singular values are the square roots of the nonzero eigenvalues of AᵀA (or of AAᵀ); any extra eigenvalues are zero", and the code comment says so. |
+| 2 | imprecise | "Weight matrices, gradient updates and activation sets often have singular values" | Empirical claim with no source: neither cited source (Goodfellow, MML) says anything about the spectra of trained networks. It is also stronger than the usual evidence: LoRA (cited on the low-rank page) hypothesizes a low intrinsic rank for the fine-tuning *update*, not for the pretrained weights themselves. | Narrowed to what a source supports: LoRA's hypothesis of low intrinsic rank in fine-tuning updates (hu-2021-lora added to sources). |
+| 3 | imprecise | "which stability analyses and some optimizers track (<C id="muon" />)" | Muon does not track the spectral norm; its page summary says it orthogonalizes each matrix's momentum update so every direction moves by a similar amount, i.e. it sets the update's singular values to about 1. The linked page's idea is not what this sentence says, and the sentence has no source (the Muon page has none either). | The Muon link and the optimizer claim are removed; the bullet now says stability analyses bound the spectral norm. |
+| 4 | nit | "a rotation, a scaling and another rotation" (summary) | U and V may contain reflections. The body says so in "Where the analogy breaks", but the summary and the equation's read line do not. | Summary now "a rotation (or reflection), a scaling and another". |
+| 5 | nit | "a layer that maps 768 features to 3,072" | The project rule says every number in the text is produced by code. 768/3,072 and the check-yourself numbers (1,000 × 50, 50, 3) are illustrative sizes, and nothing computes them. Harmless, but the rule as written is not met. | Covered by the exemption recorded in CLAUDE.md on 2026-12-24: Check yourself answers with their arithmetic written out, and sizes chosen to set up an example, need no code. |
+
+Sources opened: goodfellow-2016: chapter 2 web page (deeplearningbook.org/contents/linear_algebra.html), sections 2.8 and 2.9 checked: every real matrix has an SVD while the eigendecomposition does not always exist; U (m × m) and V (n × n) orthogonal, D (m × n) diagonal; "nonzero singular values" are the square roots of the eigenvalues of AᵀA (and of AAᵀ); pseudoinverse A⁺ = V D⁺ Uᵀ, inverting the nonzero entries. mml-book-2020: PDF (mml-book.github.io/book/mml-book.pdf), sections 4.5 and 4.6 checked: σᵢ² = λᵢ(AᵀA); the nonzero singular values are the square roots of the nonzero eigenvalues of AᵀA and AAᵀ; spectral norm defined (Def. 4.23). Neither source states anything about the spectra of trained weights, gradient updates or activations, or about Muon.
+
+Checks run: Python block with `python3 -I` from /tmp: every output line matches its comment (3.4641, 3.1623; True; True True; sqrt(eig) [3.4641 3.1623 0]; |A v1| 3.4641 vs 1.3417; rank-1 values [5.2915 0]). SingularValues figure: ran `singularValues(lowRankPlusNoise())` and the 0.5 × randn(60, 40, 5) noise with `npx tsx`: 256.17, 160.05, 111.24, 75.23, 29.76, then 6.24, 5.92, ...; noise's largest 6.53. These match the rendered note in dist/concepts/svd/index.html ("256, 160, 111, 75, 30; the sixth is 6.2 ... (6.5)") and the caption (five values far above the rest; from index 6 on the curve lies within 4–16% of the noise's curve at the same index, so "joins" is fair). The "noise on its own" is the same seeded noise matrix used inside lowRankPlusNoise (seed 3 + 2 = 5), which fits the caption. Eq terms: A → A_mat, U/D/V/σ_k → "U_svd, D_svd, V_svd, σ_k"; meanings fit the registry. No quotation of 15+ words from any source.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

@@ -1,0 +1,22 @@
+---
+page: low-rank-approximation
+kind: concept
+reviewed: 2026-12-24
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass
+status_after: stable
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | imprecise | "is the Eckart–Young theorem (Deisenroth et al., 2020, section 4.6)" | The equation states the Frobenius-norm version (error = √(σ²_{k+1} + ...)), but the cited section states Eckart–Young only in the spectral norm: MML Theorem 4.25, ‖A − Â(k)‖₂ = σ_{k+1}. The Frobenius statement is true (it is the original Eckart–Young 1936 result), but the cited source does not support it. The figure's code comment (LowRankError.astro) relies on the same attribution. | Now cites Deisenroth et al. Theorem 4.25 for the spectral-norm form (error σ_{k+1}) and says the Frobenius form holds as well, checked numerically by the code at every rank. |
+| 2 | imprecise | "a 60 × 40 matrix built from a 5-dimensional structure plus noise" | The figure caption calls its matrix "the 60 × 40 matrix on the SVD page (a 5-dimensional structure plus noise)" and shows 6.4% error at rank 5. The worked example describes its matrix the same way but reports 0.097 at rank 5 (and 0.709 vs the figure's 0.638 at rank 1). These are different matrices (numpy seed 0 with strengths divided by 10, against mathkit's seeded lowRankPlusNoise), but the page does not say so, and a reader will see two answers to the same question. | Now "a 60 × 40 matrix of the same kind as the figure's (a different random draw, so its numbers differ)". |
+| 3 | imprecise | "stores a low-rank projection of the keys and values" | No source on this page (the MLA page is a stub with none). Per DeepSeek-V3 §2.1.1, the cache holds a down-projection of the attention input, from which keys and values are expanded, plus a small decoupled RoPE key. That is a joint low-rank compression, not a projection of already-formed key and value vectors. | Now "caches one small latent vector per token, a low-rank compression from which the keys and values are rebuilt", citing DeepSeek-AI (2024); deepseek-2024-v3's note records section 2.1.1. |
+| 4 | imprecise | "Low-rank structure in weights, gradients and activations is used to compress" | Unsourced empirical claim; none of the page's three sources supports it for weights or activations (LoRA concerns the fine-tuning update). | Narrowed to "wherever a matrix's singular values do fall off fast"; no unsourced claim about weights or activations. |
+| 5 | nit | "its truncated SVD, a matrix of rank k" (Eq term) | A_k has rank at most k (less if σ_k = 0). The registry's "best rank-k approximation" has the same looseness. | Now "a matrix of rank at most k". |
+
+Sources opened: mml-book-2020: PDF, section 4.6 checked: Theorem 4.25 (Eckart–Young) is stated in the **spectral** norm, ‖A − Â(k)‖₂ = σ_{k+1} (eq. 4.95); section 4.6 defines only the spectral norm (Def. 4.23), and the Frobenius error √(Σ dropped σ²) does not appear there. goodfellow-2016: chapter 2 web page (SVD and PCA sections), with no low-rank error theorem. hu-2021-lora: arXiv abstract checked: frozen pretrained weights with trainable rank-decomposition matrices; against GPT-3 175B fine-tuned with Adam, 10,000 times fewer trainable parameters and 3 times less GPU memory (matches the page). Also opened, for the MLA bullet that cites nothing: deepseek-2024-v3 (arXiv PDF, §2.1.1). The cache holds the latent c^KV_t = W^DKV h_t (a down-projection of the attention input) plus a decoupled RoPE key k^R_t, and keys and values are rebuilt by up-projection.
+
+Checks run: Python block with `python3 -I` from /tmp: every line matches its comment (errors 156.294 / 77.474 / 21.471 / 16.771, equal to √Σ dropped s²; relative 0.709 / 0.351 / 0.097 / 0.076; best random rank-5 fit 199.151 vs 21.471; 16,777,216 and 65,536 (0.39%); 40000, 4%, 4.24). The prose numbers all match. LowRankError figure via `npx tsx` on mathkit.ts: relative error of lowRankPlusNoise at k = 1, 3, 5, 10, 20 = 0.638, 0.252, 0.064, 0.051, 0.031; pure noise 0.962, 0.890, 0.821, 0.666, 0.404 (k = 30: 0.193). These match the rendered note in dist ("within 6.4% ... 500 numbers instead of 2,400 ... still 82% off") and the caption. Eq terms: A → A_mat, A_k → A_k, σ_i → σ_k entry; meanings fit. No quotation of 15+ words.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.
