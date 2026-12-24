@@ -3,7 +3,7 @@ id: model-merging
 title: Model merging
 summary: Combine separately fine-tuned models by averaging or adding their weight changes.
 region: post-training
-status: draft
+status: evolving
 requires: [supervised-fine-tuning]
 fixes: []
 same_idea_as: []
@@ -43,20 +43,20 @@ Where the analogy breaks: weights are not independent sentences. Averaging only 
   tex="\ta{\tau_i} = \theta_{\text{ft}, i} - \theta_{\text{base}}, \qquad \theta_{\text{merged}} = \theta_{\text{base}} + \tb{\lambda} \sum_i \ta{\tau_i}"
   read="a task vector is how far fine-tuning moved the weights; a merged model adds the task vectors back to the base, scaled by lambda."
   terms={[
-    { tex: '\\tau_i', symbol: 'τ_task, λ_merge', meaning: 'the task vector of fine-tune i; averaging n fine-tunes is the case λ = 1/n' },
+    { tex: '\\tau_i', symbol: 'τ_task, λ_merge', meaning: 'the task vector of fine-tune i; averaging three fine-tunes is the case λ = 1/3' },
     { tex: '\\lambda', symbol: 'τ_task, λ_merge', meaning: 'the scale of the sum, chosen on held-out data' },
   ]}
 />
 
-Averaging works when the fine-tuned models lie in a single low-error basin, which Wortsman et al. found is often the case for fine-tunes of one pretrained model. Adding task vectors for different tasks runs into interference: where two tasks moved the same weights in different directions, the sum serves neither. TIES-Merging (Yadav et al., 2023) trims small changes, elects a sign for each parameter and merges only the values that agree with it; resolving sign conflicts mattered most.
+Averaging works when the fine-tuned models lie in a single low-error basin, which Wortsman et al. found is often the case for fine-tunes of one pretrained model. Adding task vectors for different tasks runs into interference: where two tasks moved the same weights in different directions, the sum serves neither. TIES-Merging (Yadav et al., 2023) trims small changes, elects a sign for each parameter, merges only the values that agree with it and scales the result; in their ablation every step helped, the final scaling and the agreeing-only mean most, and with the correct signs given by an oracle the merge came close to a multitask model.
 
-**Worked example.** In the Minimal code, averaged over 200 pairs of fine-tunes on small noisy samples, a single fine-tuned model has a test loss of 3.230 and the average of two 2.123: averaging cancels part of each model's noise. Adding a task vector to the base cuts the loss from 14.13 to 2.64, and subtracting it again restores 14.13.
+**Worked example.** In the Minimal code, averaged over 200 pairs of fine-tunes on small noisy samples, a single fine-tuned model has a test loss of 3.230 and the average of two 2.123: averaging cancels part of each model's noise. (In this linear toy the loss is a single bowl, so averaging can never hurt; in a real network it helps only when both fine-tunes sit in the same basin.) With two tasks that use different inputs, adding both task vectors to the base cuts the losses from 9.18 and 7.22 to 0.29 each; subtracting task A's vector again returns task A to 9.18 while task B stays at 0.29.
 
 ## What it does in training
 
 - **Free improvements.** A soup costs nothing at inference: it is one model (Wortsman et al., 2022).
 - **Composable skills.** Task vectors can be added to combine abilities or subtracted to remove one, with no extra training (Ilharco et al., 2023).
-- **Interference limits it.** The more two fine-tunes changed the same weights differently, the worse their sum does on each task (figure, right), which motivates trimming and sign election (Yadav et al., 2023).
+- **Interference limits it.** Where two fine-tunes changed the same weights differently, their sum does worse on each task (figure, right), which motivates trimming and sign election (Yadav et al., 2023).
 - **Requires a shared starting point.** Merging relies on all models being fine-tuned from the same base.
 
 ## Check yourself
@@ -70,7 +70,7 @@ Averaging works when the fine-tuned models lie in a single low-error basin, whic
 <details>
 <summary>Two task vectors change one weight by +0.4 and −0.3. What does adding them give, and what would TIES do?</summary>
 
-The sum is +0.1, which serves neither task well. TIES elects the sign with the larger total magnitude (+) and keeps only the agreeing value, +0.4, as the merged change for that weight.
+The sum is +0.1, which serves neither task well. TIES elects the sign with the larger total magnitude (+) and keeps only the agreeing value, +0.4, as the merged change for that weight, before the final scale λ.
 </details>
 
 ## Minimal code
@@ -101,14 +101,29 @@ ends = np.mean([(test_loss(p) + test_loss(q)) / 2 for p, q in pairs])
 mid = np.mean([test_loss((p + q) / 2) for p, q in pairs])
 print(f"mean test loss of a fine-tuned model {ends:.3f}; of the average of two {mid:.3f}")
 
-# Task vectors: fine-tuned weights minus the base. Negating one undoes its task.
-tau = a - 0.0
-print(f"base {test_loss(np.zeros(d)):.2f}, base + tau {test_loss(tau):.2f}, base + tau - tau {test_loss(tau - tau):.2f}")
+# Task arithmetic with two tasks whose inputs use different features (0-9 and 10-19).
+on_A, on_B = np.arange(d) < 10, np.arange(d) >= 10
+true_A, true_B = np.where(on_A, rng.normal(size=d), 0), np.where(on_B, rng.normal(size=d), 0)
+
+def finetune_task(truth, on, n=60):
+    X = rng.normal(size=(n, d)) * on; y = X @ truth + 0.5 * rng.normal(size=n)
+    w = np.zeros(d)
+    for _ in range(2000):
+        w -= 0.05 * X.T @ (X @ w - y) / n
+    return w                                          # task vector: fine-tuned minus the zero base
+
+loss_on = lambda w, truth, on: np.sum(((w - truth) * on) ** 2) + 0.25   # inputs only on the task's features
+tau_A, tau_B = finetune_task(true_A, on_A), finetune_task(true_B, on_B)
+both = tau_A + tau_B
+for name, w in [("base", np.zeros(d)), ("base + tau_A + tau_B", both), ("... then - tau_A", both - tau_A)]:
+    print(f"{name:22s} task A loss {loss_on(w, true_A, on_A):6.2f}, task B loss {loss_on(w, true_B, on_B):6.2f}")
 # (1 - 0) * model a + 0 * model b: test loss 2.641
 # (1 - 0.25) * model a + 0.25 * model b: test loss 2.480
 # (1 - 0.5) * model a + 0.5 * model b: test loss 3.151
 # (1 - 0.75) * model a + 0.75 * model b: test loss 4.656
 # (1 - 1) * model a + 1 * model b: test loss 6.994
 # mean test loss of a fine-tuned model 3.230; of the average of two 2.123
-# base 14.13, base + tau 2.64, base + tau - tau 14.13
+# base                   task A loss   9.18, task B loss   7.22
+# base + tau_A + tau_B   task A loss   0.29, task B loss   0.29
+# ... then - tau_A       task A loss   9.18, task B loss   0.29
 ```
