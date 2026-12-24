@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: [oord-2018-cpc, goodfellow-2016]
+sources: [oord-2018-cpc, shannon-1948]
 last_reviewed: 2026-12-24
 ---
 
@@ -29,7 +29,7 @@ Correlation measures whether two quantities rise and fall together in a straight
 
 Two friends describe the same film. If their descriptions are written independently from the same plot, reading one tells you a lot about the other: their mutual information is high. If one friend describes the film and the other describes the weather, reading one tells you nothing about the other: zero.
 
-Where the analogy breaks: mutual information counts any dependence, even ones no simple rule can exploit. A variable and its square can have zero correlation but plenty of mutual information; whether a model can extract that information is a separate question.
+Where the analogy breaks: mutual information counts any dependence, even ones no simple rule can exploit. A variable symmetric about zero and its square have zero correlation but plenty of mutual information; whether a model can extract that information is a separate question.
 
 ## Picture
 
@@ -48,7 +48,7 @@ Where the analogy breaks: mutual information counts any dependence, even ones no
   ]}
 />
 
-Since $P(x)P(y)$ is the joint distribution of independent variables, the divergence is zero exactly when $X$ and $Y$ are independent (<C id="kl-divergence" />). The second form reads it as uncertainty removed: the entropy of $X$ minus what is left once $Y$ is known (<C id="entropy" />). For jointly Gaussian variables with correlation $\rho$ it is $-\tfrac{1}{2}\log(1 - \rho^2)$. Mutual information is hard to estimate in high dimensions; InfoNCE gives a lower bound, $\log N$ minus its loss, that a contrastive model can maximize (van den Oord et al., 2018).
+Since $P(x)P(y)$ is the joint distribution of independent variables, the divergence is zero exactly when $X$ and $Y$ are independent (<C id="kl-divergence" />). The second form reads it as uncertainty removed: the entropy of $X$ minus the conditional entropy $H(X \mid Y)$, the entropy of $X$ given $Y = y$ averaged over $y$ (<C id="entropy" />). Shannon (1948) used this form for the rate at which a noisy channel transmits information. For jointly Gaussian variables with correlation $\rho$ it is $-\tfrac{1}{2}\log(1 - \rho^2)$, which the code below checks by Monte Carlo. Mutual information is hard to estimate from samples in high dimensions; InfoNCE gives a lower bound, $\log N$ minus its loss, that a contrastive model can maximize (van den Oord et al., 2018).
 
 **Worked example.** In the code below, independent coins share 0 bits, a fair coin and an exact copy share 1 bit, and two coins that agree 90% of the time share 0.5310 bits, by both formulas. Gaussian pairs with correlation 0.5, 0.9 and 0.99 share 0.208, 1.198 and 2.826 bits, and a Monte Carlo estimate at 0.9 from a million samples gives 1.200.
 
@@ -56,7 +56,7 @@ Since $P(x)P(y)$ is the joint distribution of independent variables, the diverge
 
 - **Contrastive learning maximizes a bound on it.** Pulling matching pairs together and pushing others apart raises InfoNCE's lower bound on the information shared by two views (<C id="contrastive-learning" />).
 - **Probing measures it, roughly.** Training a small classifier to read a property off a model's activations asks how much information about it they contain in an accessible form (<C id="probing" />).
-- **It explains what a bottleneck keeps.** An encoder-decoder's summary vector can carry at most as much information about the input as its capacity allows (<C id="seq2seq" />).
+- **It explains what a bottleneck keeps.** A fixed-size vector stored at finite precision can carry only a bounded amount of information about an arbitrarily long input, which is the limit of an encoder-decoder's single summary vector (<C id="seq2seq" />).
 
 ## Check yourself
 
@@ -69,7 +69,7 @@ Since $P(x)P(y)$ is the joint distribution of independent variables, the diverge
 <details>
 <summary>Why can't mutual information exceed the entropy of either variable?</summary>
 
-I(X; Y) = H(X) − H(X | Y), and H(X | Y) is never negative: knowing Y can remove at most all of X's uncertainty.
+For discrete variables, I(X; Y) = H(X) − H(X | Y), and H(X | Y) is never negative: knowing Y can remove at most all of X's uncertainty. (For continuous variables, differential entropies can be negative, and this bound does not hold.)
 </details>
 
 ## Minimal code

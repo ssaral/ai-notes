@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: [numerical-precision]
 aliases: []
-sources: [goldberg-1991, kalamkar-2019, micikevicius-2018, goodfellow-2016]
+sources: [goldberg-1991, kalamkar-2019, micikevicius-2018]
 last_reviewed: 2026-12-24
 ---
 
@@ -33,7 +33,7 @@ Where the analogy breaks: computers use base 2, so familiar decimals such as 0.1
 
 ## Picture
 
-<Figure kind="computed" caption="The gap between a number and the next representable one, for float32, bfloat16 and float16, over each format's normal range. The gap grows in proportion to the number, so the relative precision is roughly constant: float32's gaps are 65,536 times finer than bfloat16's at every size. float16 covers a much shorter range.">
+<Figure kind="computed" caption="The gap between a number and the next representable one, for float32, bfloat16 and float16, over each format's normal range, within 2⁻⁴⁰ to 2⁴⁰. The gap grows in proportion to the number, so the relative precision is roughly constant: float32's gaps are 65,536 times finer than bfloat16's at every size. float16 covers a much shorter range.">
   <FloatSpacing />
 </Figure>
 
@@ -48,15 +48,15 @@ Where the analogy breaks: computers use base 2, so familiar decimals such as 0.1
   ]}
 />
 
-The exponent's bits set the range, the significand's bits the precision. IEEE float32 has 1 sign bit, 8 exponent bits and 23 stored significand bits, 24 with the hidden bit (Goldberg, 1991). float16 has 5 exponent bits and 11 significand bits, so it reaches only 65,504 and needs loss scaling to keep small gradients from underflowing (Micikevicius et al., 2018; <C id="loss-scaling" />). bfloat16 keeps float32's 8 exponent bits, and so its range, with only 8 significand bits; that range is why it matches float32 results without float16's tuning (Kalamkar et al., 2019). Rounding makes addition order-dependent, and subtracting two nearly equal rounded numbers can wipe out most of the correct digits, catastrophic cancellation.
+The exponent's bits set the range, the significand's bits the precision. IEEE float32 has 1 sign bit, 8 exponent bits and 23 stored significand bits, 24 with the hidden bit (Goldberg, 1991). float16 has 5 exponent bits and 11 significand bits, so it reaches only 65,504, and many networks need loss scaling to keep small gradients from underflowing, though Micikevicius et al. (2018) trained some without it (<C id="loss-scaling" />). bfloat16 keeps float32's 8 exponent bits, and so its range, with only 8 significand bits; that range is why it matches float32 results without float16's tuning (Kalamkar et al., 2019). Rounding makes addition order-dependent, and subtracting two nearly equal rounded numbers can wipe out most of the correct digits, catastrophic cancellation.
 
-**Worked example.** In the code below, float32's gap after 1 is $1.19 \times 10^{-7}$, so its largest rounding error is $5.96 \times 10^{-8}$; float16's are $9.77 \times 10^{-4}$ and $4.88 \times 10^{-4}$, with a largest value of 65,504 and smallest normal value $6.10 \times 10^{-5}$. 0.1 + 0.2 is 0.30000000000000004. float16 stores 2049 as 2048, and 2048 + 1 is still 2048. 70,000 overflows to infinity in float16 and $10^{-8}$ underflows to 0. Adding a thousand ones to $10^8$ one at a time in float32 loses them all; adding them up first keeps them. π truncated to bfloat16 is 3.140625.
+**Worked example.** In the code below, float32's gap after 1 is $1.19 \times 10^{-7}$, so its largest rounding error is $5.96 \times 10^{-8}$; float16's are $9.77 \times 10^{-4}$ and $4.88 \times 10^{-4}$, with a largest value of 65,504 and smallest normal value $6.10 \times 10^{-5}$. 0.1 + 0.2 is 0.30000000000000004. float16 stores 2049 as 2048, and 2048 + 1 is still 2048. 70,000 overflows to infinity in float16 and $10^{-8}$ underflows to 0. Adding a thousand ones to $10^8$ one at a time in float32 loses them all; adding them up first keeps them. π truncated to bfloat16 is 3.140625 (rounding to nearest gives the same value here).
 
 ## What it does in training
 
 - **Mixed precision trains in 16 bits.** Matrix multiplies run in bfloat16 or float16 with float32 accumulation, while a float32 master copy of the weights receives the updates, which would otherwise be rounded away (<C id="mixed-precision" />).
 - **Some steps stay in float32.** Softmaxes, normalizations, losses and optimizer states are commonly kept in higher precision because they involve exponentials, small differences or long sums (<C id="log-sum-exp" />).
-- **FP8 pushes further.** Eight-bit formats need per-block scaling to fit values into their tiny range (<C id="fp8-training" />).
+- **FP8 pushes further.** Eight-bit formats need scaling, per tensor or per small block, to fit values into their tiny range (<C id="fp8-training" />).
 - **Results are not exactly reproducible.** Because addition order changes the rounding, the same model can give slightly different outputs with different batch sizes or hardware.
 
 ## Check yourself
@@ -70,7 +70,7 @@ The gap between 1.0 and the next float32 is about 1.2×10⁻⁷, so 1.0 + 10⁻�
 <details>
 <summary>Why does bfloat16 rarely need loss scaling while float16 often does?</summary>
 
-bfloat16 has float32's exponent range, down to about 10⁻³⁸, so small gradients do not underflow. float16's smallest normal number is about 6×10⁻⁵, so small gradients vanish unless the loss is scaled up first.
+bfloat16 has float32's exponent range, down to about 10⁻³⁸, so small gradients do not underflow. float16's smallest normal number is about 6×10⁻⁵ and its smallest subnormal about 6×10⁻⁸: below that gradients become exactly 0, and just above it they keep only a few bits, unless the loss is scaled up first.
 </details>
 
 ## Minimal code

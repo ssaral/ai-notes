@@ -23,7 +23,7 @@ import SoftmaxTemperature from '@/components/figures/SoftmaxTemperature.astro';
 
 ## Why it exists
 
-A network's last layer produces scores, logits, that can be any real numbers. To use them as probabilities, over classes or over the next token, they must become positive and sum to one, while keeping their order: a higher score should mean a higher probability. The softmax does exactly that. It sits at the end of every classifier and language model, and inside every attention layer, where it turns query-key scores into weights (<C id="scaled-dot-product-attention" />).
+A network's last layer produces scores, logits, that can be any real numbers. To use them as probabilities, over classes or over the next token, they must become positive and sum to one, while keeping their order: a higher score should mean a higher probability. The softmax does exactly that. It sits at the end of most classifiers and every standard language model, and inside standard attention, where it turns query-key scores into weights (<C id="scaled-dot-product-attention" />).
 
 ## Plain-words intuition
 
@@ -33,7 +33,7 @@ Where the analogy breaks: only differences between scores matter. Adding the sam
 
 ## Picture
 
-<Figure kind="computed" caption="The softmax of the same five logits at three temperatures. At τ = 1 the top logit gets about 56%; dividing the logits by 0.5 doubles their gaps and gives it 83%; dividing by 2 halves the gaps and gives it 38%.">
+<Figure kind="computed" caption="The softmax of the same five logits at three temperatures. At τ = 1 the top logit gets about 56%; dividing the logits by 0.5 doubles their gaps and gives it 83%; dividing by 2 halves the gaps and gives it 37%.">
   <SoftmaxTemperature />
 </Figure>
 
@@ -48,16 +48,16 @@ Where the analogy breaks: only differences between scores matter. Adding the sam
   ]}
 />
 
-Three properties do most of the work. Shift invariance: adding a constant to every logit leaves the output unchanged, which is also how it is computed safely, by subtracting the largest logit first (Goodfellow et al., 2016, chapter 4; <C id="log-sum-exp" />). Temperature: as $\tau \to 0$ it becomes a hard choice of the largest logit, as $\tau \to \infty$ uniform. Gradient: with cross-entropy on target class $y$, the gradient with respect to the logits is the predicted probabilities minus the one-hot target, simple and bounded (<C id="cross-entropy-loss" />). The softmax is also what maximizing entropy subject to a fixed expected score gives (<C id="lagrange-multipliers" />).
+Three properties do most of the work. Shift invariance: adding a constant to every logit leaves the output unchanged, which is also how it is computed safely, by subtracting the largest logit first (Goodfellow et al., 2016, chapter 4; <C id="log-sum-exp" />). Temperature: as $\tau \to 0$ it becomes a hard choice of the largest logit, as $\tau \to \infty$ uniform. Gradient: with cross-entropy on target class $y$ at $\tau = 1$, the gradient with respect to the logits is the predicted probabilities minus the one-hot target, simple and bounded (<C id="cross-entropy-loss" />). Maximizing entropy subject to a fixed expected score gives a softmax of the scores, with the Lagrange multiplier acting as an inverse temperature (<C id="lagrange-multipliers" />). And because only differences matter, the overall level of the logits is free to drift, which the z-loss pins (<C id="z-loss" />).
 
-**Worked example.** In the code below, the logits (2, 1, 0.5, 0, −1) give (0.829, 0.112, 0.041, 0.015, 0.002) at τ = 0.5, (0.563, 0.207, 0.126, 0.076, 0.028) at τ = 1 and (0.375, 0.227, 0.177, 0.138, 0.084) at τ = 2. Adding 100 to every logit changes nothing. With target class 1, the cross-entropy gradient is the probabilities with 1 subtracted at the target, (0.563, −0.793, 0.126, 0.076, 0.028), which sums to 0. For logits of 1,000 and 999 the naive formula overflows to NaN while the stable one gives (0.7311, 0.2689).
+**Worked example.** In the code below, the logits (2, 1, 0.5, 0, −1) give (0.829, 0.112, 0.041, 0.015, 0.002) at τ = 0.5, (0.563, 0.207, 0.126, 0.076, 0.028) at τ = 1 and (0.375, 0.227, 0.177, 0.138, 0.084) at τ = 2. Adding 100 to every logit changes nothing. With the second class (index 1) as target, the cross-entropy gradient is the probabilities with 1 subtracted at the target, (0.563, −0.793, 0.126, 0.076, 0.028), which sums to 0. For logits of 1,000 and 999 the naive formula overflows to infinity, and infinity divided by infinity gives NaN, while the stable one gives (0.7311, 0.2689).
 
 ## What it does in training
 
 - **It produces every output distribution.** Classifiers and language models end in a softmax over classes or the vocabulary (<C id="output-logits" />, <C id="softmax-regression" />).
 - **It weights attention.** Each query's scores against the keys pass through a softmax to become mixing weights, which is why the scores are scaled to keep the softmax from saturating (<C id="scaled-dot-product-attention" />).
 - **Temperature shapes generation.** Sampling divides the logits by a temperature before the softmax, trading diversity against reliability (<C id="sampling-temperature" />).
-- **It can saturate.** When one logit is far ahead, its probability is near 1 and the gradients for the others are tiny; this is behind attention's √d scaling, the z-loss and label smoothing (<C id="z-loss" />, <C id="label-smoothing" />).
+- **It can saturate.** When one logit is far ahead, its probability is near 1 and the gradients for the others are tiny; this is behind attention's √d_k scaling and related to label smoothing (<C id="label-smoothing" />).
 
 ## Check yourself
 

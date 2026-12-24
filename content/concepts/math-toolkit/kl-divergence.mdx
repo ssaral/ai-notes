@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: [kl-everywhere]
 aliases: []
-sources: [goodfellow-2016, shannon-1948]
+sources: [goodfellow-2016]
 last_reviewed: 2026-12-24
 ---
 
@@ -29,7 +29,7 @@ Machine learning keeps comparing distributions: the model's predictions with the
 
 Packing for a trip using last year's weather forecast for a different city. You pack for that climate; each surprise (rain you did not pack for) costs you. The KL divergence is the average extra cost per day compared with having packed using the right city's forecast.
 
-Where the analogy breaks: the cost is lopsided. Being caught without an umbrella in a rainy city is far worse than carrying one around a dry one, so the divergence of Q from P is not the same as P from Q, and it becomes infinite if Q says something P does is impossible.
+Where the analogy breaks: the cost is lopsided. Being caught without an umbrella in a rainy city is far worse than carrying one around a dry one, so the divergence of Q from P is not the same as P from Q, and it becomes infinite if Q calls impossible something that P can produce.
 
 ## Picture
 
@@ -48,14 +48,14 @@ Where the analogy breaks: the cost is lopsided. Being caught without an umbrella
   ]}
 />
 
-It is never negative and is zero exactly when the two distributions are equal, but it is not symmetric, so it is not a distance (Goodfellow et al., 2016, chapter 3). Because the entropy of the data does not depend on the model, minimizing cross-entropy over the model is the same as minimizing $D_{\mathrm{KL}}(P_{\text{data}} \,\|\, Q_{\text{model}})$. The direction matters: $D_{\mathrm{KL}}(P \,\|\, Q)$ punishes $Q$ for missing anywhere $P$ has mass, so $Q$ spreads out to cover it; $D_{\mathrm{KL}}(Q \,\|\, P)$ punishes $Q$ for putting mass where $P$ has little, so $Q$ hides in one mode.
+It is never negative and is zero exactly when the two distributions are equal (for densities, equal almost everywhere), but it is not symmetric, so it is not a distance (Goodfellow et al., 2016, chapter 3). Because the entropy of the data does not depend on the model, minimizing cross-entropy over the model is the same as minimizing $D_{\mathrm{KL}}(P_{\text{data}} \,\|\, Q_{\text{model}})$. The direction matters: $D_{\mathrm{KL}}(P \,\|\, Q)$ punishes $Q$ for missing anywhere $P$ has mass, so $Q$ spreads out to cover it; $D_{\mathrm{KL}}(Q \,\|\, P)$ punishes $Q$ for putting mass where $P$ has little, so $Q$ hides in one mode.
 
-**Worked example.** In the code below, for $P = (0.5, 0.25, 0.25)$ and $Q = (0.8, 0.1, 0.1)$, $D_{\mathrm{KL}}(P \,\|\, Q) = 0.2231$ nats but $D_{\mathrm{KL}}(Q \,\|\, P) = 0.1927$, and $D_{\mathrm{KL}}(P \,\|\, P) = 0$. If $Q$ gives zero probability to something $P$ can produce, the divergence is infinite. The entropy plus the divergence equals the cross-entropy, 1.2629 nats. For two Gaussians the closed form gives 0.4431, and a Monte Carlo estimate from a million samples 0.4424.
+**Worked example.** In the code below, for $P = (0.5, 0.25, 0.25)$ and $Q = (0.8, 0.1, 0.1)$, $D_{\mathrm{KL}}(P \,\|\, Q) = 0.2231$ nats but $D_{\mathrm{KL}}(Q \,\|\, P) = 0.1927$, and $D_{\mathrm{KL}}(P \,\|\, P) = 0$. If $Q$ gives zero probability to something $P$ can produce, the divergence is infinite. The entropy plus the divergence equals the cross-entropy, 1.2629 nats. For N(0, 1) against N(1, 2²) the closed form gives 0.4431, and a Monte Carlo estimate from a million samples 0.4424.
 
 ## What it does in training
 
 - **Pretraining minimizes a forward KL.** Cross-entropy on data is $D_{\mathrm{KL}}(P_{\text{data}} \,\|\, Q)$ up to a constant, which is why models trained this way spread probability over every continuation the data contain (<C id="cross-entropy-loss" />).
-- **RLHF keeps a KL leash.** Reinforcement learning from feedback maximizes reward minus β times the KL divergence from the reference model, which keeps the policy from drifting into reward-hacking text (<C id="kl-regularized-rl" />, <C id="rlhf" />).
+- **RLHF keeps a KL leash.** Reinforcement learning from feedback maximizes reward minus β times the KL divergence from the reference model, which limits how far the policy drifts, and so how far it can exploit the reward model (<C id="kl-regularized-rl" />, <C id="rlhf" />).
 - **Distillation chooses a direction.** Matching a teacher with forward KL makes the student cover all the teacher's options; reverse KL makes it commit to the teacher's main ones (<C id="knowledge-distillation" />).
 - **Mutual information is a KL.** The information two variables share is the KL divergence between their joint distribution and the product of their marginals (<C id="mutual-information" />).
 

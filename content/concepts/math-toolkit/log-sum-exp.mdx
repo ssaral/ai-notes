@@ -23,7 +23,7 @@ import SmoothMax from '@/components/figures/SmoothMax.astro';
 
 ## Why it exists
 
-Computing a softmax or a cross-entropy means exponentiating logits and adding them up. With logits in the hundreds, $e^{1000}$ overflows to infinity; with logits far below zero, every term underflows to zero and the logarithm becomes minus infinity. The log-sum-exp trick computes the same quantity safely by factoring out the largest term first. Every cross-entropy, log-softmax and attention kernel in a modern framework uses it (Goodfellow et al., 2016, chapter 4).
+Computing a softmax or a cross-entropy means exponentiating logits and adding them up. Above about 89 in 32-bit floats (710 in 64-bit), $e^{x}$ overflows to infinity; with logits far below zero, every term underflows to zero and the logarithm becomes minus infinity. The log-sum-exp trick computes the same quantity safely by factoring out the largest term first. Goodfellow et al. (2016, chapter 4) describe the trick for the softmax and log-softmax; it is standard in framework cross-entropies and attention kernels (<C id="flash-attention" />).
 
 ## Plain-words intuition
 
@@ -40,7 +40,7 @@ Where the analogy breaks: on paper this is only convenient; on a computer it is 
 ## The equation, decoded
 
 <Eq
-  tex="\ta{\mathrm{LSE}}(z) = \log \sum_j e^{z_j} = m + \log \sum_j e^{z_j - m}, \qquad m = \max_j z_j"
+  tex="\ta{\mathrm{LSE}}(z) = \log \sum_j e^{z_j} = z_{\max} + \log \sum_j e^{z_j - z_{\max}}, \qquad z_{\max} = \max_j z_j"
   read="the log of a sum of exponentials equals the largest entry plus the log of a sum in which every exponent is at most zero."
   terms={[
     { tex: '\\mathrm{LSE}', symbol: 'LSE(·)', meaning: 'log-sum-exp of a vector' },
@@ -48,22 +48,22 @@ Where the analogy breaks: on paper this is only convenient; on a computer it is 
   ]}
 />
 
-After subtracting $m$, the largest exponent is exactly 0, so no term overflows, and at least one term is 1, so the sum cannot underflow to 0 and the logarithm stays finite. LSE lies between $\max_j z_j$ and $\max_j z_j + \log n$. The log-softmax is $z - \mathrm{LSE}(z)$, which is how frameworks compute log-probabilities for cross-entropy without ever forming tiny probabilities (<C id="softmax" />). The gradient of LSE is the softmax.
+After subtracting $z_{\max}$, the largest exponent is exactly 0, so no term overflows, and at least one term is 1, so the sum cannot underflow to 0 and the logarithm stays finite. LSE lies between $\max_j z_j$ and $\max_j z_j + \log n$. The log-softmax is $z - \mathrm{LSE}(z)$, which is how frameworks compute log-probabilities for cross-entropy without ever forming tiny probabilities (<C id="softmax" />). The gradient of LSE is the softmax.
 
-**Worked example.** In the code below, for (1, 2, 3) both formulas give 3.407606. For (1000, 1001) the naive one overflows to infinity and the stable one gives 1001.313262; for (−1000, −1001) the naive one gives minus infinity and the stable one −999.686738. For (0, 0) LSE is 0.6931, exactly max + log 2; for (5, 0) it is 5.0067, barely above the max. The log-softmax of (1000, 999, 990) is (−0.3133, −1.3133, −10.3133), and the gradient of LSE matches the softmax (0.090031).
+**Worked example.** In the code below, for (1, 2, 3) both formulas give 3.407606. For (1000, 1001) the naive one overflows to infinity and the stable one gives 1001.313262; for (−1000, −1001) the naive one gives minus infinity and the stable one −999.686738. For (0, 0) LSE is 0.6931, exactly max + log 2; for (5, 0) it is 5.0067, barely above the max. The log-softmax of (1000, 999, 990) is (−0.3133, −1.3133, −10.3133), and for (1, 2, 3) the derivative of LSE with respect to the first entry equals the first softmax probability, 0.090031.
 
 ## What it does in training
 
-- **Every cross-entropy uses it.** Loss functions take logits, not probabilities, and compute the log-softmax with LSE internally, which is both stable and faster (<C id="cross-entropy-loss" />).
+- **Every cross-entropy uses it.** Loss functions take logits, not probabilities, and compute the log-softmax with LSE internally, which is stable (<C id="cross-entropy-loss" />).
 - **Attention kernels use it in pieces.** FlashAttention computes the softmax over a long row block by block, keeping a running maximum and a running sum, the same trick applied incrementally (<C id="flash-attention" />).
-- **Its value is monitored.** The z-loss penalizes the square of LSE of the output logits to keep them from drifting (<C id="z-loss" />).
+- **Its value is penalized.** The z-loss penalizes the square of LSE of the output logits to keep them from drifting (<C id="z-loss" />).
 
 ## Check yourself
 
 <details>
 <summary>What is LSE(10, 10, 10, 10)?</summary>
 
-10 + log 4 ≈ 11.386: four equal entries, so the maximum plus log n.
+10 + log 4 ≈ 11.386 (printed in the code below): four equal entries, so the maximum plus log n.
 </details>
 
 <details>
@@ -92,7 +92,7 @@ with np.errstate(over='ignore', divide='ignore'):
     print('very negative inputs:', lse_naive(small), round(lse(small), 6))
 
 # A smooth maximum: max(x) <= LSE(x) <= max(x) + log n
-for v in (np.array([0.0, 0.0]), np.array([5.0, 0.0]), np.array([1.0, 1.0, 1.0, 1.0])):
+for v in (np.array([0.0, 0.0]), np.array([5.0, 0.0]), np.array([1.0, 1.0, 1.0, 1.0]), np.array([10.0, 10.0, 10.0, 10.0])):
     print(f'{v}: max {v.max()}, LSE {lse(v):.4f}, max + log n {v.max() + np.log(len(v)):.4f}')
 
 # log-softmax = x - LSE(x): the stable way to get log-probabilities for cross-entropy
@@ -108,6 +108,7 @@ print('d LSE / d x0 =', round((lse(x + eps * e0) - lse(x - eps * e0)) / (2 * eps
 # [0. 0.]: max 0.0, LSE 0.6931, max + log n 0.6931
 # [5. 0.]: max 5.0, LSE 5.0067, max + log n 5.6931
 # [1. 1. 1. 1.]: max 1.0, LSE 2.3863, max + log n 2.3863
+# [10. 10. 10. 10.]: max 10.0, LSE 11.3863, max + log n 11.3863
 # log-softmax: [ -0.3133  -1.3133 -10.3133]
 # d LSE / d x0 = 0.090031  softmax[0] = 0.090031
 ```

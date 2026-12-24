@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: [shannon-1948, goodfellow-2016]
+sources: [shannon-1948, goodfellow-2016, radford-2019]
 last_reviewed: 2026-12-24
 ---
 
@@ -23,13 +23,13 @@ import BinaryEntropy from '@/components/figures/BinaryEntropy.astro';
 
 ## Why it exists
 
-How uncertain is a distribution? A coin that always lands heads holds no surprise; a fair coin holds some; a fair 50,000-sided die holds a lot. Entropy turns that into a number: the average surprise of an outcome, which Shannon (1948) showed is also the fewest bits per outcome any code can use to record it. In language modelling, the training loss is a cross-entropy in the same units, perplexity is its exponential, and sampling temperature directly controls the entropy of the output (<C id="perplexity" />).
+How uncertain is a distribution? A coin that always lands heads holds no surprise; a fair coin holds some; a fair 50,000-sided die holds a lot. Entropy turns that into a number: the average surprise of an outcome, which Shannon (1948) showed is also the fewest bits per outcome, on average, that any code can achieve, approached by coding long sequences. In language modelling, the training loss is a cross-entropy in the same units, perplexity is its exponential, and sampling temperature directly controls the entropy of the output (<C id="perplexity" />).
 
 ## Plain-words intuition
 
-Playing twenty questions. If the answer is one of 8 equally likely things, three yes-or-no questions always find it: 3 bits. If one of the 8 is far more likely than the rest, you ask about it first and usually finish sooner; the average number of questions drops. Entropy is that average with the best possible strategy.
+Playing twenty questions. If the answer is one of 8 equally likely things, three yes-or-no questions always find it: 3 bits. If one of the 8 is far more likely than the rest, you ask about it first and usually finish sooner; the average number of questions drops. Entropy is the best average achievable when you may ask about many outcomes at once.
 
-Where the analogy breaks: real questions come in whole numbers. Entropy can be fractional, 1.5 bits per outcome, because a good code spends fewer bits on common outcomes and more on rare ones, and averages over many outcomes.
+Where the analogy breaks: real questions come in whole numbers. A 90/10 coin has an entropy of 0.469 bits, yet guessing one toss at a time always takes one question; only by asking about many tosses together can the average approach 0.469. One outcome at a time, the best strategy can be up to one question above the entropy.
 
 ## Picture
 
@@ -48,9 +48,9 @@ Where the analogy breaks: real questions come in whole numbers. Entropy can be f
   ]}
 />
 
-$-\log P(x)$ is the surprise, or self-information, of one outcome: 0 for a certain event, large for a rare one. Entropy is zero only when one outcome is certain and is largest, $\log n$, when all $n$ outcomes are equally likely (Shannon, 1948). With base-2 logs the unit is the bit, a word Shannon credits to J. W. Tukey; with natural logs it is the nat (Goodfellow et al., 2016, chapter 3). Cross-entropy exceeds entropy by exactly the KL divergence, the price of using the wrong distribution (<C id="kl-divergence" />).
+$-\log P(x)$ is the surprise, or self-information, of one outcome: 0 for a certain event, large for a rare one. Entropy is zero only when one outcome is certain and is largest, $\log n$, when all $n$ outcomes are equally likely (Shannon, 1948). With base-2 logs the unit is the bit, a word Shannon credits to J. W. Tukey (Shannon, 1948); with natural logs it is the nat (Goodfellow et al., 2016, chapter 3). Cross-entropy exceeds entropy by exactly the KL divergence, the price of using the wrong distribution (<C id="kl-divergence" />).
 
-**Worked example.** In the code below, a fair coin has 1 bit, a 90/10 coin 0.469 bits, a fair die 2.585 bits ($\log_2 6$) and a certain outcome 0. For the distribution (0.5, 0.25, 0.25), the entropy is 1.5 bits, but coding it as if it were (0.25, 0.25, 0.5) costs 1.750 bits: a cross-entropy, larger by the KL divergence. Guessing uniformly over GPT-2's 50,257 tokens costs 15.62 bits, or 10.82 nats, per token: the loss a language model starts from.
+**Worked example.** In the code below, a fair coin has 1 bit, a 90/10 coin 0.469 bits, a fair die 2.585 bits ($\log_2 6$) and a certain outcome 0. For the distribution (0.5, 0.25, 0.25), the entropy is 1.5 bits, but coding it as if it were (0.25, 0.25, 0.5) costs 1.750 bits: a cross-entropy, larger by the KL divergence. Guessing uniformly over GPT-2's 50,257 tokens (Radford et al., 2019) costs 15.62 bits, or 10.82 nats, per token: roughly the loss an untrained language model starts from.
 
 ## What it does in training
 
@@ -70,7 +70,7 @@ log₂ 8 = 3 bits.
 <details>
 <summary>A model's loss is 2.3 nats per token. What is that in bits, and what perplexity does it correspond to?</summary>
 
-2.3 / ln 2 ≈ 3.32 bits, and a perplexity of e^2.3 ≈ 10: on average the model is as unsure as a uniform choice among 10 tokens.
+2.3 / ln 2 ≈ 3.32 bits, and a perplexity of e^2.3 ≈ 9.97 (both printed in the code below): on average the model is as unsure as a uniform choice among 10 tokens.
 </details>
 
 ## Minimal code
@@ -96,9 +96,11 @@ print(f'H(p) = {H(p):.3f} bits, cross-entropy H(p, q) = {cross:.3f} bits')
 # A language model's loss in bits per token is a cross-entropy; a uniform guess over V tokens costs log2 V
 V = 50_257
 print(f'uniform guess over {V:,} tokens: {np.log2(V):.2f} bits ({np.log(V):.2f} nats) per token')
+print(f'check-yourself: 2.3 nats = {2.3 / np.log(2):.2f} bits, perplexity e^2.3 = {np.exp(2.3):.2f}')
 # fair coin 1.0 bit;  0.9/0.1 coin 0.469 bits
 # fair die 2.585 bits = log2 6 = 2.585
 # certain outcome 0.0 bits
 # H(p) = 1.500 bits, cross-entropy H(p, q) = 1.750 bits
 # uniform guess over 50,257 tokens: 15.62 bits (10.82 nats) per token
+# check-yourself: 2.3 nats = 3.32 bits, perplexity e^2.3 = 9.97
 ```
