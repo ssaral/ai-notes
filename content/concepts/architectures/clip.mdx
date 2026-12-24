@@ -3,7 +3,7 @@ id: clip
 title: CLIP
 summary: Train image and text encoders together so matching pairs land close in a shared embedding space.
 region: architectures
-status: draft
+status: stable
 requires: [contrastive-learning, vision-transformer]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import ClipToy from '@/components/figures/ClipToy.astro';
 
 ## Why it exists
 
-Image classifiers were trained on fixed label sets, so adding a category meant collecting new labelled examples. Radford et al. (2021) instead trained on 400 million images paired with text from the internet. **CLIP** has an image encoder and a text encoder trained together so that, in a batch, each image's embedding is closest to its own caption's and each caption's to its own image (<C id="contrastive-learning" />). The text encoder then turns any list of class names into a classifier: embed a prompt such as A photo of a dog. for each class, and label an image by the nearest prompt. With no ImageNet training examples, CLIP matched the original ResNet-50's ImageNet accuracy, 76.2%.
+Image classifiers were trained on fixed label sets, so adding a category meant collecting new labelled examples. Radford et al. (2021) instead trained on 400 million images paired with text from the internet. **CLIP** has an image encoder and a text encoder trained together so that, in a batch, each image's embedding is closest to its own caption's and each caption's to its own image (<C id="contrastive-learning" />). The text encoder then turns any list of class names into a classifier: embed a prompt such as A photo of a dog. for each class, and label an image by the nearest prompt. With no ImageNet training examples, CLIP's best model reached 76.2% zero-shot accuracy on ImageNet, matching the original ResNet-50.
 
 ## Plain-words intuition
 
@@ -40,7 +40,7 @@ Where the analogy breaks: CLIP never sees an explicit label. Its zero-shot class
 ## The equation, decoded
 
 <Eq
-  tex="\text{loss} = -\frac{1}{2\tc{B}} \sum_{i=1}^{B} \Big[ \log \frac{e^{s_{ii}/\tb{\tau}}}{\sum_{j} e^{s_{ij}/\tau}} + \log \frac{e^{s_{ii}/\tau}}{\sum_{j} e^{s_{ji}/\tau}} \Big], \qquad s_{ij} = \td{\operatorname{sim}}\big(\ta{f_{\text{img}}}(x_i),\, \ta{f_{\text{txt}}}(t_j)\big)"
+  tex="\text{loss} = -\frac{1}{2\tc{B}} \sum_{i=1}^{B} \Big[ \log \frac{e^{\operatorname{sim}_{ii}/\tb{\tau}}}{\sum_{j} e^{\operatorname{sim}_{ij}/\tau}} + \log \frac{e^{\operatorname{sim}_{ii}/\tau}}{\sum_{j} e^{\operatorname{sim}_{ji}/\tau}} \Big], \qquad \operatorname{sim}_{ij} = \td{\operatorname{sim}}\big(\ta{f_{\text{img}}}(x_i),\, \ta{f_{\text{txt}}}(\text{cap}_j)\big)"
   read="score every image against every caption in the batch; each image should pick out its own caption from all of them, and each caption its own image; average the two cross-entropies."
   terms={[
     { tex: 'f_{\\text{img}}, f_{\\text{txt}}', symbol: 'f_img(·), f_txt(·)', meaning: 'the image and text encoders, each ending in a normalization to unit length' },
@@ -57,7 +57,7 @@ The first term is a softmax over captions for each image (a row of the $B \times
 ## What it does in training
 
 - **Labels from the web, not annotators.** Any image with nearby text is a training pair; the scale (400 million pairs) is what made zero-shot transfer work.
-- **Big batches matter.** Each pair's negatives are the other pairs in the batch, so larger batches give harder, more varied comparisons (Chen et al., 2020, found the same for image-only contrastive learning).
+- **Very large batches.** Each pair's negatives are the other pairs in the batch, so CLIP used batches of 32,768; the evidence that larger batches help contrastive learning comes from image-only work (Chen et al., 2020), as CLIP reports no batch-size comparison.
 - **A shared space for two modalities.** Image and text embeddings can be compared directly, so one can search images with text, and CLIP's image encoder can serve as the vision side of multimodal language models (<C id="multimodal-models" />).
 - **Encoders are interchangeable.** CLIP was trained with five ResNets and three vision transformers as image encoders; the best was a ViT-L/14 at 336 pixels (<C id="vision-transformer" />).
 
@@ -89,7 +89,7 @@ mu = rng.normal(size=(n_class, k))                    # one centre per class
 def sample(n):
     c = rng.integers(n_class, size=n)
     z = mu[c] + 0.6 * rng.normal(size=(n, k))
-    return c, z @ A.T + 0.3 * rng.normal(size=(n, dx)), z @ Bm.T + 0.3 * rng.normal(size=(n, dt))
+    return c, z @ A.T + 0.3 * rng.normal(size=(n, dx)), z @ Bm.T + 0.3 * rng.normal(size=(n, dt))  # class, image, caption
 
 unit = lambda u: u / np.linalg.norm(u, axis=1, keepdims=True)
 def softmax(L, axis):
@@ -97,17 +97,17 @@ def softmax(L, axis):
 
 W_img = rng.normal(size=(k, dx)) / np.sqrt(dx)        # f_img: linear, then normalized
 W_txt = rng.normal(size=(k, dt)) / np.sqrt(dt)        # f_txt
-c_test, x_test, t_test = sample(256)
+c_test, x_test, cap_test = sample(256)
 
 for step in range(201):
-    c, x, t = sample(128)
-    ui, ut = x @ W_img.T, t @ W_txt.T
+    c, x, cap = sample(128)
+    ui, ut = x @ W_img.T, cap @ W_txt.T
     U, T = unit(ui), unit(ut)
     L = U @ T.T / tau                                  # 128 x 128 similarities
     R, Cm = softmax(L, 1), softmax(L, 0)
     loss = -(np.log(np.diag(R)).mean() + np.log(np.diag(Cm)).mean()) / 2
     if step % 50 == 0:
-        Ut, Tt = unit(x_test @ W_img.T), unit(t_test @ W_txt.T)
+        Ut, Tt = unit(x_test @ W_img.T), unit(cap_test @ W_txt.T)
         retrieval = (np.argmax(Ut @ Tt.T, 1) == np.arange(256)).mean()
         prompts = unit(mu @ Bm.T @ W_txt.T)            # a noise-free caption per class
         zero_shot = (np.argmax(Ut @ prompts.T, 1) == c_test).mean()
@@ -118,7 +118,7 @@ for step in range(201):
     dU, dT = G @ T / tau, G.T @ U / tau
     back = lambda u, uh, du: (du - uh * (uh * du).sum(1, keepdims=True)) / np.linalg.norm(u, axis=1, keepdims=True)
     W_img -= 2.0 * back(ui, U, dU).T @ x
-    W_txt -= 2.0 * back(ut, T, dT).T @ t
+    W_txt -= 2.0 * back(ut, T, dT).T @ cap
 # step   0: loss 9.18, retrieval 0.01 (chance 0.004), zero-shot 0.06 (chance 0.10)
 # step  50: loss 1.54, retrieval 0.60 (chance 0.004), zero-shot 0.80 (chance 0.10)
 # step 100: loss 1.29, retrieval 0.65 (chance 0.004), zero-shot 0.80 (chance 0.10)
