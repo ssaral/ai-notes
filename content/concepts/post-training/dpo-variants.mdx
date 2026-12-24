@@ -3,7 +3,7 @@ id: dpo-variants
 title: DPO variants
 summary: IPO, KTO, ORPO, SimPO and others, each changing DPO's loss, data needs or reference model.
 region: post-training
-status: stub
+status: draft
 requires: [dpo]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,94 @@ alternative_to: [dpo]
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [azar-2023-ipo, ethayarajh-2024-kto, hong-2024-orpo, meng-2024-simpo, rafailov-2023]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import PairLosses from '@/components/figures/PairLosses.astro';
+
+## Why it exists
+
+DPO turns preference learning into a classification loss on pairs of responses, with no reward model and no sampling during training (Rafailov et al., 2023; <C id="dpo" />). Its specific choices, a logistic loss on the difference of log-likelihood ratios, a frozen reference model and paired data, each have costs, and a family of variants changes one of them. **IPO** (Azar et al., 2024) replaces the logistic loss with a squared one aimed at a fixed margin, because DPO's regularization weakens when preferences are near-certain and it can overfit. **KTO** (Ethayarajh et al., 2024) needs only a thumbs-up or thumbs-down per response, not pairs. **ORPO** (Hong et al., 2024) folds a preference term into supervised fine-tuning and drops the reference model. **SimPO** (Meng et al., 2024) scores responses by their average log-likelihood, without a reference model, plus a target margin.
+
+## Plain-words intuition
+
+DPO teaches by comparison: "this answer, not that one". The variants change how insistently the comparison is pressed (IPO stops at a set gap), what data counts (KTO takes single verdicts), and what the scores are measured against (ORPO and SimPO drop the frozen reference copy).
+
+Where the analogy breaks: these are not settled improvements on a single scale. Each paper reports gains in its own settings, and the best choice depends on the data available and the model; Ethayarajh et al. argue no single loss is universally best.
+
+## Picture
+
+<Figure kind="computed" caption="Per-pair losses against the margin between the chosen and rejected responses' log-likelihood ratios. DPO's loss keeps falling as the margin grows; IPO's has its minimum at a fixed target margin.">
+  <PairLosses />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\Delta} = \log\frac{\pi_\theta(y_w)}{\pi_{\text{ref}}(y_w)} - \log\frac{\pi_\theta(y_l)}{\pi_{\text{ref}}(y_l)}, \qquad \text{DPO: } -\log \sigma(\beta \Delta), \qquad \text{IPO: } \Big(\Delta - \frac{1}{2\tb{\tau}}\Big)^2"
+  read="the margin is how much more the policy has raised the chosen response than the rejected one, relative to the reference; DPO pushes it up without limit, IPO pulls it toward a fixed target."
+  terms={[
+    { tex: '\\Delta', symbol: 'Δ_pref, τ_ipo, γ_simpo', meaning: 'the margin between the chosen and rejected log-likelihood ratios (prompt x left implicit)' },
+    { tex: '\\tau', symbol: 'Δ_pref, τ_ipo, γ_simpo', meaning: 'IPO\'s regularization constant; the target margin is 1/(2τ)' },
+  ]}
+/>
+
+$y_w$ and $y_l$ are the chosen and rejected responses, $\pi_\theta$ and $\pi_{\text{ref}}$ the policy and reference (<C id="kl-regularized-rl" />). KTO uses the same log-ratio for single responses, passing it through a sigmoid around a reference point that estimates the KL, with separate weights for desirable and undesirable examples. ORPO adds to the supervised loss a term $-\log\sigma$ of the log odds ratio between the chosen and rejected responses, with no reference model. SimPO uses $-\log\sigma\big(\tfrac{\beta}{|y_w|}\log\pi_\theta(y_w) - \tfrac{\beta}{|y_l|}\log\pi_\theta(y_l) - \gamma\big)$: length-normalized log-likelihoods, no reference, and a target margin $\gamma$.
+
+**Worked example.** In the Minimal code, a pair whose chosen response the policy has raised by 3 nats over the reference and whose rejected one it has lowered by 3 has a margin of 6.0. With β = 0.1 the DPO loss is 0.437; IPO with τ = 0.1 gives 1.000, the square of its distance from the target margin 5; SimPO with β = 2 and γ = 1 gives 1.350 from the two responses' average log-likelihoods; KTO's loss for the chosen response alone is 0.426.
+
+## What it does in training
+
+- **IPO bounds the push.** DPO's gradient never reaches zero, so near-deterministic preferences drive margins up without limit; IPO's target margin keeps the solution near the reference (Azar et al., 2024).
+- **KTO widens the data.** Single thumbs-up or thumbs-down labels are easier to collect than pairs; Ethayarajh et al. report it matching or beating preference-based methods from 1B to 30B parameters.
+- **ORPO and SimPO save memory and a stage.** Without a reference model, there is one fewer model in memory; ORPO also merges preference learning into supervised fine-tuning.
+- **SimPO targets length bias.** Summed log-probabilities favour some lengths; average log-likelihood, which generation itself tracks, removes that; Meng et al. report gains over DPO of up to 6.4 points on AlpacaEval 2.
+
+## Check yourself
+
+<details>
+<summary>DPO's loss for a pair is already 0.001. Does its gradient still push the margin up?</summary>
+
+Yes, slightly: −log σ(βΔ) only reaches zero as Δ goes to infinity, so its slope is small but never zero, and training keeps widening the margin.
+</details>
+
+<details>
+<summary>A dataset has 10,000 responses each marked good or bad, but no pairs. Which of these methods can use it directly?</summary>
+
+KTO, which needs only a desirable or undesirable label per response. DPO, IPO, ORPO and SimPO all need a chosen and a rejected response for the same prompt.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+sig = lambda z: 1 / (1 + np.exp(-z))
+# Log-probabilities of a chosen (w) and a rejected (l) response under the policy and the reference.
+logp_w, logp_l = -42.0, -55.0
+ref_w, ref_l = -45.0, -52.0
+len_w, len_l = 30, 40                                 # response lengths in tokens
+beta = 0.1
+h = (logp_w - ref_w) - (logp_l - ref_l)               # margin of log-ratios: 3 - (-3) = 6
+
+dpo = -np.log(sig(beta * h))
+tau = 0.1
+ipo = (h - 1 / (2 * tau)) ** 2                        # squared distance from the target margin 5
+beta_s, gamma_s = 2.0, 1.0
+simpo = -np.log(sig(beta_s * logp_w / len_w - beta_s * logp_l / len_l - gamma_s))   # no reference model
+z0 = 0.0                                              # KTO's reference point (here set to 0)
+kto_w = 1 - sig(beta * ((logp_w - ref_w) - z0))       # a desirable example alone, no pair needed
+
+print(f"margin h = {h:.1f}")
+for name, v in [("DPO", dpo), ("IPO", ipo), ("SimPO", simpo), ("KTO (one desirable example)", kto_w)]:
+    print(f"{name:28s} {v:.3f}")
+# margin h = 6.0
+# DPO                          0.437
+# IPO                          1.000
+# SimPO                        1.350
+# KTO (one desirable example)  0.426
+```
