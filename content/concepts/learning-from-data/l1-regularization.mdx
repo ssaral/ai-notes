@@ -3,7 +3,7 @@ id: l1-regularization
 title: L1 regularization
 summary: Penalize the absolute size of weights, which drives many of them to exactly zero.
 region: learning-from-data
-status: stub
+status: draft
 requires: [l2-regularization]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,96 @@ alternative_to: [l2-regularization]
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [tibshirani-1996, goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import LassoPath from '@/components/figures/LassoPath.astro';
+
+## Why it exists
+
+Often only a few of many features matter, and you would like the model to say which. An L2 penalty shrinks every weight but leaves them all non-zero (<C id="l2-regularization" />). Penalizing the absolute size of the weights instead, the **L1 penalty**, sets many of them exactly to zero, so the fit selects features as it goes. Tibshirani (1996) introduced it for regression as the lasso: minimize the squared error subject to a bound on the sum of the absolute values of the coefficients, which tends to make some coefficients exactly zero and so gives interpretable models.
+
+## Plain-words intuition
+
+A budget with a price per unit of weight. With L2 the price is tiny for small weights, so keeping a weight small but non-zero is almost free, and every feature keeps a little. With L1 every unit of weight costs the same, all the way down to zero, so a feature that is only slightly useful is not worth its cost and gets dropped entirely.
+
+Where the analogy breaks: which features get dropped depends on the data at hand. With strongly correlated features the lasso tends to keep one and drop the others somewhat arbitrarily, so a zero weight means "not needed given the others", not "irrelevant".
+
+## Picture
+
+<Figure kind="computed" caption="Weights of a regression with 10 standardized features, of which only 3 matter, as the penalty grows (log scale). Left, L1: the irrelevant features' weights (grey) hit exactly zero first, then the real ones, one at a time. Right, L2: all weights shrink smoothly together, and none reaches zero.">
+  <LassoPath />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="J(w) = \frac{1}{2N}\sum_{i=1}^{N} \bigl(y_i - \hat{y}_i\bigr)^2 + \ta{\lambda_{\mathrm{L1}}}\, \tb{\lVert w \rVert_1}"
+  read="the objective is half the mean squared error plus a penalty proportional to the sum of the weights' absolute values."
+  terms={[
+    { tex: '\\lambda_{\\mathrm{L1}}', symbol: 'λ_L1', meaning: 'the L1 penalty strength; larger values set more weights exactly to zero' },
+    { tex: '\\lVert w \\rVert_1', symbol: '‖·‖_p', meaning: 'the L1 norm, the sum of the weights\' absolute values (the intercept is not penalized)' },
+  ]}
+/>
+
+**Why exact zeros.** The penalty on one weight, $\lambda_{\mathrm{L1}} |w_j|$, has the same slope however small $w_j$ gets. If the data's pull on a weight is weaker than that slope, the best value is exactly zero. For one standardized feature the solution is *soft thresholding*: move the plain least-squares weight towards zero by $\lambda_{\mathrm{L1}}$ and stop at zero, where ridge instead scales it by a constant factor (Tibshirani, 1996; Goodfellow et al., 2016). Geometrically, the region where the L1 norm is at most some bound is a rotated square in two dimensions, and the error's contours often first touch it at a corner, where a coordinate is zero; the L2 region is round and has no corners (<C id="norms" />).
+
+**Worked example (the Minimal code: 50 examples, 10 features, true weights 3, −2, 1.5 and seven zeros).** At $\lambda_{\mathrm{L1}} = 0.1$ the lasso keeps the three real features (2.85, −1.81, 1.52), sets six of the seven irrelevant weights exactly to zero and leaves the seventh at −0.03. Ridge with a penalty of the same size sets none to zero.
+
+## What it does in training
+
+- **Feature selection and interpretability.** The non-zero weights are a short list of the features the model uses, which is why the lasso is popular when explanations matter.
+- **Shrinkage bias.** The kept weights are also pulled towards zero (2.85 rather than 3 above); refitting without a penalty on the selected features is a common fix.
+- **A corner at zero.** $|w|$ has no slope at 0, so plain gradient descent does not land exactly on zero; solvers use coordinate descent with soft thresholding, as in the Minimal code, or related proximal methods.
+- **In neural networks** L1 on the weights is uncommon; sparsity penalties on activations are used instead, for example in sparse autoencoders for interpretability (<C id="sparse-autoencoders" />).
+
+## Check yourself
+
+<details>
+<summary>For one standardized feature, plain least squares gives weight 0.3. What does the lasso give at λ_L1 = 0.5? At λ_L1 = 0.1?</summary>
+
+At 0.5, zero: the weight 0.3 is smaller than the threshold. At 0.1, $0.3 - 0.1 = 0.2$.
+</details>
+
+<details>
+<summary>Why does L2 almost never give an exact zero?</summary>
+
+Its penalty $\lambda w^2$ has slope $2\lambda w$, which vanishes as $w$ approaches zero, so any non-zero pull from the data wins near zero; the best weight is small but not zero.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(9)
+
+n, m = 50, 10
+F = rng.normal(size=(n, m)); F = (F - F.mean(0)) / F.std(0)   # standardized features
+w_true = np.r_[3, -2, 1.5, np.zeros(7)]                       # only 3 of 10 matter
+y = F @ w_true + 0.5 * rng.normal(size=n)
+
+def lasso(lam, iters=1000):               # coordinate descent on (1/2n)||y - b - Fw||^2 + lam ||w||_1
+    w, r = np.zeros(m), y - y.mean()
+    for _ in range(iters):
+        for j in range(m):
+            rho = F[:, j] @ (r + F[:, j] * w[j]) / n
+            new = np.sign(rho) * max(abs(rho) - lam, 0)       # soft thresholding (columns have unit variance)
+            r -= F[:, j] * (new - w[j]); w[j] = new
+    return w
+
+def ridge(lam):                           # same data, penalty (lam/2)||w||^2 in the same scaling
+    return np.linalg.solve(F.T @ F / n + lam * np.eye(m), F.T @ (y - y.mean()) / n)
+
+for lam in [0.01, 0.1, 0.5]:
+    wl, wr = lasso(lam), ridge(lam)
+    print(lam, int(np.sum(wl == 0)), int(np.sum(wr == 0)), np.round(wl[:3], 2))
+print(np.round(lasso(0.1), 2) + 0.0)          # + 0.0 turns -0.0 into 0.0
+# 0.01 2 0 [ 2.95 -1.92  1.62]
+# 0.1 6 0 [ 2.85 -1.81  1.52]
+# 0.5 7 0 [ 2.43 -1.35  1.05]
+# [ 2.85 -1.81  1.52  0.    0.    0.    0.    0.   -0.03  0.  ]
+```

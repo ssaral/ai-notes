@@ -1,0 +1,38 @@
+---
+// L1 against L2: weights of a linear regression with 10 standardized
+// features, of which only 3 matter (true weights 3, −2, 1.5), 50 examples,
+// as the penalty strength grows. The lasso (left, coordinate descent) sets
+// weights exactly to zero one by one; ridge (right) shrinks all of them
+// smoothly. src/lib/classic.ts lassoFit, ridgeFit.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { sparseRegression, lassoFit, ridgeFit } from '../../lib/classic';
+
+const { F, y } = sparseRegression(50, 10, [3, -2, 1.5], 5);
+const l1 = Array.from({ length: 41 }, (_, i) => 10 ** (-2 + i * 0.065));
+const l2 = Array.from({ length: 41 }, (_, i) => 10 ** (-1 + i * 0.125));
+const lasso = l1.map((l) => lassoFit(F, y, l).w);
+const ridge = l2.map((l) => ridgeFit(F.map((row) => [1, ...row]), y, l).slice(1));
+const name = (j: number) => (j < 3 ? `feature ${j + 1} (true weight ${[3, -2, 1.5][j]})` : j === 3 ? 'the 7 irrelevant features' : '');
+const color = (j: number) => (j < 3 ? RUN_COLORS[j] : '#b9b5ab');
+const left = Array.from({ length: 10 }, (_, j) => ({ label: name(j), color: color(j), points: lasso.map((w, i) => [l1[i], w[j]] as [number, number]) }));
+const right = Array.from({ length: 10 }, (_, j) => ({ label: '', color: color(j), points: ridge.map((w, i) => [l2[i], w[j]] as [number, number]) }));
+const zeros = (w: number[]) => w.filter((v) => v === 0).length;
+const pick = (ls: number[], l: number) => ls.reduce((b, v, i) => (Math.abs(Math.log(v / l)) < Math.abs(Math.log(ls[b] / l)) ? i : b), 0);
+const iL = pick(l1, 0.1);
+const iR = pick(l2, 10);
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">L1 (lasso): weights hit zero</p>
+      <LineChart series={left} xLabel="penalty strength (log scale)" yLabel="weight" xLog xDomain={[0.01, 4]} yDomain={[-2.5, 3.5]} xTicks={[0.01, 0.1, 1]} yTicks={[-2, 0, 2]} width={300} height={240} />
+    </div>
+    <div>
+      <p class="fig-panel-title">L2 (ridge): weights shrink, never zero</p>
+      <LineChart series={right} xLabel="penalty strength (log scale)" yLabel="weight" xLog xDomain={[0.1, 1000]} yDomain={[-2.5, 3.5]} xTicks={[0.1, 1, 10, 100, 1000]} yTicks={[-2, 0, 2]} width={300} height={240} />
+    </div>
+  </div>
+  <p class="fig-note">At lasso penalty {l1[iL].toFixed(2)}: {zeros(lasso[iL])} of the 10 weights are exactly zero, all of them irrelevant features. Ridge at penalty {l2[iR].toFixed(0)} has {zeros(ridge[iR])} exact zeros; its smallest weight is {Math.min(...ridge[iR].map(Math.abs)).toExponential(1)} in size.</p>
+</div>
