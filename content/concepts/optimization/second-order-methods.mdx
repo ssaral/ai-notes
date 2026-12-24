@@ -3,7 +3,7 @@ id: second-order-methods
 title: Second-order methods
 summary: Use curvature as well as slope, as Newton's method does, to take better-shaped steps.
 region: optimization
-status: stub
+status: draft
 requires: [gradient-descent, jacobian-hessian, taylor-expansion, conditioning]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,102 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [boyd-vandenberghe-2004, martens-grosse-2015, dauphin-2014]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import NewtonRosenbrock from '@/components/figures/NewtonRosenbrock.astro';
+
+## Why it exists
+
+Gradient descent uses only the slope, so it takes the same size of step in a steep direction as in a gentle one, which is what makes ill-conditioned problems slow (<C id="conditioning" />). A second-order method also uses the curvature, the Hessian (<C id="jacobian-hessian" />). Newton's method fits a quadratic to the loss at the current point, using the second-order Taylor approximation (<C id="taylor-expansion" />), and jumps to that quadratic's minimum: on a quadratic, one step reaches the answer, whatever the conditioning. Near a minimum it converges quadratically, roughly doubling the number of correct digits each iteration, and it is unaffected by linear changes of coordinates (Boyd and Vandenberghe, 2004, section 9.5).
+
+## Plain-words intuition
+
+A hiker who reads not just the slope underfoot but also how the slope is changing. On a gentle stretch that is curving up ahead, they take a long stride straight to where the bottom must be; on a steep but sharply curving stretch, a short one.
+
+Where the analogy breaks: the hiker's estimate of the bottom is only as good as the quadratic fit, and on a pass (a saddle), where the ground curves down in one direction, the fit's "bottom" is actually the pass itself, so a naive Newton step walks toward it.
+
+## Picture
+
+<Figure kind="computed" caption="Newton's method and gradient descent on Rosenbrock's curved valley, from the classic start (−1.2, 1), both halving their step until the loss falls. Loss per iteration, on log scales.">
+  <NewtonRosenbrock />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\theta_{t+1} = \theta_t - \ta{H}^{-1}\, \tb{\nabla L}(\theta_t)"
+  read="divide the gradient by the curvature, direction by direction: long steps where the loss curves gently, short ones where it curves sharply."
+  terms={[
+    { tex: 'H', symbol: 'H', meaning: 'the Hessian of the loss at θ_t, an n × n matrix for n parameters' },
+    { tex: '\\nabla L', symbol: '∇L', meaning: 'the gradient at θ_t' },
+  ]}
+/>
+
+In the Hessian's eigen-directions, the step divides each gradient component by its curvature λᵢ: exactly the per-direction step size gradient descent cannot have. That is why one Newton step solves a quadratic and why the method is affine invariant. Two problems keep it out of neural network training. First, cost: the Hessian of n parameters has n² entries, and solving with it costs on the order of n³ operations. Second, non-convexity: where some λᵢ are negative, the step goes uphill along those directions, toward saddles (Dauphin et al., 2014; <C id="saddle-points-local-minima" />).
+
+**Worked example.** In the Minimal code one Newton step on a quadratic with κ = 100 lands exactly on the minimum. On Rosenbrock's function, Newton with step halving gets below 10⁻¹⁰ in 20 iterations; gradient descent with step 0.002 and the same halving needs 13,295. For a million parameters the Hessian has 10¹² entries, 2 terabytes in 16 bits; for a billion, 2 million terabytes.
+
+## What it does in training
+
+- **Approximations, not the real thing.** Practical second-order methods replace the Hessian with something cheaper. K-FAC approximates the curvature (the Fisher information) layer by layer as Kronecker products of two small matrices, making each update only several times as costly as an SGD step (Martens and Grosse, 2015); Shampoo keeps similar per-layer matrix statistics (<C id="shampoo" />).
+- **Adaptive methods are a diagonal cousin.** Adam and RMSProp divide each coordinate by a running scale of its gradients, a crude diagonal stand-in for curvature that costs almost nothing (<C id="adam" />).
+- **Curvature must be handled at saddles:** damping, trust regions or absolute values of the eigenvalues keep the step going downhill (Dauphin et al., 2014).
+- **Exact Newton remains the tool for small, smooth problems,** such as fitting logistic regression, where a handful of iterations reach machine precision.
+
+## Check yourself
+
+<details>
+<summary>On a quadratic with Hessian diag(1, 100), gradient descent's step size is capped near 1/100 by the steep direction. What step does Newton take in each direction?</summary>
+
+It divides each gradient component by its own curvature: step size 1 in the first direction and 1/100 in the second, exactly the step that reaches the minimum in each.
+</details>
+
+<details>
+<summary>A model has 7 billion parameters. Why is exact Newton's method impossible for it?</summary>
+
+The Hessian would have 7 × 10⁹ squared, about 4.9 × 10¹⁹ entries, far beyond any memory, and solving with it would cost on the order of 10²⁹ operations, so practical methods approximate it with much smaller pieces.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+# On a quadratic, one Newton step lands exactly on the minimum, whatever the conditioning.
+H = np.diag([1.0, 100.0]); w = np.array([1.0, 1.0])
+w_newton = w - np.linalg.solve(H, H @ w)
+print("one Newton step on a kappa = 100 quadratic:", w_newton.tolist())
+
+# Rosenbrock's function from the classic start (-1.2, 1), with backtracking for both methods.
+f = lambda w: (1 - w[0]) ** 2 + 100 * (w[1] - w[0] ** 2) ** 2
+g = lambda w: np.array([-2 * (1 - w[0]) - 400 * w[0] * (w[1] - w[0] ** 2), 200 * (w[1] - w[0] ** 2)])
+Hf = lambda w: np.array([[2 - 400 * (w[1] - w[0] ** 2) + 800 * w[0] ** 2, -400 * w[0]], [-400 * w[0], 200.0]])
+
+def run(direction, max_iter):
+    w = np.array([-1.2, 1.0])
+    for t in range(max_iter):
+        if f(w) < 1e-10:
+            return t
+        d, a = direction(w), 1.0
+        while f(w - a * d) > f(w) and a > 1e-12:
+            a /= 2                          # halve the step until the loss goes down
+        w = w - a * d
+    return None
+
+print("Newton iterations to f < 1e-10:", run(lambda w: np.linalg.solve(Hf(w), g(w)), 100))
+print("gradient descent (step 0.002) iterations to f < 1e-10:", run(lambda w: 0.002 * g(w), 100_000))
+
+# The cost that rules Newton out for networks: the Hessian of n parameters has n^2 entries.
+for n in (1e6, 1e9):
+    print(f"n = {n:.0e}: Hessian {n * n:.0e} entries, {n * n * 2 / 1e12:.0e} TB in 16 bits")
+# one Newton step on a kappa = 100 quadratic: [0.0, 0.0]
+# Newton iterations to f < 1e-10: 20
+# gradient descent (step 0.002) iterations to f < 1e-10: 13295
+# n = 1e+06: Hessian 1e+12 entries, 2e+00 TB in 16 bits
+# n = 1e+09: Hessian 1e+18 entries, 2e+06 TB in 16 bits
+```

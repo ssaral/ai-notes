@@ -1,0 +1,22 @@
+---
+// Newton's method against gradient descent on Rosenbrock's function from the
+// classic start (−1.2, 1), both with backtracking (halve the step until the
+// loss falls); gradient descent's step is 0.002 times the gradient. f per
+// iteration, log scales. src/lib/landscape.ts rosenbrockRuns; exact.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { rosenbrockRuns } from '../../lib/landscape';
+
+const r = rosenbrockRuns(40, 20000);
+const pts = (fs: number[]) => fs.map((v, t) => [t + 1, Math.max(v, 1e-20)] as [number, number]);
+const series = [
+  { label: 'gradient descent', color: RUN_COLORS[0], points: pts(r.gd).filter((_, i) => i % 10 === 0 || i < 100) },
+  { label: "Newton's method", color: RUN_COLORS[2], points: pts(r.newton) },
+];
+const first = (fs: number[], tol: number) => fs.findIndex((v) => v < tol);
+---
+
+<div>
+  <LineChart series={series} xLabel="iteration + 1 (log scale)" yLabel="f (log scale)" xLog yLog xDomain={[1, 20000]} yDomain={[1e-20, 100]} xTicks={[1, 10, 100, 1000, 10000]} yTicks={[1e-20, 1e-15, 1e-10, 1e-5, 1, 100]} yTickLabels={['1e−20', '1e−15', '1e−10', '1e−5', '1', '100']} width={520} height={260} />
+  <p class="fig-note">Newton's method gets below 10⁻¹⁰ after {first(r.newton, 1e-10)} iterations, and in its last few the error roughly squares each time (the number of correct digits doubles). Gradient descent needs {first(r.gd, 1e-10).toLocaleString('en-US')} iterations to get there, most of them spent creeping along the curved valley floor.</p>
+</div>
