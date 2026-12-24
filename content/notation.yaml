@@ -1187,3 +1187,23 @@
   meaning: an exponential moving average of the weights, and its decay rate (close to 1, such as 0.999)
   shape: same as θ; scalar
   introduced_in: ema-of-weights
+- symbol: W_0, B_lora, A_lora, r_lora, α_lora
+  latex: W_0, B, A, r, \alpha
+  meaning: on the LoRA pages, a frozen pretrained weight matrix, the two small trainable matrices whose product is the learned change (B is d × r and starts at zero, A is r × k), their rank, and the scale α of the change (applied as α/r); written plainly in LoRA's equations, where they do not mean batch size or reward
+  shape: "[d, k]; [d, r]; [r, k]; integer; scalar"
+  introduced_in: lora
+- symbol: θ_base, φ_peft
+  latex: \theta_{\text{base}}, \phi
+  meaning: on the parameter-efficient fine-tuning page, the frozen pretrained parameters and the small set of trainable parameters added or selected for one task
+  shape: vectors
+  introduced_in: parameter-efficient-fine-tuning
+- symbol: dequant(·), W_4bit
+  latex: \operatorname{dequant}(\cdot), W_{\text{4bit}}
+  meaning: a weight matrix stored in a 4-bit code with per-block scales, and the operation that turns it back into 16-bit numbers when it is used
+  shape: "[d, k]"
+  introduced_in: qlora
+- symbol: τ_task, λ_merge
+  latex: \tau_i, \lambda
+  meaning: on the model-merging page, a task vector (a fine-tuned model's weights minus the base's) and the scale applied to their sum; written τ_i and λ there, not temperature or weight decay
+  shape: same as θ; scalar
+  introduced_in: model-merging

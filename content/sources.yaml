@@ -361,7 +361,7 @@
   authors: Hugo Touvron, Louis Martin, Kevin Stone, et al.
   year: 2023
   url: https://arxiv.org/abs/2307.09288
-  note: Same tokenizer as Llama 1 — BPE through SentencePiece, numbers split into single digits, unknown UTF-8 characters decomposed into bytes, a 32k-token vocabulary.
+  note: Same tokenizer as Llama 1 — BPE through SentencePiece, numbers split into single digits, unknown UTF-8 characters decomposed into bytes, a 32k-token vocabulary. Section 3.1 - SFT annotation stopped at 27,540 annotations, a limited set of clean data being enough. Section 3.2.3 - rejection-sampling fine-tuning samples K outputs per prompt, scores them with the best reward model and fine-tunes on the highest-scoring one; it alone was used until RLHF V4, with PPO on top afterwards; only the 70B model did rejection sampling and smaller models were distilled from its outputs; the maximum reward over N samples rises with N while the median stays flat (Figure 7).
 - id: hf-tokenizer-docs
   title: Tokenizer (Hugging Face Transformers documentation)
   authors: Hugging Face
@@ -489,7 +489,7 @@
   authors: Yizhong Wang, Yeganeh Kordi, Swaroop Mishra, Alisa Liu, Noah A. Smith, Daniel Khashabi, Hannaneh Hajishirzi
   year: 2023
   url: https://arxiv.org/abs/2212.10560
-  note: A model generates instructions, inputs and outputs, invalid or near-duplicate ones are filtered, and the same model is fine-tuned on the rest; vanilla GPT-3 gains 33% absolute on Super-NaturalInstructions, about matching InstructGPT-001.
+  note: A model generates instructions, inputs and outputs, invalid or near-duplicate ones are filtered, and the same model is fine-tuned on the rest; vanilla GPT-3 gains 33% absolute on Super-NaturalInstructions, about matching InstructGPT-001. Section 2.2 - starts from 175 seed tasks; a generated instruction joins the pool only if its ROUGE-L similarity to every existing one is below 0.7. Table 1 - 52,445 instructions and 82,439 instances. Table 2 - of 200 sampled instructions, about 92% were valid tasks and about 54% had all fields valid.
 - id: numpy-pareto
   title: numpy.random.pareto (NumPy documentation)
   authors: NumPy developers
@@ -834,7 +834,7 @@
   authors: Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang, Weizhu Chen
   year: 2021
   url: https://arxiv.org/abs/2106.09685
-  note: Freezes the pretrained weights and trains low-rank decomposition matrices injected into each transformer layer; against full fine-tuning of GPT-3 175B with Adam, 10,000 times fewer trainable parameters and 3 times less GPU memory, with no added inference latency.
+  note: Freezes the pretrained weights and trains low-rank decomposition matrices injected into each transformer layer; against full fine-tuning of GPT-3 175B with Adam, 10,000 times fewer trainable parameters and 3 times less GPU memory, with no added inference latency. Section 4.1 - h = W0x + BAx with B (d × r) and A (r × k), r much smaller than d and k; A starts random Gaussian and B at zero, so the change starts at zero; BAx is scaled by α/r; after training W0 + BA can be stored, so inference has no added latency. Section 4.2 - mostly applied to the attention projections W_q and W_v; training memory for GPT-3 175B drops from 1.2TB to 350GB, and with r = 4 on W_q and W_v the checkpoint from 350GB to 35MB; a rank of 1 or 2 can suffice for GPT-3 (Table 6). On par with or better than fine-tuning on RoBERTa, DeBERTa, GPT-2 and GPT-3.
 - id: boyd-vandenberghe-2004
   title: Convex Optimization
   authors: Stephen Boyd, Lieven Vandenberghe
@@ -1001,7 +1001,7 @@
   authors: Long Ouyang, Jeff Wu, Xu Jiang, Diogo Almeida, Carroll L. Wainwright, Pamela Mishkin, et al.
   year: 2022
   url: https://arxiv.org/abs/2203.02155
-  note: InstructGPT. Supervised fine-tuning on demonstrations, a reward model trained on rankings, then RL; the 1.3B InstructGPT was preferred over the 175B GPT-3.
+  note: InstructGPT. Supervised fine-tuning on demonstrations, a reward model trained on rankings, then RL; the 1.3B InstructGPT was preferred over the 175B GPT-3. Section 3.2 - about 13k SFT training prompts (from the API and labeler-written), 33k reward-model prompts, 31k PPO prompts from the API only; Section 3.4 - about 40 contractors; Table 1 - generation 45.6% of reward-model prompts, open QA 12.4%, brainstorming 11.2%, chat 8.4%.
 - id: wei-2022-flan
   title: Finetuned Language Models Are Zero-Shot Learners
   authors: Jason Wei, Maarten Bosma, Vincent Y. Zhao, et al.
@@ -1109,7 +1109,7 @@
   authors: Leo Gao, John Schulman, Jacob Hilton
   year: 2022
   url: https://arxiv.org/abs/2210.10760
-  note: A gold reward model labels data for a proxy; as the policy optimizes the proxy, the gold score rises then falls, as d(α − βd) for best-of-n and d(α − β log d) for RL, with d the square root of the KL. A KL penalty acts like early stopping.
+  note: A gold reward model labels data for a proxy; as the policy optimizes the proxy, the gold score rises then falls, as d(α − βd) for best-of-n and d(α − β log d) for RL, with d the square root of the KL. A KL penalty acts like early stopping. Section 2 - the KL of best-of-n from the initial policy is computed analytically as log n − (n − 1)/n, citing Stiennon et al. (2020, Appendix G.3); best-of-n searches very locally around the initial policy. Section 3.1 - a validation run with n up to 60,000 (KL about 10 nats).
 - id: chiang-2024-arena
   title: "Chatbot Arena: An Open Platform for Evaluating LLMs by Human Preference"
   authors: Wei-Lin Chiang et al.
@@ -2242,3 +2242,52 @@
   venue: UAI 2018
   url: https://arxiv.org/abs/1803.05407
   note: "Stochastic weight averaging - averaging several points along the SGD trajectory, with a cyclical or constant learning rate, generalizes better than conventional training and finds much flatter solutions; gains on CIFAR-10, CIFAR-100 and ImageNet with almost no computational overhead."
+- id: dettmers-2023-qlora
+  title: "QLoRA: Efficient Finetuning of Quantized LLMs"
+  authors: Tim Dettmers, Artidoro Pagnoni, Ari Holtzman, Luke Zettlemoyer
+  year: 2023
+  venue: NeurIPS 2023
+  url: https://arxiv.org/abs/2305.14314
+  note: "Backpropagates through a frozen 4-bit quantized model into LoRA adapters. 4-bit NormalFloat (NF4), information-theoretically optimal for normally distributed weights; double quantization of the quantization constants saves about 0.37 bits per parameter (about 3 GB for a 65B model); paged optimizers prevent memory spikes during gradient checkpointing; a block size of 64 for the weights. Fine-tunes a 65B model on a single 48GB GPU (from more than 780GB) while preserving full 16-bit fine-tuning performance; Guanaco reaches 99.3% of ChatGPT's level on the Vicuna benchmark (judged by GPT-4) after 24 hours on one GPU."
+- id: houlsby-2019-adapters
+  title: Parameter-Efficient Transfer Learning for NLP
+  authors: Neil Houlsby, Andrei Giurgiu, Stanislaw Jastrzebski, Bruna Morrone, Quentin de Laroussilhe, Andrea Gesmundo, Mona Attariyan, Sylvain Gelly
+  year: 2019
+  venue: ICML 2019
+  url: https://arxiv.org/abs/1902.00751
+  note: "Adapter modules add a few trainable parameters per task while the original network stays fixed; transferring BERT to 26 text-classification tasks, on GLUE they come within 0.4% of full fine-tuning while adding only 3.6% parameters per task, against 100% for full fine-tuning."
+- id: lester-2021-prompt-tuning
+  title: The Power of Scale for Parameter-Efficient Prompt Tuning
+  authors: Brian Lester, Rami Al-Rfou, Noah Constant
+  year: 2021
+  venue: EMNLP 2021
+  url: https://arxiv.org/abs/2104.08691
+  note: "Prompt tuning learns soft prompts by backpropagation to condition a frozen language model; with T5 it becomes more competitive as models grow and, past billions of parameters, closes the gap with full model tuning; one frozen model serves many tasks; soft prompts are more robust to domain transfer than full tuning."
+- id: wortsman-2022-soups
+  title: "Model soups: averaging weights of multiple fine-tuned models improves accuracy without increasing inference time"
+  authors: Mitchell Wortsman, Gabriel Ilharco, Samir Yitzhak Gadre, Rebecca Roelofs, Raphael Gontijo-Lopes, Ari S. Morcos, Hongseok Namkoong, Ali Farhadi, Yair Carmon, Simon Kornblith, Ludwig Schmidt
+  year: 2022
+  venue: ICML 2022
+  url: https://arxiv.org/abs/2203.05482
+  note: "Averaging the weights of models fine-tuned with different hyperparameters often improves accuracy and robustness without any extra inference or memory cost; fine-tuned models often appear to lie in a single low-error basin; a ViT-G soup reaches 90.94% top-1 on ImageNet; also better out-of-distribution and zero-shot performance."
+- id: ilharco-2023-task-arithmetic
+  title: Editing Models with Task Arithmetic
+  authors: Gabriel Ilharco, Marco Tulio Ribeiro, Mitchell Wortsman, Suchin Gururangan, Ludwig Schmidt, Hannaneh Hajishirzi, Ali Farhadi
+  year: 2023
+  venue: ICLR 2023
+  url: https://arxiv.org/abs/2212.04089
+  note: "A task vector is the fine-tuned weights minus the pretrained weights. Negating a task vector lowers performance on that task with little change on control tasks; adding task vectors improves several tasks at once; for tasks linked by an analogy, combining three task vectors can improve the fourth without its data."
+- id: yadav-2023-ties
+  title: "TIES-Merging: Resolving Interference When Merging Models"
+  authors: Prateek Yadav, Derek Tam, Leshem Choshen, Colin Raffel, Mohit Bansal
+  year: 2023
+  venue: NeurIPS 2023
+  url: https://arxiv.org/abs/2306.01708
+  note: "Merging loses performance to two kinds of interference - redundant parameter values and disagreement on the sign of a parameter's change across models. TIES trims changes that were small, elects a sign per parameter, and merges only the values that agree with it; it outperforms several existing merging methods, with sign resolution mattering most."
+- id: nakano-2021-webgpt
+  title: "WebGPT: Browser-assisted question-answering with human feedback"
+  authors: Reiichiro Nakano, Jacob Hilton, Suchir Balaji, et al.
+  year: 2021
+  venue: arXiv
+  url: https://arxiv.org/abs/2112.09332
+  note: "The best model fine-tunes GPT-3 by behaviour cloning and then performs rejection sampling against a reward model trained to predict human preferences; its answers were preferred 56% of the time over the human demonstrators' and 69% over the highest-voted Reddit answer."
