@@ -79,7 +79,7 @@
   year: 2017
   venue: ICLR 2017 (arXiv 2016)
   url: https://arxiv.org/abs/1609.04836
-  note: Large batches tend toward sharp minima and generalize worse in their experiments.
+  note: Large batches tend toward sharp minima and generalize worse in their experiments. Large-batch minima have many large positive Hessian eigenvalues, small-batch minima many small ones, attributed to gradient noise; a generalization gap as high as 5% even for smaller networks, not due to overfitting; large batches were 10% of the training data, small ones 256; sharpness measured as the largest loss increase in a small box around the minimizer.
 - id: zhang-2024-cbs
   title: How Does Critical Batch Size Scale in Pre-training?
   authors: Hanlin Zhang, Depen Morwani, Nikhil Vyas, Jingfeng Wu, Difan Zou, Udaya Ghai, Dean Foster, Sham Kakade
@@ -100,7 +100,7 @@
   year: 2013
   venue: ICML 2013
   url: https://proceedings.mlr.press/v28/sutskever13.html
-  note: Carefully tuned momentum trains deep and recurrent networks without second-order methods.
+  note: Carefully tuned momentum trains deep and recurrent networks without second-order methods. Section 2 - classical momentum v ← μv − ε∇f(θ), θ ← θ + v, and Nesterov's accelerated gradient as the same update with the gradient taken at θ + μv; for smooth convex functions Nesterov's method converges as O(1/T²) against O(1/T) for gradient descent (citing Nesterov, 1983). Section 2.1 - when the momentum step overshoots, the gradient at the look-ahead point corrects the velocity sooner, so NAG is more stable than classical momentum, especially at high μ; the two coincide for small learning rates.
 - id: duchi-2011
   title: Adaptive Subgradient Methods for Online Learning and Stochastic Optimization
   authors: John Duchi, Elad Hazan, Yoram Singer
@@ -841,7 +841,7 @@
   year: 2004
   venue: Cambridge University Press
   url: https://web.stanford.edu/~boyd/cvxbook/
-  note: The standard text on convex optimization, free online; chapter 3 covers convex functions, with section 3.2 on the operations that preserve convexity, such as nonnegative weighted sums and composition with an affine map.
+  note: The standard text on convex optimization, free online; chapter 3 covers convex functions, with section 3.2 on the operations that preserve convexity, such as nonnegative weighted sums and composition with an affine map. Section 9.1 - for convex differentiable f, x* is optimal exactly when its gradient is zero. Section 9.3 - gradient descent with exact line search on f with mI ⪯ ∇²f ⪯ MI converges linearly with factor 1 − m/M, and slowly when the condition number is large. Section 9.5 - the Newton step −∇²f(x)⁻¹∇f(x) minimizes the second-order Taylor approximation; it is affine invariant, unlike gradient descent; near the optimum the number of correct digits doubles each iteration, and five or six such iterations give very high accuracy; its main cost is forming and solving with the Hessian. Section 9.7.2 - solving the Newton system by Cholesky factorization costs about (1/3)n³ flops.
 - id: brants-2007
   title: Large Language Models in Machine Translation
   authors: Thorsten Brants, Ashok C. Popat, Peng Xu, Franz J. Och, Jeffrey Dean
@@ -2144,3 +2144,52 @@
   venue: arXiv
   url: https://arxiv.org/abs/1907.11692
   note: "BERT was significantly undertrained; trained longer, it matches or exceeds every model published after it. Dynamic masking (a new mask each time a sequence is seen) is comparable or slightly better than static; removing next sentence prediction matches or slightly improves downstream results; batches of 8K sequences against BERT's 256, over 160GB of text against 16GB, up to 500K steps, and a 50K byte-level BPE vocabulary. Section 4.1 - BERT's static masking duplicated the training data 10 times with different masks, so each sequence was seen with the same mask 4 times over 40 epochs."
+- id: bubeck-2014
+  title: "Convex Optimization: Algorithms and Complexity"
+  authors: Sébastien Bubeck
+  year: 2014
+  venue: arXiv monograph
+  url: https://arxiv.org/abs/1405.4980
+  note: "Theorem 3.3 - gradient descent with step 1/β on a convex β-smooth function has f(x_t) − f* ≤ 2β‖x_1 − x*‖²/(t − 1). Theorems 3.10 and 3.12 - for α-strongly convex, β-smooth functions the error shrinks geometrically, by a factor that depends on κ = β/α (about exp(−t/κ)). Section 3.7 - Nesterov's accelerated gradient descent reaches order β‖x_1 − x*‖²/t² on smooth convex functions and exp(−(t − 1)/√κ) on strongly convex ones; Theorems 3.14 and 3.15 - lower bounds of order 1/t² and exp(−t/√κ) for first-order methods, so these rates cannot be beaten in general."
+- id: dauphin-2014
+  title: Identifying and attacking the saddle point problem in high-dimensional non-convex optimization
+  authors: Yann N. Dauphin, Razvan Pascanu, Caglar Gulcehre, Kyunghyun Cho, Surya Ganguli, Yoshua Bengio
+  year: 2014
+  venue: NeurIPS 2014
+  url: https://arxiv.org/abs/1406.2572
+  note: "The main difficulty for local methods in high dimensions is the proliferation of saddle points, not local minima; saddles are surrounded by high-error plateaus that slow learning and look like local minima. Section 2 - arguments from statistical physics and random matrix theory say high-error critical points are exponentially likely to be saddles, and local minima are likely to have error close to the global minimum; on MNIST and CIFAR-10 networks, critical points with higher error have a larger fraction of negative Hessian eigenvalues. Saddles are attractive under Newton dynamics; the saddle-free Newton method rescales the gradient along each eigen-direction by 1/|λ_i|, so saddles repel."
+- id: li-2018-landscape
+  title: Visualizing the Loss Landscape of Neural Nets
+  authors: Hao Li, Zheng Xu, Gavin Taylor, Christoph Studer, Tom Goldstein
+  year: 2018
+  venue: NeurIPS 2018
+  url: https://arxiv.org/abs/1712.09913
+  note: "Scale invariance (ReLU, batch norm) makes raw random-direction plots and sharpness comparisons misleading; filter normalization rescales each filter of a random direction to the norm of the corresponding trained filter. Without skip connections, deep networks' landscapes become chaotic and non-convex as depth grows; residual connections prevent this; wider networks have flatter minima and wide regions of apparent convexity. Critiques the 1-D linear interpolation of Goodfellow et al. (2015)."
+- id: goodfellow-2015-qualitative
+  title: Qualitatively characterizing neural network optimization problems
+  authors: Ian J. Goodfellow, Oriol Vinyals, Andrew M. Saxe
+  year: 2015
+  venue: ICLR 2015
+  url: https://arxiv.org/abs/1412.6544
+  note: "Evaluates the loss along the straight line from initialization to the solution found by SGD; several state-of-the-art networks never encounter significant obstacles along that path."
+- id: dinh-2017
+  title: Sharp Minima Can Generalize For Deep Nets
+  authors: Laurent Dinh, Razvan Pascanu, Samy Bengio, Yoshua Bengio
+  year: 2017
+  venue: ICML 2017
+  url: https://arxiv.org/abs/1703.04933
+  note: "For rectifier networks, the architecture's symmetries (such as rescaling one layer up and the next down) give functionally identical models at arbitrarily sharper minima, so most notions of flatness cannot directly explain generalization; reparametrizing changes parameter-space geometry without changing generalization."
+- id: foret-2021-sam
+  title: Sharpness-Aware Minimization for Efficiently Improving Generalization
+  authors: Pierre Foret, Ariel Kleiner, Hossein Mobahi, Behnam Neyshabur
+  year: 2021
+  venue: ICLR 2021
+  url: https://arxiv.org/abs/2010.01412
+  note: "Seeks parameters whose whole neighbourhood has low loss - minimize the maximum of the training loss over perturbations of norm at most ρ (Equation 1). A first-order approximation gives the worst perturbation as ρ times the normalized gradient; the update uses the gradient at that perturbed point, so each step costs two forward-backward passes; ρ = 0.05 is a solid default. Improved generalization on CIFAR-10, CIFAR-100, ImageNet and fine-tuning tasks, and robustness to label noise."
+- id: martens-grosse-2015
+  title: Optimizing Neural Networks with Kronecker-factored Approximate Curvature
+  authors: James Martens, Roger Grosse
+  year: 2015
+  venue: ICML 2015
+  url: https://arxiv.org/abs/1503.05671
+  note: "K-FAC approximates the Fisher information matrix layer by layer, each block as a Kronecker product of two much smaller matrices, so it is cheap to invert; the inverse is taken block-diagonal or block-tridiagonal. Each update costs only several times a plain stochastic gradient step and can make much more progress than SGD with momentum. For networks with millions of parameters, storing and inverting the exact n × n Fisher is impractical."

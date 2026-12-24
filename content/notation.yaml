@@ -1152,3 +1152,13 @@
   meaning: a vision transformer's patch embedding, one matrix mapping each flattened patch's pixel values to the model width
   shape: matrix, [P_patch² · channels, d]
   introduced_in: vision-transformer
+- symbol: ρ, ν, d_rand
+  latex: \rho, \nu, d
+  meaning: on the loss-landscape page, the position along the straight line from the initial to the trained weights (0 at the start, 1 at the end), the distance along a random direction through the trained weights, and that direction
+  shape: scalars; vector, same shape as θ
+  introduced_in: loss-landscape
+- symbol: ρ_sam, Δθ
+  latex: \rho, \Delta\theta
+  meaning: in sharpness-aware minimization, the radius of the neighbourhood whose worst loss is minimized, and a perturbation of the weights within it
+  shape: scalar; vector, same shape as θ
+  introduced_in: sharp-flat-minima
