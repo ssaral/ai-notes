@@ -54,9 +54,9 @@ export interface DeepOpts {
  * (standard deviation over batch and units) of the weighted sums z and of the
  * activations a, and the size (Frobenius norm) of the loss gradient with
  * respect to each layer's weight matrix. backSignal[ℓ] is the size of the
- * gradient with respect to the activations entering layer ℓ + 1 (the signal
- * the backward pass carries), divided by its size at the top, so the last
- * entry is 1. The backward pass is not computed through batch norm (gradNorm
+ * gradient with respect to the output of layer ℓ + 1 (counting layers from 1;
+ * the signal the backward pass carries), divided by its size at the top, so
+ * the last entry is 1. The backward pass is not computed through batch norm (gradNorm
  * and backSignal are empty when bn is set).
  */
 export function deepSignal(o: DeepOpts): { zStd: number[]; aStd: number[]; aRms: number[]; gradNorm: number[]; backSignal: number[] } {
@@ -313,7 +313,7 @@ export function gradientCost(n: number) {
       const t = Math.tanh(u);
       s += t;
       ds += (1 - t * t) * du;
-      ops += 3 + 6; // value: ×, tanh, +; tangent: two ×, +, 1 − t², ×, +
+      ops += 3 + 7; // value: ×, tanh, +; tangent: two ×, +, t², 1 − t², ×, +
     }
     for (let i = 0; i < n; i++) {
       s += x[i] * x[i];

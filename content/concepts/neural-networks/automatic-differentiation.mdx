@@ -24,21 +24,23 @@ import GradientCost from '@/components/figures/GradientCost.astro';
 
 ## Why it exists
 
-Training needs the gradient of a loss with respect to millions or billions of parameters, at every step. There are three ways to get derivatives by computer, and only one of them works at that scale (Baydin et al., 2018):
+Training needs the gradient of a loss with respect to millions or billions of parameters, at every step. Besides working them out by hand, there are three ways to get derivatives by computer, and only one of them works at that scale (Baydin et al., 2018):
 
 - **Symbolic differentiation** applies calculus rules to the formula and returns a new formula. For long compositions the expression swells, repeating the same subexpressions over and over.
 - **Numerical differentiation** nudges each input and measures the change, $(f(x + h) - f(x))/h$. It is approximate, with truncation and rounding errors fighting over the choice of $h$ (<C id="derivatives" />), and a gradient in $n$ dimensions needs on the order of $n$ evaluations of $f$.
-- **Automatic differentiation (AD)** runs the program itself and applies the chain rule to each elementary operation as it goes, keeping numbers rather than formulas. The result is exact up to floating-point rounding, and the cost is a small multiple of running the program.
+- **Automatic differentiation (AD)** runs the program itself and applies the chain rule to each elementary operation as it goes, keeping numbers rather than formulas. The result is exact up to floating-point rounding, and each pass costs a small multiple of running the program (in reverse mode, one pass gives the whole gradient).
 
 AD comes in two modes, and which one you pick decides the cost. For a function with many inputs and one output, like a loss, **reverse mode** gets the whole gradient in one backward sweep; <C id="backpropagation" /> is reverse-mode AD applied to a neural network (Baydin et al., 2018).
 
 ## Plain-words intuition
 
-Run the program on a <C id="computational-graph" />. **Forward mode** asks "if I wiggle this one input, how does every value downstream wiggle?" and carries that answer along with the computation: one pass per input. **Reverse mode** asks "how much does the output depend on each value?" and answers it backwards from the output: one pass per output. A loss has one output and many inputs, so reverse mode wins by a factor of the number of inputs.
+Run the program on a <C id="computational-graph" />. **Forward mode** asks "if I wiggle this one input, how does every value downstream wiggle?" and carries that answer along with the computation: one pass per input. **Reverse mode** asks "how much does the output depend on each value?" and answers it backwards from the output: one pass per output. A loss has one output and many inputs, so reverse mode wins by a factor that grows in proportion to the number of inputs.
+
+An analogy: to learn how much each of a thousand springs feeds a river's mouth, forward mode dyes one spring at a time and watches the mouth, a thousand times; reverse mode traces the water at the mouth back upstream once, splitting it among the springs it came from. Where it breaks: tracing back needs a record of how the water flowed on the way down, and keeping that record (the stored forward values) is reverse mode's real cost.
 
 ## Picture
 
-<Figure kind="computed" caption="The work needed for the full gradient of one function of n inputs, counted operation by operation while computing it four ways (log scales). Finite differences and forward mode grow like n², because each needs on the order of n passes; reverse mode stays a small constant multiple of one plain evaluation.">
+<Figure kind="computed" caption="The work needed for the full gradient of one function of n inputs, counted operation by operation while computing it three ways, against one plain evaluation (log scales). Finite differences and forward mode grow like n², because each needs on the order of n passes; reverse mode stays a small constant multiple of one plain evaluation.">
   <GradientCost />
 </Figure>
 
@@ -66,7 +68,7 @@ The Minimal code implements both modes in a few lines each and checks them again
 
 <Deeper title="What reverse mode costs: memory">
 
-Reverse mode needs the forward values in the backward sweep (the sine needs $\cos x_1$, the product needs the other input), so it stores them, and in the worst case that storage grows in proportion to the number of operations evaluated (Baydin et al., 2018). Forward mode needs no such record: each tangent is used as soon as it is computed. For a network this storage is the saved activations, the main reason training needs more memory than running the model, traded back against compute by <C id="activation-checkpointing" />.
+Reverse mode needs the forward values in the backward sweep (the sine needs $\cos x_1$, the product needs the other input), so it stores them, and in the worst case that storage grows in proportion to the number of operations evaluated (Baydin et al., 2018). Forward mode needs no such record: each tangent is used as soon as it is computed. For a network this storage is the saved activations, a main reason, with gradients and optimizer state, that training needs more memory than running the model, traded back against compute by <C id="activation-checkpointing" />.
 
 </Deeper>
 
@@ -74,7 +76,7 @@ Reverse mode needs the forward values in the backward sweep (the sine needs $\co
 
 - **It is how deep-learning frameworks get gradients.** They implement reverse-mode AD: write the forward computation as ordinary code, and the backward pass comes for free, for any architecture built from differentiable operations.
 - **The cost of a training step is a few forward passes,** not millions. For a transformer the usual count puts the backward pass at about twice the forward, so a training step costs about three forward passes (<C id="parameter-count-flops" />), in line with Baydin et al.'s typical factor.
-- **Forward mode still has uses:** derivatives of many outputs with respect to a few inputs, and Jacobian-vector products; combining the two modes gives Hessian-vector products without forming the Hessian (<C id="second-order-methods" />).
+- **Forward mode still has uses:** derivatives of many outputs with respect to a few inputs, and Jacobian-vector products; combining the two modes gives Hessian-vector products without forming the Hessian (<C id="jacobian-hessian" />, <C id="second-order-methods" />).
 - **It differentiates the program, not the maths.** Operations with no useful derivative, like rounding or sampling a discrete token, pass back zero or nothing; getting gradients through them needs a workaround such as the policy-gradient estimator (<C id="policy-gradient" />).
 
 ## Check yourself
@@ -82,7 +84,7 @@ Reverse mode needs the forward values in the backward sweep (the sine needs $\co
 <details>
 <summary>You need the gradient of a scalar loss with respect to 10 million parameters. Roughly how many passes does each mode need?</summary>
 
-Reverse mode: one forward pass and one backward sweep. Forward mode: 10 million passes, one per parameter, each about as expensive as a forward pass.
+Reverse mode: one forward pass and one backward sweep. Forward mode: 10 million passes, one per parameter, each a small multiple of a forward pass.
 </details>
 
 <details>

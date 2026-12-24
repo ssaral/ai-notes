@@ -29,6 +29,8 @@ A neural network's loss is a long formula, but it is built from a handful of sim
 
 A graph is a recipe written as a flowchart: ingredients at the left, each step a box that takes some earlier results and produces one new result, the dish at the right. To find out how much the dish depends on one ingredient, walk the flowchart backwards: each box tells you how sensitive its output is to its inputs, and you multiply those sensitivities along every path from the dish back to that ingredient. If the ingredient is used in two steps, its influence reaches the dish along two paths, and you add them.
 
+Where the analogy breaks: a recipe step's sensitivity is a fixed fact about the step, but a node's local derivative depends on the values flowing through it right now (the derivative of $v_2^2$ is $2v_2$). So the backward walk gives the gradient only at the current inputs, and it needs the forward values, which is why they are kept.
+
 ## Picture
 
 <Figure kind="computed" caption="The graph of L = (w·x + x)², at x = 2 and w = 3. Forward values above each node; the backward pass writes each node's gradient ∂L/∂(node) beneath it, starting from 1 at L. The input x feeds two nodes, so its gradient is the sum of the two paths.">
@@ -63,8 +65,8 @@ Check by hand: $L = x^2 (w + 1)^2$, so $\partial L / \partial x = 2x(w+1)^2 = 64
 ## What it does in training
 
 - **Every training step builds and walks a graph.** The forward pass records the operations; the backward pass walks them in reverse to fill in every weight's gradient (<C id="training-loop" />).
-- **The forward values are kept for the backward pass.** Local derivatives need them (a product needs the other input, a ReLU needs the sign of its input), so training holds every layer's intermediate results in memory until the backward pass reaches it. That is why training needs far more memory than running the model, and why recomputing some of those values instead of storing them saves memory (<C id="activation-checkpointing" />).
-- **Gradients that meet add up,** whether paths meet inside one example's graph (a weight used at every position of a sequence, <C id="backprop-through-time" />) or across steps. In PyTorch, `backward()` adds into each parameter's stored gradient rather than replacing it, which is why training code clears gradients before each step and why gradients from several small batches can be summed before an update (<C id="gradient-accumulation" />).
+- **The forward values are kept for the backward pass.** Local derivatives need them (a product needs the other input, a ReLU needs the sign of its input), so training holds every layer's intermediate results in memory until the backward pass reaches it. That is a large part of why training needs far more memory than running the model (gradients and optimizer state are the rest; <C id="gpu-memory-and-bandwidth" />), and why recomputing some of those values instead of storing them saves memory (<C id="activation-checkpointing" />).
+- **Gradients that meet add up,** whether paths meet inside one example's graph (a weight used at every position of a sequence, <C id="backprop-through-time" />) or across separate backward passes. In PyTorch, `backward()` adds into each parameter's stored gradient rather than replacing it, which is why training code clears gradients before each step and why gradients from several small batches can be summed before an update (<C id="gradient-accumulation" />).
 
 ## Check yourself
 

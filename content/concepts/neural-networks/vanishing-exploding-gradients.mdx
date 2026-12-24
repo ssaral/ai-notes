@@ -24,7 +24,7 @@ import BackSignal from '@/components/figures/BackSignal.astro';
 
 ## Why it exists
 
-Backpropagation carries the gradient from the loss down through the network one layer at a time, and at every layer it multiplies by that layer's weights and by the slopes of its activations (<C id="backpropagation" />). Fifty layers means fifty multiplications. If each one shrinks the signal a little, the product shrinks exponentially, and the first layers receive gradients too small to learn from: **vanishing gradients**. If each one grows it a little, the product explodes, and a single step can throw the weights far off: **exploding gradients**. Either way, depth makes training fail, and for a long time this was the main reason deep networks were hard to train: first studied in recurrent networks, where the same weights are multiplied in at every time step (Bengio et al., 1994; Pascanu et al., 2013), then in deep feedforward networks (Glorot and Bengio, 2010).
+Backpropagation carries the gradient from the loss down through the network one layer at a time, and at every layer it multiplies by that layer's weights and by the slopes of its activations (<C id="backpropagation" />). Fifty layers means fifty multiplications. If each one shrinks the signal a little, the product shrinks exponentially, and the first layers receive gradients too small to learn from: **vanishing gradients**. If each one grows it a little, the product explodes, and a single step can throw the weights far off: **exploding gradients**. Either way, depth makes training fail, and for a long time this was the main reason deep networks were hard to train: analysed early for recurrent networks, where the same weights are multiplied in at every time step (Bengio et al., 1994; later Pascanu et al., 2013), and for deep feedforward networks by Glorot and Bengio (2010).
 
 ## Plain-words intuition
 
@@ -39,35 +39,35 @@ A message passed down a line of fifty people, each of whom repeats it a little q
 ## The equation, decoded
 
 <Eq
-  tex="\ta{\delta_{\ell}} = \bigl(\tb{W_{\ell+1}^{\top}}\, \delta_{\ell+1}\bigr) \odot \tc{\varphi'(z_{\ell})}"
+  tex="\ta{\delta_{\ell}} = \bigl(\tb{W_{\ell+1}^{\top}}\, \delta_{\ell+1}\bigr) \odot \tc{\phi'(z_{\ell})}"
   read="the error signal at layer ℓ is the signal from the layer above, sent back through that layer's weights, then multiplied unit by unit by the activation's slope."
   terms={[
     { tex: '\\delta_{\\ell}', symbol: 'δ', meaning: 'the error signal ∂L/∂z at layer ℓ, a vector with one entry per unit' },
     { tex: 'W_{\\ell+1}^{\\top}', symbol: 'W', meaning: 'the transposed weights of the layer above, which route each unit\'s signal back to its inputs' },
-    { tex: '\\varphi\'(z_{\\ell})', symbol: 'φ', meaning: 'the slope of the activation at each unit\'s weighted sum z' },
+    { tex: '\\phi\'(z_{\\ell})', symbol: 'φ', meaning: 'the slope of the activation at each unit\'s weighted sum z' },
   ]}
 />
 
-Unroll it from the top layer to the first and the signal reaching the first layer is the top signal multiplied by $n_{\text{layers}}$ factors of the form $W^\top$-then-slopes. If a typical factor scales the signal's size by $\rho$, the first layer sees about $\rho^{\,n_{\text{layers}}}$ of it. With 50 layers, $\rho = 0.5$ gives $0.5^{50} \approx 8.9 \times 10^{-16}$ and $\rho = 2$ gives $2^{50} \approx 1.1 \times 10^{15}$. Only $\rho$ close to 1 works.
+Unroll it from the top layer to the first and the signal reaching the first layer is the top signal multiplied by $n_{\text{layers}}$ factors of the form $W^\top$-then-slopes. If a typical factor scales the signal's size by some number, the first layer sees about that number raised to the power $n_{\text{layers}}$. With 50 layers, a factor of 0.5 gives $0.5^{50} \approx 8.9 \times 10^{-16}$ and a factor of 2 gives $2^{50} \approx 1.1 \times 10^{15}$. Only a factor close to 1 works.
 
-Two things set $\rho$:
+Two things set the factor:
 
 - **The slopes.** A sigmoid's slope is at most 0.25 (<C id="sigmoid-tanh" />), so every sigmoid layer cuts the signal unless its weights are large, and large weights push units into saturation, where the slope is smaller still. A ReLU's slope is 1 where the unit is active and 0 where it is not (<C id="relu" />).
-- **The weights' scale.** Multiplying a vector by a random $n \times n$ matrix with entries of standard deviation $s$ scales its size by about $s\sqrt{n}$. That is why the right starting scale depends on the layer width (<C id="weight-initialization" />).
+- **The weights' scale.** Multiplying a vector by a random square matrix of width 64 whose entries have standard deviation gain/√64 scales its size by about the gain; in general, the scale grows with the square root of the width. That is why the right starting scale depends on the layer width (<C id="weight-initialization" />).
 
-The Minimal code runs the same experiment as the figure with a different random seed: after 50 layers the backward signal is $3.9 \times 10^{-32}$ of its top size with sigmoids, $5.3 \times 10^{-16}$ with tanh at gain 0.5, $1.3 \times 10^{3}$ times larger with tanh at gain 2, and 1.6 with ReLU at gain √2.
+The Minimal code runs a similar experiment (its own random generator, a random top gradient for every example, measured at the network's input, one layer further down than the figure's layer 1): after 50 layers the backward signal is $3.9 \times 10^{-32}$ of its top size with sigmoids, $5.3 \times 10^{-16}$ with tanh at gain 0.5, $1.3 \times 10^{3}$ times larger with tanh at gain 2, and 1.6 with ReLU at gain √2.
 
 <Deeper title="Why recurrent networks have it worst">
 
-A feedforward network has different weights in every layer, and their effects can partly cancel. A recurrent network applies the same matrix at every time step, so the backward signal through $t$ steps is multiplied by (roughly) the same factor $t$ times, and directions in which that matrix stretches by more than 1 explode while the rest vanish (Goodfellow et al., 2016; Pascanu et al., 2013). This is why plain RNNs struggle to learn dependencies spanning many steps (Bengio et al., 1994), and why gated cells, gradient clipping and, eventually, attention replaced them (<C id="rnn" />, <C id="lstm-gru" />, <C id="backprop-through-time" />).
+A feedforward network has different weights in every layer, and their effects can partly cancel. A recurrent network applies the same matrix at every time step, so the backward signal through $t$ steps is multiplied by (roughly) the same factor $t$ times, and directions in which that matrix stretches by more than 1 explode while the rest vanish (Goodfellow et al., 2016; Pascanu et al., 2013). This is why plain RNNs struggle to learn dependencies spanning many steps (Bengio et al., 1994), why gated cells and gradient clipping were introduced, and why attention eventually replaced recurrence (<C id="rnn" />, <C id="lstm-gru" />, <C id="backprop-through-time" />).
 
 </Deeper>
 
 ## What it does in training
 
-- **Vanishing:** the loss falls slowly or stalls; the layers near the input barely change from their random start while the top layers learn. Plain deep sigmoid networks behave like this (Glorot and Bengio, 2010).
+- **Vanishing:** the loss falls slowly or stalls; the layers near the input barely change from their random start while the top layers learn. Deep sigmoid networks stall in a related way: Glorot and Bengio (2010) saw the top hidden layer saturate early and learning plateau, and found back-propagated gradients shrinking towards the input under the standard initialization of the time.
 - **Exploding:** the loss jumps or becomes NaN after a large step; the gradient norm spikes. Clipping the gradient norm caps the damage of a single step (<C id="gradient-clipping" />, <C id="loss-spikes" />).
-- **The fixes all aim at ρ ≈ 1 at every layer:** activations with slope 1 where active (<C id="relu" />); starting weights scaled to the width (<C id="weight-initialization" />); normalization that resets each layer's scale (<C id="batch-normalization" />, <C id="layer-normalization" />); and residual connections, which give the signal a path that skips the multiplications entirely (<C id="residual-connections" />). Modern transformers use all of these, and very deep networks train routinely.
+- **The fixes all aim at ρ ≈ 1 at every layer:** activations with slope 1 where active (<C id="relu" />); starting weights scaled to the width (<C id="weight-initialization" />); normalization that resets each layer's scale (<C id="batch-normalization" />, <C id="layer-normalization" />); and residual connections, which give the signal a path that skips the multiplications entirely (<C id="residual-connections" />). Modern transformers combine most of these (residual connections, layer norm or RMSNorm, scaled initialization), and very deep networks train routinely.
 
 ## Check yourself
 
@@ -78,9 +78,9 @@ $0.9^{30} \approx 0.042$, about 4%. A loss of only 10% per layer still wipes out
 </details>
 
 <details>
-<summary>Why can't you fix vanishing gradients just by raising the learning rate?</summary>
+<summary>Why can't you fix vanishing gradients just by raising the learning rate (one rate for all weights, as in plain SGD)?</summary>
 
-The shrinkage is different at every layer: the top layers get large gradients and the bottom layers tiny ones, often many orders of magnitude apart. A learning rate large enough for the bottom layers would make the top layers' steps enormous, and the network would diverge.
+The shrinkage is different at every layer: the top layers get large gradients and the bottom layers tiny ones, often many orders of magnitude apart. A learning rate large enough for the bottom layers would make the top layers' steps enormous, and the network would diverge. Adaptive optimizers such as Adam rescale each weight's step and so hide part of the size difference, but they cannot recover a signal that saturation has already wiped out.
 </details>
 
 ## Minimal code
