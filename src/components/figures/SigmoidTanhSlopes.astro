@@ -1,0 +1,23 @@
+---
+// The sigmoid and tanh with their slopes (dashed). The sigmoid's slope peaks
+// at 0.25, tanh's at 1, and both fall towards zero away from the middle:
+// saturation. Computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { sigmoid } from '../../lib/nnet';
+
+const xs = Array.from({ length: 161 }, (_, i) => -6 + i * 0.075);
+const dsig = (x: number) => sigmoid(x) * (1 - sigmoid(x));
+const dtanh = (x: number) => 1 - Math.tanh(x) ** 2;
+const series = [
+  { label: 'sigmoid σ(x)', color: RUN_COLORS[0], points: xs.map((x) => [x, sigmoid(x)] as [number, number]) },
+  { label: 'its slope', color: RUN_COLORS[0], dashed: true, points: xs.map((x) => [x, dsig(x)] as [number, number]) },
+  { label: 'tanh(x)', color: RUN_COLORS[1], points: xs.map((x) => [x, Math.tanh(x)] as [number, number]) },
+  { label: 'its slope', color: RUN_COLORS[1], dashed: true, points: xs.map((x) => [x, dtanh(x)] as [number, number]) },
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="input x" yLabel="output, or slope (dashed)" xDomain={[-6, 6]} yDomain={[-1.05, 1.05]} xTicks={[-6, -4, -2, 0, 2, 4, 6]} yTicks={[-1, -0.5, 0, 0.5, 1]} width={560} height={270} />
+  <p class="fig-note">Steepest slopes: {dsig(0).toFixed(2)} for the sigmoid, {dtanh(0).toFixed(0)} for tanh, both at x = 0. At x = 4 they are down to {dsig(4).toFixed(3)} and {dtanh(4).toFixed(4)}.</p>
+</div>

@@ -3,7 +3,7 @@ id: sigmoid-tanh
 title: Sigmoid and tanh
 summary: The classic S-shaped activations, and why they saturate.
 region: neural-networks
-status: stub
+status: draft
 requires: [activation-functions]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,96 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, glorot-bengio-2010]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import SigmoidTanhSlopes from '@/components/figures/SigmoidTanhSlopes.astro';
+
+## Why it exists
+
+The first neurons switched hard between off and on (<C id="artificial-neuron" />), and a hard switch has no useful slope: a tiny change of weight either flips the output or changes nothing, so gradient descent has nothing to follow. The sigmoid and tanh are the smooth versions of that switch: S-shaped curves that rise gradually from one level to another, with a slope everywhere, which is what <C id="backpropagation" /> needs. Before ReLU, most networks used one of the two for their hidden units (Goodfellow et al., 2016), and the sigmoid's output, between 0 and 1, reads naturally as a probability (<C id="logistic-regression" />).
+
+Their weakness is the flat ends. Far from zero both curves are nearly level, so their slope, which every backward signal is multiplied by, is nearly zero there. A unit sitting on a flat end is **saturated**: it barely learns, and it passes almost nothing back to the layers below.
+
+## Plain-words intuition
+
+Think of a dimmer that only responds in the middle of its range: turn the knob near the middle and the light changes a lot; turn it near either end and nothing happens. Training adjusts knobs by asking how much the light changes; a unit stuck near an end answers "hardly at all", so it receives almost no adjustment.
+
+## Picture
+
+<Figure kind="computed" caption="The sigmoid and tanh (solid) and their slopes (dashed). Both curves are S-shaped; tanh is the sigmoid stretched to run from −1 to 1. The slopes peak at zero, at 0.25 for the sigmoid and 1 for tanh, and fall towards zero on both sides: those flat regions are where units saturate.">
+  <SigmoidTanhSlopes />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\sigma(x)} = \frac{1}{1 + e^{-x}}, \qquad \tb{\tanh(x)} = 2\,\sigma(2x) - 1, \qquad \sigma'(x) = \sigma(x)\,\bigl(1 - \sigma(x)\bigr)"
+  read="the sigmoid squashes any number into (0, 1); tanh is the same curve, twice as steep and stretched to (−1, 1); the sigmoid's slope is its output times one minus its output."
+  terms={[
+    { tex: '\\sigma(x)', symbol: 'σ(·)', meaning: 'the sigmoid, 1/(1 + e^(−x)); 1/2 at x = 0, near 1 for large x, near 0 for very negative x' },
+    { tex: '\\tanh(x)', symbol: 'tanh(·)', meaning: 'the hyperbolic tangent; 0 at x = 0, near ±1 far from zero' },
+  ]}
+/>
+
+The slope formula shows saturation directly. $\sigma(x)(1 - \sigma(x))$ is largest, 0.25, when $\sigma(x) = 1/2$, and shrinks as the output approaches 0 or 1. At $x = 4$ the sigmoid is already 0.982 and its slope 0.0177; tanh's slope there is 0.00134 (tanh's own slope is $1 - \tanh^2(x)$).
+
+**Worked example.** A gradient passing down through ten sigmoid layers is multiplied by ten sigmoid slopes (and by the weights). Even if every unit sat exactly at its steepest point, the slopes alone would shrink it by $0.25^{10} \approx 9.5 \times 10^{-7}$. That is the arithmetic behind <C id="vanishing-exploding-gradients" />, and one reason the sigmoid lost its place as a hidden unit.
+
+Saturation also depends on how spread out the weighted sums are. With sums drawn from a normal distribution of spread 1, essentially no sigmoid units are saturated (slope under a tenth of its peak); with spread 3, about a quarter are; with spread 10, about three quarters. The Minimal code measures this, and it is why the starting scale of the weights matters (<C id="weight-initialization" />).
+
+## What it does in training
+
+- **Sigmoid hidden units saturate early.** Glorot and Bengio (2010) found that the sigmoid's non-zero mean (its output is 0.5 at zero input, never negative) drives the top hidden layer of a deep randomly initialized network into saturation near 0, a state units leave only slowly; deep sigmoid networks of five layers never escaped it in their experiments.
+- **tanh is the better of the two as a hidden unit.** Its output is centred on zero and it looks like the identity near zero, so a network at small weights behaves almost linearly and trains easily (Goodfellow et al., 2016). It still saturates for large inputs.
+- **Both were displaced as hidden units** by <C id="relu" />, which does not saturate for positive inputs; Goodfellow et al. now discourage sigmoidal hidden units.
+- **Both are still everywhere as gates and outputs.** A sigmoid gives a probability for binary classification and decides how much to let through in LSTM and GRU gates, where a value pinned between 0 and 1 is the point; tanh keeps an LSTM's candidate values between −1 and 1 (details on <C id="lstm-gru" />). SiLU is $x\,\sigma(x)$ (<C id="gelu-silu" />).
+
+## Check yourself
+
+<details>
+<summary>A sigmoid unit outputs 0.999. Roughly how large is its slope, and what does that mean for its incoming weights?</summary>
+
+The slope is $0.999 \times 0.001 \approx 0.001$, under half a percent of its peak of 0.25. Gradients for the weights feeding this unit are multiplied by that factor, so they barely move: the unit is saturated.
+</details>
+
+<details>
+<summary>Why does tanh have a steeper peak slope than the sigmoid?</summary>
+
+Because $\tanh(x) = 2\sigma(2x) - 1$: the input is doubled (slope × 2) and the output is doubled (slope × 2 again), so the peak slope is $4 \times 0.25 = 1$.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+sigmoid = lambda x: 1 / (1 + np.exp(-x))
+dsig = lambda x: sigmoid(x) * (1 - sigmoid(x))
+dtanh = lambda x: 1 - np.tanh(x) ** 2
+
+xs = np.linspace(-6, 6, 12001)
+print(np.abs(np.tanh(xs) - (2 * sigmoid(2 * xs) - 1)).max() < 1e-12)   # tanh is a rescaled sigmoid
+print(dsig(0.0), dtanh(0.0))                     # steepest slopes: 0.25 and 1
+print(round(sigmoid(4.0), 3), round(dsig(4.0), 4), round(dtanh(4.0), 5))
+print(f"{0.25 ** 10:.2e}")                       # best case through 10 sigmoid layers
+
+# Saturation: share of sigmoid units whose slope is under a tenth of its peak,
+# when the weighted sums have spread s.
+rng = np.random.default_rng(0)
+for s in [1, 3, 10]:
+    z = rng.normal(0, s, 100_000)
+    print(s, round(np.mean(dsig(z) < 0.025), 2))
+# True
+# 0.25 1.0
+# 0.982 0.0177 0.00134
+# 9.54e-07
+# 1 0.0
+# 3 0.23
+# 10 0.72
+```
+
+In PyTorch: `torch.sigmoid`, `torch.tanh`, or the modules `nn.Sigmoid()` and `nn.Tanh()`.
