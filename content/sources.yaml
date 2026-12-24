@@ -1343,7 +1343,7 @@
   year: 2021
   venue: JMLR 23 (2022)
   url: https://arxiv.org/abs/2101.03961
-  note: Top-1 routing; expert capacity = tokens per batch / experts × capacity factor (1.0–1.25 work well); overflow tokens skip the expert through the residual; tokens reach experts on other devices by all-to-all. Equation 4 — auxiliary load-balancing loss α·N·Σ fᵢPᵢ, with fᵢ the fraction of tokens sent to expert i and Pᵢ its mean router probability, α = 10⁻²; minimized under uniform routing.
+  note: Top-1 routing; expert capacity = tokens per batch / experts × capacity factor (1.0–1.25 work well); overflow tokens skip the expert through the residual; tokens reach experts on other devices by all-to-all. Equation 4 — auxiliary load-balancing loss α·N·Σ fᵢPᵢ, with fᵢ the fraction of tokens sent to expert i and Pᵢ its mean router probability, α = 10⁻²; minimized under uniform routing. Section 2.1 - Shazeer et al. (2017) conjectured that routing to more than one expert was needed for useful router gradients; Switch routes each token to a single expert and multiplies its output by the gate value, which keeps the router differentiable. Section 2.2 - tensor shapes are fixed at compilation time while the routing is dynamic, hence a fixed expert capacity. Section 2.4 - the router's input is cast to float32 for stability while the rest stays in bfloat16.
 - id: deepseek-2024-v3
   title: DeepSeek-V3 Technical Report
   authors: DeepSeek-AI
@@ -2024,14 +2024,14 @@
   year: 2023
   venue: arXiv
   url: https://arxiv.org/abs/2310.06825
-  note: "Sliding window attention with window W = 4,096 - the hidden state at position i of layer k attends to positions i − W to i of the previous layer, so information can travel up to W × k tokens, a theoretical span of about 131K tokens at the last of 32 layers. A rolling buffer cache of fixed size W (keys and values for step i stored at i mod W) cuts cache memory 8 times on 32k-token sequences without hurting quality. 32 attention heads, 8 key-value heads (grouped-query attention)."
+  note: "Sliding window attention with window W = 4,096 - the hidden state at position i of layer k attends to positions i − W to i of the previous layer, so information can travel up to W × k tokens, a theoretical span of about 131K tokens at the last of 32 layers. A rolling buffer cache of fixed size W (keys and values for step i stored at i mod W) cuts cache memory 8 times on 32k-token sequences without hurting quality. The speed-up needed changes to FlashAttention and xFormers to support the window. 32 attention heads, 8 key-value heads (grouped-query attention)."
 - id: gemma-2024-gemma2
   title: "Gemma 2: Improving Open Language Models at a Practical Size"
   authors: Gemma Team, Google DeepMind
   year: 2024
   venue: arXiv
   url: https://arxiv.org/abs/2408.00118
-  note: "Alternates local sliding-window attention (window 4,096 tokens) and global attention (span 8,192 tokens) every other layer; soft-caps attention logits at 50 and final logits at 30 with a tanh."
+  note: "Alternates local sliding-window attention (window 4,096 tokens) and global attention (span 8,192 tokens) every other layer; soft-caps attention logits at 50 and final logits at 30 with a tanh. Table 1 - the input and output embeddings are shared (tied) in the 2B, 9B and 27B models."
 - id: katharopoulos-2020
   title: "Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention"
   authors: Angelos Katharopoulos, Apoorv Vyas, Nikolaos Pappas, François Fleuret
@@ -2052,14 +2052,14 @@
   year: 2023
   venue: arXiv
   url: https://arxiv.org/abs/2312.00752
-  note: "Makes the state space parameters depend on the input, so the model can selectively keep or forget information by token, addressing SSMs' weakness on discrete data such as text; since that rules out the convolutional form, it uses a hardware-aware parallel algorithm in recurrent mode. No attention or MLP blocks; about 5 times the inference throughput of transformers and linear scaling in sequence length; Mamba-3B matches transformers twice its size on language modeling."
+  note: "Makes the state space parameters depend on the input, so the model can selectively keep or forget information by token, addressing SSMs' weakness on discrete data such as text; since that rules out the convolutional form, it uses a hardware-aware parallel algorithm in recurrent mode. No attention or MLP blocks; about 5 times the inference throughput of transformers and linear scaling in sequence length; Mamba-3B matches transformers twice its size on language modeling. The Mamba block expands the model width by a factor E = 2 before the selective SSM and keeps a short causal convolution."
 - id: lieber-2024-jamba
   title: "Jamba: A Hybrid Transformer-Mamba Language Model"
   authors: Opher Lieber, Barak Lenz, Hofit Bata, et al.
   year: 2024
   venue: arXiv
   url: https://arxiv.org/abs/2403.19887
-  note: "Interleaves Transformer and Mamba layers with mixture-of-experts - blocks of 8 layers at an attention to Mamba ratio of 1 to 7, MoE every other layer (16 experts, top 2), 52B total and 12B active parameters, fits one 80GB GPU; strong results up to 256K tokens. KV cache at 256K tokens (16-bit) 4GB against 32GB for Mixtral and 128GB for Llama 2 70B. In 1.3B ablations pure Mamba lagged on some tasks (IMDB 48.8 against 84.1 for attention and 90.9 for the hybrid) and often ignored the answer format; the hybrid learned in context with one attention layer in eight."
+  note: "Interleaves Transformer and Mamba layers with mixture-of-experts - blocks of 8 layers at an attention to Mamba ratio of 1 to 7, MoE every other layer (16 experts, top 2), 52B total and 12B active parameters, fits one 80GB GPU; strong results up to 256K tokens. KV cache at 256K tokens (16-bit) 4GB against 32GB for Mixtral and 128GB for Llama 2 70B. In 1.3B ablations pure Mamba lagged on some tasks (IMDB 48.8 against 84.1 for attention and 90.9 for the hybrid) and often ignored the answer format; the hybrid learned in context with one attention layer in eight. With int8 weights the model fits on a single 80GB GPU with a context of about 140K tokens."
 - id: dehghani-2023-vit22b
   title: Scaling Vision Transformers to 22 Billion Parameters
   authors: Mostafa Dehghani, Josip Djolonga, Basil Mustafa, et al.
@@ -2080,7 +2080,7 @@
   year: 2024
   venue: arXiv
   url: https://arxiv.org/abs/2405.04434
-  note: "236B total and 21B active parameters, 128K context, 8.1T pretraining tokens. Multi-head Latent Attention (MLA) compresses keys and values into one latent vector per token, cutting the KV cache by 93.3% against DeepSeek 67B, with 42.5% lower training cost and up to 5.76 times the maximum generation throughput. Section 2.1 - the latent has dimension d_c and up-projections recover keys and values; only the latent is cached, and the key and value up-projections can be absorbed into the query and output projections. RoPE does not commute with the key up-projection, so a decoupled RoPE adds per-head query parts and one shared key part of dimension d_h^R. DeepSeek-V2 uses d_c = 512, d_h^R = 64, 128 heads of dimension 128; the cache per token per layer, d_c + d_h^R, is about that of GQA with 2.25 groups, with capability the paper reports as stronger than MHA."
+  note: "236B total and 21B active parameters, 128K context, 8.1T pretraining tokens. Multi-head Latent Attention (MLA) compresses keys and values into one latent vector per token, cutting the KV cache by 93.3% against DeepSeek 67B, with 42.5% lower training cost and up to 5.76 times the maximum generation throughput. Section 3.2.3 - the deployed 93.3% and 5.76 times also rely on FP8 weights and KV-cache quantization to about 6 bits per element; DeepSeek 67B is a 95-layer model with grouped-query attention. Section 2.1 - the latent has dimension d_c and up-projections recover keys and values; only the latent is cached, and the key and value up-projections can be absorbed into the query and output projections. RoPE does not commute with the key up-projection, so a decoupled RoPE adds per-head query parts and one shared key part of dimension d_h^R. DeepSeek-V2 uses d_c = 512, d_h^R = 64, 128 heads of dimension 128; the cache per token per layer, d_c + d_h^R, is about that of GQA with 2.25 groups, with capability the paper reports as stronger than MHA."
 - id: hsieh-2024-ruler
   title: "RULER: What's the Real Context Size of Your Long-Context Language Models?"
   authors: Cheng-Ping Hsieh, Simeng Sun, Samuel Kriman, Shantanu Acharya, Dima Rekesh, Fei Jia, Yang Zhang, Boris Ginsburg

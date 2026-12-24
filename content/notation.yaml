@@ -1092,3 +1092,58 @@
   meaning: on the QK-norm page, the learned gain that sets the attention logits' scale after queries and keys are normalized
   shape: scalar (or one per head)
   introduced_in: qk-norm
+- symbol: b_e, η_b
+  latex: b_e, \eta_b
+  meaning: in auxiliary-loss-free balancing, expert e's routing bias, added to its score only to choose experts, and the fixed step by which it is moved after each training step
+  shape: scalar per expert; scalar
+  introduced_in: aux-loss-free-balancing
+- symbol: n_sh, m_fg
+  latex: n_{\text{sh}}, m_{\text{fg}}
+  meaning: the number of shared experts that every token uses, and the factor by which fine-grained segmentation splits each expert into smaller ones
+  shape: integers
+  introduced_in: fine-grained-shared-experts
+- symbol: ℳ
+  latex: \mathcal{M}
+  meaning: the set of positions chosen for prediction in masked language modeling; x without ℳ is the corrupted input the model sees
+  shape: set of positions
+  introduced_in: masked-language-modeling
+- symbol: h_cls, W_cls
+  latex: h_{\text{cls}}, W_{\text{cls}}
+  meaning: the final hidden vector at the [CLS] position of an encoder, used as a summary of the whole input, and the classification head applied to it
+  shape: vector, [d]; matrix, [d, K]
+  introduced_in: encoder-only-models
+- symbol: enc(·)
+  latex: \operatorname{enc}(\cdot)
+  meaning: the encoder of an encoder-decoder model, mapping the whole input to one vector per input position, which the decoder reads through cross-attention
+  shape: [T_in, d]
+  introduced_in: encoder-decoder-models
+- symbol: n_fut, λ_mtp
+  latex: n_{\text{fut}}, \lambda_{\text{mtp}}
+  meaning: in multi-token prediction, how many future tokens each position is trained to predict, and the weight of the extra predictions' loss
+  shape: integer; scalar
+  introduced_in: multi-token-prediction
+- symbol: H_img, W_img, P_patch, n_patch
+  latex: H_{\text{img}}, W_{\text{img}}, P_{\text{patch}}, n_{\text{patch}}
+  meaning: an image's height and width in pixels, the side of a square patch, and the number of patches, H_img · W_img / P_patch²
+  shape: integers
+  introduced_in: vision-transformer
+- symbol: f_img(·), f_txt(·)
+  latex: f_{\text{img}}(\cdot), f_{\text{txt}}(\cdot)
+  meaning: CLIP's image and text encoders, each mapping its input to a unit-length vector in the shared embedding space
+  shape: vector, [d]
+  introduced_in: clip
+- symbol: g_vis(·), Z_v, H_v
+  latex: g_{\text{vis}}(\cdot), Z_v, H_v
+  meaning: a multimodal model's vision encoder, the visual features it produces for an image, and those features projected into the language model's embedding space as tokens
+  shape: function; [n_patch, d_vis]; [n_patch, d]
+  introduced_in: multimodal-models
+- symbol: W_pos
+  latex: W_{\text{pos}}
+  meaning: a learned position table, one trained row per position, added to the token embeddings at the input
+  shape: matrix, [n_ctx, d]
+  introduced_in: learned-positional-embeddings
+- symbol: n_attn, n_ssm
+  latex: n_{\text{attn}}, n_{\text{ssm}}
+  meaning: in a hybrid model, the number of attention layers and the number of state-space (or linear-attention) layers
+  shape: integers
+  introduced_in: hybrid-architectures
