@@ -1,0 +1,22 @@
+---
+// How reliable is an error estimate? For 300 small datasets (40 noisy sine
+// points each), the test error of a degree-3 polynomial fit is estimated
+// three ways and compared with its true value (measured on 4,000 fresh
+// points). Bars: the typical size of the estimate's error (standard
+// deviation of estimate minus truth). src/lib/classic.ts cvStudy.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { cvStudy } from '../../lib/classic';
+
+const s = cvStudy();
+const rows = [
+  { name: 'one 80/20 hold-out split', v: s.gap.holdout.sd },
+  { name: '5-fold cross-validation', v: s.gap.fold5.sd },
+  { name: '10-fold cross-validation', v: s.gap.fold10.sd },
+].map((r, i) => ({ name: r.name, bars: [{ v: r.v, color: RUN_COLORS[i === 0 ? 2 : 0], text: r.v.toFixed(3) }] }));
+---
+
+<div>
+  <HBars rows={rows} max={0.07} left={190} ticks={[0, 0.02, 0.04, 0.06]} tickText={(v) => v.toFixed(2)} label="typical error of the estimate (standard deviation, in squared-error units)" ariaLabel="Spread of error estimates: hold-out split, 5-fold and 10-fold cross-validation" />
+  <p class="fig-note">The true test error averages {s.truth.mean.toFixed(3)}. A single hold-out split misses it by {s.gap.holdout.sd.toFixed(3)} typically; 5-fold cross-validation by {s.gap.fold5.sd.toFixed(3)}, 10-fold by {s.gap.fold10.sd.toFixed(3)}. Average estimates: {s.holdout.mean.toFixed(3)}, {s.fold5.mean.toFixed(3)} and {s.fold10.mean.toFixed(3)}.</p>
+</div>
