@@ -24,7 +24,7 @@ import EarlyStoppingCurves from '@/components/figures/EarlyStoppingCurves.astro'
 
 ## Why it exists
 
-Training loss only goes down: the optimizer's whole job is to lower it. Loss on held-out data usually goes down too, for a while, and then, in a model with enough capacity to memorize its training set, turns back up as the model starts fitting the noise in that particular sample (<C id="overfitting-underfitting" />). Early stopping simply watches the validation loss during training and keeps the weights from the point where it was lowest. It costs nothing but some evaluations, needs no change to the model or the loss, and Goodfellow et al. (2016) call it probably the most commonly used form of regularization in deep learning.
+Training loss keeps going down, on average: the optimizer's job is to lower it. Loss on held-out data usually goes down too, for a while, and then, in a model with enough capacity to memorize its training set, turns back up as the model starts fitting the noise in that particular sample (<C id="overfitting-underfitting" />). Early stopping simply watches the validation loss during training and keeps the weights from the point where it was lowest. It costs nothing but some evaluations, needs no change to the model or the loss, and Goodfellow et al. (2016) call it probably the most commonly used form of regularization in deep learning.
 
 ## Plain-words intuition
 
@@ -32,18 +32,18 @@ Studying for an exam by redoing the same practice paper: the first passes teach 
 
 ## Picture
 
-<Figure kind="computed" caption="A 32-unit network trained by gradient descent on 40 noisy points (a fifth of the labels flipped), with validation loss measured on 500 fresh points. Training loss keeps falling; validation loss bottoms out early (marked) and then climbs as the network fits the flipped labels. Early stopping returns the marked weights.">
+<Figure kind="computed" caption="A 32-unit network trained by gradient descent on 40 noisy points (each label flipped with probability 0.2; 7 of the 40 here), with validation loss measured on 500 fresh points carrying the same label noise. Training loss keeps falling; validation loss bottoms out early (marked) and then climbs as the network fits the flipped labels. Early stopping returns the marked weights.">
   <EarlyStoppingCurves />
 </Figure>
 
 ## The equation, decoded
 
 <Eq
-  tex="t^{*} = \arg\min_{t \,\le\, t_{\text{stop}}}\ \ta{L_{\text{val}}}(\tb{\theta_t}), \qquad t_{\text{stop}} = \text{the first } t \text{ with no new minimum in the last } \tc{n_{\text{pat}}} \text{ evaluations}"
+  tex="t^{*} = \arg\min_{t \,\le\, t_{\text{stop}}}\ \ta{L_{\text{val}}}(\tb{\theta_t}), \qquad t_{\text{stop}} = \text{the first evaluation with no new minimum in the last } \tc{n_{\text{pat}}}"
   read="train while evaluating on held-out data; stop once the validation loss has gone patience-many evaluations without improving, and return the weights from its best evaluation."
   terms={[
     { tex: 'L_{\\text{val}}', symbol: 'L', meaning: 'the loss on the validation set, data the optimizer never trains on' },
-    { tex: '\\theta_t', symbol: 'θ', meaning: 'the weights after t steps (or epochs); a copy of the best ones so far is kept' },
+    { tex: '\\theta_t', symbol: 'θ', meaning: 'the weights at evaluation t (evaluations happen every so many steps or epochs); a copy of the best ones so far is kept' },
     { tex: 'n_{\\text{pat}}', symbol: 'n_pat', meaning: 'the patience: how long to wait for a new best before giving up' },
   ]}
 />
@@ -52,14 +52,14 @@ The patience is there because validation loss is noisy: a single bad evaluation 
 
 **Worked example.** The Minimal code fits a linear regression with 50 weights to 60 noisy examples by gradient descent. Validation loss is lowest at epoch 116 (0.561); with a patience of 50 epochs training would stop at epoch 166 and restore epoch 116's weights. Left to run 5,000 epochs, the training loss falls to 0.036 while validation loss climbs to 1.303, more than twice the best.
 
-**Why it works like a penalty.** Gradient descent from small starting weights moves the weights out gradually, the directions the data supports strongly first. Stopping after a limited number of steps keeps the weights in a region near the start, much as an explicit penalty on their size would: for a quadratic loss, stopping after $t$ steps with learning rate $\eta$ behaves approximately like L2 regularization with strength $1/(t\eta)$ (Goodfellow et al., 2016; <C id="l2-regularization" />). Fewer steps, stronger regularization.
+**Why it works like a penalty.** Gradient descent from small starting weights moves the weights out gradually, the high-curvature directions first. Stopping after a limited number of steps keeps the weights in a region near the start, much as an explicit penalty on their size would: for a quadratic loss, starting from zero and with small steps, stopping after $t$ steps with learning rate $\eta$ behaves approximately like an L2 penalty $(\lambda/2)\lVert \theta \rVert^2$ with $\lambda \approx 1/(t\eta)$ (Goodfellow et al., 2016; <C id="l2-regularization" />). Fewer steps, stronger regularization.
 
 ## What it does in training
 
 - **Needs a validation set the model never trains on,** separate from the final test set: choosing the stopping point is itself a form of fitting to the validation data (<C id="train-validation-test-split" />).
 - **Saves compute** in runs that would overfit, and tells you roughly how long training is useful for.
-- **Can stop too soon.** Validation error is not always U-shaped; in epoch-wise double descent it rises and then falls again with more training (Nakkiran et al., 2019; <C id="double-descent" />), and noisy curves can trip a short patience.
-- **Rarely the deciding rule in large language model pretraining.** A single pass over a huge corpus leaves held-out loss falling to the end, so the run length is set by the compute budget instead (<C id="compute-optimal-training" />). Choosing the best checkpoint on held-out data is still routine in fine-tuning, where datasets are small and epochs repeat (<C id="supervised-fine-tuning" />).
+- **Can stop too soon.** Validation error is not always U-shaped; in epoch-wise double descent, seen in large models and most strongly with noisy labels, it rises and then falls again with more training (Nakkiran et al., 2019; <C id="double-descent" />), and noisy curves can trip a short patience.
+- **Rarely the deciding rule in large language model pretraining.** With roughly one pass over a huge corpus there is little repeated data to overfit, so the run length is set by the compute budget instead (<C id="compute-optimal-training" />). Choosing the best checkpoint on held-out data is still routine in fine-tuning, where datasets are small and epochs repeat (<C id="supervised-fine-tuning" />).
 
 ## Check yourself
 

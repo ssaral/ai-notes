@@ -28,7 +28,7 @@ Neural networks are written as operations on arrays: a vector of features, a mat
 
 ## Plain-words intuition
 
-A layer is a machine that turns one row of numbers into another. Batching is feeding it a whole sheet of rows at once: every row goes through the same machine with the same settings, independently of the others, and comes out as one row of the output sheet. Shapes are the sheet's dimensions, and an operation only works if the sheets line up.
+A layer is a machine that turns one row of numbers into another. Batching is feeding it a whole sheet of rows at once: every row goes through the same machine with the same settings, independently of the others (for most layers; batch normalization in training is the exception, <C id="batch-normalization" />), and comes out as one row of the output sheet. Shapes are the sheet's dimensions, and an operation only works if the sheets line up.
 
 ## Picture
 
@@ -39,7 +39,7 @@ A layer is a machine that turns one row of numbers into another. Batching is fee
 ## The equation, decoded
 
 <Eq
-  tex="\underbrace{Z}_{[B,\ d_{\text{out}}]} = \underbrace{\ta{X}}_{[B,\ d_{\text{in}}]}\ \underbrace{\tb{W}^{\top}}_{[d_{\text{in}},\ d_{\text{out}}]} + \underbrace{\tc{b}}_{[d_{\text{out}}]}"
+  tex="\underbrace{Z_{\text{batch}}}_{[B,\ d_{\text{out}}]} = \underbrace{\ta{X}}_{[B,\ d_{\text{in}}]}\ \underbrace{\tb{W}^{\top}}_{[d_{\text{in}},\ d_{\text{out}}]} + \underbrace{\tc{b}}_{[d_{\text{out}}]}"
   read="stack the examples as rows, multiply by the transposed weights, and add the bias to every row."
   terms={[
     { tex: 'X', symbol: 'X_batch', meaning: 'the batch: B examples, one per row, each with d_in features' },
@@ -48,15 +48,15 @@ A layer is a machine that turns one row of numbers into another. Batching is fee
   ]}
 />
 
-Row $i$ of $Z$ is $W x_i + b$, the same layer applied to example $i$; the Minimal code checks that the batched product equals the loop over examples. Matrix shapes must match on the inside, $[B, d_{\text{in}}] \times [d_{\text{in}}, d_{\text{out}}]$, and the outside sizes give the result (<C id="matrix-multiplication" />).
+Row $i$ of $Z_{\text{batch}}$ is $W x_i + b$, the same layer applied to example $i$; the Minimal code checks that the batched product equals the loop over examples. Matrix shapes must match on the inside, $[B, d_{\text{in}}] \times [d_{\text{in}}, d_{\text{out}}]$, and the outside sizes give the result (<C id="matrix-multiplication" />).
 
 **Common shapes.**
 
 - **Tabular data or features:** $[B, d]$.
-- **Text:** $[B, T, d]$, batch by sequence length by width. A linear layer acts on the last axis and treats every position of every sequence the same way, so $[B, T, d_{\text{in}}]$ becomes $[B, T, d_{\text{out}}]$; attention is the one operation that mixes positions (<C id="self-attention" />).
-- **Images:** $[B, C, H, W]$ in PyTorch's convention, batch by channels by height by width (<C id="convolutional-networks" />).
+- **Text:** $[B, T, d]$, batch by sequence length by width. A linear layer acts on the last axis and treats every position of every sequence the same way, so $[B, T, d_{\text{in}}]$ becomes $[B, T, d_{\text{out}}]$; in a transformer, attention is the one operation that mixes positions (<C id="self-attention" />).
+- **Images:** [batch, channels, height, width] is a common layout (<C id="convolutional-networks" />).
 
-**Broadcasting.** When shapes differ, libraries line them up from the right and repeat any axis of length 1 (or a missing one) to match (Goodfellow et al., 2016). That is how a bias of shape $[d_{\text{out}}]$ is added to $[B, d_{\text{out}}]$. It is also a common source of silent bugs: an array of shape $[B]$ added to $[B, d_{\text{out}}]$ fails loudly in the Minimal code, but one of shape $[B, 1]$ would broadcast without complaint, to a different result than intended.
+**Broadcasting.** Adding a vector to every row of a matrix is broadcasting (Goodfellow et al., 2016); that is how a bias of shape $[d_{\text{out}}]$ is added to $[B, d_{\text{out}}]$. Array libraries generalize it: shapes are lined up from the right, and an axis of length 1 (or a missing one) is repeated to match. That makes it a common source of silent bugs. In the Minimal code, an array of shape $[B]$ added to $[B, d_{\text{out}}]$ fails loudly, but only because $B \ne d_{\text{out}}$ there; when the two are equal it runs and adds the wrong thing. The classic case is subtracting a prediction of shape $[B, 1]$ from targets of shape $[B]$: the result is a $[B, B]$ table of every target minus every prediction, and a loss averaged over it still looks like a number.
 
 **Why batching is faster.** A matrix-vector product reads every weight from memory to do 2 floating-point operations with it (a multiply and an add). A batch of $B$ examples reuses each weight $B$ times: $2B$ operations per weight read. On accelerators, where reading memory is the bottleneck, that reuse is most of the speed (<C id="gpu-memory-and-bandwidth" />). For a 4,096-by-4,096 layer: 2 operations per weight at $B = 1$, 64 at $B = 32$, 1,024 at $B = 512$.
 
@@ -70,15 +70,15 @@ Row $i$ of $Z$ is $W x_i + b$, the same layer applied to example $i$; the Minima
 ## Check yourself
 
 <details>
-<summary>X has shape [32, 128, 512] and a linear layer maps 512 features to 2,048. What is the output's shape, and how many weights does the layer have?</summary>
+<summary>X has shape [32, 128, 512] and a linear layer maps 512 features to 2,048. What is the output's shape, and how many parameters does the layer have?</summary>
 
-[32, 128, 2,048]. The layer has a 2,048 × 512 weight matrix plus 2,048 biases: 1,050,624 parameters, the same for every position and every example.
+[32, 128, 2,048]. The layer has a 2,048 × 512 weight matrix, 1,048,576 weights, plus 2,048 biases: 1,050,624 parameters, the same for every position and every example.
 </details>
 
 <details>
-<summary>Why does a mean loss make the learning rate easier to keep when the batch size changes than a summed loss would?</summary>
+<summary>With plain SGD, why does a mean loss make the learning rate easier to keep when the batch size changes than a summed loss would?</summary>
 
-With a mean, the gradient's size does not grow with $B$; only its noise shrinks. With a sum, doubling the batch would double the gradient, and so the effective step, at the same learning rate.
+With a mean, the gradient's size does not grow with $B$; only its noise shrinks. With a sum, doubling the batch would double the gradient, and so the effective step, at the same learning rate. (Adam is different: its update divides by a running size of the gradient, so scaling every gradient by a constant barely changes the step.)
 </details>
 
 ## Minimal code
@@ -110,6 +110,7 @@ try:
     np.ones((B, d_out)) + np.ones(B)
 except ValueError as e:
     print("error:", str(e)[:40])
+print((np.ones(B) - np.ones((B, 1))).shape)       # silent: [B] - [B, 1] -> [B, B]
 
 # The loss is averaged over the batch, so the gradient is an average too.
 per_example = (Z ** 2).sum(axis=1)                # some per-example loss
@@ -124,6 +125,7 @@ for B_ in [1, 32, 512]:
 # (4, 5, 2)
 # (4, 2)
 # error: operands could not be broadcast together
+# (4, 4)
 # (4,) 5.842
 # 1 2
 # 32 64

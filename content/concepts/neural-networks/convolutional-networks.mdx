@@ -24,7 +24,7 @@ import ConvShift from '@/components/figures/ConvShift.astro';
 
 ## Why it exists
 
-A 224 × 224 colour image is 150,528 numbers. A fully connected layer that maps it to even a modest number of features needs tens of millions of weights, ignores the fact that nearby pixels belong together, and must learn to detect an edge separately at every position. Convolutional networks build the structure of images into the layer instead. LeCun et al. (1998) name the three ideas: **local receptive fields** (each unit looks at a small patch), **shared weights** (the same small filter is applied at every position), and **subsampling** (pooling, which coarsens the map as the network goes deeper). Their LeNet-5 read handwritten digits with 0.95% error with about 60,000 free parameters. Scaled up and trained on GPUs, AlexNet won ImageNet 2012 with 15.3% top-5 error against 26.2% for the runner-up (Krizhevsky et al., 2012).
+A 224 × 224 colour image is 150,528 numbers. A fully connected layer that maps it to just 256 features needs 38,535,168 weights, ignores the fact that nearby pixels belong together, and must learn to detect an edge separately at every position. Convolutional networks build the structure of images into the layer instead. LeCun et al. (1998) name the three ideas: **local receptive fields** (each unit looks at a small patch), **shared weights** (the same small filter is applied at every position), and **subsampling** (pooling, which coarsens the map as the network goes deeper). Their LeNet-5 read handwritten digits with 0.95% error with about 60,000 free parameters. Scaled up and trained on GPUs, AlexNet won ImageNet 2012 with 15.3% top-5 error against 26.2% for the runner-up (Krizhevsky et al., 2012).
 
 ## Plain-words intuition
 
@@ -50,9 +50,9 @@ Because the same stencil is used everywhere, a pattern learned in one corner of 
   ]}
 />
 
-(Strictly, this is cross-correlation; mathematics' convolution flips the kernel. Deep-learning libraries use this form and call it convolution, and since the kernel is learned the difference does not matter.) An image layer is the same in two dimensions, a $k \times k$ patch summed over all input channels, and it has one kernel per output channel.
+(Strictly, this is cross-correlation; mathematics' convolution flips the kernel. Deep-learning libraries use this form and call it convolution, and since the kernel is learned the difference does not matter.) An image layer is the same in two dimensions, a $k_w \times k_w$ patch summed over all input channels, and it has one kernel per output channel.
 
-**Shared weights, as a matrix.** The Minimal code writes the figure's layer as an ordinary matrix: 38 rows of 40 entries, 1,520 in all, of which only 76 are not zero and those 76 are copies of the same 3 numbers. A convolution is a fully connected layer forced to be local and to repeat itself; Goodfellow et al. (2016) call this an infinitely strong prior.
+**Shared weights, as a matrix.** The Minimal code writes the figure's layer as an ordinary matrix: 38 rows of 40 entries, 1,520 in all. Only the 114 entries on its diagonal band are ever non-zero, and they are copies of the same 3 kernel weights (here only 76 are actually non-zero, because the kernel's middle weight is 0). A convolution is a fully connected layer forced to be local and to repeat itself; Goodfellow et al. (2016) call this an infinitely strong prior.
 
 **Worked example.** Mapping a 28 × 28 grey image to 32 feature maps of the same size: a fully connected layer needs 19,694,080 parameters; a 3 × 3 convolution needs $3 \times 3 \times 32 + 32 = 320$, about 61,500 times fewer. The input is the same and so is the output's size; what changes is that each output looks only at its neighbourhood, with weights shared across positions.
 
@@ -61,9 +61,9 @@ Because the same stencil is used everywhere, a pattern learned in one corner of 
 ## What it does in training
 
 - **Far fewer parameters, far more reuse.** Each weight is used at every position, so it gets gradient from every position, and the network needs far less data to learn position-independent patterns.
-- **Receptive fields grow with depth.** Two stacked 3 × 3 layers see a 5 × 5 patch, three see 7 × 7; pooling and strides grow it faster, so deep layers see whole objects.
+- **Receptive fields grow with depth.** Two stacked 3 × 3 layers (stride 1) see a 5 × 5 patch, 3 + (3 − 1) = 5, and three see 5 + 2 = 7; pooling and strides grow it faster, so deep layers see whole objects.
 - **Deep ones need the rest of this section.** ResNets combine convolutions with batch norm and residual connections to train at 152 layers (He et al., 2016; <C id="batch-normalization" />, <C id="residual-connections" />).
-- **The prior can be wrong.** Locality and weight sharing are assumptions; where a task needs precise positions or long-range relations they can cause underfitting (Goodfellow et al., 2016). Vision transformers drop most of the prior, cut the image into patches and let attention learn the relations, which pays off with enough data (<C id="vision-transformer" />). In language models, convolutions survive mainly inside some state-space and hybrid architectures (<C id="state-space-models" />).
+- **The prior can be wrong.** Pooling can underfit where precise positions matter, and the convolution prior where distant parts of the input must interact (Goodfellow et al., 2016). Vision transformers take a different route, cutting the image into patches and letting attention learn the relations (<C id="vision-transformer" />).
 
 ## Check yourself
 
@@ -103,18 +103,16 @@ n_out = len(x) - len(w) + 1
 M = np.zeros((n_out, len(x)))
 for i in range(n_out):
     M[i, i:i + 3] = w
-print(np.allclose(M @ x, y), M.size, np.count_nonzero(M), len(w))
+print(np.allclose(M @ x, y), M.size, n_out * len(w), np.count_nonzero(M), len(w))
 
 # Parameters: a 28 x 28 grey image to 32 feature maps of the same size.
 dense = (28 * 28) * (28 * 28 * 32) + 28 * 28 * 32
 conv = 3 * 3 * 1 * 32 + 32                       # 32 kernels of 3 x 3, plus biases
 print(f"{dense:,}", conv, dense // conv)
-print(f"{224 * 224 * 3:,}")                     # numbers in a 224 x 224 colour image
+print(f"{224 * 224 * 3:,}", f"{224 * 224 * 3 * 256:,}")   # a 224 x 224 colour image; weights to map it to 256 features
 # [ 8  9 16 17 20 21 23 24]
 # True
-# True 1520 76 3
+# True 1520 114 76 3
 # 19,694,080 320 61544
-# 150,528
+# 150,528 38,535,168
 ```
-
-In PyTorch: `nn.Conv2d(in_channels=1, out_channels=32, kernel_size=3, padding=1)` keeps a 28 × 28 map at 28 × 28; `nn.MaxPool2d(2)` halves it.

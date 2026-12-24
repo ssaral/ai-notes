@@ -12,7 +12,7 @@ alternative_to: []
 tension: [dropout-in-pretraining]
 threads: [noise-as-regularizer]
 aliases: []
-sources: [srivastava-2014-dropout, krizhevsky-2012, goodfellow-2016, vaswani-2017, chowdhery-2022, liu-2025-drop-dropout, pytorch-module-docs]
+sources: [srivastava-2014-dropout, krizhevsky-2012, goodfellow-2016, vaswani-2017, chowdhery-2022, liu-2025-drop-dropout, pytorch-module-docs, pytorch-dropout-docs]
 last_reviewed: 2026-12-24
 ---
 
@@ -35,7 +35,7 @@ A second reading: each random mask picks out a different thinned network, all sh
 
 ## Picture
 
-<Figure kind="sketch" caption="Three training steps with dropout at rate 0.5 on both hidden layers. Each step samples a new mask, so each trains a different thinned network (hollow units are switched off, with their connections); all of them share the same weights. At test time every unit is used.">
+<Figure kind="sketch" caption="Three training steps with dropout at rate 0.5 on both hidden layers (each unit kept or dropped independently, so the number kept varies). Each step samples a new mask, so each trains a different thinned network (hollow units are switched off, with their connections); all of them share the same weights. At test time every unit is used.">
   <DropoutMasks />
 </Figure>
 
@@ -51,11 +51,11 @@ A second reading: each random mask picks out a different thinned network, all sh
   ]}
 />
 
-The scaling keeps each unit's average output the same with and without dropout: $\mathbb{E}[\mathrm{mask}_i] = 1 - p_{\text{drop}}$, so dividing by it restores the mean, and the layers above see inputs of the same size in training and at test time. This is *inverted* dropout, the usual implementation. The original paper scaled the other way, multiplying the weights by the keep probability at test time; the two are equivalent (Goodfellow et al., 2016).
+The scaling keeps each unit's average output the same with and without dropout: $\mathbb{E}[\mathrm{mask}_i] = 1 - p_{\text{drop}}$, so dividing by it restores the mean, and the layers above see inputs with the same average in training and at test time (though with a larger spread in training). This is *inverted* dropout, the usual implementation. The original paper scaled the other way, multiplying the weights by the keep probability at test time; the two give the same expected inputs (Goodfellow et al., 2016).
 
 **Worked example.** The Minimal code applies dropout with $p_{\text{drop}} = 0.5$ to a million activations: half are zeroed (0.5), and the mean is unchanged (1.001 before and after). With 100 hidden units there are $2^{100} \approx 1.27 \times 10^{30}$ possible masks, so in practice no thinned network is ever trained twice.
 
-**What it does to a linear model.** For linear regression with dropout on its inputs, averaging the loss over all masks gives exactly the ordinary loss plus a penalty, $\frac{p_{\text{drop}}}{1 - p_{\text{drop}}} \sum_j w_j^2 \cdot \overline{x_j^2}$, each weight's square times its input's mean square: a weight-decay-like penalty that hits weights on large inputs hardest. The Minimal code checks the formula (5.623) against 20,000 random masks (5.621). In deep networks the effect is not exactly a penalty, but the intuition carries over: dropout pulls towards weights spread over many inputs.
+**What it does to a linear model.** For linear regression with dropout on its inputs, averaging the loss over all masks gives exactly the ordinary loss plus a penalty, $\frac{p_{\text{drop}}}{1 - p_{\text{drop}}}$ times the sum, over the weights, of each weight's square times its input's mean square: a weight-decay-like penalty that hits weights on large inputs hardest. The Minimal code checks the formula (5.623) against 20,000 random masks (5.621). In deep networks the effect is not exactly a penalty; the intuition, not a result shown here, is that dropout pulls towards weights spread over many inputs.
 
 ## What it does in training
 
@@ -68,7 +68,7 @@ The scaling keeps each unit's average output the same with and without dropout: 
 ## Reality check
 
 <RealityCheckNote id="dropout-in-pretraining">
-Large language models are usually pretrained without dropout. PaLM's report says the model was trained without it and used 0.1 only for most fine-tuning (Chowdhery et al., 2022), and when Liu, Bauer and Manning (2025) tested it directly in single-epoch pretraining, models trained without dropout did better on language modeling and downstream tasks. A regularizer earns its cost only while the model would otherwise overfit, and a model that sees each example once has little to overfit.
+Large language models are usually pretrained without dropout. PaLM's report says the model was trained without it and used 0.1 only for most fine-tuning (Chowdhery et al., 2022), and when Liu, Bauer and Manning (2025) tested it directly in single-epoch pretraining (models up to 1.4B parameters), models trained without dropout did better on language modeling and downstream tasks. A regularizer earns its cost only while the model would otherwise overfit, and a model that sees each example once has little to overfit.
 </RealityCheckNote>
 
 ## Check yourself
