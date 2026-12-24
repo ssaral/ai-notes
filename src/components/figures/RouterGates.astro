@@ -1,0 +1,53 @@
+---
+// Top-k routing. Left: a token moving along a line past four experts whose
+// router logits change linearly with its position and whose outputs are
+// constants; the layer's output with one expert, two experts and all four
+// (a dense softmax mixture). Right: one token's gate weights under the two
+// usual conventions, softmax over all experts then keep the top 2, or keep
+// the top 2 logits then softmax over them. src/lib/experts.ts; computed at
+// build time.
+import LineChart from './LineChart.astro';
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { gates, routedOutput } from '../../lib/experts';
+import { routingToy } from '../../lib/transformer';
+
+const slope = [-6, -2, 2, 6];
+const offset = [3, 1.2, -0.6, -3];
+const value = [0.2, 1.0, 0.4, 1.4];
+const ts = Array.from({ length: 401 }, (_, i) => i / 400);
+const left = [1, 2, 4].map((k, i) => ({
+  label: k === 4 ? 'all 4 (dense softmax)' : `top ${k}`,
+  color: RUN_COLORS[i],
+  dashed: k === 4,
+  points: ts.map((t) => [t, routedOutput(t, k, slope, offset, value)] as [number, number]),
+}));
+
+const { tokens, Wr } = routingToy(64, 16, 8, 3);
+const z = Array.from({ length: 8 }, (_, e) => tokens[0].reduce((s, xi, i) => s + xi * Wr[i][e], 0));
+const gAll = gates(z, 2, 'all');
+const gTop = gates(z, 2, 'topk');
+const rows = z.map((_, e) => ({
+  name: `expert ${e}`,
+  muted: gTop[e] === 0,
+  bars: [
+    { v: gAll[e], color: RUN_COLORS[0], text: gAll[e] > 0 ? gAll[e].toFixed(2) : '' },
+    { v: gTop[e], color: RUN_COLORS[1], text: gTop[e] > 0 ? gTop[e].toFixed(2) : '' },
+  ],
+}));
+const sumAll = gAll.reduce((a, v) => a + v, 0);
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">Layer output as a token moves past 4 experts</p>
+      <LineChart series={left} xLabel="token position along a line" yLabel="layer output" xDomain={[0, 1]} yDomain={[0, 1.5]} xTicks={[0, 0.25, 0.5, 0.75, 1]} yTicks={[0, 0.5, 1, 1.5]} width={300} height={230} />
+    </div>
+    <div>
+      <p class="fig-panel-title">One token, 8 experts, top 2: <span style={`color:${RUN_COLORS[0]}`}>softmax then keep</span>, <span style={`color:${RUN_COLORS[1]}`}>keep then softmax</span></p>
+      <HBars rows={rows} max={1} left={70} width={300} rowH={22} label="gate weight" ticks={[0, 0.5, 1]} ariaLabel="Gate weights of one token's two chosen experts under two conventions" />
+    </div>
+  </div>
+  <p class="fig-note">Left: experts' outputs are the constants {value.join(', ')}. With one expert, the output jumps whenever the top choice changes; with two, the jumps are smaller; the dense mixture is smooth but runs every expert. Right: softmax over all 8 experts then keeping the top 2 gives weights summing to {sumAll.toFixed(2)}; taking the softmax over the two chosen logits alone gives weights summing to 1.</p>
+</div>

@@ -3,7 +3,7 @@ id: moe-routing
 title: Top-k routing
 summary: A small router scores every expert for each token and keeps the top k.
 region: architectures
-status: stub
+status: draft
 requires: [mixture-of-experts]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,103 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [shazeer-2017-moe, fedus-2021-switch, lepikhin-2020-gshard, jiang-2024-mixtral, deepseek-2024-v3]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import RouterGates from '@/components/figures/RouterGates.astro';
+
+## Why it exists
+
+A mixture-of-experts layer holds many feed-forward experts but runs only a few per token (<C id="mixture-of-experts" />). Something has to pick them. The router is a single matrix that gives every expert a score for the current token; the layer keeps the $k_{\text{act}}$ highest-scoring experts, runs only those, and mixes their outputs with weights taken from the scores. Shazeer et al. (2017) kept the top $k$ after adding tunable noise to the scores. GShard (Lepikhin et al., 2020) and Mixtral (Jiang et al., 2024) use 2 experts per token, and Switch (Fedus et al., 2021) showed that 1 is enough, although Shazeer et al. had conjectured that a router needs at least 2 choices to receive useful gradients.
+
+## Plain-words intuition
+
+A panel of judges for each contestant, chosen by a scout who rates every judge for this contestant and invites the top two. The contestant's final score blends the two judges' verdicts, each weighted by how strongly the scout rated them. The other judges never see this contestant.
+
+Where the analogy breaks: the scout is graded only through the verdicts it blends. A judge who was not invited never produces a verdict, so the scout gets no signal about whether inviting them would have been better.
+
+## Picture
+
+<Figure kind="computed" caption="Left: four experts with constant outputs and router logits that change linearly as a token moves along a line. With one expert per token the layer's output jumps wherever the top choice changes; with two the jumps are smaller; the dense softmax over all four is smooth. Right: one token's two chosen experts out of 8, weighted by two conventions.">
+  <RouterGates />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="z = x\,\ta{W_r}, \qquad \tb{g_e(x)} = \begin{cases} \dfrac{e^{\tc{z_e}}}{\sum_{j \,\in\, \mathrm{TopK}(z,\, \td{k_{\text{act}}})} e^{\tc{z_j}}} & \text{if } e \in \mathrm{TopK}(z, k_{\text{act}}) \\[4pt] 0 & \text{otherwise} \end{cases}"
+  read="score every expert with one matrix, keep the k_act highest scores, and turn just those into weights that sum to 1; every other expert gets weight 0 and is never run."
+  terms={[
+    { tex: 'W_r', symbol: 'W', meaning: 'the router, a d × n_exp matrix: one column of scores per expert' },
+    { tex: 'g_e(x)', symbol: 'g_e(x), E_e(·)', meaning: 'the weight given to expert e\'s output for token x; the layer outputs Σ g_e(x) E_e(x)' },
+    { tex: 'z_e', symbol: 'z', meaning: 'the router logit (score) of expert e for this token' },
+    { tex: 'k_{\\text{act}}', symbol: 'n_exp, k_act', meaning: 'how many experts each token is sent to, out of n_exp' },
+  ]}
+/>
+
+This is Mixtral's form: the softmax is taken over the kept logits only, so the two weights sum to 1 (Jiang et al., 2024). Switch instead takes the softmax over all experts and keeps the chosen expert's probability, which is below 1 (Fedus et al., 2021). DeepSeek-V3 scores experts with a sigmoid and divides each chosen score by the sum of the chosen ones (DeepSeek-AI, 2024). The choice itself, which experts are in the top $k_{\text{act}}$, has no gradient: only the weights do.
+
+**Worked example.** The Minimal code routes four tokens to 2 of 8 experts. Under the softmax-over-all convention, the first token's two weights sum to 0.421; over the kept logits alone they become 0.629 and 0.371. With $k_{\text{act}} = 1$, the kept-logits softmax gives every token a weight of exactly 1.0, whatever the scores.
+
+## What it does in training
+
+- **The router learns only through the weights.** The loss sees $g_e(x)\,E_e(x)$ for the chosen experts, so it can push their scores up or down; it never sees what an unchosen expert would have produced. Switch multiplies the single chosen expert's output by its softmax probability precisely so that the router stays differentiable (Fedus et al., 2021).
+- **Hence the trap at one expert.** With $k_{\text{act}} = 1$ and the softmax taken over the kept logit alone, the weight is always 1, so the main loss gives the router no gradient at all; that is why one-expert routing uses the softmax over every expert.
+- **Routing is a hard, discontinuous decision.** A small change in a token can swap which experts it uses, and the output jumps (left panel). Switch computes the router in float32 while the rest of the model runs in bfloat16, for stability (Fedus et al., 2021).
+- **Left alone, routers collapse.** Experts that win early get trained more and win more often, so a few experts take most tokens (Shazeer et al., 2017). Balancing is part of every recipe: a loss (<C id="load-balancing-loss" />), a capacity limit (<C id="expert-capacity" />) or routing biases (<C id="aux-loss-free-balancing" />).
+- **Compute per token is set by k_act, not n_exp.** Two experts out of 8 cost a quarter of running all 8.
+
+## Check yourself
+
+<details>
+<summary>A layer routes each token to one expert and computes the weight as a softmax over just that expert's logit. What gradient does the router get from the main loss?</summary>
+
+None. A softmax over a single number is always 1, so the output is E_e(x) whatever the router's scores, and the loss does not depend on them except through the (non-differentiable) choice. Switch avoids this by using the softmax over all experts, so the weight is the chosen expert's probability.
+</details>
+
+<details>
+<summary>Mixtral has 8 experts per layer and sends each token to 2. How many different pairs of experts can a token use?</summary>
+
+8 × 7 / 2 = 28 pairs (the order does not matter, since the outputs are added).
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+d, n_exp, k_act = 16, 8, 2
+W_r = rng.normal(size=(d, n_exp)) / np.sqrt(d)   # the router: one column per expert
+x = rng.normal(size=(4, d))                       # four tokens
+z = x @ W_r                                       # router logits, one per expert
+
+def softmax(v):
+    e = np.exp(v - v.max(axis=-1, keepdims=True))
+    return e / e.sum(axis=-1, keepdims=True)
+
+top = np.argsort(-z, axis=1)[:, :k_act]           # chosen experts, best first
+p_all = softmax(z)                                # softmax over all experts...
+g_all = np.take_along_axis(p_all, top, axis=1)    # ...then keep the top k
+g_topk = softmax(np.take_along_axis(z, top, axis=1))  # softmax over the top k only
+
+for t in range(4):
+    print(f"token {t}: experts {top[t].tolist()}, "
+          f"softmax-then-keep {np.round(g_all[t], 3).tolist()} (sum {g_all[t].sum():.3f}), "
+          f"keep-then-softmax {np.round(g_topk[t], 3).tolist()}")
+
+# With one expert per token, keep-then-softmax always gives weight 1:
+g1 = softmax(np.take_along_axis(z, top[:, :1], axis=1))
+print("k = 1, keep-then-softmax weights:", g1.ravel().tolist())
+print(f"feed-forward compute per token: {k_act} of {n_exp} experts = {k_act / n_exp:.0%} of a dense layer that ran them all")
+# token 0: experts [1, 4], softmax-then-keep [0.265, 0.156] (sum 0.421), keep-then-softmax [0.629, 0.371]
+# token 1: experts [6, 4], softmax-then-keep [0.425, 0.139] (sum 0.565), keep-then-softmax [0.753, 0.247]
+# token 2: experts [7, 2], softmax-then-keep [0.422, 0.215] (sum 0.637), keep-then-softmax [0.663, 0.337]
+# token 3: experts [3, 0], softmax-then-keep [0.23, 0.213] (sum 0.444), keep-then-softmax [0.519, 0.481]
+# k = 1, keep-then-softmax weights: [1.0, 1.0, 1.0, 1.0]
+# feed-forward compute per token: 2 of 8 experts = 25% of a dense layer that ran them all
+```
