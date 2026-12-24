@@ -1,0 +1,32 @@
+---
+// A 1-D convolution is equivariant to shifts: slide the input right by 6
+// samples and the output slides right by 6 samples, unchanged otherwise. The
+// kernel [−1, 0, 1] responds to rising and falling edges. Computed at build
+// time (src/lib/nnet.ts conv1d).
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { conv1d } from '../../lib/nnet';
+
+const n = 40;
+const bump = (i: number) => (i >= 10 && i < 18 ? 1 : 0) + (i >= 22 && i < 25 ? 0.5 : 0);
+const x = Array.from({ length: n }, (_, i) => bump(i));
+const s = 6;
+const xs = Array.from({ length: n }, (_, i) => (i >= s ? x[i - s] : 0));
+const w = [-1, 0, 1];
+const y = conv1d(x, w);
+const ys = conv1d(xs, w);
+const pts = (a: number[]) => a.map((v, i) => [i, v] as [number, number]);
+const maxGap = Math.max(...ys.slice(s).map((v, i) => Math.abs(v - y[i])));
+---
+
+<div class="fig-grid-2">
+  <div>
+    <p class="fig-panel-title">Input, and the same input shifted by {s}</p>
+    <LineChart series={[{ label: 'input', color: RUN_COLORS[0], points: pts(x) }, { label: `shifted by ${s}`, color: RUN_COLORS[1], dashed: true, points: pts(xs) }]} xLabel="position" yLabel="value" xDomain={[0, n - 1]} yDomain={[-1.2, 1.2]} xTicks={[0, 10, 20, 30]} yTicks={[-1, 0, 1]} width={300} height={220} />
+  </div>
+  <div>
+    <p class="fig-panel-title">Output of the kernel [−1, 0, 1]</p>
+    <LineChart series={[{ label: 'output for the input', color: RUN_COLORS[0], points: pts(y) }, { label: 'output for the shifted input', color: RUN_COLORS[1], dashed: true, points: pts(ys) }]} xLabel="position" yLabel="value" xDomain={[0, n - 1]} yDomain={[-1.2, 1.2]} xTicks={[0, 10, 20, 30]} yTicks={[-1, 0, 1]} width={300} height={220} />
+  </div>
+</div>
+<p class="fig-note">The output for the shifted input equals the original output shifted by {s} positions (largest difference {maxGap}). The kernel has {w.length} weights, reused at all {y.length} output positions.</p>

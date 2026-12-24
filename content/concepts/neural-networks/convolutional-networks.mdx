@@ -3,7 +3,7 @@ id: convolutional-networks
 title: Convolutional networks
 summary: Slide small shared filters across an image, building features from edges up to objects.
 region: neural-networks
-status: stub
+status: draft
 requires: [mlp]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,109 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [lecun-1998, krizhevsky-2012, goodfellow-2016, he-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import ConvShift from '@/components/figures/ConvShift.astro';
+
+## Why it exists
+
+A 224 × 224 colour image is 150,528 numbers. A fully connected layer that maps it to even a modest number of features needs tens of millions of weights, ignores the fact that nearby pixels belong together, and must learn to detect an edge separately at every position. Convolutional networks build the structure of images into the layer instead. LeCun et al. (1998) name the three ideas: **local receptive fields** (each unit looks at a small patch), **shared weights** (the same small filter is applied at every position), and **subsampling** (pooling, which coarsens the map as the network goes deeper). Their LeNet-5 read handwritten digits with 0.95% error with about 60,000 free parameters. Scaled up and trained on GPUs, AlexNet won ImageNet 2012 with 15.3% top-5 error against 26.2% for the runner-up (Krizhevsky et al., 2012).
+
+## Plain-words intuition
+
+Slide a small stencil over a picture and at each position write down how well the patch under it matches: a high number where the patch looks like the stencil's pattern (say, a vertical edge), low elsewhere. That map of matches is one feature map. A layer has many stencils, each learned, each producing its own map. The next layer slides stencils over those maps, matching patterns of patterns: edges into corners, corners into shapes, shapes into objects.
+
+Because the same stencil is used everywhere, a pattern learned in one corner of the image is recognized in every other corner for free.
+
+## Picture
+
+<Figure kind="computed" caption="A one-dimensional convolution with the kernel [−1, 0, 1], which responds to rising and falling edges. Left: an input and the same input shifted right by 6. Right: their outputs. Shifting the input shifts the output by the same amount and changes nothing else: convolution is equivariant to translation.">
+  <ConvShift />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{z_i} = \sum_{j=0}^{\tb{k_w}-1} \tc{w_j}\, x_{i+j} + b"
+  read="output position i is the kernel's weights times the k_w inputs starting at position i, plus a bias; the same weights at every position."
+  terms={[
+    { tex: 'z_i', symbol: 'z', meaning: 'the weighted sum at output position i, before any activation' },
+    { tex: 'k_w', symbol: 'k_w', meaning: 'the kernel size, how many neighbouring inputs each output sees (3 in the figure)' },
+    { tex: 'w_j', symbol: 'w_j', meaning: 'the kernel\'s weights, shared by every output position' },
+  ]}
+/>
+
+(Strictly, this is cross-correlation; mathematics' convolution flips the kernel. Deep-learning libraries use this form and call it convolution, and since the kernel is learned the difference does not matter.) An image layer is the same in two dimensions, a $k \times k$ patch summed over all input channels, and it has one kernel per output channel.
+
+**Shared weights, as a matrix.** The Minimal code writes the figure's layer as an ordinary matrix: 38 rows of 40 entries, 1,520 in all, of which only 76 are not zero and those 76 are copies of the same 3 numbers. A convolution is a fully connected layer forced to be local and to repeat itself; Goodfellow et al. (2016) call this an infinitely strong prior.
+
+**Worked example.** Mapping a 28 × 28 grey image to 32 feature maps of the same size: a fully connected layer needs 19,694,080 parameters; a 3 × 3 convolution needs $3 \times 3 \times 32 + 32 = 320$, about 61,500 times fewer. The input is the same and so is the output's size; what changes is that each output looks only at its neighbourhood, with weights shared across positions.
+
+**Equivariance and invariance.** Shift the input and a convolution's output shifts the same way (the figure; Goodfellow et al., 2016). Pooling, which keeps for example the maximum of each small neighbourhood, makes the result approximately *invariant* to small shifts: the same features are reported whether an edge is at pixel 10 or 11.
+
+## What it does in training
+
+- **Far fewer parameters, far more reuse.** Each weight is used at every position, so it gets gradient from every position, and the network needs far less data to learn position-independent patterns.
+- **Receptive fields grow with depth.** Two stacked 3 × 3 layers see a 5 × 5 patch, three see 7 × 7; pooling and strides grow it faster, so deep layers see whole objects.
+- **Deep ones need the rest of this section.** ResNets combine convolutions with batch norm and residual connections to train at 152 layers (He et al., 2016; <C id="batch-normalization" />, <C id="residual-connections" />).
+- **The prior can be wrong.** Locality and weight sharing are assumptions; where a task needs precise positions or long-range relations they can cause underfitting (Goodfellow et al., 2016). Vision transformers drop most of the prior, cut the image into patches and let attention learn the relations, which pays off with enough data (<C id="vision-transformer" />). In language models, convolutions survive mainly inside some state-space and hybrid architectures (<C id="state-space-models" />).
+
+## Check yourself
+
+<details>
+<summary>A layer takes a 64-channel feature map and applies 128 filters of size 3 × 3. How many weights does it have, not counting biases? Does the answer depend on the image size?</summary>
+
+$3 \times 3 \times 64 \times 128 = 73{,}728$, and no: the same filters are used at every position, so the count is independent of the height and width.
+</details>
+
+<details>
+<summary>Why does a convolutional layer detect a cat's ear equally well in either corner of the image, when a fully connected layer would not?</summary>
+
+The convolution applies the same kernel at every position, so whatever pattern it learned produces the same response wherever it appears. A fully connected layer has separate weights for every position and would have to learn the ear separately in each place.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def conv1d(x, w, b=0.0):
+    """'Valid' 1-D convolution as deep-learning libraries define it (cross-correlation)."""
+    k = len(w)
+    return np.array([w @ x[i:i + k] for i in range(len(x) - k + 1)]) + b
+
+x = np.zeros(40)
+x[10:18], x[22:25] = 1.0, 0.5                   # a step up and down, and a smaller one
+w = np.array([-1.0, 0.0, 1.0])                  # responds to rising and falling edges
+y = conv1d(x, w)
+print(np.nonzero(y)[0])                         # where the output is not zero
+
+shifted = np.roll(x, 6)                         # move the input right by 6
+print(np.array_equal(conv1d(shifted, w)[6:], y[:-6]))   # the output moves by 6 too
+
+# The same layer as a matrix: each row is the kernel, slid one step along.
+n_out = len(x) - len(w) + 1
+M = np.zeros((n_out, len(x)))
+for i in range(n_out):
+    M[i, i:i + 3] = w
+print(np.allclose(M @ x, y), M.size, np.count_nonzero(M), len(w))
+
+# Parameters: a 28 x 28 grey image to 32 feature maps of the same size.
+dense = (28 * 28) * (28 * 28 * 32) + 28 * 28 * 32
+conv = 3 * 3 * 1 * 32 + 32                       # 32 kernels of 3 x 3, plus biases
+print(f"{dense:,}", conv, dense // conv)
+print(f"{224 * 224 * 3:,}")                     # numbers in a 224 x 224 colour image
+# [ 8  9 16 17 20 21 23 24]
+# True
+# True 1520 76 3
+# 19,694,080 320 61544
+# 150,528
+```
+
+In PyTorch: `nn.Conv2d(in_channels=1, out_channels=32, kernel_size=3, padding=1)` keeps a 28 × 28 map at 28 × 28; `nn.MaxPool2d(2)` halves it.
