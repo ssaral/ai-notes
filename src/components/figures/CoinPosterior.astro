@@ -1,0 +1,29 @@
+---
+// MAP estimation for a coin after 3 heads in 3 flips: the likelihood p³
+// (peak at 1, the maximum-likelihood answer), a Beta(3, 3) prior (a belief
+// that coins are roughly fair, peak 0.5), and their product, the posterior
+// Beta(6, 3), whose peak is the MAP estimate 5/7. Each curve scaled to peak
+// 1. Computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const ps = Array.from({ length: 501 }, (_, i) => i / 500);
+const scale = (f: (p: number) => number) => {
+  const m = Math.max(...ps.map(f));
+  return ps.map((p) => [p, f(p) / m] as [number, number]);
+};
+const lik = (p: number) => p ** 3;
+const prior = (p: number) => p ** 2 * (1 - p) ** 2;
+const post = (p: number) => lik(p) * prior(p);
+const series = [
+  { label: 'likelihood, 3 heads in 3 flips', color: RUN_COLORS[0], points: scale(lik) },
+  { label: 'prior, Beta(3, 3)', color: '#8a867d', dashed: true, points: scale(prior) },
+  { label: 'posterior ∝ likelihood × prior', color: RUN_COLORS[1], points: scale(post) },
+];
+const peak = scale(post).reduce((m, q) => (q[1] > m[1] ? q : m))[0];
+---
+
+<div>
+  <LineChart series={series} xLabel="heads probability p" yLabel="value ÷ its maximum" xDomain={[0, 1]} yDomain={[0, 1.05]} xTicks={[0, 0.2, 0.4, 0.6, 0.8, 1]} yTicks={[0, 0.5, 1]} width={560} height={250} />
+  <p class="fig-note">Maximum likelihood says p = 1: the coin always lands heads. The posterior peaks at p = {peak.toFixed(3)} (exactly 5/7): the MAP estimate, pulled from 1 towards the prior's 0.5.</p>
+</div>

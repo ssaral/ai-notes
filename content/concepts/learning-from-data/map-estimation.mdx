@@ -3,7 +3,7 @@ id: map-estimation
 title: MAP estimation and priors
 summary: Maximum likelihood plus a prior belief about the parameters; a Gaussian prior gives L2 regularization.
 region: learning-from-data
-status: stub
+status: draft
 requires: [maximum-likelihood, conditional-probability-bayes]
 fixes: []
 same_idea_as: [l2-regularization]
@@ -12,5 +12,99 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import CoinPosterior from '@/components/figures/CoinPosterior.astro';
+
+## Why it exists
+
+Maximum likelihood trusts the data completely (<C id="maximum-likelihood" />). After three heads in three flips it concludes the coin can never land tails. **MAP estimation** (maximum a posteriori) adds what you believed before seeing the data, a **prior** over the parameters, and picks the parameters that are most probable given both. With little data the prior keeps the estimate sensible; with lots of data the data dominates and MAP approaches maximum likelihood. Many regularizers turn out to be priors in disguise: Goodfellow et al. (2016) show that MAP with a Gaussian prior on the weights is exactly weight decay (<C id="l2-regularization" />).
+
+## Plain-words intuition
+
+A new restaurant has one review, five stars. Maximum likelihood says: a perfect restaurant. Your experience says most restaurants are decent but not perfect, so you settle on "probably good". After two hundred five-star reviews you would believe it is excellent: enough evidence overrides the prior.
+
+Where the analogy breaks: in a model the prior is a precise probability distribution that someone chose, often for convenience (a Gaussian centred on zero) rather than out of real belief. A badly chosen prior biases the answer, and with little data that bias does not wash out.
+
+## Picture
+
+<Figure kind="computed" caption="A coin after 3 heads in 3 flips. The likelihood (blue) peaks at p = 1: maximum likelihood says the coin always lands heads. A prior favouring roughly fair coins, Beta(3, 3) (grey, dashed), peaks at 0.5. Their product, the posterior (orange), peaks at 5/7: the MAP estimate, pulled from 1 towards the prior.">
+  <CoinPosterior />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\hat{\theta}_{\mathrm{MAP}}} = \arg\max_{\theta} \Bigl[\ \underbrace{\log P(\text{data} \mid \theta)}_{\text{log-likelihood}} + \underbrace{\log \tb{P(\theta)}}_{\text{log-prior}}\ \Bigr]"
+  read="choose the parameters that maximize the log-likelihood of the data plus the log-probability the prior gives the parameters."
+  terms={[
+    { tex: '\\hat{\\theta}_{\\mathrm{MAP}}', symbol: 'θ̂_ML, θ̂_MAP', meaning: 'the MAP estimate: the peak of the posterior' },
+    { tex: 'P(\\theta)', symbol: 'P(·)', meaning: 'the prior: how probable each parameter value was thought before seeing the data' },
+  ]}
+/>
+
+It comes from Bayes' rule (<C id="conditional-probability-bayes" />): the posterior $P(\theta \mid \text{data})$ is proportional to $P(\text{data} \mid \theta)\,P(\theta)$; the normalizing constant does not depend on θ, so it drops out of the maximization (Goodfellow et al., 2016). As a loss to minimize, the log-prior becomes a penalty added to the negative log-likelihood.
+
+- **Coin with a Beta(a, b) prior.** The prior acts like having already seen a − 1 heads and b − 1 tails, and the posterior peak is $(a + h - 1)/(a + b + n - 2)$. With a = b = 3 and 3 heads in 3 flips: $5/7 \approx 0.7143$; the Minimal code's grid search finds 0.714. After 300 heads in 300 flips the same prior barely matters: 0.9934.
+- **Gaussian prior on weights.** If each weight is drawn from $\mathcal{N}(0, \tau^2)$ and the regression noise has variance $\sigma^2$, the negative log-posterior is the sum of squared errors over $2\sigma^2$ plus the sum of squared weights over $2\tau^2$: ridge regression with penalty $\lambda = \sigma^2/\tau^2$. The Minimal code checks that the two solutions coincide. A Laplace prior gives the L1 penalty instead (Goodfellow et al., 2016; <C id="l1-regularization" />).
+
+## What it does in training
+
+- **Regularization, read as belief.** Weight decay says "small weights are more probable"; its strength says how strongly. This explains why the right strength depends on the amount of data: the prior's influence shrinks relative to a likelihood that grows with every example.
+- **It is still a point estimate.** MAP picks the posterior's peak and discards its spread. Full Bayesian inference keeps the whole posterior and averages predictions over it, which tracks uncertainty but is rarely affordable for large networks.
+- **Peaks depend on parameterization.** Unlike the posterior itself, its peak moves if you reparameterize θ (for example, work with the log-odds of the coin instead of p), so MAP is a convenient summary rather than a uniquely meaningful one.
+
+## Check yourself
+
+<details>
+<summary>With a Beta(3, 3) prior and 0 heads in 2 flips, what are the maximum-likelihood and MAP estimates of p?</summary>
+
+Maximum likelihood: $0/2 = 0$. MAP: $(3 + 0 - 1)/(3 + 3 + 2 - 2) = 2/6 \approx 0.33$.
+</details>
+
+<details>
+<summary>A Gaussian prior with a very large variance τ² gives what kind of regularization?</summary>
+
+Almost none: the penalty strength is $\sigma^2/\tau^2$, which goes to zero as τ² grows, so MAP approaches maximum likelihood.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+# Coin, 3 heads in 3 flips. Maximum likelihood says p = 1.
+heads, n = 3, 3
+print(heads / n)
+
+# A Beta(a, b) prior is like having seen a - 1 heads and b - 1 tails already.
+# The posterior is Beta(a + heads, b + tails), whose peak (the MAP estimate) is:
+a, b = 3, 3
+print(round((a + heads - 1) / (a + b + n - 2), 4))   # 5/7
+
+# Check by brute force: maximize log-likelihood + log-prior on a grid.
+p = np.linspace(0.0005, 0.9995, 1999)
+log_post = heads * np.log(p) + (n - heads) * np.log(1 - p) + (a - 1) * np.log(p) + (b - 1) * np.log(1 - p)
+print(round(p[np.argmax(log_post)], 3))
+
+# With much more data the prior matters less: 300 heads in 300 flips.
+print(round((a + 300 - 1) / (a + b + 300 - 2), 4))
+
+# Linear regression: a Gaussian prior on the weights gives ridge regression.
+rng = np.random.default_rng(11)
+X = rng.normal(size=(20, 5)); y = X @ np.array([1.0, -1, 0.5, 0, 2]) + 0.5 * rng.normal(size=20)
+sigma2, tau2 = 0.25, 1.0                       # noise variance, prior variance of each weight
+w_map = np.linalg.solve(X.T @ X + (sigma2 / tau2) * np.eye(5), X.T @ y)
+w_ridge = np.linalg.solve(X.T @ X + 0.25 * np.eye(5), X.T @ y)   # ridge with lambda = sigma2 / tau2
+print(np.allclose(w_map, w_ridge))
+# 1.0
+# 0.7143
+# 0.714
+# 0.9934
+# True
+```
