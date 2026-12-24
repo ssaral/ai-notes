@@ -1,0 +1,115 @@
+---
+id: life-of-a-token
+title: Life of a token
+summary: One word of a chatbot's reply, from the keys you pressed to the text on your screen, through every step of a modern language model and the concept behind each one.
+status: draft
+last_reviewed: 2026-12-24
+sources: [dubey-2024-llama3, meta-llama3-prompt-format, radford-2019, su-2021-roformer, ainslie-2023-gqa, shazeer-2020-glu, zhang-2019-rmsnorm, holtzman-2020, pope-2022, kwon-2023-vllm, yu-2022-orca, leviathan-2023, dao-2022-flashattention, olsson-2022-induction, nostalgebraist-2020]
+---
+
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import ChatRender from '@/components/figures/ChatRender.astro';
+import TemperatureBars from '@/components/figures/TemperatureBars.astro';
+import TokenCompute from '@/components/figures/TokenCompute.astro';
+
+You type a question into a chat window and, a moment later, words start to appear. This walk-through follows one of those words, a single token, through everything that happens in between. The model is Llama 3 8B, whose shape is published in full (Dubey et al., 2024, Table 3): 32 layers, a model width of 4,096, 32 attention heads sharing 8 key-value heads, feed-forward blocks 14,336 wide, and a vocabulary of 128,000 tokens. Other modern models differ in the details, and the text says where. Every concept the story uses is linked; the map beside the text lights each one up as you reach it. The numbers that are not quoted from a paper are computed in the code at the end.
+
+## Your message becomes bytes, then tokens
+
+A computer stores text as numbers. Each character you type becomes one to four bytes under UTF-8 (<C id="unicode-utf8" />): one for plain English letters, more for accented letters, other scripts and emoji. The model never sees characters, though. It sees **tokens**: chunks of text from a fixed vocabulary, found by a tokenizer (<C id="tokenization" />).
+
+Llama 3 uses byte-level BPE (<C id="byte-level-bpe" />, <C id="bpe" />). Starting from the 256 possible bytes, training merged the most frequent neighbouring pairs again and again until the vocabulary held 128,000 entries, so common words are one token and rare ones are split into pieces (<C id="subword-tokenization" />). Byte-level means nothing is ever unknown: any text, in any script, can fall back to single bytes. A larger vocabulary packs text into fewer tokens: Llama 3's averages 3.94 characters of English per token, against 3.17 for Llama 2's 32,000-token vocabulary (Dubey et al., 2024; <C id="vocabulary-size" />). Languages the tokenizer saw less of are split into more tokens per word, so the same message costs more compute and context in them (<C id="tokenizer-fertility" />).
+
+Your message is not sent alone. A chat template wraps it in special tokens that mark who is speaking and where each turn ends, and ends with the header of the assistant's turn, so the most natural continuation is the assistant's reply (<C id="special-tokens-chat-templates" />).
+
+<Figure kind="computed" caption="A short conversation in Llama 3's chat format: special tokens (marked) open the text, name each speaker and close each turn. The model's reply starts after the assistant header and stops when it produces the end-of-turn token.">
+  <ChatRender />
+</Figure>
+
+## A token becomes a vector
+
+Each token is now just an integer, its row in the vocabulary. The first layer of the model is a lookup table, the embedding matrix, with one row of 4,096 numbers per token (<C id="embedding-layer" />). Training has arranged these rows so that tokens used in similar ways sit near each other, the same idea as classic <C id="word-embeddings" />.
+
+The vector says which token this is but not where it is. Attention, the step that mixes information between tokens, treats its inputs as a set, so word order has to be added (<C id="positional-information" />). The original transformer added a position vector to each embedding. Llama 3, like most current models, uses rotary position embeddings (<C id="rope" />; Su et al., 2021): inside every attention layer, each query and key is rotated by an angle proportional to its position, so the score between two tokens depends on how far apart they are. Llama 3 sets RoPE's base frequency to 500,000, which slows the rotations so that positions stay distinguishable across long contexts (Dubey et al., 2024).
+
+## Thirty-two blocks
+
+The vector now passes through 32 identical blocks (<C id="transformer-block" />, <C id="decoder-only-transformer" />). Each block reads from a running vector, the **residual stream**, and adds its result back to it rather than replacing it (<C id="residual-stream" />), so information from early layers is still there at the end. Before each of its two sub-layers, the block rescales the vector with RMSNorm (<C id="rmsnorm" />; Zhang and Sennrich, 2019); normalizing the input of a sub-layer instead of its output keeps a deep stack trainable (<C id="pre-norm-post-norm" />).
+
+**Attention: looking back.** The first sub-layer lets the token gather information from the tokens before it (<C id="self-attention" />). Each of the 32 heads turns the token's vector into a query, and every earlier token's vector into a key and a value (<C id="query-key-value" />). The query is compared with every key by a dot product, scaled by the square root of the head width (<C id="scaled-dot-product-attention" />), and a softmax turns the scores into weights that sum to one (<C id="softmax" />). The output is the weighted average of the values. A causal mask hides every later position, so the token can only look back (<C id="causal-masking" />). Running 32 heads side by side lets them look for different things at once (<C id="multi-head-attention" />). Llama 3 gives each group of four query heads one shared key and value, 8 key-value heads in all; this grouped-query attention was chosen to speed up generation and shrink the memory that keys and values take (<C id="grouped-query-attention" />; Ainslie et al., 2023; Dubey et al., 2024).
+
+Some heads have well-understood jobs. Induction heads, for instance, find an earlier occurrence of the current token and copy what followed it, one mechanism behind a model's ability to continue patterns from its prompt (<C id="induction-heads" />, <C id="in-context-learning" />; Olsson et al., 2022).
+
+**The feed-forward block: thinking in place.** The second sub-layer works on the token alone (<C id="feed-forward-block" />). It widens the vector from 4,096 to 14,336 numbers, applies a gated nonlinearity, SwiGLU, in which one projection decides how much of another to let through (<C id="swiglu" />; Shazeer, 2020), and projects back down. Most of the model's parameters live here; these blocks are thought to store much of what the model knows. Some models replace this block with many smaller experts and send each token to only a few (<C id="mixture-of-experts" />); Llama 3 keeps it dense.
+
+You can watch the prediction form. Applying the model's output layer to the residual stream after each block, a trick called the logit lens, shows the eventual next token often rising through the ranks in the later layers (<C id="logit-lens" />; nostalgebraist, 2020).
+
+## 128,000 scores, then one choice
+
+After the last block and a final RMSNorm, one matrix multiplication turns the 4,096-number vector into 128,000 scores, one per vocabulary entry: the logits (<C id="output-logits" />). Some models reuse the embedding matrix for this step (<C id="weight-tying" />); Llama 3 learns a separate one. A softmax turns the logits into a probability for every possible next token.
+
+Now something has to choose. Always taking the most probable token, greedy decoding, is simple but tends to produce dull and repetitive text (<C id="greedy-and-beam-search" />; Holtzman et al., 2020). Chat models usually sample instead. The temperature divides the logits before the softmax, sharpening the distribution below 1 and flattening it above (<C id="sampling-temperature" />); top-k and top-p then cut off the long tail of unlikely tokens, so a rare bad pick cannot derail the text (<C id="top-k-top-p" />; Holtzman et al., 2020). When the output must follow a format, such as valid JSON, constrained decoding sets the probability of every token that would break the format to zero (<C id="constrained-decoding" />).
+
+<Figure kind="computed" caption="One next-token distribution at three temperatures: low temperature piles the probability onto the top choice, high temperature spreads it out.">
+  <TemperatureBars />
+</Figure>
+
+<RealityCheckNote id="most-likely-text">
+The single most likely continuation is often worse than a sampled one: exact maximization favours short, generic and repetitive text, which is why chat models sample with a temperature and a cutoff.
+</RealityCheckNote>
+
+## And again, for every token
+
+The chosen token is appended to the text and the whole process repeats for the next one (<C id="autoregressive-decoding" />). That loop has two phases with different costs (<C id="prefill-and-decode" />; Pope et al., 2022). In **prefill**, the model reads your whole prompt in one pass, all positions in parallel, which keeps the GPU's arithmetic units busy. In **decode**, it produces one token per step, and each step has to read all 16 GB of weights from memory to do about two operations per weight: speed is limited by memory bandwidth, not arithmetic (<C id="latency-and-throughput" />).
+
+Recomputing every earlier token's keys and values at each step would waste most of that work, so they are computed once and kept: the KV cache (<C id="kv-cache" />). For Llama 3 8B in 16-bit numbers, each token adds 128 KiB to the cache, a quarter of what it would be with a key and value for every head. A full 128K-token context fills 16 GiB, about as much memory as the weights themselves.
+
+The cache saves recomputation but not the attention itself. Every new token still compares its query with every cached key, so the work per token grows with the length of the context (<C id="attention-cost" />). For the first thousand tokens the attention over the cache is a small part of the cost; by the 128K-th token it is most of it. FlashAttention computes the same attention without ever writing the full score matrix to slow memory (<C id="flash-attention" />; Dao et al., 2022).
+
+<Figure kind="computed" caption="Forward FLOPs to produce one token with Llama 3 8B's shape, at four positions in the context. The cost of the weights stays fixed; attention over the cached keys and values grows with every token already in the context.">
+  <TokenCompute />
+</Figure>
+
+## Serving many people at once
+
+A real server answers many conversations at the same time. Since decode is limited by reading the weights, the cheapest way to more throughput is to share each read among many requests, a batch (<C id="tensors-and-batching" />). Continuous batching adds and removes requests at every step instead of waiting for the slowest one in a batch to finish (<C id="continuous-batching" />; Yu et al., 2022), and paged attention stores each request's KV cache in small fixed-size blocks, like an operating system's memory pages, so memory is not wasted on space reserved for replies that end early (<C id="paged-attention" />; Kwon et al., 2023).
+
+Two more tricks cut the cost of each step. Quantization stores the weights, and sometimes the cache, in fewer bits, so there is less to read (<C id="quantization" />, <C id="weight-only-quantization" />). Speculative decoding lets a small, fast model draft several tokens, which the large model then checks in a single pass; a rejection rule keeps the output distribution exactly what the large model alone would have produced (<C id="speculative-decoding" />; Leviathan et al., 2023).
+
+## Back to text
+
+The token that was chosen is an integer again. The tokenizer looks up its bytes and appends them to the reply; because one token can end in the middle of a multi-byte character, the bytes are held until they form a complete character before being shown. The loop stops when the model samples the end-of-turn token, the same special token that closed your message in the template.
+
+The path you just followed is the same one the model trained on, with one difference: in training the next token is known, and the model is scored on how much probability it gave it, the cross-entropy loss, at every position of every sequence at once (<C id="next-token-pretraining" />, <C id="cross-entropy-loss" />). Generating a reply is that prediction, run forward one token at a time.
+
+## The token in numbers
+
+```python
+L, d, ffn, heads, kv_heads, vocab = 32, 4096, 14336, 32, 8, 128_000   # Llama 3 8B (Dubey et al., 2024, Table 3)
+hd = d // heads                                                         # width of one head
+
+attn = L * (2 * d * d + 2 * d * kv_heads * hd)    # query and output projections; keys and values for 8 heads
+ff = L * 3 * d * ffn                              # SwiGLU: three d x ffn matrices
+emb = 2 * vocab * d                               # input embeddings and a separate output layer
+total = attn + ff + emb + L * 2 * d + d           # plus RMSNorm weights
+print(f"parameters: {total / 1e9:.2f}B; feed-forward {ff / total:.0%}, attention {attn / total:.0%}, embeddings {emb / total:.0%}")
+print(f"weights in 16-bit numbers: {2 * total / 1e9:.1f} GB")
+
+kv = 2 * L * kv_heads * hd * 2                    # a key and a value per key-value head per layer, 2 bytes each
+print(f"KV cache per token: {kv // 1024} KiB (with a key and value for all 32 heads: {kv * heads // kv_heads // 1024} KiB)")
+print(f"KV cache for 128K tokens: {kv * 131072 / 2**30:.0f} GiB")
+
+weights_flops = 2 * (attn + ff) + 2 * vocab * d   # two FLOPs per weight the token passes through
+for ctx in (1024, 8192, 131072):
+    att = 4 * ctx * d * L                         # scores and weighted values over ctx cached tokens
+    print(f"token {ctx:>7,}: {(weights_flops + att) / 1e9:5.1f} GFLOPs, {att / (weights_flops + att):.0%} attention over the cache")
+# parameters: 8.03B; feed-forward 70%, attention 17%, embeddings 13%
+# weights in 16-bit numbers: 16.1 GB
+# KV cache per token: 128 KiB (with a key and value for all 32 heads: 512 KiB)
+# KV cache for 128K tokens: 16 GiB
+# token   1,024:  15.5 GFLOPs, 3% attention over the cache
+# token   8,192:  19.3 GFLOPs, 22% attention over the cache
+# token 131,072:  83.7 GFLOPs, 82% attention over the cache
+```
