@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: [goodfellow-2016, mml-book-2020, baydin-2018, rumelhart-1986]
+sources: [goodfellow-2016, mml-book-2020, baydin-2018]
 last_reviewed: 2026-12-24
 ---
 
@@ -49,7 +49,7 @@ Where the analogy breaks: gear ratios are fixed. A function's local slope depend
   ]}
 />
 
-For a longer chain, the slopes multiply all the way along. With many inputs and outputs, each local slope becomes a Jacobian matrix and the product becomes a matrix product (<C id="jacobian-hessian" />). Evaluating that product from the output end backwards, so that each step multiplies a vector rather than a matrix, is reverse-mode automatic differentiation, of which backpropagation is a special case (Baydin et al., 2018).
+For a longer chain, the slopes multiply all the way along. With many inputs and outputs, each local slope becomes a Jacobian matrix and the product becomes a matrix product (<C id="jacobian-hessian" />). Evaluating that product from the output end backwards is reverse-mode automatic differentiation, of which backpropagation is a special case: for a scalar loss, each step multiplies a vector by a Jacobian rather than a matrix by a matrix (Baydin et al., 2018).
 
 **Worked example.** In the code below, the chain rule gives 1.080605 for the slope of $\sin(x^2)$ at $x = 1$, matching a finite difference to six decimals. Through 20 sigmoid layers, each with a local slope of at most 0.25, the product of slopes is $1.14 \times 10^{-13}$, against $0.25^{20} = 9.09 \times 10^{-13}$: long chains of small slopes make gradients vanish.
 

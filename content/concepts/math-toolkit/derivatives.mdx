@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: [goodfellow-2016, mml-book-2020, goldberg-1991]
+sources: [goodfellow-2016, mml-book-2020, goldberg-1991, baydin-2018]
 last_reviewed: 2026-12-24
 ---
 
@@ -49,15 +49,15 @@ Where the analogy breaks: a speedometer reads one rate at one moment. A model's 
   ]}
 />
 
-A handful of rules give the derivative of almost anything: the derivative of $x^n$ is $n x^{n-1}$, of $e^x$ is $e^x$, of $\log x$ is $1/x$, sums differentiate term by term, and functions of functions use the <C id="chain-rule" />. Where the derivative is zero the function is flat, which is where minima and maxima live (Goodfellow et al., 2016, chapter 4).
+A handful of rules give the derivative of almost anything: the derivative of $x^n$ is $n x^{n-1}$, of $e^x$ is $e^x$, of $\log x$ is $1/x$, sums differentiate term by term, and functions of functions use the <C id="chain-rule" />. Where the derivative is zero the function is flat, which is where minima and maxima live, though a flat point can also be neither, like $x^3$ at 0 (Goodfellow et al., 2016, chapter 4).
 
-**Worked example.** In the code below, the derivative of $x^3/3 - x$ is $x^2 - 1$. A centred difference over a step of $10^{-5}$ matches it at all three points of the figure. Shrinking a one-sided step first helps, the error falling from 0.2 at $h = 0.1$ to $1.8 \times 10^{-8}$ at $h = 10^{-8}$, then hurts: at $h = 10^{-14}$ the error is back up to 0.064, because the two nearly equal values being subtracted carry rounding errors larger than their difference (<C id="floating-point" />; Goldberg, 1991).
+**Worked example.** In the code below, the derivative of $x^3/3 - x$ is $x^2 - 1$. A centred difference over a step of $10^{-5}$ matches it at all three points of the figure. Shrinking a one-sided step first helps, the error falling from 0.2 at $h = 0.1$ to $1.8 \times 10^{-8}$ at $h = 10^{-8}$, then hurts: at $h = 10^{-14}$ the error is back up to 0.064. With so tiny a step, $x + h$ is itself rounded: near 2 the representable numbers are about $4.4 \times 10^{-16}$ apart, so the step actually taken is about 2% longer than $h$, and in general the rounding errors in $f(x+h)$ and $f(x)$ become a large fraction of their shrinking difference (<C id="floating-point" />; Goldberg, 1991).
 
 ## What it does in training
 
 - **It says which way to move.** If the loss's derivative with respect to a weight is positive, decreasing the weight lowers the loss; gradient descent moves each weight against its derivative (<C id="gradient-descent" />).
-- **Frameworks compute it exactly.** Automatic differentiation applies the rules above mechanically through the whole computation, rather than using finite differences, which are slow and inexact (<C id="automatic-differentiation" />).
-- **Finite differences check the code.** Comparing a hand-written or new gradient with a centred difference at a few points is the standard test that the gradient is right, with a step around $10^{-5}$ to $10^{-6}$ in 64-bit floats.
+- **Frameworks compute it exactly, up to rounding.** Automatic differentiation applies the rules above mechanically through the whole computation, rather than using finite differences, which are slow and inexact (Baydin et al., 2018; <C id="automatic-differentiation" />).
+- **Finite differences check the code.** Comparing a hand-written or new gradient with a centred difference at a few points is the standard test that the gradient is right, with a step around $10^{-5}$ to $10^{-6}$ in 64-bit floats, where the centred difference's error is smallest (last lines of the code below).
 - **Activation functions are chosen partly for their derivatives.** A function whose derivative is near zero over most of its range passes almost no learning signal back (<C id="activation-functions" />).
 
 ## Check yourself
@@ -92,6 +92,10 @@ x = 2.0
 for h in (1e-1, 1e-3, 1e-5, 1e-8, 1e-11, 1e-14):
     err = abs((f(x + h) - f(x)) / h - df(x))    # one-sided difference
     print(f'h = {h:.0e}: error {err:.1e}')
+
+# The centred difference is best for steps near 1e-5 to 1e-6
+for h in (1e-3, 1e-5, 1e-6, 1e-8):
+    print(f'centred, h = {h:.0e}: error {abs((f(x + h) - f(x - h)) / (2 * h) - df(x)):.1e}')
 # x = -1.8: finite difference 2.240000, exact 2.240000
 # x =  0.0: finite difference -1.000000, exact -1.000000
 # x =  1.0: finite difference 0.000000, exact 0.000000
@@ -101,4 +105,8 @@ for h in (1e-1, 1e-3, 1e-5, 1e-8, 1e-11, 1e-14):
 # h = 1e-08: error 1.8e-08
 # h = 1e-11: error 2.5e-07
 # h = 1e-14: error 6.4e-02
+# centred, h = 1e-03: error 3.3e-07
+# centred, h = 1e-05: error 6.4e-11
+# centred, h = 1e-06: error 8.6e-11
+# centred, h = 1e-08: error 4.0e-08
 ```

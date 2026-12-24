@@ -33,7 +33,7 @@ Where the analogy breaks: the fastest way down from here is not the fastest way 
 
 ## Picture
 
-<Figure kind="computed" caption="Contours of f = x² + 4y² with the negative gradient at a grid of points. Each arrow crosses the contours at right angles and points downhill; arrows are longer where the contours are closer together, which here is the steep vertical direction.">
+<Figure kind="computed" caption="Contours of f = x² + 4y² with the negative gradient at a grid of points. Each arrow is at right angles to the contour through its starting point and points downhill. The contours are drawn at equal steps in height, so they bunch together where the slope is steep, and the arrows are longest there: in the vertical direction and far from the centre.">
   <GradientField />
 </Figure>
 
@@ -56,7 +56,7 @@ Each partial derivative is an ordinary derivative with the other inputs held fix
 ## What it does in training
 
 - **The training gradient.** The gradient of the loss with respect to all parameters, written $g$ on this site, is what backpropagation computes and what every optimizer consumes (<C id="backpropagation" />, <C id="sgd" />).
-- **It is estimated from a batch.** The true gradient averages over all training data; each step uses a minibatch's average instead, a noisy but unbiased estimate (<C id="monte-carlo-estimation" />, <C id="batch-size" />).
+- **It is estimated from a batch.** The true gradient averages over all training data; each step uses a minibatch's average instead, a noisy estimate, unbiased when the batch is drawn at random (<C id="monte-carlo-estimation" />, <C id="batch-size" />).
 - **Its length is a health signal.** Logging the gradient norm catches instability early, and clipping it caps the damage from a bad batch (<C id="gradient-clipping" />).
 - **Steepest depends on the ruler.** "Fastest" assumes distances are measured in the Euclidean norm. Optimizers such as Adam effectively change the ruler per coordinate, so they step in a different direction (<C id="adam" />).
 
