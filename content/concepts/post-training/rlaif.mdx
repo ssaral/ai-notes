@@ -3,7 +3,7 @@ id: rlaif
 title: RL from AI feedback
 summary: Use a model, guided by written principles, to produce the preference judgments instead of people.
 region: post-training
-status: draft
+status: evolving
 requires: [rlhf, llm-as-judge]
 fixes: []
 same_idea_as: []
@@ -33,7 +33,7 @@ Where the analogy breaks: the assistant's mistakes are not random. A model label
 
 ## Picture
 
-<Figure kind="computed" caption="A reward model trained on preference labels with some of them flipped, as a stand-in for cheaper, noisier labels: accuracy at ordering fresh pairs against the number of labelled pairs.">
+<Figure kind="synthetic" caption="A reward model trained on simulated preference labels with some of them flipped, as a stand-in for cheaper, noisier labels: accuracy at ordering fresh pairs against the number of labelled pairs.">
   <LabelNoise />
 </Figure>
 
@@ -48,13 +48,13 @@ Where the analogy breaks: the assistant's mistakes are not random. A model label
   ]}
 />
 
-The training pipeline is RLHF's (<C id="bradley-terry-model" />, <C id="reward-model" />). Constitutional AI also uses the principles before RL: the model critiques and revises its own responses to harmful prompts, and the revisions become supervised fine-tuning data (Bai et al., 2022). The feedback model was prompted to reason step by step, and its probabilities were clamped to between 40% and 60%, which gave better and more robust behaviour. Lee et al. also tried skipping the reward model, scoring responses with an off-the-shelf model directly during RL, and found it did better still.
+The training pipeline is RLHF's (<C id="bradley-terry-model" />, <C id="reward-model" />). Constitutional AI also uses the principles before RL: the model critiques and revises its own responses to harmful prompts, and the revisions become supervised fine-tuning data (Bai et al., 2022). In one variant the feedback model reasoned step by step; because that made it overconfident, its probabilities were clamped to between 40% and 60%, which gave better and more robust behaviour. Lee et al. also tried skipping the reward model, scoring responses with an off-the-shelf model directly during RL, and found it did better still.
 
-**Worked example.** In the Minimal code, averaged over five datasets, a reward model trained on 1,000 pairs orders fresh pairs correctly 97.9% of the time from clean labels, 96.7% when 10% of labels are flipped and 92.9% when 25% are; with 10,000 pairs, even the 25%-flipped labels reach 98.1%. Cheap labels can buy accuracy with volume, as long as their errors are random.
+**Worked example.** In the Minimal code, averaged over five datasets, a reward model trained on 1,000 pairs orders fresh pairs correctly 97.9% of the time from unflipped labels (already noisy: the labeller follows Bradley-Terry odds, so some of its labels disagree with the true reward), 96.7% when 10% of labels are flipped and 92.9% when 25% are; with 10,000 pairs, even the 25%-flipped labels reach 98.1%. Cheap labels can buy accuracy with volume, as long as their errors are random.
 
 ## What it does in training
 
-- **Scales feedback.** AI labels cost far less than human ones, so preference data can grow by orders of magnitude.
+- **Scales feedback.** AI labels cost far less than human ones, so preference data can grow far larger (Lee et al. compare the costs).
 - **Makes the values explicit.** The principles are written down and can be inspected and changed, rather than living implicitly in many labellers' judgments.
 - **Inherits the labeller's biases.** Systematic errors do not average out with more data, and a policy optimized against them can exploit them (<C id="reward-hacking" />).
 - **Keeps humans in the loop at the top:** people write the principles, check samples, and in Constitutional AI still label helpfulness.
@@ -62,9 +62,9 @@ The training pipeline is RLHF's (<C id="bradley-terry-model" />, <C id="reward-m
 ## Check yourself
 
 <details>
-<summary>Why can 10,000 labels with 25% random flips do as well as 1,000 clean ones?</summary>
+<summary>Why can 10,000 labels with 25% random flips do as well as 1,000 unflipped ones?</summary>
 
-Random flips only weaken the signal in each label; across many pairs they average out, and the reward model still learns the direction of the true preference, so enough noisy data can outweigh fewer clean labels.
+Random flips only weaken the signal in each label; across many pairs they average out, and the reward model still learns the direction of the true preference, so enough noisy data can outweigh fewer, cleaner labels.
 </details>
 
 <details>
