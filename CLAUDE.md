@@ -237,9 +237,16 @@ state-space and hybrid models), normalization placement, QK-norm, weight tying a
 mixture-of-experts routing, balancing and capacity, fine-grained experts, masked language
 modeling, encoder-only and encoder-decoder models, multi-token prediction, ViT, CLIP and
 multimodal models. 9 `stable`, 14 `evolving`, hybrid architectures `frontier`; figures from
-`src/lib/arch.ts`, `src/lib/experts.ts` and `src/lib/encoders.ts`. Still to do: the remaining
-stub concepts (29: optimization 12, post-training 12, scaling and pretraining 4, tokenization
-and data 1), then the site redesign. The site redesign comes last and is mostly the landing page; the
+`src/lib/arch.ts`, `src/lib/experts.ts` and `src/lib/encoders.ts`. Then the last 29 stubs, in
+five reviewed batches: 12 optimization pages (convexity, loss landscapes, saddles, sharp and flat
+minima, second-order methods, Nesterov; AMSGrad, Adafactor, Lion, Shampoo, Muon, weight EMA),
+6 stable, 5 evolving, Muon frontier, from `src/lib/landscape.ts` and `src/lib/variants.ts`; 12
+post-training pages (PEFT, LoRA, QLoRA, model merging, instruction data, best-of-n; GAE, process
+reward models, DPO variants, RLAIF, safety training, tool use), GAE stable and 11 evolving, from
+`src/lib/finetune.ts` and `src/lib/feedback.ts`; and catastrophic forgetting, replay, checkpoints
+and restarts, emergent abilities and sequence packing, all evolving, from `src/lib/longrun.ts`.
+No concept is a stub or a draft now (141 stable, 129 evolving, 7 frontier). Still to do: the site
+redesign, which comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
 
