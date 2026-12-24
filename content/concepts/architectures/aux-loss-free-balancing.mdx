@@ -3,7 +3,7 @@ id: aux-loss-free-balancing
 title: Auxiliary-loss-free load balancing
 summary: Balance experts by adjusting per-expert routing biases instead of adding a loss term.
 region: architectures
-status: draft
+status: evolving
 requires: [load-balancing-loss]
 fixes:
 - node: load-balancing-loss
@@ -35,7 +35,7 @@ Where the analogy breaks: the handicap only decides where a guest sits. Once sea
 
 ## Picture
 
-<Figure kind="computed" caption="An untrained router over 8 experts, two per token, with a fresh batch of 256 random tokens each step. Left: the busiest expert's load divided by the mean, for three bias step sizes. Right: the loads at the first and the last step with a bias step of 0.01.">
+<Figure kind="computed" caption="An untrained router over 8 experts, two per token, with a fresh batch of 256 random tokens that share a common direction each step, and the bias added to sigmoid scores. Left: the busiest expert's load divided by the mean, for three bias step sizes. Right: the loads at the first and the last step with a bias step of 0.01.">
   <BiasBalancing />
 </Figure>
 
@@ -51,16 +51,16 @@ Where the analogy breaks: the handicap only decides where a guest sits. Once sea
   ]}
 />
 
-The bias acts like a price: it rises for experts nobody picks and falls for overbooked ones, until demand evens out. Because it never enters $g_e(x)$, it adds no gradient to the model; the only training signal on the router is the main loss. DeepSeek-V3 sets the step to 0.001 for the first 14.3 trillion tokens and then to 0, keeps a tiny sequence-wise balancing loss (weight 0.0001) against extreme imbalance within one sequence, and drops no tokens (DeepSeek-AI, 2024). Wang et al. (2024) report better performance and better balance than with an auxiliary loss, on models up to 3 billion parameters trained on up to 200 billion tokens.
+The bias acts like a price: it rises for experts nobody picks and falls for overbooked ones, until demand evens out. Because it never enters $g_e(x)$, it adds no gradient to the model; in Wang et al.'s method the only training signal on the router is the main loss, and DeepSeek-V3 adds only its tiny sequence-wise loss. DeepSeek-V3 sets the step to 0.001 for the first 14.3 trillion tokens and then to 0, keeps a tiny sequence-wise balancing loss (weight 0.0001) against extreme imbalance within one sequence, and drops no tokens (DeepSeek-AI, 2024). Wang et al. (2024) report slightly better perplexity and much better balance than with an auxiliary loss, on models up to 3 billion parameters trained on up to 200 billion tokens.
 
-**Worked example.** In the Minimal code, an untrained router puts 239 of 512 token-slots on one expert at step 0, 3.73 times the mean of 64. With a bias step of 0.01 and a fresh batch each step, the busiest expert is down to 1.20 times the mean by step 300, while each token's gate weights still come from its sigmoid scores alone.
+**Worked example.** In the Minimal code, an untrained router puts 239 of 512 token-slots on one expert at step 0, 3.73 times the mean of 64. With a bias step of 0.01 and a fresh batch each step, the busiest expert is down to 1.12 times the mean by step 100 and 1.17 at step 300, with biases between −0.38 and 0.51, while each token's gate weights still come from its sigmoid scores alone. Because this router starts so skewed, the biases end up changing the choice of 90% of tokens.
 
 ## What it does in training
 
 - **Balance without a competing gradient.** The main loss alone shapes the router's scores; the bias only steers the choice at the margin.
-- **The step size is a trade-off.** Too small and balance arrives slowly (left panel); too large relative to the gaps between scores and the biases overshoot, so the loads keep swinging instead of settling.
+- **The step size is a trade-off.** Too small and balance arrives slowly; too large and the biases overshoot, so the loads keep swinging (left panel). Wang et al. (2024) saw such fluctuations late in training with a step of 0.01, against 0.001.
 - **It uses past loads.** The bias reacts to the batches it has seen, so it corrects persistent imbalance, not the random fluctuation within any one batch.
-- **Strong preferences survive.** A token whose favourite expert is far ahead keeps it; only tokens near the boundary between experts are redirected, which is why the quality cost is small.
+- **How much it redirects depends on the router.** A token keeps its favourite experts unless the bias difference exceeds its score gap; with a badly skewed router that is most tokens (90% in the Minimal code). The quality benefit Wang et al. (2024) report comes from adding no interference gradient, not from the redirection being small.
 
 ## Check yourself
 
@@ -97,19 +97,22 @@ def sigmoid(v):
 
 for step in range(301):
     z = batch() @ W_r
-    chosen = np.argsort(-(z + b), axis=1)[:, :k_act]          # bias used to choose
+    chosen = np.argsort(-(sigmoid(z) + b), axis=1)[:, :k_act] # bias added to the scores, only to choose
     s = np.take_along_axis(sigmoid(z), chosen, axis=1)          # gates from the scores alone
+    plain = np.argsort(-sigmoid(z), axis=1)[:, :k_act]          # what each token would pick with no bias
     g = s / s.sum(1, keepdims=True)                             # normalized among the chosen
     load = np.bincount(chosen.ravel(), minlength=n_exp)
     if step in (0, 100, 300):
-        print(f"step {step:3d}: loads {load.tolist()}, busiest / mean = {load.max() / mean:.2f}")
+        moved = (np.sort(chosen, 1) != np.sort(plain, 1)).any(1).mean()
+        print(f"step {step:3d}: loads {load.tolist()}, busiest / mean = {load.max() / mean:.2f}, "
+              f"tokens rerouted by the bias {moved:.0%}")
     b -= eta_b * np.sign(load - mean)                           # overloaded down, underloaded up
 
 print("final biases:", np.round(b, 2).tolist())
 print("gate weights of token 0 come from its scores only:", np.round(g[0], 3).tolist())
-# step   0: loads [239, 0, 0, 5, 138, 129, 0, 1], busiest / mean = 3.73
-# step 100: loads [218, 13, 0, 62, 106, 100, 7, 6], busiest / mean = 3.41
-# step 300: loads [77, 71, 30, 66, 73, 61, 73, 61], busiest / mean = 1.20
-# final biases: [-3.01, 1.98, 3.01, 0.76, -1.62, -1.45, 2.02, 2.06]
+# step   0: loads [239, 0, 0, 5, 138, 129, 0, 1], busiest / mean = 3.73, tokens rerouted by the bias 0%
+# step 100: loads [69, 54, 61, 72, 68, 61, 70, 57], busiest / mean = 1.12, tokens rerouted by the bias 85%
+# step 300: loads [60, 68, 70, 54, 75, 54, 65, 66], busiest / mean = 1.17, tokens rerouted by the bias 90%
+# final biases: [-0.38, 0.38, 0.51, 0.16, -0.31, -0.28, 0.37, 0.4]
 # gate weights of token 0 come from its scores only: [0.535, 0.465]
 ```
