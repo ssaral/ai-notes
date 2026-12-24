@@ -1,0 +1,25 @@
+---
+// Inference memory that grows with context, for 32-layer models with 8
+// key-value heads of size 128 (16-bit): every layer attention, one layer in
+// eight attention (a Jamba-like 1:7 hybrid; the state-space layers keep a
+// fixed-size state instead), and attention in none. src/lib/arch.ts.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { kvBytesPerToken } from '../../lib/arch';
+
+const n = 262144;
+const gib = 2 ** 30;
+const rows = [
+  { name: 'all 32 layers attention', layers: 32 },
+  { name: '4 of 32 layers attention (1:7)', layers: 4 },
+  { name: 'no attention layers', layers: 0 },
+].map((r, i) => {
+  const v = (kvBytesPerToken(r.layers, 8, 128) * n) / gib;
+  return { name: r.name, bars: [{ v, color: RUN_COLORS[i], text: `${v.toFixed(0)} GiB` }] };
+});
+---
+
+<div>
+  <HBars rows={rows} max={36} left={230} ticks={[0, 8, 16, 24, 32]} tickText={(v) => `${v}`} label="KV cache for one 256K-token sequence (GiB)" ariaLabel="KV cache at 256K tokens for all-attention, 1:7 hybrid and attention-free models" />
+  <p class="fig-note">At 262,144 tokens: {rows[0].bars[0].v.toFixed(0)} GiB with attention in every layer, {rows[1].bars[0].v.toFixed(0)} GiB when only one layer in eight attends, and nothing that grows with the context when none does (the state-space layers' fixed-size states are not shown).</p>
+</div>
