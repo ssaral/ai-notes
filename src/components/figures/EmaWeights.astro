@@ -1,0 +1,23 @@
+---
+// An exponential moving average of the weights during noisy SGD at a constant
+// learning rate (0.1) on a 20-dimensional quadratic: loss of the raw iterate
+// and of averages with decay 0.99 and 0.999, per step, log scale.
+// src/lib/variants.ts emaRun; seeded.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { emaRun } from '../../lib/variants';
+
+const r = emaRun();
+const thin = (a: number[]) => a.map((v, t) => [t, v] as [number, number]).filter(([t]) => t % 5 === 0);
+const series = [
+  { label: 'raw weights', color: '#8a867d', points: thin(r.raw) },
+  { label: 'EMA, decay 0.99', color: RUN_COLORS[0], points: thin(r.avg[0]) },
+  { label: 'EMA, decay 0.999', color: RUN_COLORS[1], points: thin(r.avg[1]) },
+];
+const tail = (a: number[]) => a.slice(-1000).reduce((s, v) => s + v, 0) / 1000;
+---
+
+<div>
+  <LineChart series={series} xLabel="step" yLabel="loss (log scale)" yLog xDomain={[0, 3000]} yDomain={[0.01, 100]} xTicks={[0, 1000, 2000, 3000]} yTicks={[0.01, 0.1, 1, 10, 100]} width={520} height={250} />
+  <p class="fig-note">Over the last 1,000 steps the raw weights average a loss of {tail(r.raw).toFixed(2)}, bouncing around the minimum with the gradient noise; the 0.99 average reaches {tail(r.avg[0]).toFixed(2)}. The 0.999 average, which remembers about ten times further back, is smoother still but lags: it is still carrying the early, high-loss weights for much of the run ({tail(r.avg[1]).toFixed(2)} over the last 1,000 steps).</p>
+</div>

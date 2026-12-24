@@ -3,7 +3,7 @@ id: ema-of-weights
 title: Exponential moving average of weights
 summary: Keep a smoothed copy of the parameters during training, which often evaluates better than the raw weights.
 region: optimization
-status: stub
+status: draft
 requires: [sgd]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,89 @@ alternative_to: []
 tension: []
 threads: [moving-averages]
 aliases: []
-sources: []
+sources: [morales-brotons-2024, izmailov-2018-swa]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import EmaWeights from '@/components/figures/EmaWeights.astro';
+
+## Why it exists
+
+With a learning rate that stays large, SGD's weights keep bouncing around the bottom of the loss, pushed by gradient noise (<C id="sgd" />). Decaying the learning rate settles them, but there is a cheaper fix that does not touch training at all: keep a second, smoothed copy of the weights, an exponential moving average, and evaluate that copy. Averaging cancels much of the bounce. Morales-Brotons et al. (2024) found that EMA models generalize better and are more robust to noisy labels, better calibrated and better for transfer, and that averaging needs less learning-rate decay because it already reduces the noise. Stochastic weight averaging, an equal-weight average of points along the trajectory, finds much flatter solutions with almost no overhead (Izmailov et al., 2018).
+
+## Plain-words intuition
+
+A shaky hand holding a camera on a long exposure. Each instant the camera points slightly off, but the photo averages all those positions and comes out sharper than any one instant.
+
+Where the analogy breaks: the average of good weights is not automatically good weights, because a network's loss is not a bowl in general; it works because, late in training, the weights wander inside one basin where the average stays at low loss.
+
+## Picture
+
+<Figure kind="computed" caption="Noisy SGD at a constant learning rate on a 20-dimensional quadratic, with the loss of the raw weights and of two exponential moving averages of them, on a log scale.">
+  <EmaWeights />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\theta_{\text{EMA}}} \leftarrow \tb{\alpha}\, \theta_{\text{EMA}} + (1 - \alpha)\, \tc{\theta}"
+  read="after each training step, move the averaged copy a small fraction of the way toward the current weights."
+  terms={[
+    { tex: '\\theta_{\\text{EMA}}', symbol: 'θ_ema, α_ema', meaning: 'the averaged weights, used for evaluation (and as a teacher in some methods), never for computing gradients' },
+    { tex: '\\alpha', symbol: 'θ_ema, α_ema', meaning: 'the decay, usually between 0.9 and 0.9999; the average remembers roughly the last 1/(1 − α) steps' },
+    { tex: '\\theta', symbol: 'θ', meaning: 'the current training weights' },
+  ]}
+/>
+
+The weight on the step k steps ago is $(1 - \alpha)\alpha^k$, a geometric series that sums to 1, with an average age of about $\alpha/(1 - \alpha)$ steps: about 100 for α = 0.99 and 1,000 for α = 0.999. A longer window averages away more noise but lags further behind, so early in training, while the weights are still moving fast, the average is worse than the weights themselves. Morales-Brotons et al. start with a smaller decay and raise it, and recompute batch-normalization statistics for the averaged model after training.
+
+**Worked example.** In the Minimal code, over the last 1,000 of 3,000 noisy SGD steps the raw weights average a loss of 0.522, the 0.99 average 0.096 and the 0.999 average 0.428. At step 200 the order is reversed: raw 0.563, EMA 0.99 1.463, EMA 0.999 34.364, because both averages still remember the starting weights.
+
+## What it does in training
+
+- **Better evaluation for free:** one extra copy of the weights and an update per step, no extra gradients.
+- **Partly replaces learning-rate decay.** Averaging removes noise that decay would otherwise remove, so the averaged model is good earlier (Morales-Brotons et al., 2024; <C id="cosine-decay" />).
+- **A teacher for self-supervised methods.** Mean Teacher, BYOL, MoCo and DINO use an EMA of the student as the teacher.
+- **The decay is a trade-off** between smoothing and lag: too close to 1 and the average reflects weights from long ago.
+
+## Check yourself
+
+<details>
+<summary>With α = 0.999, how much weight does the average put on the weights from exactly 1,000 steps ago, relative to the latest step?</summary>
+
+α¹⁰⁰⁰ = 0.999¹⁰⁰⁰ ≈ 0.37 of the latest step's weight: old weights fade slowly, which is why a high decay lags.
+</details>
+
+<details>
+<summary>What changes if the next gradient is computed at the EMA weights instead of the raw ones?</summary>
+
+The average is no longer a passive copy: training itself now follows the smoothed weights, which makes it a different optimizer (closer to heavy momentum), and the separate, less noisy copy for evaluation is gone.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(4)
+d = 20
+h = np.linspace(0.1, 1.0, d)                       # curvatures
+x = np.full(d, 3.0)
+ema_fast, ema_slow = x.copy(), x.copy()
+loss = lambda w: 0.5 * np.sum(h * w * w)
+raw, fast, slow = [], [], []
+for t in range(3000):
+    x -= 0.1 * (h * x + rng.normal(size=d))        # noisy SGD at a constant learning rate
+    ema_fast = 0.99 * ema_fast + 0.01 * x          # averages roughly the last 100 steps
+    ema_slow = 0.999 * ema_slow + 0.001 * x        # roughly the last 1,000
+    raw.append(loss(x)); fast.append(loss(ema_fast)); slow.append(loss(ema_slow))
+
+print(f"mean loss over the last 1,000 steps: raw {np.mean(raw[-1000:]):.3f}, "
+      f"EMA 0.99 {np.mean(fast[-1000:]):.3f}, EMA 0.999 {np.mean(slow[-1000:]):.3f}")
+print(f"loss at step 200: raw {raw[199]:.3f}, EMA 0.99 {fast[199]:.3f}, EMA 0.999 {slow[199]:.3f}")
+# mean loss over the last 1,000 steps: raw 0.522, EMA 0.99 0.096, EMA 0.999 0.428
+# loss at step 200: raw 0.563, EMA 0.99 1.463, EMA 0.999 34.364
+```
