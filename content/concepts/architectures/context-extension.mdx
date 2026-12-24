@@ -3,7 +3,7 @@ id: context-extension
 title: Extending the context window
 summary: Stretch a trained model's RoPE frequencies (position interpolation, NTK-aware scaling, YaRN) to handle longer inputs.
 region: architectures
-status: draft
+status: evolving
 requires: [rope]
 fixes:
 - node: rope
@@ -41,20 +41,20 @@ Where the analogy breaks: the model reads these angles through the dot products 
 
 ## The equation, decoded
 
-With rotary embeddings, pair $i$ at position $t$ is turned by the angle $t\,\theta_i$, with $\theta_i = b^{-2i/d}$ for base $b$. To run at $s_{\text{ctx}}$ times the training length:
+With rotary embeddings, pair $i$ at position $m$ is turned by the angle $m\,\theta_i$, with $\theta_i = \text{base}^{-2i/d_k}$, where $d_k$ is the head dimension. To run at $s_{\text{ctx}}$ times the training length:
 
 <Eq
-  tex="\text{PI: } t\,\theta_i \;\to\; \frac{t}{\ta{s_{\text{ctx}}}}\,\theta_i, \qquad \text{NTK-aware: } \tb{b} \;\to\; b \cdot s_{\text{ctx}}^{\,d/(d-2)}"
+  tex="\text{PI: } m\,\tb{\theta_i} \;\to\; \frac{m}{\ta{s_{\text{ctx}}}}\,\theta_i, \qquad \text{NTK-aware: } \text{base} \;\to\; \text{base} \cdot s_{\text{ctx}}^{\,d_k/(d_k-2)}"
   read="position interpolation divides every position by the stretch factor; the NTK-aware variant instead raises the base, which slows slow rotations a lot and fast ones hardly at all."
   terms={[
     { tex: 's_{\\text{ctx}}', symbol: 's_ctx', meaning: 'the stretch: new context length divided by the training length' },
-    { tex: 'b', symbol: 'R_m, θ_i', meaning: 'RoPE\'s base, which sets the frequencies θ_i = b^(−2i/d) (10,000 originally; 500,000 in Llama 3)' },
+    { tex: '\\theta_i', symbol: 'R_m, θ_i', meaning: 'the rotation frequency of pair i, set by RoPE\'s base as base^(−2i/d_k) (base 10,000 originally; 500,000 in Llama 3); m is the position' },
   ]}
 />
 
 **Position interpolation** (Chen et al., 2023) divides positions by $s_{\text{ctx}}$: the longest new input then produces exactly the angles of the old longest input. Chen et al. show the resulting attention scores are far better behaved than when extrapolating, by a bound at least about 600 times smaller. The cost is resolution: neighbouring tokens now differ by $1/s_{\text{ctx}}$ of a step, and Peng et al. report that it degrades beyond a stretch of about 8.
 
-**NTK-aware scaling and YaRN** (Peng et al., 2023, describing a method first posted by bloc97). Raising the base by $s_{\text{ctx}}^{d/(d-2)}$ leaves the fastest pair as it was and slows the slowest by exactly $s_{\text{ctx}}$. "NTK-by-parts" goes further: pairs that complete many turns within the training context (above 32 in Peng et al.'s suggestion for Llama) are left alone, pairs that complete less than one are fully interpolated, and those in between are blended. YaRN adds a temperature, scaling queries and keys by $0.1 \ln s_{\text{ctx}} + 1$ (1.208 for a stretch of 8).
+**NTK-aware scaling and YaRN** (Peng et al., 2023, describing a method first posted by bloc97). Raising the base by $s_{\text{ctx}}^{d_k/(d_k-2)}$ leaves the fastest pair as it was and slows the slowest by exactly $s_{\text{ctx}}$. "NTK-by-parts" goes further: pairs that complete many turns within the training context (above 32 in Peng et al.'s suggestion for Llama) are left alone, pairs that complete less than one are fully interpolated, and those in between are blended. YaRN adds a temperature, scaling queries and keys by $0.1 \ln s_{\text{ctx}} + 1$ (1.208 for a stretch of 8).
 
 **Worked example (the Minimal code: head dimension 128, base 10,000, trained on 4,096 tokens, stretched 8 times).** The fastest pair turns every 6.3 tokens and the slowest every 54,410; 18 of the 64 pairs never complete a turn within 4,096 tokens. The slowest pair's largest training angle is 0.473 radians; at 8 times the length it would reach 3.784, never seen. Interpolation brings it back to 0.473. The NTK-aware base becomes 82,685, slowing the fastest pair by a factor 1.0 and the slowest by 8.0.
 
