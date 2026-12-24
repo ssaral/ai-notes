@@ -1877,7 +1877,7 @@
   year: 2015
   venue: ICML 2015
   url: https://arxiv.org/abs/1502.03167
-  note: "Normalizes each layer's inputs with the mean and variance of the mini-batch, then applies a learned scale and shift. Motivated as reducing internal covariate shift (layer input distributions changing as earlier layers train). Allows much higher learning rates and less care with initialization, acts as a regularizer (in some cases removing the need for dropout), and matches a state-of-the-art image classifier with 14 times fewer training steps. Section 3 - setting the scale to the batch standard deviation and the shift to the mean would recover the original activations, if that were optimal; the transform goes immediately before the nonlinearity, on Wu + b, whose bias can be dropped because the shift takes over its role; ε is added to the mini-batch variance for numerical stability. Section 3.1 - at inference the network uses population statistics (estimated with moving averages) instead of mini-batch ones, so the output depends only on the input. Section 2 - it has long been known (LeCun et al., 1998b; Wiesler and Ney, 2011) that training converges faster if the inputs are whitened, linearly transformed to zero means and unit variances and decorrelated."
+  note: "Normalizes each layer's inputs with the mean and variance of the mini-batch, then applies a learned scale and shift. Motivated as reducing internal covariate shift (layer input distributions changing as earlier layers train). Allows much higher learning rates and less care with initialization, acts as a regularizer (in some cases removing the need for dropout), and matches a state-of-the-art image classifier with 14 times fewer training steps. Section 3 - setting the scale to the batch standard deviation and the shift to the mean would recover the original activations, if that were optimal; the transform goes immediately before the nonlinearity, on Wu + b, whose bias can be dropped because the shift takes over its role; ε is added to the mini-batch variance for numerical stability. Section 3.1 - at inference the network uses population statistics (the average of the mini-batch means and the unbiased average of the mini-batch variances over training batches) instead of mini-batch ones, so the output depends only on the input; moving averages are mentioned as a way to track accuracy during training. Section 2 - it has long been known (LeCun et al., 1998b; Wiesler and Ney, 2011) that training converges faster if the inputs are whitened, linearly transformed to zero means and unit variances and decorrelated."
 - id: santurkar-2018
   title: How Does Batch Normalization Help Optimization?
   authors: Shibani Santurkar, Dimitris Tsipras, Andrew Ilyas, Aleksander Madry
@@ -1990,3 +1990,10 @@
   venue: IJCAI 1995
   url: https://www.ijcai.org/Proceedings/95-2/Papers/016.pdf
   note: "For model selection on datasets like those tested, ten-fold stratified cross-validation is best, even when more folds are affordable; leave-one-out is nearly unbiased but has high variance; the bootstrap has low variance but extremely large bias on some problems."
+- id: pytorch-dropout-docs
+  title: torch.nn.Dropout
+  authors: PyTorch contributors
+  year: 2026
+  venue: PyTorch 2.16 documentation
+  url: https://docs.pytorch.org/docs/2.16/generated/torch.nn.Dropout.html
+  note: "p is the probability of an element being zeroed (default 0.5); during training the outputs are scaled by 1/(1 − p); during evaluation the module computes the identity."
