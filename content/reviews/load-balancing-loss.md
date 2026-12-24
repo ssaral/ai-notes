@@ -1,0 +1,23 @@
+---
+page: load-balancing-loss
+kind: concept
+reviewed: 2026-12-24
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | misleading | "It is smallest when the tokens are spread evenly." | This is false in general, because f_e and P_e can disagree. Take n_exp = 8 and give 15/16 of the tokens a nearly uniform router distribution with expert 0 barely on top; give the rest a confident distribution on expert 1. Then f = (0.9375, 0.0625, 0, …) and n·Σ f P = 1 − 1/(4n) ≈ 0.97, which is below the balanced value of 1 (a script gives 0.975 with finite margins). The floor of 1 holds only when the router's mean probabilities track its choices: n·Σ f² ≥ 1, which is the case the page and the figure analyse. Switch's "minimized under a uniform distribution" (quoted in the decoded text) carries the same idealization. | Fixed: the sentence now says the term equals 1 under even routing and grows with imbalance when the router's probabilities match its choices, and that it is a differentiable stand-in whose minimum does not guarantee balance. |
+| 2 | imprecise | equation: `\te{\mathbf{1}[\cdot]}\big[\arg\max_j p_j(x) = e\big]` | The placeholder "[·]" is left inside the formula, so the page renders "𝟏[·][argmax_j p_j(x) = e]", with two brackets (confirmed in dist/concepts/load-balancing-loss/index.html). | Fixed: the indicator is written \mathbf{1}[...] once. |
+| 3 | imprecise | caption: "an untrained router over 256 random tokens" | routingToy (src/lib/transformer.ts) draws every token as gaussian + 1.5 × a shared random direction, which is why one expert gets 50% and four get 0%. An untrained router on isotropic random tokens would be far less skewed, so the caption gives a false picture of how lopsided an untrained router is by itself. The Minimal code's comment does state the shared direction. | Fixed: the caption says the tokens share a common direction. |
+| 4 | nit | "halfway to the worst case of 8" | The term runs from 1 (even) to 8, so 4 is not halfway (4.5 is). The phrase is only true measured from 0. | Fixed: "half the worst case of 8". |
+| 5 | nit | "docked pay in proportion to how busy the busiest cars are" | The term sums share × liking over every car, not only the busiest. | Fixed: "how busy each car is". |
+| 6 | nit | equation: `p_j(x)`, `p_e(x)`; code: `T, d, n_exp = 512, …` | p_e(x) is not decoded, and the registry's only p_i is the pass@k chance of solving problem i. The Minimal code and BalanceLoss use T for the batch's token count, while the equation uses B and notation.yaml reserves T for sequence length. | Fixed: p_e(x) decoded in the f_e, P_e term as the router's softmax probability; the Minimal code uses B for the batch's tokens. |
+
+Sources opened: shazeer-2017-moe: arXiv PDF; checked the collapse in Section 4 (self-reinforcing, attributed to Eigen et al.), the importance loss w·CV(Importance(X))² and the separate load loss (Appendix A). fedus-2021-switch: arXiv PDF (first 100k of 102k characters); checked Eq. 4, α·N·Σ f_i P_i, with f_i the share of top-1 choices and P_i the mean router probability, α = 10⁻² (swept 10⁻¹ to 10⁻⁵), and "minimized under a uniform distribution". wang-2024-lossfree: arXiv PDF; checked the term "interference gradients" (abstract) and the dilemma that a large α hurts performance while a small one gives poor balance. deepseek-2024-v3: arXiv PDF; checked the sequence-wise balance loss with α = 0.0001 against extreme imbalance within a sequence, and bias-based balancing as the main method.
+
+Checks run: The Python block (`python3 -I`): output matches the comments exactly (shares, 1.395, gradient signs, experts [0, 1], 1.000 and 8.000). The gradient formula (n/T)·Σ p_e(f_e − Σ_j f_j p_j) is the correct derivative of n·Σ f_j P_j through the softmax, with f held fixed. The identity n·Σ f² = 1 + CV² (population variance) holds: lossFamily(8, 0.5) gives 2.2857 and cv2 1.2857. BalanceLoss via the built page and the code: the left fig-note value 2.29 at a share of one half matches lossFamily. The right panel gives experts 2 and 6 (50%, 36%) pushed down and loss 2.57. The colours are RUN_COLORS[2] = #e15759 (red) for down and [3] = #59a14f (green) for up, matching the caption. Check-yourself 1: 8 × 0.5 = 4 is correct. A counterexample script for the minimum claim is in finding 1. Notation: α_bal, n_exp, f_e/P_e, B (tokens, stated) and 𝟙[·] match notation.yaml. No quotation of 15 or more words.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.
