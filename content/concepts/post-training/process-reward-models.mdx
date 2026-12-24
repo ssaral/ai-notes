@@ -3,7 +3,7 @@ id: process-reward-models
 title: Process reward models
 summary: Score each step of a solution rather than only the final answer.
 region: post-training
-status: stub
+status: draft
 requires: [reward-model, chain-of-thought]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,92 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [lightman-2023, uesato-2022, wang-2024-math-shepherd]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import HardLabels from '@/components/figures/HardLabels.astro';
+
+## Why it exists
+
+An outcome reward model scores only a solution's final answer (<C id="reward-model" />). A solution can reach the right answer through a wrong step, or go wrong at step three of twelve, and an outcome score says nothing about where. A **process reward model** (PRM) scores each step of a solution instead. Uesato et al. (2022) found that on grade-school math, outcome supervision gave similar final-answer error rates, but process supervision was needed for correct reasoning: it cut reasoning errors among final-answer-correct solutions from 14.0% to 3.4%. Lightman et al. (2023) collected 800,000 human step labels and found a PRM picked correct solutions far better than an outcome model when choosing among many samples. Math-Shepherd (Wang et al., 2024) made the step labels automatically, by checking how often completions from each step reach the right answer.
+
+## Plain-words intuition
+
+A teacher who marks every line of a proof rather than just the boxed answer. A student who got lucky gets no credit for the broken line; a student who made one slip near the end gets credit for everything before it.
+
+Where the analogy breaks: the teacher here is itself a model, trained on labels that are expensive (humans marking steps) or estimated (rollouts from each step), and it can be wrong or exploited like any reward model (<C id="reward-hacking" />).
+
+## Picture
+
+<Figure kind="computed" caption="Automatic step labels from rollouts, as in Math-Shepherd: a step counts as good if any of n completions from it reaches the right answer. The chance of a good label against how often completions from the step actually succeed, for four values of n.">
+  <HardLabels />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{score}(\text{solution}) = \prod_{k=1}^{K} \ta{P}\big(\text{step } k \text{ is correct} \,\big|\, \text{problem, steps } 1..k\big)"
+  read="the PRM gives each step a probability of being correct; a solution's score is the product over its steps."
+  terms={[
+    { tex: 'P', symbol: 'P(·)', meaning: 'the PRM\'s probability that step k is correct, given the problem and the steps so far' },
+  ]}
+/>
+
+Lightman et al. (2023) use this product to rank solutions, and tried the minimum over steps as an alternative. Where human labels are too expensive, Math-Shepherd labels a step by finishing the solution several ways from it: "hard" estimation calls the step good if any completion reaches the right answer, "soft" estimation uses the fraction that do (Wang et al., 2024). Hard labels with more completions catch more good steps but also more false positives (figure); Wang et al. found their accuracy declined beyond about four completions.
+
+**Worked example.** In the Minimal code, a step whose completions succeed 10% of the time gets a hard "good" label in 10% of cases with one completion, 34% with four and 57% with eight, while its soft label stays at 0.10. A five-step solution whose PRM probabilities are 0.98, 0.97, 0.95, 0.40 and 0.96 scores 0.347 by product and 0.40 by minimum: one doubtful step sinks it.
+
+## What it does in training
+
+- **Better selection.** On a 500-problem MATH subset, choosing among 1,860 samples with a PRM solved 78.2%, against 72.4% with an outcome model and 69.6% by majority voting (Lightman et al., 2023; <C id="best-of-n-sampling" />).
+- **Denser rewards for RL.** Step scores give reinforcement learning a signal at every step; Math-Shepherd's step-by-step PPO raised a 7B model from 77.9% to 84.1% on GSM8K (Wang et al., 2024).
+- **Expensive or noisy labels.** Human step labels cost far more than answer checks; automatic labels inherit the completer's blind spots.
+- **A guide for search** at inference, scoring partial solutions so the most promising can be extended (<C id="test-time-compute" />).
+
+## Check yourself
+
+<details>
+<summary>A 12-step solution has a correct final answer but a wrong step 5 that a later step happens to cancel. What does an outcome reward model say, and a PRM?</summary>
+
+The outcome model sees a correct answer and rewards it. A good PRM gives step 5 a low probability, so the product, and the solution's score, is low.
+</details>
+
+<details>
+<summary>Why does hard estimation with many completions produce false positives?</summary>
+
+A weak step whose completions succeed only rarely still gets a good label if any one of n completions succeeds, and the chance of that, 1 − (1 − q)^n, grows toward 1 with n.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(1)
+# Math-Shepherd-style labels: from a step, n completions; each reaches the right answer with probability q.
+for q in (0.1, 0.3):
+    for n in (1, 4, 8):
+        hits = rng.random((100_000, n)) < q
+        hard = hits.any(axis=1).mean()          # good if any completion succeeds
+        soft = hits.mean()                        # fraction of completions that succeed
+        print(f"q = {q}, n = {n}: hard label = 1 in {hard:.2f} of cases; soft label averages {soft:.2f}")
+
+# Scoring a solution from its steps: Lightman et al. multiply the step probabilities.
+steps_ok = np.array([0.98, 0.97, 0.95, 0.40, 0.96])     # a PRM's 'this step is correct' for 5 steps
+print(f"product {np.prod(steps_ok):.3f}, minimum {steps_ok.min():.2f}: the weak fourth step drags the score down")
+
+# Outcome supervision can't tell a lucky answer from a sound one: same final answer, different steps.
+print("outcome label for both: correct; process labels: [1, 1, 1, 1] vs [1, 0, 0, 1]")
+# q = 0.1, n = 1: hard label = 1 in 0.10 of cases; soft label averages 0.10
+# q = 0.1, n = 4: hard label = 1 in 0.34 of cases; soft label averages 0.10
+# q = 0.1, n = 8: hard label = 1 in 0.57 of cases; soft label averages 0.10
+# q = 0.3, n = 1: hard label = 1 in 0.30 of cases; soft label averages 0.30
+# q = 0.3, n = 4: hard label = 1 in 0.76 of cases; soft label averages 0.30
+# q = 0.3, n = 8: hard label = 1 in 0.94 of cases; soft label averages 0.30
+# product 0.347, minimum 0.40: the weak fourth step drags the score down
+# outcome label for both: correct; process labels: [1, 1, 1, 1] vs [1, 0, 0, 1]
+```

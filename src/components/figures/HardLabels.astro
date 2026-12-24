@@ -1,0 +1,19 @@
+---
+// Step labels from rollouts (Math-Shepherd's hard estimation): a step is
+// labelled good if any of n completions from it reaches the right answer. For
+// a step whose completions succeed with probability q, the chance of a good
+// label is 1 − (1 − q)^n; soft estimation's expected label is q itself (the
+// n = 1 line). src/lib/feedback.ts hardLabelProb; exact.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { hardLabelProb } from '../../lib/feedback';
+
+const qs = Array.from({ length: 101 }, (_, i) => i / 100);
+const ns = [1, 4, 8, 16];
+const series = ns.map((n, i) => ({ label: n === 1 ? 'n = 1 (= soft label)' : `n = ${n}`, color: RUN_COLORS[i], points: qs.map((q) => [q, hardLabelProb(q, n)] as [number, number]) }));
+---
+
+<div>
+  <LineChart series={series} xLabel="chance q that a completion from this step reaches the right answer" yLabel="chance the step is labelled good" xDomain={[0, 1]} yDomain={[0, 1]} xTicks={[0, 0.25, 0.5, 0.75, 1]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={520} height={250} />
+  <p class="fig-note">A step that leads to the right answer only one time in ten is labelled good with probability {hardLabelProb(0.1, 4).toFixed(2)} at n = 4, {hardLabelProb(0.1, 8).toFixed(2)} at n = 8 and {hardLabelProb(0.1, 16).toFixed(2)} at n = 16: more completions catch more good steps but also pass more weak ones.</p>
+</div>
