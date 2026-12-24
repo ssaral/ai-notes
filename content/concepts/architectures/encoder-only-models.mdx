@@ -3,7 +3,7 @@ id: encoder-only-models
 title: Encoder-only models (BERT)
 summary: Bidirectional transformers trained by masked language modeling, used to understand rather than generate text.
 region: architectures
-status: draft
+status: stable
 requires: [transformer-architecture, masked-language-modeling]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import EncoderGeneration from '@/components/figures/EncoderGeneration.astro';
 
 ## Why it exists
 
-The original transformer had an encoder that reads the input with attention in both directions and a decoder that writes the output (<C id="transformer-architecture" />). BERT (Devlin et al., 2019) kept only the encoder, pretrained it with masked language modeling on plain text (<C id="masked-language-modeling" />), and then fine-tuned the whole model for each task with a small added output layer. Every sequence starts with a special [CLS] token, whose final vector serves as a summary of the input for classification. BERT-base (12 layers, width 768, about 110 million parameters) and BERT-large (24 layers, width 1,024, about 340 million) raised the GLUE average to 79.6 and 82.1, against 75.1 for OpenAI's GPT. RoBERTa (Liu et al., 2019) found BERT significantly undertrained: with longer training, bigger batches, more data and no next-sentence objective, it matched or beat every model published after it.
+The original transformer had an encoder that reads the input with attention in both directions and a decoder that writes the output (<C id="transformer-architecture" />). BERT (Devlin et al., 2019) kept only the encoder, pretrained it with masked language modeling on plain text (<C id="masked-language-modeling" />), and then fine-tuned the whole model for each task with a small added output layer. Every sequence starts with a special [CLS] token, whose final vector serves as a summary of the input for classification. BERT-base (12 layers, width 768, about 110 million parameters) and BERT-large (24 layers, width 1,024, about 340 million) raised the GLUE average to 79.6 and 82.1, against 75.1 for OpenAI's GPT. RoBERTa (Liu et al., 2019) found BERT significantly undertrained: with longer training, bigger batches, more data and no next-sentence objective, BERT matched or beat every model published after it, as of mid-2019.
 
 ## Plain-words intuition
 
@@ -48,7 +48,7 @@ Where the analogy breaks: the editor's reading of each word depends on the whole
   ]}
 />
 
-For tasks that label each token, such as finding the answer span in a passage, the same kind of head is applied at every position instead. The encoder has no causal mask (<C id="causal-masking" />): each position attends to all others.
+For tasks that label each token, such as tagging names, a class head is applied at every position instead. To find an answer span in a passage, BERT learns a start vector and an end vector, scores every position against each with a softmax over positions, and picks the best span that ends after it starts (Devlin et al., 2019). The encoder has no causal mask (<C id="causal-masking" />): each position attends to all others.
 
 **Worked example.** In the Minimal code, appending one token to a six-token input leaves the earlier outputs of a causal attention layer unchanged but changes them under bidirectional attention. Generating 500 tokens after a 100-token prompt computes 600 positions with a cached decoder and 175,250 by re-running an encoder at every step.
 
