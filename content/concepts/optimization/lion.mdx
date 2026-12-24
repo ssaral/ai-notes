@@ -3,7 +3,7 @@ id: lion
 title: Lion
 summary: An optimizer that steps by the sign of a momentum blend, using one state per parameter instead of two.
 region: optimization
-status: draft
+status: evolving
 requires: [adamw]
 fixes: []
 same_idea_as: []
@@ -50,16 +50,16 @@ Where the analogy breaks: the vote is not a fresh poll each time. It weighs the 
   ]}
 />
 
-Because every coordinate of $\operatorname{sign}(\cdot)$ is ±1, the update has the same size in every direction, larger than AdamW's typical update, which is why Chen et al. recommend a learning rate 3 to 10 times smaller and a weight decay correspondingly larger. The sign throws away the magnitude information that AdamW's division keeps; it works best with large batches, and Chen et al. expect it to be no better than AdamW below a batch size of 64.
+Because every coordinate of $\operatorname{sign}(\cdot)$ is ±1, the update has the same magnitude in every coordinate, larger than AdamW's typical update, which is why Chen et al. recommend a learning rate 3 to 10 times smaller and a weight decay correspondingly larger. The sign throws away the magnitude information that AdamW's division keeps; it works best with large batches, and Chen et al. expect it to be no better than AdamW below a batch size of 64.
 
-**Worked example.** In the Minimal code, on a noisy quadratic in 100 dimensions, AdamW's update has an RMS of 0.23 over the last 100 steps and Lion's exactly 1.00, about four times larger. With learning rates of 0.05 and 0.01, both bring the loss from 10.90 to similar values (0.62 and 0.69) after 400 steps.
+**Worked example.** In the Minimal code, on a noisy quadratic in 100 dimensions, with weight decay off (so AdamW is plain Adam), AdamW's update has an RMS of 0.23 over the last 100 steps and Lion's exactly 1.00, about four times larger. With learning rates of 0.05 and 0.01, both bring the loss from 10.90 to similar values (0.62 and 0.69) after 400 steps.
 
 ## What it does in training
 
 - **Half of AdamW's optimizer state:** one moving average per parameter instead of two.
 - **Uniform step sizes.** Every parameter moves by exactly η per step (plus decay), which makes the learning rate a direct cap on how far weights move.
 - **Different hyperparameters.** Copying AdamW's learning rate makes Lion's updates several times too large; the learning rate and weight decay must be retuned (Chen et al., 2023).
-- **Batch size matters.** Gains shrink with small batches or strong augmentation, where the gradient's sign is noisier.
+- **Batch size matters.** Gains shrink with small batches or strong augmentation (Chen et al., 2023); with small batches, the sign of a noisy gradient blend is itself noisier.
 
 ## Check yourself
 
