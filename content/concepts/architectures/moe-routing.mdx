@@ -3,7 +3,7 @@ id: moe-routing
 title: Top-k routing
 summary: A small router scores every expert for each token and keeps the top k.
 region: architectures
-status: draft
+status: evolving
 requires: [mixture-of-experts]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import RouterGates from '@/components/figures/RouterGates.astro';
 
 ## Why it exists
 
-A mixture-of-experts layer holds many feed-forward experts but runs only a few per token (<C id="mixture-of-experts" />). Something has to pick them. The router is a single matrix that gives every expert a score for the current token; the layer keeps the $k_{\text{act}}$ highest-scoring experts, runs only those, and mixes their outputs with weights taken from the scores. Shazeer et al. (2017) kept the top $k$ after adding tunable noise to the scores. GShard (Lepikhin et al., 2020) and Mixtral (Jiang et al., 2024) use 2 experts per token, and Switch (Fedus et al., 2021) showed that 1 is enough, although Shazeer et al. had conjectured that a router needs at least 2 choices to receive useful gradients.
+A mixture-of-experts layer holds many feed-forward experts but runs only a few per token (<C id="mixture-of-experts" />). Something has to pick them. The router is a single matrix that gives every expert a score for the current token; the layer keeps the $k_{\text{act}}$ highest-scoring experts, runs only those, and mixes their outputs with weights taken from the scores. Shazeer et al. (2017) kept the top $k$ after adding tunable noise to the scores. GShard (Lepikhin et al., 2020) picks 2 experts per token, using the second with a probability that grows with its weight, and Mixtral (Jiang et al., 2024) always uses 2, and Switch (Fedus et al., 2021) showed that 1 is enough, although Shazeer et al. had conjectured that a router needs at least 2 choices to receive useful gradients.
 
 ## Plain-words intuition
 
@@ -50,7 +50,7 @@ Where the analogy breaks: the scout is graded only through the verdicts it blend
   ]}
 />
 
-This is Mixtral's form: the softmax is taken over the kept logits only, so the two weights sum to 1 (Jiang et al., 2024). Switch instead takes the softmax over all experts and keeps the chosen expert's probability, which is below 1 (Fedus et al., 2021). DeepSeek-V3 scores experts with a sigmoid and divides each chosen score by the sum of the chosen ones (DeepSeek-AI, 2024). The choice itself, which experts are in the top $k_{\text{act}}$, has no gradient: only the weights do.
+This is the form of Shazeer et al. (2017) and Mixtral: the softmax is taken over the kept logits only, so the weights sum to 1 (Jiang et al., 2024). Switch instead takes the softmax over all experts and keeps the chosen expert's probability, which is below 1 (Fedus et al., 2021). DeepSeek-V3 scores experts with a sigmoid and divides each chosen score by the sum of the chosen ones (DeepSeek-AI, 2024). The choice itself, which experts are in the top $k_{\text{act}}$, has no gradient: only the weights do.
 
 **Worked example.** The Minimal code routes four tokens to 2 of 8 experts. Under the softmax-over-all convention, the first token's two weights sum to 0.421; over the kept logits alone they become 0.629 and 0.371. With $k_{\text{act}} = 1$, the kept-logits softmax gives every token a weight of exactly 1.0, whatever the scores.
 
@@ -59,8 +59,8 @@ This is Mixtral's form: the softmax is taken over the kept logits only, so the t
 - **The router learns only through the weights.** The loss sees $g_e(x)\,E_e(x)$ for the chosen experts, so it can push their scores up or down; it never sees what an unchosen expert would have produced. Switch multiplies the single chosen expert's output by its softmax probability precisely so that the router stays differentiable (Fedus et al., 2021).
 - **Hence the trap at one expert.** With $k_{\text{act}} = 1$ and the softmax taken over the kept logit alone, the weight is always 1, so the main loss gives the router no gradient at all; that is why one-expert routing uses the softmax over every expert.
 - **Routing is a hard, discontinuous decision.** A small change in a token can swap which experts it uses, and the output jumps (left panel). Switch computes the router in float32 while the rest of the model runs in bfloat16, for stability (Fedus et al., 2021).
-- **Left alone, routers collapse.** Experts that win early get trained more and win more often, so a few experts take most tokens (Shazeer et al., 2017). Balancing is part of every recipe: a loss (<C id="load-balancing-loss" />), a capacity limit (<C id="expert-capacity" />) or routing biases (<C id="aux-loss-free-balancing" />).
-- **Compute per token is set by k_act, not n_exp.** Two experts out of 8 cost a quarter of running all 8.
+- **Left alone, routers collapse.** Experts that win early get trained more and win more often, so a few experts take most tokens (Shazeer et al., 2017). Most recipes add balancing: a loss (<C id="load-balancing-loss" />), a capacity limit (<C id="expert-capacity" />) or routing biases (<C id="aux-loss-free-balancing" />).
+- **Feed-forward compute per token is set by k_act, not n_exp,** though the router's own cost grows with n_exp. Two experts out of 8 cost a quarter of running all 8.
 
 ## Check yourself
 
