@@ -1,0 +1,22 @@
+---
+// How many tokens an image costs a multimodal language model: patch features
+// of a ViT with 14-pixel patches passed through one per patch (LLaVA-style),
+// against image resolution, beside a resampler that always emits 64 tokens
+// (Flamingo's Perceiver Resampler, Alayrac et al., 2022).
+// src/lib/encoders.ts patchCount.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { patchCount } from '../../lib/encoders';
+
+const res = Array.from({ length: 63 }, (_, i) => 112 + i * 14);
+const series = [
+  { label: 'one token per 14 × 14 patch', color: RUN_COLORS[0], points: res.map((r) => [r, patchCount(r, r, 14)] as [number, number]) },
+  { label: 'resampler: 64 tokens (Flamingo)', color: RUN_COLORS[1], dashed: true, points: [[112, 64], [980, 64]] as [number, number][] },
+];
+const at = (r: number) => patchCount(r, r, 14);
+---
+
+<div>
+  <LineChart series={series} xLabel="image side (pixels)" yLabel="tokens per image" xDomain={[112, 980]} yDomain={[0, 5000]} xTicks={[224, 336, 448, 672, 896]} yTicks={[0, 1000, 2000, 3000, 4000, 5000]} width={520} height={250} markers={[{ x: 224, y: at(224), color: RUN_COLORS[0] }, { x: 336, y: at(336), color: RUN_COLORS[0] }]} />
+  <p class="fig-note">At 224 pixels an image is {at(224)} tokens, at 336 it is {at(336)}, and at 672 it is {at(672).toLocaleString('en-US')}: a 4,096-token context holds {Math.floor(4096 / at(224))}, {Math.floor(4096 / at(336))} or {Math.floor(4096 / at(672))} such images. A fixed-size resampler keeps the cost at 64 tokens however large the image.</p>
+</div>
