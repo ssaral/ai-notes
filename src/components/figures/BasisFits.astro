@@ -1,0 +1,28 @@
+---
+// Basis functions: nine Gaussian bumps exp(−(x − c)²/(2·0.1²)), centres
+// evenly spaced over [0, 1], each scaled by a weight fit by least squares to
+// 25 noisy sine points (with a tiny L2 penalty of 1e-6 for a stable solve).
+// The model is linear in the weights; the curve comes from the features.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { evenSine, ridgeFit, predict, sineTarget } from '../../lib/classic';
+
+const centres = Array.from({ length: 9 }, (_, k) => k / 8);
+const bump = (x: number, c: number) => Math.exp(-((x - c) ** 2) / (2 * 0.1 ** 2));
+const feats = (x: number) => [1, ...centres.map((c) => bump(x, c))];
+const data = evenSine(25, 7);
+const w = ridgeFit(data.x.map(feats), data.y, 1e-6);
+const grid = Array.from({ length: 201 }, (_, i) => i / 200);
+const fit = grid.map((x) => predict(w, feats(x)));
+const series = [
+  ...centres.map((c, k) => ({ label: k === 0 ? 'each bump times its weight' : '', color: '#a0cbe8', points: grid.map((x) => [x, w[k + 1] * bump(x, c)] as [number, number]) })),
+  { label: 'true curve', color: '#8a867d', dashed: true, points: grid.map((x) => [x, sineTarget(x)] as [number, number]) },
+  { label: 'their sum (plus the intercept): the fit', color: RUN_COLORS[1], points: grid.map((x, i) => [x, fit[i]] as [number, number]) },
+];
+const err = Math.max(...grid.map((x, i) => Math.abs(fit[i] - sineTarget(x))));
+---
+
+<div>
+  <LineChart series={series} xLabel="x" yLabel="y" xDomain={[0, 1]} yDomain={[-1.8, 1.8]} xTicks={[0, 0.25, 0.5, 0.75, 1]} yTicks={[-1, 0, 1]} width={560} height={270} markers={data.x.map((x, i) => ({ x, y: data.y[i], color: '#222' }))} />
+  <p class="fig-note">Ten weights (nine bumps and an intercept) fit to {data.x.length} points; the fitted curve stays within {err.toFixed(2)} of the true curve, though each bump on its own looks nothing like a sine.</p>
+</div>
