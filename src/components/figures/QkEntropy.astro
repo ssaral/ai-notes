@@ -1,0 +1,24 @@
+---
+// Attention entropy as queries and keys grow: one query against 128 keys of
+// dimension 64, both scaled up by a common factor (as their norms might drift
+// during training). Plain scaled dot-product attention collapses towards one
+// key; with QK-norm (unit-length queries and keys times a gain of 8) the
+// entropy does not depend on the scale. Means of 50 draws (src/lib/arch.ts).
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { attentionEntropy } from '../../lib/arch';
+
+const scales = [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2, 2.8, 4, 5.6, 8];
+const rows = scales.map((s) => ({ s, ...attentionEntropy(s) }));
+const series = [
+  { label: 'plain: q·k / √d', color: RUN_COLORS[1], points: rows.map((r) => [r.s, r.plain] as [number, number]) },
+  { label: 'QK-norm: gain × cos(q, k)', color: RUN_COLORS[0], points: rows.map((r) => [r.s, r.normed] as [number, number]) },
+  { label: 'uniform over 128 keys (ln 128)', color: '#8a867d', dashed: true, points: [[0.25, rows[0].uniform], [8, rows[0].uniform]] as [number, number][] },
+];
+const at = (s: number) => rows.find((r) => r.s === s)!;
+---
+
+<div>
+  <LineChart series={series} xLabel="scale of queries and keys (log)" yLabel="attention entropy (nats)" xLog xDomain={[0.25, 8]} yDomain={[0, 5.2]} xTicks={[0.25, 0.5, 1, 2, 4, 8]} yTicks={[0, 1, 2, 3, 4, 5]} width={560} height={260} />
+  <p class="fig-note">At scale 1 the plain attention's entropy is {at(1).plain.toFixed(2)} nats; at scale 4 it is {at(4).plain.toFixed(2)} and at 8, {at(8).plain.toFixed(3)}: nearly all weight on one key. With QK-norm it stays at {at(1).normed.toFixed(2)} at every scale.</p>
+</div>

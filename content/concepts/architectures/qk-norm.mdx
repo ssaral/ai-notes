@@ -3,7 +3,7 @@ id: qk-norm
 title: QK-norm
 summary: Normalize queries and keys before the dot product so attention logits stay bounded.
 region: architectures
-status: stub
+status: draft
 requires: [scaled-dot-product-attention, layer-normalization, loss-spikes]
 fixes:
 - node: scaled-dot-product-attention
@@ -14,5 +14,94 @@ alternative_to: []
 tension: []
 threads: [normalization]
 aliases: []
-sources: []
+sources: [dehghani-2023-vit22b, henry-2020-qknorm, olmo-2024, wortsman-2023]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import QkEntropy from '@/components/figures/QkEntropy.astro';
+
+## Why it exists
+
+An attention score is a dot product of a query and a key, so if those vectors grow large during training, the scores grow too, and the softmax over them becomes nearly one-hot: all weight on one key, almost no gradient for the rest (<C id="scaled-dot-product-attention" />). At large scale this can wreck training. Training a 22-billion-parameter vision transformer, Dehghani et al. (2023) saw the loss diverge after a few thousand steps at around 8B parameters, from extremely large attention logits that made the attention weights almost one-hot. Their fix was to apply LayerNorm to the queries and keys before the dot product: **QK-norm**. Henry et al. (2020) had proposed a similar normalization for translation, and OLMo 2 applies RMSNorm to queries and keys for the same reason, to keep attention logits from growing too large (Team OLMo, 2024).
+
+## Plain-words intuition
+
+Votes in an election where some voters can shout louder and louder as the campaign goes on: eventually one voice drowns out everyone. QK-norm gives every voter the same volume and lets only what they say, the direction of their vector, decide who agrees with whom; a single learned volume knob sets how decisive the whole vote is.
+
+Where the analogy breaks: the "volume" of a query or key was not pure noise; it carried some information about how confident a match should be. Normalization removes it, and the learned gain has to give back the useful part as one shared setting.
+
+## Picture
+
+<Figure kind="computed" caption="The entropy of one query's attention over 128 keys (dimension 64) as both queries and keys are scaled up by a common factor, as their sizes might drift in training. Plain dot-product attention collapses towards a single key; with QK-norm the entropy does not depend on the scale at all.">
+  <QkEntropy />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{score}_{ij} = \tc{g} \cdot \frac{\mathbf{q}_i}{\lVert \mathbf{q}_i \rVert} \cdot \frac{\mathbf{k}_j}{\lVert \mathbf{k}_j \rVert} \quad\text{(QK-norm, cosine form)}"
+  read="normalize each query and key, so their dot product is a cosine between −1 and 1, then multiply by a learned gain."
+  terms={[
+    { tex: 'g', symbol: 'g_qk', meaning: 'the learned gain that sets how sharp attention can be; scores lie between −g and g' },
+  ]}
+/>
+
+This is Henry et al.'s form, which replaces the usual division by $\sqrt{d_k}$ with the learned gain. Dehghani et al. and OLMo 2 instead apply a LayerNorm or RMSNorm (with learned per-coordinate scales) to queries and keys and keep the $\sqrt{d_k}$; the effect is the same in spirit: the sizes of queries and keys are reset before they meet, so the scores cannot grow without limit.
+
+**Worked example (the Minimal code: one query, 128 keys of dimension 64).** At scale 1, plain attention's entropy is 4.369 nats (uniform would be $\ln 128 = 4.852$); scaled up 4 times it drops to 0.329, and at 8 times to 0.09, nearly one-hot. With QK-norm and a gain of 8, the entropy is 4.366 to 4.385 at every scale, and every score lies within $[-8, 8]$.
+
+## What it does in training
+
+- **Prevents attention-logit growth,** one of the instabilities of large-scale training; Wortsman et al. (2023) show such instabilities also appear in small models trained at high learning rates, where their fixes can be studied cheaply (<C id="loss-spikes" />).
+- **Pairs with output-logit control:** QK-norm bounds the attention scores; a z-loss or soft-capping keeps the final logits in check (<C id="z-loss" />).
+- **Cheap:** one normalization of each query and key per head, small next to the attention itself.
+- **Combines with RoPE:** rotations preserve vector lengths, so queries and keys normalized to unit length stay that way after their positional rotation (<C id="rope" />).
+
+## Check yourself
+
+<details>
+<summary>With QK-norm and gain g = 10, what is the largest possible attention score, and what does that cap mean for the attention weights?</summary>
+
+10, for a key pointing exactly along the query. Since scores lie in [−10, 10], no key can outscore another by more than 20, which limits how close to one-hot the softmax can get (though the gain itself can grow in training).
+</details>
+
+<details>
+<summary>Why do large queries and keys make the softmax nearly one-hot?</summary>
+
+Scaling both by a factor multiplies every score by that factor squared, so the gaps between scores grow, and the softmax, which exponentiates the scores, puts almost all weight on the largest.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(4)
+n_keys, d, g = 128, 64, 8.0
+
+def softmax(z):
+    e = np.exp(z - z.max()); return e / e.sum()
+
+def entropy(p):
+    return -np.sum(p * np.log(p + 1e-300))
+
+unit = lambda v: v / np.linalg.norm(v, axis=-1, keepdims=True)
+for scale in [1, 4, 8]:
+    ent_plain, ent_norm = [], []
+    for _ in range(200):
+        q = scale * rng.normal(size=d); K = scale * rng.normal(size=(n_keys, d))
+        ent_plain.append(entropy(softmax(K @ q / np.sqrt(d))))
+        ent_norm.append(entropy(softmax(g * unit(K) @ unit(q))))   # QK-norm: cosine times a gain
+    print(scale, round(np.mean(ent_plain), 3), round(np.mean(ent_norm), 3))
+
+print(round(np.log(n_keys), 3))                       # entropy of uniform attention
+# With QK-norm every logit lies in [-g, g], whatever the vectors' size:
+print(g)
+# 1 4.369 4.366
+# 4 0.329 4.385
+# 8 0.09 4.368
+# 4.852
+# 8.0
+```
