@@ -3,7 +3,7 @@ id: sequence-packing
 title: Sequence packing
 summary: Concatenate documents into full-length training sequences, with masks so they do not attend to each other.
 region: tokenization-data
-status: draft
+status: evolving
 requires: [tokenization, causal-masking]
 fixes: []
 same_idea_as: []
@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: [krell-2021-packing, dubey-2024-llama3]
+sources: [krell-2021-packing, dubey-2024-llama3, ding-2024-truncations]
 last_reviewed: 2026-12-24
 ---
 
@@ -29,11 +29,11 @@ A training batch is a rectangle: every sequence in it has the same length, say 2
 
 Shipping parcels in fixed-size crates. One parcel per crate wastes most of the space; filling each crate with several parcels needs far fewer crates. You only need dividers so that the contents of one parcel do not mix with the next.
 
-Where the analogy breaks: whether the "dividers" are needed is a modelling choice. In ordinary pretraining many runs leave them out and let a document attend to the unrelated text before it, which seems to cost little; the divider here is an attention mask.
+Where the analogy breaks: whether the "dividers" are needed is a modelling choice. Leaving them out, so a document can attend to the unrelated text before it, seems to cost little in ordinary pretraining (Llama 3 found the mask had limited impact there); the divider here is an attention mask.
 
 ## Picture
 
-<Figure kind="computed" caption="Top: padding with one document per sequence and after packing, for 3,000 documents of varied length (median 300 tokens) at three sequence lengths. Bottom: the attention mask of one packed row holding documents of 3, 2 and 3 tokens; each colour is a document.">
+<Figure kind="computed" caption="Top: padding with one document per sequence and after packing, for 3,000 documents with lognormal lengths (median 300 tokens) at three sequence lengths; one per row they are truncated at the row length, packed they are split into row-sized pieces and placed greedily, longest first. Bottom: the attention mask of one packed row holding documents of 3, 2 and 3 tokens; each colour is a document.">
   <PackingWaste />
 </Figure>
 
@@ -50,7 +50,7 @@ Packing several documents into one row raises a question the causal mask (<C id=
   ]}
 />
 
-The result is block-diagonal: one causal triangle per document. In Krell et al.'s scheme the position numbers also restart at each document, so each one looks as if it began its own sequence. Krell et al. (2021) showed that with these adjustments, packed training is mathematically equivalent to training on the documents separately.
+The result is block-diagonal: one causal triangle per document. In Krell et al.'s scheme the position numbers also restart at each document, so each one looks as if it began its own sequence. Krell et al. (2021) showed that with these adjustments, plus averaging each document's loss separately, packed training is mathematically equivalent to training on the documents separately.
 
 **Worked example.** In the Minimal code, 3,000 documents at a sequence length of 2,048 leave 79.3% of positions as padding when placed one per row, and 3.6% of their tokens are cut off. Packed, they fit in 644 rows instead of 3,000, with 0.08% padding and nothing cut off. The 8-position mask at the end shows the three blocks.
 
@@ -58,9 +58,9 @@ The result is block-diagonal: one causal triangle per document. In Krell et al.'
 
 - **Large savings.** Krell et al. (2021) found that padding can take up to half the tokens of common NLP datasets, and packing about doubled the speed of BERT's second pretraining phase.
 - **To mask or not.** Llama 3 used a mask that prevents attention between documents in the same sequence; it made little difference in standard pretraining but mattered when continuing pretraining on very long sequences (Dubey et al., 2024, section 3.2; <C id="long-context" />).
-- **Cheap with the right kernels.** Attention kernels such as <C id="flash-attention" /> accept the document boundaries directly and skip the blocked squares, so the mask costs nothing extra.
-- **Fine-tuning too.** Chat data is mostly short examples, so packing saves the most there; the loss is still computed only on the answer tokens of each example.
-- **Splitting has a cost.** A document cut across rows loses its earlier context in the second row; placing documents carefully so fewer are cut is an active refinement.
+- **Skip the blocked squares.** Computing the full attention matrix and then masking most of it wastes work; attention code that is given the document boundaries (see <C id="flash-attention" /> for how attention is computed in tiles) can skip the blocked blocks.
+- **Fine-tuning too.** Chat data is mostly short examples, so packing saves the most there; the loss is usually computed only on the answer tokens of each example.
+- **Splitting has a cost.** A document cut across rows loses its earlier context in the second row; Ding et al. (2024) packed whole documents by best fit, avoiding needless cuts at the same efficiency, and found gains in reading comprehension, context following and program synthesis.
 
 ## Check yourself
 

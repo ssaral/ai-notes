@@ -1023,6 +1023,12 @@
   year: 2021
   url: https://arxiv.org/abs/2107.02027
   note: Padding can take up to 50% of tokens in common NLP datasets, and up to 89% for GLUE CoLA at sequence length 128. Packing is posed as bin packing; cross-contamination between packed sequences must be avoided (adjusted attention masks, position ids, losses), which makes packed and unpacked training mathematically equivalent. About 2x speed-up for BERT phase 2.
+- id: ding-2024-truncations
+  title: Fewer Truncations Improve Language Modeling
+  authors: Hantian Ding, Zijian Wang, Giovanni Paolini, Varun Kumar, Anoop Deoras, et al.
+  year: 2024
+  url: https://arxiv.org/abs/2404.10830
+  note: Concatenating documents and splitting them into equal-length sequences cuts many documents into pieces; Best-fit Packing packs whole documents by length-aware optimization, removing needless truncations at the same training efficiency, with gains over concatenation in reading comprehension (about +4.7%), context following (+16.8%) and program synthesis (+9.2%), and up to 58.3% less closed-domain hallucination.
 - id: gururangan-2020
   title: "Don't Stop Pretraining: Adapt Language Models to Domains and Tasks"
   authors: Suchin Gururangan, Ana Marasović, Swabha Swayamdipta, Kyle Lo, Iz Beltagy, Doug Downey, Noah A. Smith
