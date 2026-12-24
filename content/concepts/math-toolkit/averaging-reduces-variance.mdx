@@ -23,7 +23,7 @@ import AveragingCurve from '@/components/figures/AveragingCurve.astro';
 
 ## Why it exists
 
-One example's gradient is a poor guide to the whole dataset's; one evaluation question says little about a model's ability; one sampled answer is a noisy judgement. Averaging many independent noisy measurements cancels much of their noise, and the rate at which it does so is the same everywhere: the error shrinks like one over the square root of the number averaged. That law sets the economics of batch sizes, benchmark sizes and the number of samples in reinforcement learning.
+One example's gradient is a poor guide to the whole dataset's; one evaluation question says little about a model's ability; one sampled answer is a noisy judgement. Averaging many independent noisy measurements cancels much of their noise, and the rate at which it does so is the same wherever the noise has a finite variance: the error shrinks like one over the square root of the number averaged. That law sets the economics of batch sizes, benchmark sizes and the number of samples in reinforcement learning.
 
 ## Plain-words intuition
 
@@ -48,15 +48,15 @@ Where the analogy breaks: the cancelling needs independent errors. If everyone c
   ]}
 />
 
-It follows from two facts about variance (<C id="expectation-variance" />): variances of independent quantities add, and dividing by $n$ divides the variance by $n^2$, so $n \cdot \sigma^2 / n^2 = \sigma^2 / n$ (Goodfellow et al., 2016, chapter 17). If the draws are correlated with correlation $\rho$, the variance instead approaches $\rho\,\sigma^2$, a floor that no amount of averaging gets below.
+It follows from two facts about variance (<C id="expectation-variance" />): variances of independent quantities add, and dividing by $n$ divides the variance by $n^2$, so $n \cdot \sigma^2 / n^2 = \sigma^2 / n$ (Goodfellow et al., 2016, chapter 17). If every pair of draws has correlation $\rho$ (a shared component), the variance is $\sigma^2(\rho + (1 - \rho)/n)$ and approaches $\rho\,\sigma^2$, a floor that no amount of averaging gets below.
 
 **Worked example.** In the code below, averages of draws with standard deviation 2 have spreads 1.9921, 1.0036, 0.5014, 0.2488 and 0.1243 for 1, 4, 16, 64 and 256 draws, against predicted 2, 1, 0.5, 0.25 and 0.125. With correlation 0.25 between draws, averaging 256 of them leaves a spread of 1.0091, stuck at the floor $\sigma\sqrt{\rho} = 1$. A per-example gradient with mean 1 and standard deviation 3, averaged over batches of 8 and 128, has spreads 1.063 and 0.267.
 
 ## What it does in training
 
-- **Bigger batches give cleaner gradients, at a price.** Sixteen times the batch cuts the gradient noise only fourfold, which is why larger batches stop paying off past the critical batch size (<C id="batch-size" />, <C id="critical-batch-size" />; McCandlish et al., 2018).
-- **Benchmarks need many questions.** A score on 100 questions has a standard error of about 5 percentage points near 50% accuracy; telling two models one point apart needs thousands (<C id="benchmarks" />).
-- **RL averages over samples.** Group-based methods such as GRPO sample several answers per prompt partly to average away the noise of single rewards (<C id="grpo" />).
+- **Bigger batches give cleaner gradients, at a price.** Sixteen times the batch cuts the gradient noise only fourfold. Once the noise is already small next to the true gradient, around the critical batch size, cutting it further barely speeds training (McCandlish et al., 2018; <C id="batch-size" />, <C id="critical-batch-size" />).
+- **Benchmarks need many questions.** A score on 100 questions has a standard error of 5 percentage points near 50% accuracy; telling two independently scored models one point apart takes about 5,000 questions for one standard error and 20,000 for two, unless both are scored on the same questions and compared pair by pair (<C id="benchmarks" />; computed at the end of the code below).
+- **RL uses averages as baselines.** GRPO samples several answers per prompt and uses their average reward as the baseline, an average standing in for a learned critic (<C id="grpo" />).
 - **Ensembles and weight averaging.** Averaging predictions of several models, or several checkpoints' weights, cancels part of their independent errors (<C id="ema-of-weights" />, <C id="model-merging" />).
 
 ## Check yourself
@@ -95,6 +95,10 @@ grads = rng.normal(1.0, 3.0, size=1_000_000)       # per-example gradients of on
 for B in (8, 128):
     batch_means = grads[: (len(grads) // B) * B].reshape(-1, B).mean(axis=1)
     print(f'batch {B:3d}: gradient estimate {batch_means.mean():.3f} +/- {batch_means.std():.3f}')
+
+# Benchmarks: the standard error of a score near 50% on N questions, and of a difference of two such scores
+se = lambda N: np.sqrt(0.25 / N)
+print(f'100 questions: {100 * se(100):.1f} points;  difference of two scores is 1 point at 1 SE with {0.5 / 0.01 ** 2:,.0f} questions, at 2 SE with {2 / 0.01 ** 2:,.0f}')
 # n =   1: spread of the average 1.9921, predicted sigma / sqrt(n) = 2.0000
 # n =   4: spread of the average 1.0036, predicted sigma / sqrt(n) = 1.0000
 # n =  16: spread of the average 0.5014, predicted sigma / sqrt(n) = 0.5000
@@ -103,4 +107,5 @@ for B in (8, 128):
 # correlated (rho = 0.25), n = 256: spread 1.0091, floor sigma*sqrt(rho) = 1.0000
 # batch   8: gradient estimate 0.999 +/- 1.063
 # batch 128: gradient estimate 0.999 +/- 0.267
+# 100 questions: 5.0 points;  difference of two scores is 1 point at 1 SE with 5,000 questions, at 2 SE with 20,000
 ```

@@ -26,5 +26,5 @@ const series = [
 
 <div>
   <LineChart series={series} xLabel="number of draws averaged, n (log scale)" yLabel="spread of the average (log scale)" xLog yLog xDomain={[1, 1024]} yDomain={[0.02, 1.5]} yTicks={[0.03, 0.1, 0.3, 1]} width={560} height={240} markers={measured.map(([x, y]) => ({ x, y, color: RUN_COLORS[0] }))} />
-  <p class="fig-note">Averaging 4 draws halves the spread ({measured[2][1].toFixed(3)}); averaging 100 times more draws cuts it only tenfold: {measured[0][1].toFixed(3)} for 1 draw, {measured[7][1].toFixed(3)} for 128, {measured[10][1].toFixed(4)} for 1,024.</p>
+  <p class="fig-note">Averaging 4 draws halves the spread ({measured[2][1].toFixed(3)} against {measured[0][1].toFixed(3)} for one draw); averaging 1,024 draws cuts it only {(measured[0][1] / measured[10][1]).toFixed(0)}-fold, to {measured[10][1].toFixed(4)}, close to √1,024 = 32.</p>
 </div>

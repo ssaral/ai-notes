@@ -23,7 +23,7 @@ import BayesTest from '@/components/figures/BayesTest.astro';
 
 ## Why it exists
 
-Almost every question a model answers is conditional: the probability of the next word *given* the words so far, of a label *given* an image, of a reward *given* a response. Conditional probability is how that is written. Bayes' rule then turns probabilities around: from how likely the evidence is under each explanation to how likely each explanation is given the evidence. It is the basis of regularization as a prior, of calibration, and of reasoning about tests and benchmarks.
+Almost every question a model answers is conditional: the probability of the next word *given* the words so far, of a label *given* an image, of a reward *given* a response. Conditional probability is how that is written. Bayes' rule then turns probabilities around: from how likely the evidence is under each explanation to how likely each explanation is given the evidence. Conditional probability underlies calibration; Bayes' rule underlies priors as regularizers and reasoning about tests and benchmarks.
 
 ## Plain-words intuition
 
@@ -47,14 +47,14 @@ Where the analogy breaks: zooming in on a group is not the same as changing the 
   ]}
 />
 
-In Bayes' rule, $P(x)$ is the prior (belief before the evidence), $P(y \mid x)$ the likelihood (how well $x$ explains the evidence), $P(y)$ the evidence's overall probability, found by summing $P(y \mid x)P(x)$ over all $x$, and $P(x \mid y)$ the posterior. Repeating the definition gives the chain rule of probability, $P(x_1, \dots, x_n) = P(x_1)\,P(x_2 \mid x_1) \cdots P(x_n \mid x_1, \dots, x_{n-1})$ (Goodfellow et al., 2016, chapter 3; Deisenroth et al., 2020, section 6.3).
+In Bayes' rule, $P(x)$ is the prior (belief before the evidence), $P(y \mid x)$ the likelihood (how well $x$ explains the evidence), $P(y)$ the evidence's overall probability, found by summing $P(y \mid x)P(x)$ over all $x$, and $P(x \mid y)$ the posterior. These names come from Deisenroth et al. (2020, section 6.3). Repeating the definition gives the chain rule of probability, $P(x_1, \dots, x_n) = P(x_1)\,P(x_2 \mid x_1) \cdots P(x_n \mid x_1, \dots, x_{n-1})$ (Goodfellow et al., 2016, section 3.6).
 
-**Worked example.** In the code below, the test in the figure gives a 0.0981 chance of a positive result overall, and a 0.0917 chance of having the condition after a positive test; simulating a million people gives the same 0.0917. A second, independent positive test raises it to 0.5025. From word counts, P(sat | cat) = 0.5.
+**Worked example.** In the code below, the test in the figure gives a 0.0981 chance of a positive result overall, and a 0.0917 chance of having the condition after a positive test; simulating a million people gives the same 0.0917. A second positive test, independent of the first given the condition, raises it to 0.5025. From word counts, P(sat | cat) = 0.5.
 
 ## What it does in training
 
 - **Language models are chains of conditionals.** The probability of a text is the product of each token's probability given the ones before it, the chain rule above; training maximizes it (<C id="language-modeling" />, <C id="next-token-pretraining" />).
-- **Priors become regularizers.** Maximizing the posterior instead of the likelihood adds a log-prior to the loss; a Gaussian prior on the weights is weight decay (<C id="map-estimation" />, <C id="l2-regularization" />).
+- **Priors become regularizers.** Maximizing the posterior instead of the likelihood adds a log-prior to the loss; a Gaussian prior on the weights is an L2 penalty, which for plain SGD is weight decay (<C id="map-estimation" />, <C id="l2-regularization" />).
 - **Base rates matter in evaluation.** A detector of a rare event with good per-case accuracy can still be wrong most of the time it fires, exactly as in the figure; precision and recall exist to report this (<C id="classification-metrics" />).
 - **Conditioning is not intervention.** A model that learns associations from data learns conditionals, not causes, which is one reason models pick up spurious correlations.
 
@@ -69,7 +69,7 @@ In Bayes' rule, $P(x)$ is the prior (belief before the evidence), $P(y \mid x)$ 
 <details>
 <summary>Why does a second positive test raise the probability so much more than the first did?</summary>
 
-The first test's posterior, about 9%, becomes the second test's prior, 9 times the original 1%. The same evidence applied to a much larger prior gives a much larger posterior.
+The first test's posterior, about 9%, becomes the second test's prior, about nine times the original 1%. In odds, each positive multiplies the odds by the same likelihood ratio, 0.9 / 0.09 = 10, so starting from larger odds ends at a much larger probability.
 </details>
 
 ## Minimal code

@@ -29,7 +29,7 @@ The loss a model minimizes is an expectation: the average loss over the data dis
 
 The expectation is the balancing point: if you made the distribution out of wood, it would balance on a knife edge at its mean. The variance measures how far the wood spreads from that point, with far-out pieces counting more.
 
-Where the analogy breaks: two very different shapes can balance at the same point with the same spread, as in the figure. Mean and variance summarize a distribution; they do not describe it, and heavy tails or several peaks hide behind the same two numbers.
+Where the analogy breaks: a wooden shape always balances somewhere, but some distributions have no mean at all, or an infinite variance, because their tails are so heavy (the Cauchy distribution is the classic case); then there is no balance point or spread to read off. Even when both exist, they summarize a distribution rather than describe it, as the figure shows.
 
 ## Picture
 
@@ -48,7 +48,7 @@ Where the analogy breaks: two very different shapes can balance at the same poin
   ]}
 />
 
-Expectation is linear: $\mathbb{E}[aX + bY] = a\,\mathbb{E}[X] + b\,\mathbb{E}[Y]$ for any random variables. Variance is not: $\mathrm{Var}[aX] = a^2\,\mathrm{Var}[X]$, and $\mathrm{Var}[X + Y] = \mathrm{Var}[X] + \mathrm{Var}[Y] + 2\,\mathrm{Cov}[X, Y]$. The covariance term vanishes for independent variables, but a covariance of zero does not imply independence (Goodfellow et al., 2016, chapter 3).
+Expectation is linear: $\mathbb{E}[aX + bY] = a\,\mathbb{E}[X] + b\,\mathbb{E}[Y]$ for any random variables with finite expectations. Variance is not: $\mathrm{Var}[aX] = a^2\,\mathrm{Var}[X]$, and $\mathrm{Var}[X + Y] = \mathrm{Var}[X] + \mathrm{Var}[Y] + 2\,\mathrm{Cov}[X, Y]$. The covariance term vanishes for independent variables, but a covariance of zero does not imply independence (Goodfellow et al., 2016, chapter 3).
 
 **Worked example.** In the code below, a fair die has expectation 3.5 and variance 2.9167 (standard deviation 1.7078); $3X + 1$ has expectation 11.5 and variance 26.25. Two independent dice sum to variance 5.833, twice one die's; adding a die to itself gives 11.670, four times, because a variable is perfectly correlated with itself. A uniform variable and its square have covariance 0.0000, although the square is completely determined by the variable.
 
@@ -57,7 +57,7 @@ Expectation is linear: $\mathbb{E}[aX + bY] = a\,\mathbb{E}[X] + b\,\mathbb{E}[Y
 - **The loss is an expectation.** The training objective is the expected loss over the data distribution; the average over the training set and over each minibatch estimate it (<C id="monte-carlo-estimation" />).
 - **Gradient noise is a variance.** A minibatch gradient has the true gradient as its expectation and a variance that shrinks with the batch size; much of the batch-size and learning-rate theory is about that variance (<C id="batch-size" />, <C id="critical-batch-size" />).
 - **Initialization controls variances.** Initialization schemes choose weight variances so that the variance of activations and gradients stays steady from layer to layer (<C id="weight-initialization" />).
-- **Variance reduction in RL.** Policy-gradient methods subtract a baseline because it leaves the expected gradient unchanged while lowering its variance (<C id="advantage-baselines" />).
+- **Variance reduction in RL.** Policy-gradient methods subtract a baseline because it leaves the expected gradient unchanged while, when well chosen, lowering its variance (<C id="advantage-baselines" />).
 
 ## Check yourself
 
@@ -70,7 +70,7 @@ Expectation is linear: $\mathbb{E}[aX + bY] = a\,\mathbb{E}[X] + b\,\mathbb{E}[Y
 <details>
 <summary>You average two gradient estimates with variance σ² each, but they are perfectly correlated. What variance does the average have?</summary>
 
-Still σ²: the two estimates are the same, so averaging them gains nothing.
+Still σ²: the two estimates move together exactly, so averaging them gains nothing.
 </details>
 
 ## Minimal code

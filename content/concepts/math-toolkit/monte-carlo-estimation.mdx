@@ -48,7 +48,7 @@ Where the analogy breaks: the stones must fall uniformly, or with a known bias t
   ]}
 />
 
-The estimate is unbiased: its expectation is the exact value. Its variance is $\mathrm{Var}[f(X)]/n$, so its standard error falls like $1/\sqrt{n}$ whatever the dimension, and for large $n$ it is close to Gaussian, which gives confidence intervals (<C id="averaging-reduces-variance" />). Sampling from another distribution $q$ and weighting each sample by $p(x)/q(x)$ keeps it unbiased: importance sampling, whose variance can be much lower or much higher depending on $q$ (Goodfellow et al., 2016, chapter 17).
+The estimate is unbiased: its expectation is the exact value. Its variance is $\mathrm{Var}[f(X)]/n$, so its standard error falls like $1/\sqrt{n}$ whatever the dimension (when $f(X)$ has a finite variance, which can itself grow with the dimension), and for large $n$ it is close to Gaussian, which gives confidence intervals (<C id="averaging-reduces-variance" />). Sampling from another distribution $q$ and weighting each sample by $p(x)/q(x)$ keeps it unbiased, as long as $q$ covers every $x$ where $p(x)f(x)$ is not zero: importance sampling, whose variance can be much lower or much higher depending on $q$ (Goodfellow et al., 2016, chapter 17).
 
 **Worked example.** In the code below, the expectation of $X^2$ under a standard Gaussian (exactly 1) is estimated as 0.5566 from 10 samples (standard error 0.1917), 0.9557 from 1,000 (0.0459) and 1.0001 from 100,000 (0.0045). A million random points give π ≈ 3.1404 with standard error 0.0016. For the rare event $X > 4$ (probability $3.17 \times 10^{-5}$), 100,000 plain samples give $1.00 \times 10^{-5}$, while importance sampling from a Gaussian centred at 4 gives $3.18 \times 10^{-5}$.
 
@@ -56,7 +56,7 @@ The estimate is unbiased: its expectation is the exact value. Its variance is $\
 
 - **Minibatch gradients.** The gradient of the average loss over a random minibatch is an unbiased Monte Carlo estimate of the full-data gradient (<C id="sgd" />).
 - **Policy gradients.** REINFORCE estimates the gradient of expected reward from sampled episodes (Williams, 1992); its high variance is why baselines and advantages exist (<C id="policy-gradient" />, <C id="advantage-baselines" />).
-- **Importance ratios in RL.** PPO reuses samples from the previous policy by weighting them with the ratio of new to old probabilities, and clips that ratio to keep the variance in check (<C id="ppo" />).
+- **Importance ratios in RL.** PPO reuses samples from the previous policy by weighting them with the ratio of new to old probabilities, and clips that ratio so the policy cannot move far from the one that collected the samples (<C id="ppo" />).
 - **Evaluations are estimates.** A benchmark score, pass@k and a win rate are Monte Carlo estimates with standard errors (<C id="pass-at-k" />).
 
 ## Check yourself
@@ -70,7 +70,7 @@ The estimate is unbiased: its expectation is the exact value. Its variance is $\
 <details>
 <summary>Why does plain Monte Carlo do badly on P(X > 4)?</summary>
 
-Only about 3 in 100,000 samples land in the event, so the estimate is built from a handful of hits and its relative error is huge. Sampling where the event happens and reweighting puts nearly every sample to use.
+Only about 3 in 100,000 samples land in the event, so the estimate is built from a handful of hits and its relative error is huge. Sampling around the event puts about half the samples in it, and the weights p/q correct for sampling there.
 </details>
 
 ## Minimal code
@@ -91,15 +91,20 @@ pts = rng.random((1_000_000, 2))
 inside = (pts ** 2).sum(axis=1) <= 1
 print(f'pi estimate {4 * inside.mean():.4f}, standard error {4 * inside.std() / np.sqrt(len(inside)):.4f}')
 
-# Importance sampling: estimate P(X > 4) for X ~ N(0, 1) (true 3.17e-5)
+# Importance sampling: estimate P(X > 4) for X ~ N(0, 1)
+from math import erfc, sqrt
+print(f'true P(X > 4) = {0.5 * erfc(4 / sqrt(2)):.3e}')
 n = 100_000
 plain = np.mean(rng.normal(size=n) > 4)
 y = rng.normal(loc=4.0, size=n)                      # sample where the event happens
 w = np.exp(-0.5 * y ** 2) / np.exp(-0.5 * (y - 4.0) ** 2)   # p(y) / q(y)
 print(f'plain Monte Carlo: {plain:.2e};  importance sampling: {np.mean(w * (y > 4)):.2e}')
+print(f'share of importance samples inside the event: {np.mean(y > 4):.3f}')
 # n =     10: estimate 0.5566, standard error 0.1917
 # n =   1000: estimate 0.9557, standard error 0.0459
 # n = 100000: estimate 1.0001, standard error 0.0045
 # pi estimate 3.1404, standard error 0.0016
+# true P(X > 4) = 3.167e-05
 # plain Monte Carlo: 1.00e-05;  importance sampling: 3.18e-05
+# share of importance samples inside the event: 0.501
 ```

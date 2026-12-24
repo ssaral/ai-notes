@@ -23,7 +23,7 @@ import TwoDistributions from '@/components/figures/TwoDistributions.astro';
 
 ## Why it exists
 
-Three distributions do most of the work in machine learning. The Bernoulli describes a yes-or-no outcome, the categorical one of K choices, the Gaussian a real number with noise. They are not only descriptions of data: choosing one for a model's output fixes its loss. A Gaussian output gives squared error, a Bernoulli gives binary cross-entropy, a categorical gives the cross-entropy that trains every language model (<C id="maximum-likelihood" />).
+Three distributions do most of the work in machine learning. The Bernoulli describes a yes-or-no outcome, the categorical one of K choices, the Gaussian a real number with noise. They are not only descriptions of data: choosing one for a model's output fixes its loss. A Gaussian output with fixed variance gives squared error, a Bernoulli gives binary cross-entropy, a categorical gives the cross-entropy that trains every language model (<C id="maximum-likelihood" />).
 
 ## Plain-words intuition
 
@@ -40,18 +40,18 @@ Where the analogy breaks: real noise is rarely exactly Gaussian, and real outcom
 ## The equation, decoded
 
 <Eq
-  tex="\ta{P}(x = 1) = \tb{\phi}, \qquad \ta{P}(x = k) = p_k, \qquad \tc{\mathcal{N}(\mu, \sigma^2)}:\ p(x) = \frac{1}{\sigma\sqrt{2\pi}}\, e^{-(x - \mu)^2 / 2\sigma^2}"
+  tex="\ta{P}(x = 1) = \tb{\phi_b}, \qquad \ta{P}(x = k) = p_k, \qquad \tc{\mathcal{N}(\mu, \sigma^2)}:\ p(x) = \frac{1}{\sigma\sqrt{2\pi}}\, e^{-(x - \mu)^2 / (2\sigma^2)}"
   read="a Bernoulli gives 1 with probability phi; a categorical gives each of K outcomes its own probability; a Gaussian has a bell-shaped density centred on mu with spread sigma."
   terms={[
     { tex: 'P', symbol: 'P(·)', meaning: 'a probability' },
-    { tex: '\\phi', symbol: '𝒩(μ, σ²), φ_b', meaning: 'the Bernoulli parameter, the probability of a 1' },
+    { tex: '\\phi_b', symbol: '𝒩(μ, σ²), φ_b', meaning: 'the Bernoulli parameter, the probability of a 1' },
     { tex: '\\mathcal{N}(\\mu, \\sigma^2)', symbol: '𝒩(μ, σ²), φ_b', meaning: 'the Gaussian with mean μ and variance σ²' },
   ]}
 />
 
-The Bernoulli has mean $\phi$ and variance $\phi(1-\phi)$; the categorical's K probabilities sum to 1; the Gaussian has mean $\mu$ and variance $\sigma^2$. The Gaussian is a good default for two reasons: sums of many independent effects are close to Gaussian (the central limit theorem), and among all distributions with a given variance it assumes the least, having the most entropy (Goodfellow et al., 2016, chapter 3). The Laplace distribution, with $e^{-|x - \mu|}$ in place of the squared exponent, is the heavier-tailed alternative behind absolute error (<C id="mae-loss" />).
+The Bernoulli has mean $\phi_b$ and variance $\phi_b(1-\phi_b)$; the categorical's K probabilities sum to 1; the Gaussian has mean $\mu$ and variance $\sigma^2$. The Gaussian is a good default for two reasons: sums of many independent effects are close to Gaussian (the central limit theorem), and among all distributions with a given variance it assumes the least, having the most entropy (Goodfellow et al., 2016, chapter 3). The Laplace distribution, with $e^{-|x - \mu|/b}$ in place of the squared exponent, is the heavier-tailed alternative behind absolute error (<C id="mae-loss" />).
 
-**Worked example.** In the code below, 100,000 Bernoulli draws with $\phi = 0.3$ have mean 0.299 and variance 0.210, matching $\phi(1-\phi)$. Categorical samples from the softmax of five logits match its probabilities (0.563, 0.207, 0.126, 0.076, 0.028). Gaussian samples with mean 1 and standard deviation 2 put 68.3% within one standard deviation and 95.4% within two. The Gaussian's negative log-likelihood is half the squared error plus a constant (0.1250 + 0.9189 = 1.0439), and the categorical's is the cross-entropy (0.5744 for the first outcome).
+**Worked example.** In the code below, 100,000 Bernoulli draws with $\phi_b = 0.3$ have mean 0.299 and variance 0.210, matching $\phi_b(1-\phi_b)$. Categorical samples from the softmax of five logits match its probabilities (0.563, 0.207, 0.126, 0.076, 0.028). Gaussian samples with mean 1 and standard deviation 2 put 68.3% within one standard deviation and 95.4% within two. The Gaussian's negative log-likelihood is half the squared error plus a constant (0.1250 + 0.9189 = 1.0439), and the categorical's is the cross-entropy (0.5744 for the first outcome).
 
 ## What it does in training
 
@@ -70,7 +70,7 @@ Mean 0.5, variance 0.25. φ(1 − φ) is largest at φ = 0.5, where the outcome 
 <details>
 <summary>Why does assuming Gaussian noise lead to squared-error loss?</summary>
 
-The negative log of a Gaussian density is (y − μ)²/2σ² plus a constant, so maximizing the likelihood means minimizing the squared error.
+The negative log of a Gaussian density is (y − μ)²/(2σ²) plus a term that does not depend on μ, so with σ fixed, maximizing the likelihood means minimizing the squared error.
 </details>
 
 ## Minimal code
