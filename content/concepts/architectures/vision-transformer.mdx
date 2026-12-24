@@ -3,7 +3,7 @@ id: vision-transformer
 title: Vision transformers
 summary: Cut an image into patches, embed each patch as a token, and run a transformer over them.
 region: architectures
-status: stub
+status: draft
 requires: [transformer-block, convolutional-networks]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,95 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [dosovitskiy-2021-vit, radford-2021-clip]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import PatchTokens from '@/components/figures/PatchTokens.astro';
+
+## Why it exists
+
+Images were long the domain of convolutional networks, whose small sliding filters build in the assumption that nearby pixels matter together and that a pattern means the same thing anywhere in the image (<C id="convolutional-networks" />). Dosovitskiy et al. (2021) applied a standard transformer to images with as few changes as possible: cut the image into square patches, flatten and linearly project each patch into a vector, add learned position embeddings, prepend a learnable class token, and run ordinary transformer blocks (<C id="transformer-block" />). The **vision transformer** (ViT) has much less image-specific inductive bias than a CNN. Trained on ImageNet alone it landed a few points below comparable ResNets; pretrained on 300 million images (JFT-300M) it reached 88.55% on ImageNet, with substantially less training compute than state-of-the-art CNNs.
+
+## Plain-words intuition
+
+A mosaic read tile by tile: each 16 × 16 tile becomes one word, and the transformer reads the 196 words of a 224 × 224 image as a sentence, letting any tile attend to any other.
+
+Where the analogy breaks: a sentence's words come in a meaningful order and from a fixed vocabulary. Image tiles form a two-dimensional grid, and every tile is a new, continuous vector; ViT flattens the grid into one sequence and must learn from data which tiles are neighbours.
+
+## Picture
+
+<Figure kind="computed" caption="The sequence a vision transformer sees: patches in a 224 × 224 image for four patch sizes, with the number of query-key pairs each attention head computes per layer.">
+  <PatchTokens />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="z_0 = \big[\,x_{\text{class}};\ x^{1}_{p} \ta{W};\ x^{2}_{p} W;\ \ldots;\ x^{\tb{n_{\text{patch}}}}_{p} W\,\big] + \tc{W_{\text{pos}}}, \qquad n_{\text{patch}} = \frac{\tb{H_{\text{img}}\, W_{\text{img}}}}{\tb{P_{\text{patch}}}^2}"
+  read="flatten each patch, multiply it by one shared matrix, put a learned class token in front, add a learned position vector to every entry, and hand the sequence to a transformer."
+  terms={[
+    { tex: 'W', symbol: 'W', meaning: 'the patch embedding: one matrix from P_patch² × channels pixel values to width d, shared by all patches' },
+    { tex: 'n_{\\text{patch}}', symbol: 'H_img, W_img, P_patch, n_patch', meaning: 'the number of patches, image height times width over the patch area; H_img, W_img and P_patch are in pixels' },
+    { tex: 'W_{\\text{pos}}', symbol: 'W_pos', meaning: 'learned 1-D position embeddings, one per patch position plus the class token, as on the learned positional embeddings page' },
+  ]}
+/>
+
+The class token $x_{\text{class}}$ plays the role of BERT's [CLS]: its final vector feeds the classification head (<C id="encoder-only-models" />). Patch size sets the sequence length, and attention cost grows with its square: a 16-pixel patch gives 196 tokens for a 224 × 224 image; an 8-pixel patch gives 784 and sixteen times the attention pairs.
+
+**Worked example.** The Minimal code cuts a random 224 × 224 × 3 image into 196 patches of 768 values each (16 × 16 × 3), projects them to width 768, and adds the class token and positions to get a 197 × 768 input. With 14-pixel patches the same image is 256 tokens and 65,536 attention pairs per head and layer.
+
+## What it does in training
+
+- **Needs data or regularization.** With weak built-in assumptions about images, ViT learns them from data; on mid-sized datasets it trails CNNs, while large-scale pretraining reverses that (Dosovitskiy et al., 2021).
+- **Global from the first layer.** Any patch can attend to any other at every layer, where a CNN's receptive field grows gradually with depth.
+- **The same machinery as text.** Because images become token sequences, everything built for transformers applies, which is what lets CLIP and multimodal models pair a vision transformer with a text model (<C id="clip" />, <C id="multimodal-models" />); CLIP's best image encoder is a ViT-L/14 (Radford et al., 2021).
+- **Resolution is costly.** Higher resolution or smaller patches mean more tokens, and attention grows with their square.
+
+## Check yourself
+
+<details>
+<summary>A 384 × 384 image is cut into 16 × 16 patches. How many tokens does the transformer see, counting the class token?</summary>
+
+(384 / 16)² = 24² = 576 patches, plus the class token: 577.
+</details>
+
+<details>
+<summary>What does a CNN assume about images that a ViT does not?</summary>
+
+That useful features are local (small filters over neighbouring pixels) and the same everywhere (the same filter slides across the image). ViT has only the patch grid and learned positions; whatever locality it uses, it learns.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(3)
+H_img, W_img, C, P, d = 224, 224, 3, 16, 768
+img = rng.random((H_img, W_img, C))
+
+# Cut into P x P patches and flatten each: (n_patch, P*P*C).
+patches = img.reshape(H_img // P, P, W_img // P, P, C).swapaxes(1, 2).reshape(-1, P * P * C)
+print("patches:", patches.shape)
+
+E = rng.normal(0, 0.02, (P * P * C, d))              # the patch embedding, one linear map
+cls = rng.normal(0, 0.02, (1, d))                    # learnable class token
+pos = rng.normal(0, 0.02, (patches.shape[0] + 1, d)) # learnable 1-D position embeddings
+z0 = np.vstack([cls, patches @ E]) + pos
+print("transformer input:", z0.shape)
+
+# Patch size sets the sequence length, and attention cost grows with its square.
+for p in (32, 16, 14, 8):
+    n = (224 // p) ** 2
+    print(f"patch {p:2d}: {n:4d} patches, {n * n:,} attention pairs per head and layer")
+# patches: (196, 768)
+# transformer input: (197, 768)
+# patch 32:   49 patches, 2,401 attention pairs per head and layer
+# patch 16:  196 patches, 38,416 attention pairs per head and layer
+# patch 14:  256 patches, 65,536 attention pairs per head and layer
+# patch  8:  784 patches, 614,656 attention pairs per head and layer
+```

@@ -1,0 +1,21 @@
+---
+// A vision transformer's sequence length: patches in a 224 × 224 image for
+// four patch sizes, and attention pairs per head and layer, which grow with
+// the square. src/lib/encoders.ts patchCount; exact arithmetic.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { patchCount } from '../../lib/encoders';
+
+const ps = [32, 16, 14, 8];
+const rows = ps.map((p) => {
+  const n = patchCount(224, 224, p);
+  return { name: `patch ${p} × ${p}`, bars: [{ v: n, color: RUN_COLORS[0], text: `${n} patches, ${(n * n).toLocaleString('en-US')} attention pairs` }] };
+});
+const n16 = patchCount(224, 224, 16);
+const n8 = patchCount(224, 224, 8);
+---
+
+<div>
+  <HBars rows={rows} max={1500} left={120} width={600} rowH={26} label="patches (tokens) for a 224 × 224 image" ticks={[0, 250, 500, 750]} ariaLabel="Number of patches for four patch sizes" />
+  <p class="fig-note">Halving the patch side from 16 to 8 quadruples the tokens ({n16} to {n8}) and multiplies attention pairs by {(n8 * n8) / (n16 * n16)}.</p>
+</div>
