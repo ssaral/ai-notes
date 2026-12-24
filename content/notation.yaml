@@ -859,7 +859,7 @@
   introduced_in: norms
 - symbol: λ_eig, q_eig
   latex: \lambda, \mathbf{q}
-  meaning: an eigenvalue of a square matrix and its eigenvector, with A q = λ q; on the math-toolkit pages λ₁ … λₙ may list a generic matrix's eigenvalues, elsewhere subscripted λᵢ are the Hessian's
+  meaning: an eigenvalue of a square matrix and its eigenvector, with A q = λ q; on the math-toolkit pages λ₁ … λₙ may list a generic matrix's eigenvalues, and on the PCA page λ_k and q_k are the data covariance's eigenvalues and eigenvectors; elsewhere subscripted λᵢ are the Hessian's
   shape: scalar; vector, [n]
   introduced_in: eigendecomposition
 - symbol: U_svd, D_svd, V_svd, σ_k
@@ -1014,7 +1014,7 @@
   introduced_in: early-stopping
 - symbol: f*, n_hid, ε_apx
   latex: f^*, n_{\text{hid}}, \varepsilon_{\text{apx}}
-  meaning: in universal approximation, the target function to be approximated, the number of hidden units, and the allowed approximation error
+  meaning: in universal approximation, the target function to be approximated (on the learning-from-data pages, f* is also the true regression function, the average target at each input), the number of hidden units, and the allowed approximation error
   shape: a function; an integer; a scalar > 0
   introduced_in: universal-approximation
 - symbol: w_j, k_w
@@ -1067,3 +1067,8 @@
   meaning: on the k-means page, the centroid of cluster j, and the number of clusters (the k in the name)
   shape: vector, same size as an input; integer
   introduced_in: k-means
+- symbol: n_models
+  latex: n_{\text{models}}
+  meaning: the number of models compared on one validation set (train-validation-test page)
+  shape: integer
+  introduced_in: train-validation-test-split
