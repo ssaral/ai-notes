@@ -2,8 +2,9 @@
 // from their configurations. The Llama 3 shapes are Table 3 of Dubey et al.
 // (2024): layers, model width, feed-forward width, attention heads, key-value
 // heads, and the 128,000-token vocabulary. Counting the input and output
-// embedding matrices separately reproduces the published sizes (8.0B, 70.5B,
-// 405.8B), so the counts below do that.
+// embedding matrices separately gives 8.0B for the 8B model (tied embeddings
+// would give 7.5B), so the counts below do that; 70B and 405B come out at
+// 70.5B and 405.8B.
 
 export interface Config { name: string; layers: number; d: number; ffn: number; heads: number; kvHeads: number; vocab: number }
 
