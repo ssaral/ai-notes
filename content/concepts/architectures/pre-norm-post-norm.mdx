@@ -3,7 +3,7 @@ id: pre-norm-post-norm
 title: Pre-norm and post-norm
 summary: Where the normalization sits relative to the residual connection, and why pre-norm trains more stably.
 region: architectures
-status: draft
+status: stable
 requires: [transformer-block, layer-normalization]
 fixes:
 - node: transformer-architecture
@@ -25,13 +25,13 @@ import NormPlacement from '@/components/figures/NormPlacement.astro';
 
 ## Why it exists
 
-Every transformer block has a residual connection and a normalization, and there are two natural ways to combine them. The original transformer normalized *after* adding the block's output to its input, $\mathrm{LN}(x + f(x))$: **post-norm** (Vaswani et al., 2017). GPT-2 moved the normalization to the *input* of each block, $x + f(\mathrm{LN}(x))$, and added a final normalization after the last block: **pre-norm** (Radford et al., 2019). The choice changes how easy the network is to train. Xiong et al. (2020) showed that post-norm transformers have large gradients near the output at initialization and need a learning-rate warmup, while pre-norm transformers are well-behaved and can train without one. GPT-2, Llama (pre-normalization with RMSNorm; Touvron et al., 2023) and many later models use pre-norm or a variant of it.
+Every transformer block has a residual connection and a normalization, and there are two natural ways to combine them. The original transformer normalized *after* adding the block's output to its input, $\mathrm{LN}(x + f(x))$: **post-norm** (Vaswani et al., 2017). **Pre-norm** moves the normalization to the *input* of each block, $x + f(\mathrm{LN}(x))$; Xiong et al. (2020) list several 2018 implementations that used it, and GPT-2 adopted it, adding a final normalization after the last block (Radford et al., 2019). The choice changes how easy the network is to train. Xiong et al. (2020) showed that post-norm transformers have large gradients near the output at initialization and need a learning-rate warmup, while pre-norm transformers are well-behaved and can train without one. GPT-2, Llama (pre-normalization with RMSNorm; Touvron et al., 2023) and many later models use pre-norm or a variant of it.
 
 ## Plain-words intuition
 
 Post-norm is an editor who, after every round of changes, retypes the whole document to a standard length: each round's edits are mixed in at full strength, and the original wording can get rewritten many times over. Pre-norm keeps the original document and lets each round only add notes in the margin, read from a tidied copy; the document grows, but nothing already there is ever rescaled away.
 
-Where the analogy breaks: in pre-norm the growing "document" (the residual stream) means each new block's notes become a smaller and smaller fraction of the whole, which is part of why later layers in deep pre-norm models can contribute less; post-norm does not have that problem, which is one reason variants keep being proposed.
+Where the analogy breaks: in pre-norm the growing "document" (the residual stream) means each new block's notes become a smaller and smaller fraction of the whole, so at initialization each later block changes the stream by a smaller fraction; post-norm rescales the stream at every block instead, and variants keep being proposed between the two.
 
 ## Picture
 
@@ -42,7 +42,7 @@ Where the analogy breaks: in pre-norm the growing "document" (the residual strea
 ## The equation, decoded
 
 <Eq
-  tex="\text{post-norm: } x_{\ell} = \ta{\mathrm{LN}}\bigl(x_{\ell-1} + \tb{f_{\ell}}(x_{\ell-1})\bigr), \qquad \text{pre-norm: } x_{\ell} = x_{\ell-1} + f_{\ell}\bigl(\mathrm{LN}(x_{\ell-1})\bigr)"
+  tex="\text{post-norm: } h_{\ell} = \ta{\mathrm{LN}}\bigl(h_{\ell-1} + \tb{f_{\ell}}(h_{\ell-1})\bigr), \qquad \text{pre-norm: } h_{\ell} = h_{\ell-1} + f_{\ell}\bigl(\mathrm{LN}(h_{\ell-1})\bigr)"
   read="post-norm adds the block's output and then normalizes the sum; pre-norm normalizes the block's input and adds its output to the unnormalized stream."
   terms={[
     { tex: '\\mathrm{LN}', symbol: 'LN(·), FFN(·)', meaning: 'layer normalization (or RMSNorm in many recent models)' },
@@ -50,15 +50,15 @@ Where the analogy breaks: in pre-norm the growing "document" (the residual strea
   ]}
 />
 
-The difference is what the residual path carries. In pre-norm, $x_\ell$ is the input plus a sum of every block's output, with nothing in between to rescale it: the identity path runs straight from the embedding to the last layer, and gradients flow along it undisturbed (<C id="residual-connections" />, <C id="residual-stream" />). In post-norm, every block's sum passes through a normalization, so the path from the output back to early layers goes through one normalization per block.
+The difference is what the residual path carries. In pre-norm, the residual stream $h_\ell$ is the input plus a sum of every block's output, with nothing in between to rescale it: the identity path runs straight from the embedding to the last layer, and gradients flow along it undisturbed (<C id="residual-connections" />, <C id="residual-stream" />). In post-norm, every block's sum passes through a normalization, so the path from the output back to early layers goes through one normalization per block.
 
 **Worked example (the Minimal code: 48 random blocks, width 64).** Post-norm: the stream ends at size 1.0, and the last block's update is 1.19 times the stream it is added to. Pre-norm: the stream grows to size 7.4, and the last block's update is 0.15 of it, against 0.87 for the first.
 
 ## What it does in training
 
-- **Pre-norm trains stably without warmup tricks;** post-norm needs warmup and careful learning rates, and is harder to scale deep (Xiong et al., 2020; <C id="learning-rate-warmup" />).
+- **Pre-norm trains stably without warmup tricks;** post-norm needs warmup and careful learning rates (Xiong et al., 2020; <C id="learning-rate-warmup" />).
 - **Pre-norm needs a final normalization** before the output layer, since nothing else normalizes the stream's end (<C id="output-logits" />).
-- **The stream grows with depth in pre-norm,** which can leave later layers with diminishing influence. Variants move the normalization again: OLMo 2, for example, normalizes the outputs of the attention and feed-forward layers instead of their inputs, as part of its stability changes (Team OLMo, 2024).
+- **The stream grows with depth in pre-norm,** so at initialization each later block changes it by a smaller fraction (the figure). Variants move the normalization again: OLMo 2, for example, normalizes the outputs of the attention and feed-forward layers instead of their inputs, as part of its stability changes (Team OLMo, 2024).
 
 ## Check yourself
 
