@@ -248,9 +248,12 @@ and restarts, emergent abilities and sequence packing, all evolving, from `src/l
 No concept is a stub or a draft now (141 stable, 129 evolving, 7 frontier). The two planned
 capstones were then written and reviewed, both `evolving`: Life of a token (one token through Llama
 3 8B, from bytes to sampled text) and Anatomy of a modern LLM (every architectural change since 2017),
-with figures from `src/lib/anatomy.ts`. Still to do: the site redesign, which comes last and is mostly the landing page; the
-user will list the changes then. Image generation and classic ML beyond the
-basics are deferred, to be added later.
+with figures from `src/lib/anatomy.ts`. Next, in order (decided 2026-12-24; details in the checklist's Roadmap): Phase 6, the landing
+redesign (the Atlas opening section followed by the Explorer body, from an approved PNG mockup, no
+code before approval); Phase 7, classic ML beyond the basics (about 10-12 concepts in
+learning-from-data plus a Classic machine learning track); Phase 8, image generation (a new region
+14, about 15-18 concepts and a track); Phase 9, reader tools from the parking lot (notebooks or
+Colab links, Anki export, PDF export of a track, a compare-two-concepts view).
 
 ## Known gaps to revisit
 
