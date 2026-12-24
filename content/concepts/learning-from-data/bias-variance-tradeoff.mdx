@@ -23,7 +23,7 @@ import BiasVarianceCurve from '@/components/figures/BiasVarianceCurve.astro';
 
 ## Why it exists
 
-A model trained on one particular sample of data can be wrong for two different reasons. It can be wrong on average, because its form cannot represent the truth (a straight line fit to a curve): that is **bias**. Or it can depend too much on which sample it happened to get, so a different sample would give a quite different model: that is **variance**. For squared error, the expected test error splits exactly into these two parts plus the irreducible noise. Geman et al. (1992) made the decomposition central to thinking about neural networks: models with too little flexibility have high bias, model-free methods suffer from high variance, and reducing the variance can need prohibitively large training sets.
+A model trained on one particular sample of data can be wrong for two different reasons. It can be wrong on average, because its form cannot represent the truth (a straight line fit to a curve): that is **bias**. Or it can depend too much on which sample it happened to get, so a different sample would give a quite different model: that is **variance**. For squared error, the expected test error splits exactly into these two parts plus the irreducible noise. Geman et al. (1992) made the decomposition central to thinking about neural networks: incorrect (misspecified) models have high bias, model-free methods suffer from high variance, and reducing the variance can need prohibitively large training sets.
 
 ## Plain-words intuition
 
@@ -33,7 +33,7 @@ Where the analogy breaks: each "throw" here is a whole training run on a differe
 
 ## Picture
 
-<Figure kind="computed" caption="Polynomial fits of each degree to 10 noisy points of a sine, repeated on 200 independent training sets. Bias² (how far the average fit is from the truth) falls with the degree; variance (how much fits scatter around their average) rises, slowly and then steeply. Their sum plus the noise is the expected test error, lowest in the middle.">
+<Figure kind="computed" caption="Polynomial fits of each degree to 10 noisy points of a sine, repeated on 200 independent training sets. Bias² (how far the average fit is from the truth) falls with the degree, to nearly zero from degree 5; variance (how much fits scatter around their average) rises, slowly and then steeply. Their sum plus the noise is the expected test error, lowest in the middle.">
   <BiasVarianceCurve />
 </Figure>
 
@@ -49,7 +49,7 @@ Where the analogy breaks: each "throw" here is a whole training run on a differe
   ]}
 />
 
-The expectations run over everything random: the training set the model was fit on (which makes $\hat{y}$ random) and the noise in the new target $y$. The cross terms vanish because the new noise is independent of the training set, which is why the three parts simply add (Goodfellow et al., 2016 write the same split for estimators: mean squared error = bias² + variance).
+The expectations run over everything random: the training set the model was fit on (which makes $\hat{y}$ random) and the noise in the new target $y$. One cross term vanishes because the new noise has mean zero and is independent of the training set; the other because the prediction's deviations from its own average average to zero. That is why the three parts simply add (Goodfellow et al., 2016 write the same split for estimators: mean squared error = bias² + variance).
 
 **Worked example (the Minimal code, 500 training sets of 10 points).** Degree 1: bias² 0.224, variance 0.016: a stiff model, wrong on average. Degree 3: bias² 0.007, variance 0.031. Degree 9: bias² 0.003, variance 0.538: right on average, but each fit swings wildly. Adding the noise variance 0.09 gives expected test errors of 0.33, 0.128 and 0.631: the middle wins. The code also checks the decomposition at one point by brute force (0.126 measured against 0.1264 from the three terms).
 

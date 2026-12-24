@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: [goodfellow-2016, boyd-vandenberghe-2004]
+sources: [goodfellow-2016]
 last_reviewed: 2026-12-24
 ---
 
@@ -55,14 +55,14 @@ Where it comes from: the loss $\lVert y - Xw \rVert^2$ has gradient $-2X^\top(y 
 
 **Why big models are not fit this way.**
 
-- **Cost.** Forming $X^\top X$ takes about $N d^2$ operations and solving the system about $d^3$. For 10,000 examples and 100 features that is about $10^8$, trivial; for 10 million examples and 10,000 features about $10^{15}$, before the $d \times d$ matrix (here 100 million numbers) is even stored. For a model with billions of weights, and a loss that is not quadratic at all, there is no system to solve, only gradient descent (<C id="gradient-descent" />).
+- **Cost.** Forming $X^\top X$ takes about $N d^2$ operations and solving the system about $d^3$. For 10,000 examples and 100 features that is about $10^8$, trivial; for 10 million examples and 10,000 features about $10^{15}$, large but feasible on one accelerator, with a $d \times d$ matrix of $10^8$ numbers. For a billion weights the matrix alone would have $10^{18}$ entries and solving it about $10^{27}$ operations, and a network's loss is not quadratic anyway, so there is no system to solve, only gradient descent (<C id="gradient-descent" />).
 - **Accuracy.** Forming $X^\top X$ squares the condition number: in the Minimal code, a design matrix with two nearly identical columns has condition number $1.6 \times 10^4$, and $X^\top X$ has $2.7 \times 10^8$, so rounding errors are amplified that much more. Careful solvers work on $X$ directly with a QR or singular value decomposition (<C id="svd" />, <C id="conditioning" />).
-- **No solution when features outnumber examples.** Then $X^\top X$ cannot be inverted and infinitely many weights fit exactly; adding a penalty, $(X^\top X + \lambda I)w = X^\top y$, restores a unique answer (<C id="l2-regularization" />), and the pseudoinverse picks the smallest one (<C id="double-descent" />).
+- **No unique solution when features outnumber examples.** Then $X^\top X$ cannot be inverted and infinitely many weights fit exactly; adding a penalty, $(X^\top X + \lambda I)w = X^\top y$, restores a unique answer (<C id="l2-regularization" />), and the pseudoinverse picks the smallest one (<C id="double-descent" />).
 
 ## What it does in training
 
 - **It is the exact answer iterative methods approach.** Gradient descent on the same loss converges to the same weights, at a speed set by the conditioning of $X^\top X$ (<C id="feature-scaling" />).
-- **It still appears inside bigger systems:** fitting a linear probe on frozen features, a closed-form last layer, or a ridge regression baseline are all a matter of solving these equations (<C id="probing" />).
+- **It still appears inside bigger systems:** fitting a least-squares (ridge) probe on frozen features, a closed-form last layer, or a ridge regression baseline are all a matter of solving these equations (<C id="probing" />).
 
 ## Check yourself
 
@@ -101,11 +101,14 @@ print(f"{np.linalg.cond(Z):.1e} {np.linalg.cond(Z.T @ Z):.1e}")
 
 # Cost: about N d^2 to form X^T X and d^3 to solve it.
 for N_, d_ in [(10_000, 100), (10_000_000, 10_000)]:
-    print(f"{N_ * d_ ** 2 + d_ ** 3:.1e}")
+    print(f"{N_ * d_ ** 2 + d_ ** 3:.1e} {d_ ** 2:.1e}")   # operations; entries of X^T X
+d_big = 10 ** 9
+print(f"{d_big ** 2:.0e} {d_big ** 3:.0e}")              # a billion weights: entries, solve cost
 # [ 0.494  2.006 -1.001  0.003  3.014]
 # True
 # True
 # 1.6e+04 2.7e+08
-# 1.0e+08
-# 1.0e+15
+# 1.0e+08 1.0e+04
+# 1.0e+15 1.0e+08
+# 1e+18 1e+27
 ```

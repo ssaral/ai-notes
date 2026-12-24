@@ -24,7 +24,7 @@ import DoubleDescentCurve from '@/components/figures/DoubleDescentCurve.astro';
 
 ## Why it exists
 
-The classical bias-variance picture says test error is U-shaped in model size: too small underfits, too large overfits (<C id="bias-variance-tradeoff" />). Yet modern networks are routinely trained until they fit their training data exactly, which the classical picture calls overfit, and they generalize well. Belkin et al. (2019) reconciled the two with the **double-descent** curve: test error follows the U up to the *interpolation threshold*, the size at which the model can just fit every training example, peaks there, and then falls again as the model keeps growing, often below the bottom of the U. Nakkiran et al. (2019) found the same shape in modern deep networks as model size grows, as training goes on (epoch-wise double descent), and even as data grows: in some regimes, more training data makes the test error worse.
+The classical bias-variance picture says test error is U-shaped in model size: too small underfits, too large overfits (<C id="bias-variance-tradeoff" />). Yet modern networks are routinely trained until they fit their training data exactly, which the classical picture calls overfit, and they generalize well. Belkin et al. (2019) reconciled the two with the **double-descent** curve: test error follows the U up to the *interpolation threshold*, the size at which the model can just fit every training example, peaks there, and then falls again as the model keeps growing, often below the bottom of the U. Nakkiran et al. (2019) found the same shape in modern deep networks as model size grows and as training goes on (epoch-wise double descent), and showed that test error need not fall as data grows: in some regimes, more training data makes it worse.
 
 ## Plain-words intuition
 
@@ -53,7 +53,7 @@ Past the threshold there are more weights than equations, so infinitely many fit
 
 This minimum-norm solution is what gradient descent started from zero reaches on a linear least-squares problem, and what the pseudoinverse computes. Exactly at the threshold, when the number of features equals the number of points, there is a single solution, and fitting noise through it typically needs huge weights; the curve's peak is that blow-up. With more features, more solutions are available and the smallest one gets smaller and smoother.
 
-**Worked example (the Minimal code: 40 training points, random ReLU features).** Test error with 5 features: 0.067. With 35 and 40 (approaching and at the threshold): 1.712 and 2.24, with the weights' size growing from 0.7 to about 30. With 80: 0.283; with 400: 0.117, and the weights back down to size 1.0.
+**Worked example (the Minimal code: 40 training points, random ReLU features).** Test error with 5 features: 0.067. With 35 and 40 (approaching and at the threshold): 1.712 and 2.24, with the weights' size growing from 0.7 to about 30. With 80: 0.283; with 400: 0.117, and the weights back down to size 1.0. Here, unlike in the figure, the widest model does not beat the best narrow one (0.067): how far the second descent falls depends on the problem.
 
 ## What it does in training
 
@@ -88,8 +88,8 @@ import numpy as np
 rng = np.random.default_rng(15)
 
 n, d, noise = 40, 5, 0.2
-w = rng.normal(size=d) / np.sqrt(d)
-f = lambda X: np.tanh(1.5 * X @ w)
+u = rng.normal(size=d) / np.sqrt(d)                        # the target's direction
+f = lambda X: np.tanh(1.5 * X @ u)
 X_tr = rng.normal(size=(n, d)); y_tr = f(X_tr) + noise * rng.normal(size=n)
 X_te = rng.normal(size=(2000, d)); y_te = f(X_te)
 
@@ -97,8 +97,8 @@ W = rng.normal(size=(400, d)) / np.sqrt(d); b = 0.5 * rng.normal(size=400)
 feats = lambda X, p: np.maximum(0, X @ W[:p].T + b[:p])      # the first p random ReLU features
 
 for p in [5, 20, 35, 40, 45, 80, 400]:
-    a = np.linalg.pinv(feats(X_tr, p)) @ y_tr                   # minimum-norm least squares
-    print(p, round(np.mean((feats(X_te, p) @ a - y_te) ** 2), 3), round(np.linalg.norm(a), 1))
+    w = np.linalg.pinv(feats(X_tr, p)) @ y_tr                   # minimum-norm least squares
+    print(p, round(np.mean((feats(X_te, p) @ w - y_te) ** 2), 3), round(np.linalg.norm(w), 1))
 # 5 0.067 0.7
 # 20 0.072 1.2
 # 35 1.712 29.5

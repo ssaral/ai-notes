@@ -40,18 +40,18 @@ Where the analogy breaks: the stencils are fixed before training and the fit can
 ## The equation, decoded
 
 <Eq
-  tex="\hat{y}(x) = w_0 + \sum_{j=1}^{m} \ta{w_j}\, \tb{\psi_j}(x)"
+  tex="\hat{y}(x) = b + \sum_{j} \ta{w_j}\, \tb{\psi_j}(x)"
   read="the prediction is an intercept plus a weighted sum of fixed transformations of the input; only the weights are learned."
   terms={[
-    { tex: 'w_j', symbol: 'w', meaning: 'the weight on basis function j; w_0 is the intercept' },
+    { tex: 'w_j', symbol: 'w', meaning: 'the weight on basis function j (b is the intercept)' },
     { tex: '\\psi_j', symbol: 'ψ_j(·)', meaning: 'basis function j: a fixed function of the input, chosen before training (a power of x, a bump centred somewhere, a sine)' },
   ]}
 />
 
-Stack the basis functions of each training input into a row, $[1, \psi_1(x_i), \ldots, \psi_m(x_i)]$, and the rows into a matrix: fitting is linear regression on that matrix, with the usual closed-form solution. Common choices:
+Stack the basis functions of each training input into a row, $[1, \psi_1(x_i), \psi_2(x_i), \ldots]$, and the rows into a matrix: fitting is linear regression on that matrix, with the usual closed-form solution. Common choices:
 
 - **Polynomials:** $\psi_j(x) = x^j$. Smooth and global: every coefficient affects the whole curve, and high degrees swing wildly at the edges (<C id="overfitting-underfitting" />).
-- **Gaussian bumps (radial basis functions):** $\psi_j(x) = \exp(-(x - c_j)^2 / 2s^2)$ for centres $c_j$ and a width. Local: each weight changes the curve only near its centre.
+- **Gaussian bumps (radial basis functions):** bell curves of a chosen width, each centred at a different point of the input range (the figure's are $\exp(-(x - \text{centre})^2 / (2 \times 0.1^2))$). Local: each weight changes the curve only near its centre.
 - **Many inputs:** products of inputs (interaction features), or bumps in several dimensions. The count grows fast with the number of inputs, one face of the curse of dimensionality (Goodfellow et al., 2016).
 
 **Worked example (the Minimal code).** On 25 noisy points of a sine, the root-mean-square gap between the fit and the true curve is 0.46 for a straight line (2 weights), 0.11 for a cubic (4 weights), and 0.22 for nine bumps plus an intercept (10 weights). The bumps could match any shape, but with narrow bumps and only 25 noisy points each weight sees little data, so they follow some of the noise: flexibility always has to be paid for in data or regularization (<C id="l2-regularization" />).
@@ -67,11 +67,11 @@ Stack the basis functions of each training input into a row, $[1, \psi_1(x_i), \
 <details>
 <summary>A model predicts ŷ = w₀ + w₁x + w₂x². Is it a linear model?</summary>
 
-Yes, in the sense that matters for fitting: it is linear in its weights $w_0, w_1, w_2$, so least squares solves it in closed form. It is not linear in $x$; its graph is a parabola.
+Yes, in the sense that matters for fitting: it is linear in its weights $w_0, w_1, w_2$ (here $w_0$ plays the intercept's role), so least squares solves it in closed form. It is not linear in $x$; its graph is a parabola.
 </details>
 
 <details>
-<summary>Why might ten narrow bumps fit worse than a cubic on 25 noisy points, although the bumps are more flexible?</summary>
+<summary>Why might nine narrow bumps fit worse than a cubic on 25 noisy points, although the bumps are more flexible?</summary>
 
 More flexibility means more variance: each narrow bump's weight is set by the few noisy points near it, so the fit follows their noise. The cubic's four weights are each set by all the points, averaging the noise away; and a sine on [0, 1] happens to be well approximated by a cubic.
 </details>

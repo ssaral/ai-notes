@@ -2,21 +2,24 @@
 // Generalization and data: training and test error of the same model (a
 // degree-5 polynomial fit by least squares) as the training set grows, on
 // noisy samples of a sine (src/lib/classic.ts). Medians over 50 training
-// sets per size; test error on 2,000 fresh points. Dashed: the noise
-// variance, the lowest test error any model can reach here.
+// sets per size. Test error is the expected error on a fresh noisy point:
+// the squared gap from the noise-free curve, averaged over 2,000 fresh inputs,
+// plus the noise variance 0.09. Dashed: that noise variance, the lowest
+// expected test error any model can reach here.
 import LineChart from './LineChart.astro';
 import { RUN_COLORS } from '../../lib/palette';
-import { noisySine, polyErrors } from '../../lib/classic';
+import { noisySine, polyErrors, sineTarget } from '../../lib/classic';
 
 const sizes = [10, 15, 20, 30, 50, 100, 200, 500, 1000];
-const test = noisySine(2000, 2);
+const inputs = noisySine(2000, 2).x;
+const test = { x: inputs, y: inputs.map(sineTarget) }; // noise-free targets
 const median = (v: number[]) => {
   const s = [...v].sort((a, b) => a - b);
   return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2;
 };
 const rows = sizes.map((n) => {
   const runs = Array.from({ length: 50 }, (_, k) => polyErrors(noisySine(n, 300 + 97 * k + n), test, 5));
-  return { n, train: median(runs.map((r) => r.train)), test: median(runs.map((r) => r.test)) };
+  return { n, train: median(runs.map((r) => r.train)), test: median(runs.map((r) => r.test)) + 0.09 };
 });
 const series = [
   { label: 'training error', color: RUN_COLORS[0], points: rows.map((r) => [r.n, r.train] as [number, number]) },
@@ -29,5 +32,5 @@ const z = rows[rows.length - 1];
 
 <div>
   <LineChart series={series} xLabel="training examples (log scale)" yLabel="mean squared error" xLog xDomain={[10, 1000]} yDomain={[0, 0.25]} xTicks={[10, 30, 100, 300, 1000]} yTicks={[0, 0.05, 0.1, 0.15, 0.2, 0.25]} width={560} height={270} />
-  <p class="fig-note">With {a.n} examples: training error {a.train.toFixed(3)}, test error {a.test.toFixed(3)}, a gap of {(a.test - a.train).toFixed(3)}. With {z.n.toLocaleString('en-US')}: {z.train.toFixed(3)} and {z.test.toFixed(3)}, a gap of {(z.test - z.train).toFixed(3)}: closed, up to the noise in the test sample itself. Both have reached the noise floor, 0.09.</p>
+  <p class="fig-note">With {a.n} examples: training error {a.train.toFixed(3)}, test error {a.test.toFixed(3)}, a gap of {(a.test - a.train).toFixed(3)}. With {z.n.toLocaleString('en-US')}: {z.train.toFixed(3)} and {z.test.toFixed(3)}, a gap of {(z.test - z.train).toFixed(3)}. Both approach the noise floor, 0.09, from opposite sides.</p>
 </div>

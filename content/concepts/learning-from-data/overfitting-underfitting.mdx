@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: [goodfellow-2016]
+sources: [goodfellow-2016, kaplan-2020]
 last_reviewed: 2026-12-24
 ---
 
@@ -50,12 +50,12 @@ The two failures are read off two numbers:
   ]}
 />
 
-What decides which one you get is the model's **capacity**, how wide a range of functions it can fit, relative to how much data there is (Goodfellow et al., 2016). A polynomial of degree 9 has 10 coefficients, so it can pass exactly through any 10 points, noise and all. With 1,000 points the same polynomial could not chase the noise of each one, and would generalize well.
+What decides which one you get is the model's **capacity**, how wide a range of functions it can fit, relative to how much data there is (Goodfellow et al., 2016). A polynomial of degree 9 has 10 coefficients, so it can pass exactly through any 10 points with distinct x values, noise and all. With 1,000 points the same polynomial could not chase the noise of each one, and would generalize well.
 
 **Worked example (the Minimal code, its own random draw).** Ten evenly spaced noisy points, polynomials of degree 0 to 9, test error on 5,000 fresh points:
 
 - Degree 1: training error 0.270, test 0.319. Both high: underfitting.
-- Degree 3: training 0.033, test 0.103. Both near the noise level, 0.09.
+- Degree 3: training 0.033, test 0.103: test error near the noise level, 0.09, and among the best here. Training error is below it because 4 weights on 10 points already absorb some of the noise.
 - Degree 9: training error 0.0000 (it interpolates) but test error 0.278: overfitting.
 
 The test error is lowest around degrees 3 to 5. Training error alone would have picked degree 9.
@@ -64,20 +64,20 @@ The test error is lowest around degrees 3 to 5. Training error alone would have 
 
 - **Diagnose by comparing curves.** Both losses high and close: underfitting, so add capacity or train longer. Training loss low, held-out loss much higher or rising: overfitting, so add data, regularize, or stop earlier (<C id="early-stopping" />, <C id="l2-regularization" />, <C id="dropout" />).
 - **Capacity has several dials.** Parameter count, but also training time, penalty strength and data augmentation all move a model along the scale between the two failures.
-- **Modern regimes bend the picture.** Very large networks can fit their training data exactly and still generalize, and growing them further can lower test error again (<C id="double-descent" />). Large language models trained on about one pass of a huge corpus rarely overfit in this sense: their held-out loss keeps tracking their training loss, and more parameters or more data keep helping (<C id="scaling-laws" />).
+- **Modern regimes bend the picture.** Very large networks can fit their training data exactly and still generalize, and growing them further can lower test error again (<C id="double-descent" />). Large language models trained on about one pass of a huge corpus rarely overfit in this sense: their held-out loss stays close to their training loss, and within the ranges studied more parameters and more data keep lowering it (Kaplan et al., 2020; <C id="scaling-laws" />).
 
 ## Check yourself
 
 <details>
 <summary>Training loss 0.05, validation loss 0.06. Training loss 0.05, validation loss 0.60. Which run is overfitting?</summary>
 
-The second: the same training loss but a validation loss twelve times higher. The first generalizes well (whether 0.05 is good enough is a separate question about underfitting).
+The second: the same training loss but a validation loss twelve times as high (0.60 / 0.05 = 12). The first generalizes well (whether 0.05 is good enough is a separate question about underfitting).
 </details>
 
 <details>
 <summary>Why does a degree-9 polynomial reach zero training error on 10 points?</summary>
 
-It has 10 coefficients, so it can satisfy 10 equations exactly: one for each point. Passing through every point, noise included, leaves no training error and nothing learned about the noise.
+It has 10 coefficients, so it can satisfy 10 equations exactly, one for each point (as long as the x values are distinct). Passing through every point, noise included, leaves no training error, so the fit has absorbed the noise of every point along with the signal.
 </details>
 
 ## Minimal code
