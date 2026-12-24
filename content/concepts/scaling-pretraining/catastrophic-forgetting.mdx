@@ -3,7 +3,7 @@ id: catastrophic-forgetting
 title: Catastrophic forgetting
 summary: Training on new data erases skills learned from the old data.
 region: scaling-pretraining
-status: stub
+status: draft
 requires: [training-loop, generalization]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,98 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [kirkpatrick-2017-ewc, biderman-2024-lora-forgets, ibrahim-2024]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import ForgettingCurves from '@/components/figures/ForgettingCurves.astro';
+
+## Why it exists
+
+A network keeps everything it knows in one shared set of weights. Train it on new data and gradient descent changes those weights to fit the new data, with nothing in the loss that says "and keep doing the old thing". Skills that the new data does not exercise drift away, often fast. This is **catastrophic forgetting**, and it shapes every stage after pretraining: fine-tuning a base model on a narrow task, continuing pretraining on a new domain or language (<C id="continued-pretraining" />), or adding one capability after another.
+
+## Plain-words intuition
+
+Think of a whiteboard shared by two classes. The morning class fills it with notes. The afternoon teacher needs space and writes over whatever is in the way, not out of malice but because nothing marks which notes matter. By evening, the morning notes that shared space with the afternoon ones are gone.
+
+Where the analogy breaks: a large network has a great deal of room that a given task never uses, so the new task does not have to overwrite much; forgetting happens because the gradient has no reason to avoid the old notes, not only because the board is full.
+
+## Picture
+
+<Figure kind="computed" caption="A linear model trained on task A, then trained on task B, which wants different weights on ten features the two tasks share. Solid lines: plain training. Dashed: with a penalty that holds the weights task A depends on close to their old values (elastic weight consolidation).">
+  <ForgettingCurves />
+</Figure>
+
+## The equation, decoded
+
+Forgetting itself has no equation: it is what happens when you minimize only the new loss. The best-known fix shows what is missing. **Elastic weight consolidation** (EWC; Kirkpatrick et al., 2017) adds a spring to each weight, pulling it back to its old value with a strength set by how much the old task cared about it:
+
+<Eq
+  tex="\ta{L(\theta)} = L_B(\theta) + \sum_i \frac{\tb{\lambda_{\text{ewc}}}}{2}\, \tc{F_i}\, (\theta_i - \td{\theta^{*}_{A,i}})^2"
+  read="the loss on the new task, plus a spring on every weight that pulls it toward its value after the old task, stiffer where the old task was more sensitive."
+  terms={[
+    { tex: 'L(\\theta)', symbol: 'L', meaning: 'the loss minimized while training on the new task B' },
+    { tex: '\\lambda_{\\text{ewc}}', symbol: 'λ_ewc', meaning: 'how much keeping the old task matters relative to learning the new one' },
+    { tex: 'F_i', symbol: 'F_i', meaning: 'the Fisher information of weight i: roughly, how much the old task loss changes when that weight moves' },
+    { tex: '\\theta^{*}_{A,i}', symbol: 'θ*_A', meaning: 'the value of weight i after training on the old task A' },
+  ]}
+/>
+
+Weights the old task barely used (small $F_i$) stay free to change; weights it relied on are held near their old values. In the toy, every feature task A uses has the same Fisher information, so EWC there is just a pull back toward A's weights on those features.
+
+**Worked example.** In the Minimal code, a model that has learned task A starts task B with a loss of 0.09 on A and 7.21 on B. After 400 steps on B alone, the loss on A has risen to 4.51 and the loss on B fallen to 0.09. With an EWC strength of 1 they end at 1.30 and 1.12; with 5, at 0.22 and 3.18. The penalty trades one task against the other; it cannot give both, because in this linear model the tasks want different values of the same ten weights.
+
+## What it does in training
+
+- **Fine-tuning forgets.** Training a base model on narrow data can lower its scores on everything else; that is part of why <C id="supervised-fine-tuning" /> data is kept broad and runs are short.
+- **Less change, less forgetting.** Limiting how far the weights move reduces forgetting. Biderman et al. (2024) found that <C id="lora" /> learns less of a new domain (code, math) than full fine-tuning but keeps more of the base model's other abilities, and mitigates forgetting more than weight decay or dropout.
+- **The common fix for large models is replay.** Mixing some old data into new training (<C id="data-replay" />) is simpler than per-weight penalties, and Ibrahim et al. (2024) used it, with a re-warmed learning rate, to continue pretraining without losing the original data's performance.
+- **Measure it.** Forgetting is invisible in the new task's loss, so runs that continue training track held-out scores on the old data or benchmarks alongside it.
+
+## Check yourself
+
+<details>
+<summary>Why does nothing in ordinary training protect the old task?</summary>
+
+The loss being minimized is the new task's loss only. Its gradient points wherever lowers that loss, and moving a weight the old task relied on costs nothing in that loss, so the optimizer has no reason to avoid it.
+</details>
+
+<details>
+<summary>In EWC, what happens to a weight whose Fisher information for the old task is zero?</summary>
+
+Its penalty term is zero, so it is free to move wherever the new task needs: the old task's loss did not depend on it.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+d = 20
+on_A, on_B = np.arange(d) < 15, np.arange(d) >= 5           # ten features are shared
+w_A = np.where(on_A, rng.normal(size=d), 0)
+w_B = np.where(on_B, np.where(on_A, w_A + 1.2 * rng.normal(size=d), rng.normal(size=d)), 0)   # they disagree on shared ones
+loss = lambda w, truth, on: np.sum(((w - truth) * on) ** 2) + 0.09
+
+def train_on_B(ewc=0.0, steps=400, batch=32, lr=0.05):
+    w = w_A.copy()                                            # start from a model that has learned task A
+    for _ in range(steps):
+        X = rng.normal(size=(batch, d)) * on_B
+        y = X @ w_B + 0.3 * rng.normal(size=batch)
+        g = X.T @ (X @ w - y) / batch + ewc * on_A * (w - w_A)   # EWC: a spring back to A's weights (Fisher = 1 on A's inputs)
+        w -= lr * g
+    return loss(w, w_A, on_A), loss(w, w_B, on_B)
+
+print(f"before task B: loss on A {loss(w_A, w_A, on_A):.2f}, on B {loss(w_A, w_B, on_B):.2f}")
+for ewc in (0.0, 1.0, 5.0):
+    a, b = train_on_B(ewc)
+    print(f"after task B, EWC strength {ewc}: loss on A {a:.2f}, on B {b:.2f}")
+# before task B: loss on A 0.09, on B 7.21
+# after task B, EWC strength 0.0: loss on A 4.51, on B 0.09
+# after task B, EWC strength 1.0: loss on A 1.30, on B 1.12
+# after task B, EWC strength 5.0: loss on A 0.22, on B 3.18
+```

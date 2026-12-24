@@ -1,0 +1,26 @@
+---
+// Catastrophic forgetting in a toy: a linear model that has learned task A
+// (features 0-14) is trained with SGD on task B (features 5-19), which wants
+// different weights on the ten shared features. Test loss on each task over
+// the 400 steps on B, for plain training and with an EWC penalty of strength
+// 1 anchoring A's weights. src/lib/longrun.ts continualToy; seeded.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { continualToy } from '../../lib/longrun';
+
+const plain = continualToy();
+const ewc = continualToy({ ewc: 1 });
+const pts = (v: number[]) => v.map((y, t) => [t, y] as [number, number]);
+const series = [
+  { label: 'task A, plain', color: RUN_COLORS[0], points: pts(plain.lossA) },
+  { label: 'task B, plain', color: RUN_COLORS[1], points: pts(plain.lossB) },
+  { label: 'task A, with EWC', color: RUN_COLORS[0], dashed: true, points: pts(ewc.lossA) },
+  { label: 'task B, with EWC', color: RUN_COLORS[1], dashed: true, points: pts(ewc.lossB) },
+];
+const end = (v: number[]) => v[v.length - 1];
+---
+
+<div>
+  <LineChart series={series} xLabel="steps of training on task B" yLabel="test loss" yLog xDomain={[0, 400]} yDomain={[0.05, 50]} xTicks={[0, 100, 200, 300, 400]} yTicks={[0.1, 1, 10]} yTickLabels={['0.1', '1', '10']} width={520} height={270} />
+  <p class="fig-note">Plain training takes task B's loss from {plain.lossB[0].toFixed(1)} to {end(plain.lossB).toFixed(2)} and task A's from {plain.lossA[0].toFixed(2)} to {end(plain.lossA).toFixed(1)}; task A's loss passes 5 after only {plain.lossA.findIndex((v) => v > 5)} steps. With EWC both end in between: {end(ewc.lossA).toFixed(2)} on A, {end(ewc.lossB).toFixed(2)} on B. A linear model has no spare capacity, so here the two tasks truly conflict.</p>
+</div>
