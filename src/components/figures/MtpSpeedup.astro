@@ -1,0 +1,18 @@
+---
+// Multi-token prediction used for self-speculative decoding: the extra heads
+// draft n_fut − 1 tokens, each kept with probability a until the first
+// rejection. Expected tokens produced per forward pass against a, for 2, 4
+// and 8 heads. src/lib/encoders.ts tokensPerPass; closed form.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { tokensPerPass } from '../../lib/encoders';
+
+const as = Array.from({ length: 101 }, (_, i) => i / 100);
+const ns = [2, 4, 8];
+const series = ns.map((n, i) => ({ label: `${n} heads`, color: RUN_COLORS[i], points: as.map((a) => [a, tokensPerPass(n, a)] as [number, number]) }));
+---
+
+<div>
+  <LineChart series={series} xLabel="probability a that each drafted token is kept" yLabel="tokens per forward pass" xDomain={[0, 1]} yDomain={[1, 8]} xTicks={[0, 0.25, 0.5, 0.75, 1]} yTicks={[1, 2, 4, 6, 8]} width={520} height={250} />
+  <p class="fig-note">At a = 0.8, 2, 4 and 8 heads give {ns.map((n) => tokensPerPass(n, 0.8).toFixed(2)).join(', ')} tokens per pass; the ceiling is the number of heads, reached only if every draft is kept. Extra heads help little unless the drafts are usually right.</p>
+</div>

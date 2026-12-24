@@ -3,7 +3,7 @@ id: multi-token-prediction
 title: Multi-token prediction
 summary: Train the model to predict several future tokens at each position, not just the next one.
 region: architectures
-status: stub
+status: draft
 requires: [decoder-only-transformer]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,98 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [gloeckle-2024-mtp, deepseek-2024-v3]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import MtpSpeedup from '@/components/figures/MtpSpeedup.astro';
+
+## Why it exists
+
+Next-token prediction gives a model one target per position: the very next token (<C id="next-token-pretraining" />). Gloeckle et al. (2024) trained models to predict the next $n_{\text{fut}}$ tokens at every position, with $n_{\text{fut}}$ independent output heads on a shared trunk. It improved sample efficiency, more so for larger models and most on code: their 13B model solved 12% more problems on HumanEval and 17% more on MBPP than comparable next-token models. The extra heads can also draft tokens at inference, making models trained to predict 4 tokens up to 3 times faster. DeepSeek-V3 adds one extra prediction per position with a small sequential module, used as a training signal and optionally for speculative decoding (DeepSeek-AI, 2024).
+
+## Plain-words intuition
+
+A chess student asked not only for the next move but for the next three. To answer, the student has to think about where the game is going, which also makes the first move better chosen.
+
+Where the analogy breaks: the model's later guesses are made without knowing which next token will actually be chosen, so they are usually less accurate, and the gain is in what the shared trunk learns, not in the later guesses themselves.
+
+## Picture
+
+<Figure kind="computed" caption="Using the extra heads to draft at inference: the main head produces one token and the others propose the following ones, which are checked and kept one after another until the first rejection. Expected tokens per forward pass against the probability that each draft is kept, for 2, 4 and 8 heads.">
+  <MtpSpeedup />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{loss} = -\sum_{t} \sum_{i=1}^{\ta{n_{\text{fut}}}} \log \tb{P_i}\big(x_{t+i} \,\big|\, x_{\le t}\big), \qquad \text{DeepSeek-V3: } \text{loss}_{\text{main}} + \ta{\lambda_{\text{mtp}}} \cdot \text{loss}_{\text{MTP}}"
+  read="at each position, add the losses of predicting each of the next n_fut tokens from the text so far; DeepSeek-V3 adds its extra predictions' loss with a small weight."
+  terms={[
+    { tex: 'n_{\\text{fut}}, \\lambda_{\\text{mtp}}', symbol: 'n_fut, λ_mtp', meaning: 'how many future tokens each position predicts (4 in several of Gloeckle et al.\'s runs; 2 in DeepSeek-V3, the next one and one more), and the weight of the extra loss (0.3, then 0.1, in DeepSeek-V3)' },
+    { tex: 'P_i', symbol: 'P(·)', meaning: 'the probability from head i, which predicts the token i steps ahead; head 1 is the ordinary next-token head' },
+  ]}
+/>
+
+In Gloeckle et al.'s design the heads share the trunk's final representation and predict in parallel; DeepSeek-V3's module predicts sequentially instead, so its extra prediction is conditioned on the next token and keeps the causal chain (DeepSeek-AI, 2024). Either way the extra heads can be dropped after training, leaving an ordinary next-token model, or kept as a built-in drafter for speculative decoding (<C id="speculative-decoding" />).
+
+**Worked example.** The Minimal code lists each head's target at the first positions of a short sequence: at position 0, head 1 predicts the second character, head 2 the third and head 3 the fourth. If each drafted token is kept with probability 0.8, 2 heads give 1.80 tokens per pass and 4 heads 2.95.
+
+## What it does in training
+
+- **More signal per position.** Each position contributes $n_{\text{fut}}$ targets, which pushes the trunk to represent what is coming, not just the next token.
+- **Helps more at scale.** Gloeckle et al. found the gains grew with model size and were strongest on code.
+- **Cheap to add.** The extra heads are small next to the trunk; DeepSeek-V3 weights the extra loss at 0.3 for the first 10 trillion tokens and 0.1 for the remaining 4.8 trillion (DeepSeek-AI, 2024).
+- **A free drafter.** At inference, the extra heads propose tokens that the main head verifies, with no separate draft model (figure).
+
+## Check yourself
+
+<details>
+<summary>With 4 heads, every drafted token is kept with probability 0.5. How many tokens does each forward pass produce on average?</summary>
+
+1 + 0.5 + 0.25 + 0.125 = 1.875: the main token always, the first draft half the time, the second a quarter of the time, the third an eighth.
+</details>
+
+<details>
+<summary>After training with multi-token prediction, can the model be used as an ordinary next-token model?</summary>
+
+Yes: keep the trunk and head 1 and discard the others. The extra heads changed what the trunk learned; they are not needed to generate.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+seq = list("multitoken")
+n_fut = 3
+# Training targets: at position t, head i (i = 1..n_fut) predicts token t + i.
+for t in range(4):
+    print(f"position {t} ({seq[t]!r}): " + ", ".join(f"head {i} -> {seq[t + i]!r}" for i in range(1, n_fut + 1)))
+
+# The loss adds each head's cross-entropy; here with made-up probabilities of the right tokens.
+rng = np.random.default_rng(2)
+p_right = rng.uniform(0.2, 0.9, size=(len(seq) - n_fut, n_fut))
+loss = -np.log(p_right).sum(axis=1).mean()
+print(f"mean summed loss over {n_fut} heads: {loss:.3f}")
+
+# Self-speculative decoding: the extra heads draft tokens; each is kept with probability a,
+# stopping at the first rejection. Expected tokens per forward pass:
+for n in (2, 4):
+    for a in (0.5, 0.8, 0.9):
+        print(f"n_fut = {n}, a = {a}: {sum(a ** i for i in range(n)):.2f} tokens per pass")
+# position 0 ('m'): head 1 -> 'u', head 2 -> 'l', head 3 -> 't'
+# position 1 ('u'): head 1 -> 'l', head 2 -> 't', head 3 -> 'i'
+# position 2 ('l'): head 1 -> 't', head 2 -> 'i', head 3 -> 't'
+# position 3 ('t'): head 1 -> 'i', head 2 -> 't', head 3 -> 'o'
+# mean summed loss over 3 heads: 2.183
+# n_fut = 2, a = 0.5: 1.50 tokens per pass
+# n_fut = 2, a = 0.8: 1.80 tokens per pass
+# n_fut = 2, a = 0.9: 1.90 tokens per pass
+# n_fut = 4, a = 0.5: 1.88 tokens per pass
+# n_fut = 4, a = 0.8: 2.95 tokens per pass
+# n_fut = 4, a = 0.9: 3.44 tokens per pass
+```
