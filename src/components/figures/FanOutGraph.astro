@@ -1,0 +1,49 @@
+---
+// A computational graph for L = (w·x + x)² at x = 2, w = 3, in which x is
+// used twice. Forward values above each node; the backward pass writes
+// ∂L/∂(node) beneath, and the two paths into x add. Computed at build time.
+const x = 2;
+const w = 3;
+const u = w * x;
+const v = u + x;
+const L = v * v;
+const dv = 2 * v;
+const du = dv;
+const dw = du * x;
+const dx = du * w + dv;
+const nodes = [
+  { id: 'x', name: 'x', x: 60, y: 120, label: 'x', val: x, grad: dx },
+  { id: 'w', name: 'w', x: 60, y: 40, label: 'w', val: w, grad: dw },
+  { id: 'u', name: 'v₁', x: 220, y: 60, label: 'v₁ = w · x', val: u, grad: du },
+  { id: 'v', name: 'v₂', x: 380, y: 100, label: 'v₂ = v₁ + x', val: v, grad: dv },
+  { id: 'L', name: 'L', x: 540, y: 100, label: 'L = v₂²', val: L, grad: 1 },
+];
+const at = (id: string) => nodes.find((n) => n.id === id)!;
+const edges = [
+  ['w', 'u'],
+  ['x', 'u'],
+  ['u', 'v'],
+  ['x', 'v'],
+  ['v', 'L'],
+];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 640 200" width="100%" role="img" aria-label={`Graph: w and x feed v1 = w times x; v1 and x feed v2 = v1 plus x; v2 feeds L = v2 squared. Values ${x}, ${w}, ${u}, ${v}, ${L}; gradients dL/dx = ${dx}, dL/dw = ${dw}.`}>
+    <defs><marker id="fan-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a867d" /></marker></defs>
+    {edges.map(([a, b]) => {
+      const p = at(a), q = at(b);
+      const dx0 = q.x - p.x, dy0 = q.y - p.y, d = Math.hypot(dx0, dy0);
+      return <line x1={p.x + (dx0 / d) * 34} y1={p.y + (dy0 / d) * 22} x2={q.x - (dx0 / d) * 44} y2={q.y - (dy0 / d) * 22} stroke="#8a867d" stroke-width="1.4" marker-end="url(#fan-arrow)" />;
+    })}
+    {nodes.map((n) => (
+      <g>
+        <rect x={n.x - 40} y={n.y - 16} width="80" height="32" rx="8" fill="#eef4fa" stroke="#4e79a7" />
+        <text x={n.x} y={n.y + 4} text-anchor="middle" class="fig-label">{n.label}</text>
+        <text x={n.x} y={n.y - 22} text-anchor="middle" class="fig-tick">value {n.val}</text>
+        <text x={n.x} y={n.y + 31} text-anchor="middle" class="fig-tick" fill="#e15759" style="fill:#c0392b">∂L/∂{n.name} = {n.grad}</text>
+      </g>
+    ))}
+    <text x="320" y="192" text-anchor="middle" class="fig-tick">x feeds two nodes, so its gradient is the sum of two paths: {du} · {w} (through v₁) + {dv} (straight into v₂) = {dx}</text>
+  </svg>
+</div>

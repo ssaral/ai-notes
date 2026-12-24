@@ -3,7 +3,7 @@ id: computational-graph
 title: Computational graphs
 summary: A model as a graph of simple operations, which is what makes automatic gradients possible.
 region: neural-networks
-status: stub
+status: draft
 requires: [chain-rule]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,115 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, baydin-2018, pytorch-backward-docs]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import FanOutGraph from '@/components/figures/FanOutGraph.astro';
+
+## Why it exists
+
+A neural network's loss is a long formula, but it is built from a handful of simple operations: multiply, add, apply an activation, take a log. Writing the computation as a graph, one node per operation and an arrow from each value to every operation that uses it, turns that formula into something a program can walk through. Walking forward along the arrows computes the loss. Walking backward, and applying the <C id="chain-rule" /> at each node, computes the gradient of the loss with respect to every value in the graph, weights included. Each node only needs to know its own local derivative (how its output changes with each of its inputs); the graph supplies the rest. This is the representation <C id="backpropagation" /> and <C id="automatic-differentiation" /> work on.
+
+## Plain-words intuition
+
+A graph is a recipe written as a flowchart: ingredients at the left, each step a box that takes some earlier results and produces one new result, the dish at the right. To find out how much the dish depends on one ingredient, walk the flowchart backwards: each box tells you how sensitive its output is to its inputs, and you multiply those sensitivities along every path from the dish back to that ingredient. If the ingredient is used in two steps, its influence reaches the dish along two paths, and you add them.
+
+## Picture
+
+<Figure kind="computed" caption="The graph of L = (w·x + x)², at x = 2 and w = 3. Forward values above each node; the backward pass writes each node's gradient ∂L/∂(node) beneath it, starting from 1 at L. The input x feeds two nodes, so its gradient is the sum of the two paths.">
+  <FanOutGraph />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\bar{v}_i} = \sum_{j \,:\, i \to j} \tb{\bar{v}_j}\; \tc{\frac{\partial v_j}{\partial v_i}}"
+  read="the gradient of the loss with respect to a node is the sum, over every node that uses it, of that node's gradient times the local derivative linking the two."
+  terms={[
+    { tex: '\\bar{v}_i', symbol: 'v̄_i', meaning: 'the gradient of the loss with respect to node i, ∂L/∂v_i (its adjoint)' },
+    { tex: '\\bar{v}_j', symbol: 'v̄_i', meaning: 'the gradient at a node j that takes node i as an input; already known, because the backward pass visits j first' },
+    { tex: '\\frac{\\partial v_j}{\\partial v_i}', symbol: 'v_i', meaning: 'the local derivative of node j\'s output with respect to its input v_i, known from the operation alone' },
+  ]}
+/>
+
+Two rules do all the work. Along a path, derivatives **multiply** (the chain rule). Where paths meet, because a value is used more than once, they **add**. The sum runs over the arrows leaving node $i$; a value used once has a single term.
+
+**Worked example (the figure).** Forward: $v_1 = w x = 6$, $v_2 = v_1 + x = 8$, $L = v_2^2 = 64$. Backward, from $\partial L / \partial L = 1$:
+
+- $\partial L / \partial v_2 = 2 v_2 = 16$.
+- $\partial L / \partial v_1 = 16 \times 1 = 16$, since adding passes the gradient through unchanged.
+- $\partial L / \partial w = 16 \times x = 32$: a product passes each input the gradient times the *other* input.
+- $\partial L / \partial x$ has two paths: through $v_1$, $16 \times w = 48$; straight into $v_2$, $16 \times 1 = 16$. Total 64.
+
+Check by hand: $L = x^2 (w + 1)^2$, so $\partial L / \partial x = 2x(w+1)^2 = 64$ and $\partial L / \partial w = 2x^2(w+1) = 32$. The Minimal code builds this graph, runs both passes and checks them against finite differences.
+
+**Order matters.** A node's gradient is complete only once every node that uses it has been visited, so the backward pass must visit nodes in reverse topological order (each node after all the nodes that depend on it). Running the forward computation and recording each operation as it happens produces exactly such an order for free.
+
+## What it does in training
+
+- **Every training step builds and walks a graph.** The forward pass records the operations; the backward pass walks them in reverse to fill in every weight's gradient (<C id="training-loop" />).
+- **The forward values are kept for the backward pass.** Local derivatives need them (a product needs the other input, a ReLU needs the sign of its input), so training holds every layer's intermediate results in memory until the backward pass reaches it. That is why training needs far more memory than running the model, and why recomputing some of those values instead of storing them saves memory (<C id="activation-checkpointing" />).
+- **Gradients that meet add up,** whether paths meet inside one example's graph (a weight used at every position of a sequence, <C id="backprop-through-time" />) or across steps. In PyTorch, `backward()` adds into each parameter's stored gradient rather than replacing it, which is why training code clears gradients before each step and why gradients from several small batches can be summed before an update (<C id="gradient-accumulation" />).
+
+## Check yourself
+
+<details>
+<summary>In y = a·b with a = 4 and b = −2, the gradient arriving at y is 3. What gradients do a and b receive?</summary>
+
+$\partial y / \partial a = b$, so $a$ gets $3 \times (-2) = -6$; $\partial y / \partial b = a$, so $b$ gets $3 \times 4 = 12$. A product swaps its inputs on the way back.
+</details>
+
+<details>
+<summary>A weight is used in three places in a graph, and the backward pass delivers gradients 0.5, −0.2 and 0.1 along the three paths. What is its gradient?</summary>
+
+Their sum, 0.4. Each use is a separate path from the loss to the weight, and paths add.
+</details>
+
+## Minimal code
+
+```python
+# A tiny computational graph: each node keeps its value and, for each
+# parent, the local derivative of itself with respect to that parent.
+class Node:
+    def __init__(self, value, parents=()):
+        self.value, self.parents, self.grad = value, parents, 0.0
+
+def mul(a, b): return Node(a.value * b.value, ((a, b.value), (b, a.value)))
+def add(a, b): return Node(a.value + b.value, ((a, 1.0), (b, 1.0)))
+def square(a): return Node(a.value ** 2, ((a, 2 * a.value),))
+
+def backward(out):
+    order, seen = [], set()
+    def visit(n):                      # parents before children: a topological order
+        if id(n) not in seen:
+            seen.add(id(n))
+            for p, _ in n.parents:
+                visit(p)
+            order.append(n)
+    visit(out)
+    out.grad = 1.0
+    for n in reversed(order):          # children before parents
+        for p, local in n.parents:
+            p.grad += n.grad * local   # every path into p adds its share
+
+x, w = Node(2.0), Node(3.0)
+v1 = mul(w, x)
+v2 = add(v1, x)                        # x is used a second time
+L = square(v2)
+backward(L)
+print(v1.value, v2.value, L.value)     # forward values
+print(v2.grad, v1.grad, w.grad, x.grad)  # dL/dv2, dL/dv1, dL/dw, dL/dx
+
+f = lambda x, w: (w * x + x) ** 2      # the same function, checked numerically
+h = 1e-6
+print(round((f(2 + h, 3) - f(2 - h, 3)) / (2 * h), 4), round((f(2, 3 + h) - f(2, 3 - h)) / (2 * h), 4))
+# 6.0 8.0 64.0
+# 16.0 16.0 32.0 64.0
+# 64.0 32.0
+```
+
+Frameworks do the same at scale: each tensor operation records itself and its inputs as it runs, and `loss.backward()` walks the record in reverse.
