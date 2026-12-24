@@ -1,6 +1,6 @@
 ---
 // Bias-based balancing over a stream of batches: 8 experts, top 2, 256 fresh
-// random tokens per step that share a common direction, so an untrained
+// random tokens per step that share a common direction, bias added to sigmoid scores, so an untrained
 // router favours a few experts. Left: busiest expert's load over the mean,
 // per step, for three bias step sizes. Right: the loads at the first and the
 // last step for the middle step size. src/lib/experts.ts biasBalancing;
@@ -36,5 +36,5 @@ const tail = (r: { ratio: number[] }) => (r.ratio.slice(-50).reduce((a, v) => a 
       <HBars rows={rows} max={160} left={70} width={300} rowH={22} label="tokens (mean 64)" ticks={[0, 64, 128]} ariaLabel="Loads per expert before and after bias balancing" />
     </div>
   </div>
-  <p class="fig-note">Over the last 50 steps the busiest expert carries {tail(runs[0])}, {tail(runs[1])} and {tail(runs[2])} times the mean for bias steps of {sizes.join(', ')}. The smallest step has not finished correcting after {steps} steps; the two larger ones settle at about the same level, the largest getting there first, and a step too large for the scores would overshoot and keep the loads swinging. Even perfect biases leave some spread, because each batch is a fresh random draw.</p>
+  <p class="fig-note">Over the last 50 steps the busiest expert carries {tail(runs[0])}, {tail(runs[1])} and {tail(runs[2])} times the mean for bias steps of {sizes.join(', ')}. The smallest step takes most of the run to correct the imbalance; the middle one corrects it within a few dozen steps; the largest overshoots, so the loads keep swinging. Even perfect biases leave some spread, because each batch is a fresh random draw.</p>
 </div>

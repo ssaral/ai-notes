@@ -114,9 +114,10 @@ export function randomDropShare(m: number, c: number, n = 64): number {
 /**
  * Bias-based balancing over a stream of batches. Each step draws a fresh batch
  * of tokens that share a common direction (so an untrained router favours a
- * few experts), routes each token to the top k of logit + bias, and then moves
+ * few experts), routes each token to the top k of sigmoid(logit) + bias, as in
+ * DeepSeek-V3 and Wang et al. (2024), and then moves
  * every bias by step against the sign of its expert's excess load. Gates
- * would still come from the logits alone. Returns the busiest expert's load
+ * would still come from the sigmoid scores alone. Returns the busiest expert's load
  * divided by the mean at each step, and the loads at the first and last step.
  */
 export function biasBalancing(opts: { steps: number; step: number; k?: number; n?: number; T?: number; d?: number; skew?: number; seed?: number }) {
@@ -133,7 +134,7 @@ export function biasBalancing(opts: { steps: number; step: number; k?: number; n
     const load = new Array(n).fill(0);
     for (let t = 0; t < T; t++) {
       const x = Array.from({ length: d }, (_, i) => gaussian(r) + skew * common[i]);
-      const z = Array.from({ length: n }, (_, e) => x.reduce((a, xi, i) => a + xi * Wr[i][e], 0) + bias[e]);
+      const z = Array.from({ length: n }, (_, e) => 1 / (1 + Math.exp(-x.reduce((a, xi, i) => a + xi * Wr[i][e], 0))) + bias[e]);
       topK(z, k).forEach((e) => load[e]++);
     }
     ratio.push(Math.max(...load) / mean);

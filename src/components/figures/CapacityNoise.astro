@@ -18,5 +18,5 @@ const at125 = (100 * randomDropShare(16, 1.25)).toFixed(1);
 
 <div>
   <LineChart series={series} xLabel="capacity factor c_cap" yLabel="share of tokens dropped" xDomain={[1, 1.5]} yDomain={[0, 0.1]} xTicks={[1, 1.1, 1.2, 1.3, 1.4, 1.5]} yTicks={[0, 0.025, 0.05, 0.075, 0.1]} yTickLabels={['0%', '2.5%', '5%', '7.5%', '10%']} width={520} height={250} />
-  <p class="fig-note">At a capacity factor of 1, chance alone drops {at1[0]}%, {at1[1]}%, {at1[2]}% and {at1[3]}% of tokens for average loads of {ms.join(', ')} per expert: a fair router is fair only on average, and some experts always get more than their share in a given batch. At 1.25 the drop falls to {at125}% even for 16 tokens per expert. Capacity is a whole number of slots, so at 16 tokens per expert the curve falls in steps. A router that favours some experts drops far more.</p>
+  <p class="fig-note">At a capacity factor of 1, chance alone drops {at1[0]}%, {at1[1]}%, {at1[2]}% and {at1[3]}% of tokens for average loads of {ms.join(', ')} per expert: a fair router is fair only on average, and some experts always get more than their share in a given batch. At 1.25 the drop falls to {at125}% even for 16 tokens per expert. Capacity is a whole number of slots, so at 16 tokens per expert the curve falls in steps.</p>
 </div>

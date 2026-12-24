@@ -1,7 +1,7 @@
 ---
-// T5's span corruption. Top: a 24-word example with two spans dropped
+// T5's span corruption. Top: a 22-word example with two spans dropped
 // (positions chosen by a seeded generator); each span becomes one sentinel
-// in the input, and the target lists the sentinels and the dropped words.
+// in the input, and the target lists the sentinels and the dropped words, closed by one more sentinel.
 // Bottom: input and target lengths for a 512-token sequence under span
 // corruption (15% dropped, mean span 3), against a causal language model,
 // which predicts every token. src/lib/encoders.ts; computed at build time.
@@ -23,6 +23,7 @@ mask.forEach((m, i) => {
   if (m) tgt.push(words[i]);
   else inp.push(words[i]);
 });
+tgt.push(`⟨X${s + 1}⟩`);
 const L = spanLengths(512);
 const rows = [
   { name: 'span corruption (T5)', bars: [{ v: L.input, color: RUN_COLORS[0], text: `input ${L.input}` }, { v: L.target, color: RUN_COLORS[1], text: `target ${L.target}` }] },

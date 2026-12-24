@@ -62,12 +62,13 @@ export function generationPositions(n_in: number, n_out: number) {
 /**
  * T5-style span corruption of n tokens: noise = round(rate · n) tokens in
  * spans = round(noise / meanSpan) spans, each replaced by one sentinel in the
- * input; the target lists the sentinels and the dropped tokens.
+ * input; the target lists the sentinels and the dropped tokens, closed by one
+ * more sentinel (end-of-sequence not counted).
  */
 export function spanLengths(n: number, rate = 0.15, meanSpan = 3) {
   const noise = Math.round(rate * n);
   const spans = Math.round(noise / meanSpan);
-  return { noise, spans, input: n - noise + spans, target: noise + spans };
+  return { noise, spans, input: n - noise + spans, target: noise + spans + 1 };
 }
 
 /** Choose span positions for a short example (seeded): returns a 0/1 mask of dropped tokens. */
