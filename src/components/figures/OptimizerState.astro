@@ -1,0 +1,27 @@
+---
+// Optimizer state kept for one 4,096 × 16,384 weight matrix (the size of a
+// feed-forward matrix in a mid-sized transformer), in numbers, log scale:
+// full-matrix AdaGrad, Shampoo, AdamW, Lion, Adafactor with and without
+// momentum. src/lib/variants.ts stateCounts; exact arithmetic.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { stateCounts } from '../../lib/variants';
+
+const m = 4096;
+const n = 16384;
+const s = stateCounts(m, n);
+const fmt = (v: number) => (v >= 1e12 ? `${(v / 10 ** Math.floor(Math.log10(v))).toFixed(1)} × 10^${Math.floor(Math.log10(v))}` : v >= 1e9 ? `${(v / 1e9).toPrecision(3)} billion` : v >= 1e6 ? `${(v / 1e6).toPrecision(3)} million` : v.toLocaleString('en-US'));
+const rows = [
+  { name: 'full-matrix AdaGrad', v: s.fullAdagrad, c: '#8a867d' },
+  { name: 'Shampoo', v: s.shampoo, c: RUN_COLORS[4] },
+  { name: 'AdamW', v: s.adamw, c: RUN_COLORS[2] },
+  { name: 'Lion', v: s.lion, c: RUN_COLORS[1] },
+  { name: 'Adafactor, momentum', v: s.adafactorMomentum, c: RUN_COLORS[3] },
+  { name: 'Adafactor, no momentum', v: s.adafactor, c: RUN_COLORS[0] },
+].map((r) => ({ name: r.name, bars: [{ v: r.v, color: r.c, text: fmt(r.v) }] }));
+---
+
+<div>
+  <HBars rows={rows} max={1e16} log={[1e3, 1e16]} ticks={[1e3, 1e6, 1e9, 1e12, 1e15]} tickText={(v: number) => `10^${Math.round(Math.log10(v))}`} left={170} width={600} label="optimizer-state numbers for one 4,096 × 16,384 matrix (log scale)" ariaLabel="Optimizer state for one weight matrix under six optimizers" />
+  <p class="fig-note">The matrix itself has {(m * n / 1e6).toPrecision(3)} million weights. AdamW stores two numbers per weight; Lion one; Adafactor without momentum only one per row and one per column, {(s.adafactor / (m * n) * 100).toFixed(2)}% of the matrix's size.</p>
+</div>

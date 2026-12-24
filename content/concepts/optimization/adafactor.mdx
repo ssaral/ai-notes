@@ -3,7 +3,7 @@ id: adafactor
 title: Adafactor
 summary: Store Adam-like second-moment statistics as row and column factors to save memory.
 region: optimization
-status: stub
+status: draft
 requires: [adam, low-rank-approximation]
 fixes:
 - node: adam
@@ -14,5 +14,95 @@ alternative_to: []
 tension: []
 threads: [low-rank, compute-for-memory]
 aliases: []
-sources: []
+sources: [shazeer-stern-2018, kingma-ba-2014]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import OptimizerState from '@/components/figures/OptimizerState.astro';
+
+## Why it exists
+
+Adam keeps two extra numbers for every parameter, a moving average of the gradient and one of its square, so its state takes twice the memory of the model itself, and the parameters plus that state triple the memory of the parameters alone (Shazeer and Stern, 2018; <C id="adam" />). For a weight matrix, Shazeer and Stern observed that the second moment does not need a separate number per entry: keep only the moving averages of its row sums and its column sums, and rebuild every entry from them as a rank-1 estimate (<C id="low-rank-approximation" />). That cuts the second moment of an m × n matrix from mn numbers to m + n. Dropping the first moment as well, **Adafactor** trains a translation transformer about as well as Adam with momentum while keeping almost no optimizer state.
+
+## Plain-words intuition
+
+A teacher who, instead of recording how variable each student's marks are in each subject, records only how variable each student is overall and how variable each subject is overall, then estimates any student-subject pair by multiplying the two. The estimate misses individual quirks but captures the main pattern, at a fraction of the bookkeeping.
+
+Where the analogy breaks: the estimate only needs to set each weight's step size roughly right, not reproduce the true second moment. Errors that would ruin a gradebook are tolerable here, and Shazeer and Stern added update clipping to cap the damage when the estimate is too low.
+
+## Picture
+
+<Figure kind="computed" caption="Optimizer state for one 4,096 × 16,384 weight matrix, on a log scale, for six optimizers: from full-matrix AdaGrad's square of the parameter count down to Adafactor's one number per row and per column.">
+  <OptimizerState />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\hat{V}_{ij} = \frac{\ta{r_i}\, \ta{c_j}}{\sum_k r_k}, \qquad r = \text{EMA of } (G \circ G)\,\mathbf{1}, \quad c = \text{EMA of } \mathbf{1}^{\top}(G \circ G)"
+  read="estimate each entry's mean squared gradient from its row's total times its column's total, divided by the grand total."
+  terms={[
+    { tex: 'r_i, c_j', symbol: 'r_row, c_col', meaning: 'moving averages of the squared gradient summed over row i and over column j of the weight matrix: m + n numbers in all' },
+  ]}
+/>
+
+The update then divides the gradient entry by $\sqrt{\hat{V}_{ij}}$ as Adam would. Shazeer and Stern add four more changes: no momentum (β₁ = 0), update clipping (if the update's root-mean-square exceeds 1, scale it down to 1), a second-moment decay that starts fast and slows over training, $1 - t^{-0.8}$, and step sizes relative to each parameter's own scale. On WMT'14 English-German, momentum-free factored variants matched Adam with momentum (25.9 against 25.6 BLEU for one of them).
+
+**Worked example.** In the Minimal code, a 64 × 96 matrix of mean squared gradients that varies by row, by column and by noise is stored as 160 numbers instead of 6,144; the rank-1 estimate has a relative error of 0.264, against 0.859 for a single global mean. For a 4,096 × 16,384 matrix, AdamW keeps 134,217,728 numbers and Adafactor without momentum 20,480.
+
+## What it does in training
+
+- **Memory for model size.** Freed optimizer memory can go to a larger model or a larger batch; with no momentum the state is negligible.
+- **Some stability tricks are part of the method.** Without momentum and with a fast-adapting second moment, updates can be too large; update clipping and the slowly increasing decay keep them in check (Shazeer and Stern, 2018).
+- **Matrices only.** The factoring applies to two-dimensional weights; a vector such as a bias has nothing to factor, and a full second moment for it is small anyway.
+- **Related to Shampoo and Adam.** Shampoo also keeps per-side statistics of a matrix but uses them as full matrices (<C id="shampoo" />); Adafactor keeps only their diagonals' sums, so it is a factored Adam rather than a second-order method.
+
+## Check yourself
+
+<details>
+<summary>A 1,024 × 4,096 weight matrix: how many second-moment numbers does Adam keep, and how many does Adafactor?</summary>
+
+Adam: 1,024 × 4,096 = 4,194,304. Adafactor: 1,024 + 4,096 = 5,120, about 0.12% as many.
+</details>
+
+<details>
+<summary>When is the rank-1 estimate exact?</summary>
+
+When every entry's mean squared gradient is a row factor times a column factor, V_ij = a_i b_j; then the row sums are a_i Σb, the column sums Σa b_j, the total Σa Σb, and r_i c_j / Σr = a_i b_j.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+m, n = 64, 96
+# Mean squared gradients whose scale varies by row and by column, plus noise.
+V = np.exp(rng.normal(size=(m, 1))) * np.exp(rng.normal(size=(1, n))) * np.exp(0.3 * rng.normal(size=(m, n)))
+
+R = V.sum(axis=1)                          # m row sums
+Cs = V.sum(axis=0)                         # n column sums
+V_hat = np.outer(R, Cs) / R.sum()          # Adafactor's rank-1 estimate
+err = np.linalg.norm(V_hat - V) / np.linalg.norm(V)
+err_mean = np.linalg.norm(V.mean() - V) / np.linalg.norm(V)
+print(f"stored numbers: {V.size} for the full matrix, {m + n} for the factors")
+print(f"relative error: factored {err:.3f}, a single global mean {err_mean:.3f}")
+
+# One update for a weight matrix with gradient G, no momentum, using the factored scale.
+G = rng.normal(size=(m, n)) * np.sqrt(V)
+U = G / np.sqrt(V_hat)
+U /= max(1.0, np.sqrt((U ** 2).mean()) / 1.0)   # update clipping at RMS 1
+print(f"update RMS after clipping: {np.sqrt((U ** 2).mean()):.3f}")
+
+# Optimizer state for one 4,096 x 16,384 matrix.
+m, n = 4096, 16_384
+print(f"AdamW {2 * m * n:,} numbers; Adafactor without momentum {m + n:,}")
+# stored numbers: 6144 for the full matrix, 160 for the factors
+# relative error: factored 0.264, a single global mean 0.859
+# update RMS after clipping: 0.994
+# AdamW 134,217,728 numbers; Adafactor without momentum 20,480
+```
