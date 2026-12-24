@@ -3,7 +3,7 @@ id: pca
 title: Principal component analysis
 summary: Find the few directions along which data varies most; a low-rank summary of a dataset.
 region: learning-from-data
-status: stub
+status: draft
 requires: [svd, unsupervised-learning]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,95 @@ alternative_to: []
 tension: []
 threads: [low-rank]
 aliases: []
-sources: []
+sources: [goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import PcaAxes from '@/components/figures/PcaAxes.astro';
+
+## Why it exists
+
+Data often has many features but varies, in practice, along only a few directions: height and weight move together, neighbouring pixels move together, the coordinates of a word embedding are far from independent. **Principal component analysis** finds those directions. It rotates the data onto new axes that are uncorrelated with each other, ordered by how much of the data's variance each carries (Goodfellow et al., 2016). Keeping the first few gives a compact summary that loses as little variance as possible; it is the simplest form of dimensionality reduction and a standard first look at any dataset (<C id="unsupervised-learning" />).
+
+## Plain-words intuition
+
+Photographing a long, flat cloud of points: from the wrong angle it looks like a round blob; turn the camera until the cloud's longest extent runs across the picture and its thinnest runs towards you, and one picture shows almost everything. PCA finds that angle. The first component is the cloud's long axis; each next one is the longest remaining direction at right angles to all before.
+
+Where the analogy breaks: "longest" means largest variance, and that depends on units. Measure one feature in millimetres and another in kilometres and the first component simply follows the millimetres. PCA also only sees straight-line structure: points on a curve are summarized by the curve's overall spread, not by the curve (Goodfellow et al. note that it removes linear, not nonlinear, dependence).
+
+## Picture
+
+<Figure kind="computed" caption="200 points of two correlated features, with the two principal components drawn from the mean (each two standard deviations long). The first runs along the cloud's long axis and carries almost all its variance; the second, at right angles, carries what is left.">
+  <PcaAxes />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tb{\Sigma_X}\, \ta{q_k} = \tc{\lambda_k}\, q_k, \qquad \Sigma_X = \frac{1}{N - 1} X_c^{\top} X_c"
+  read="the principal components are the eigenvectors of the data's covariance matrix, and each eigenvalue is the variance along its component."
+  terms={[
+    { tex: 'q_k', symbol: 'λ_eig, q_eig', meaning: 'the k-th principal component: a unit vector, an eigenvector of the covariance' },
+    { tex: '\\Sigma_X', symbol: 'Σ_X', meaning: 'the covariance matrix of the features, computed from the centred data X_c (each feature minus its mean)' },
+    { tex: '\\lambda_k', symbol: 'λ_eig, q_eig', meaning: 'the variance of the data along component k; components are ordered from largest to smallest' },
+  ]}
+/>
+
+The covariance matrix is symmetric, so its eigenvectors are orthogonal and its eigenvalues are real and non-negative (<C id="eigendecomposition" />). Projecting the centred data onto the eigenvectors gives new coordinates whose covariance is diagonal: uncorrelated. Equivalently, the components are the right singular vectors of the centred data matrix, and the variances are its squared singular values divided by $N - 1$, which is how PCA is usually computed in practice (<C id="svd" />). Keeping the first $k$ components gives the best rank-$k$ approximation of the centred data in squared error (<C id="low-rank-approximation" />).
+
+**Worked example (the Minimal code: 500 points, two correlated features).** The variances along the two components are 3.345 and 0.149, so the first carries 95.7% of the total. The SVD gives the same directions and variances. In the new coordinates the covariance is diagonal. Keeping only the first component, the average squared reconstruction error per point is 0.149, the variance that was dropped (up to the $N - 1$ versus $N$ in the averages).
+
+## What it does in training
+
+- **Compression and denoising.** Dropping low-variance components often removes noise more than signal, and shrinks the input for a downstream model.
+- **Visualization.** Projecting high-dimensional data, such as embeddings, onto the first two components is a standard first plot (<C id="word-embeddings" />).
+- **Scale first.** Since PCA chases variance, features in different units are usually standardized first (<C id="feature-scaling" />).
+- **Inside networks,** the same low-rank idea reappears in adapters and in analyses of weight and activation spectra (<C id="lora" />, <C id="low-rank-approximation" />).
+
+## Check yourself
+
+<details>
+<summary>Three features have covariance eigenvalues 6, 3 and 1. What share of the variance do the first two components keep?</summary>
+
+$(6 + 3)/(6 + 3 + 1) = 0.9$: 90%.
+</details>
+
+<details>
+<summary>Why must the data be centred before PCA?</summary>
+
+The components are directions of spread around the mean. Without centring, the first direction mostly points from the origin to the data's mean, which is about where the data sits, not how it varies.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(12)
+
+a, b = rng.normal(size=(2, 500))
+X = np.column_stack([2 + 1.6 * a, 1 + 0.9 * a + 0.45 * b])     # two correlated features
+Xc = X - X.mean(axis=0)                                         # centre first
+
+cov = Xc.T @ Xc / (len(X) - 1)
+eigvals, eigvecs = np.linalg.eigh(cov)                          # ascending order
+order = eigvals.argsort()[::-1]
+eigvals, eigvecs = eigvals[order], eigvecs[:, order]
+print(eigvals.round(3), round(eigvals[0] / eigvals.sum(), 3))   # variance per component, share of the first
+
+U, S, Vt = np.linalg.svd(Xc, full_matrices=False)               # the same directions from the SVD
+print(np.allclose(np.abs(Vt[0]), np.abs(eigvecs[:, 0])), np.allclose(S ** 2 / (len(X) - 1), eigvals))
+
+Z = Xc @ eigvecs                                                # coordinates along the components
+print(np.round(np.cov(Z.T), 3))                                 # uncorrelated: off-diagonal 0
+
+X1 = Z[:, :1] @ eigvecs[:, :1].T + X.mean(axis=0)               # keep only the first component
+print(round(np.mean(np.sum((X - X1) ** 2, axis=1)), 3), round(eigvals[1] * (len(X) - 1) / len(X), 3))
+# [3.345 0.149] 0.957
+# True True
+# [[3.345 0.   ]
+#  [0.    0.149]]
+# 0.149 0.149
+```
