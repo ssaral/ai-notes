@@ -1,5 +1,5 @@
 ---
-// Per-pair losses of DPO and IPO against the margin h = log-ratio(chosen) −
+// Per-pair losses of DPO and IPO against the margin Δ = log-ratio(chosen) −
 // log-ratio(rejected). DPO (β = 0.1) keeps decreasing, so it always rewards a
 // larger margin; IPO (τ = 0.1) is a squared distance from a target margin of
 // 1/(2τ) = 5, so it stops pushing there. src/lib/feedback.ts pairLosses; exact.
@@ -17,12 +17,12 @@ const p = (h: number) => pairLosses(h);
   <div class="fig-grid-2">
     <div>
       <p class="fig-panel-title">DPO, β = 0.1</p>
-      <LineChart series={left} xLabel="margin h" yLabel="loss" xDomain={[-20, 60]} yDomain={[0, 2.5]} xTicks={[-20, 0, 20, 40, 60]} yTicks={[0, 0.5, 1, 1.5, 2, 2.5]} width={300} height={220} />
+      <LineChart series={left} xLabel="margin Δ" yLabel="loss" xDomain={[-20, 60]} yDomain={[0, 2.5]} xTicks={[-20, 0, 20, 40, 60]} yTicks={[0, 0.5, 1, 1.5, 2, 2.5]} width={300} height={220} />
     </div>
     <div>
       <p class="fig-panel-title">IPO, τ = 0.1 (target margin 5)</p>
-      <LineChart series={right} xLabel="margin h" yLabel="loss (log scale)" yLog xDomain={[-20, 60]} yDomain={[0.01, 5000]} xTicks={[-20, 0, 20, 40, 60]} yTicks={[0.01, 1, 100]} width={300} height={220} markers={[{ x: 5, y: 0.01, color: RUN_COLORS[1] }]} />
+      <LineChart series={right} xLabel="margin Δ" yLabel="loss (log scale)" yLog xDomain={[-20, 60]} yDomain={[0.01, 5000]} xTicks={[-20, 0, 20, 40, 60]} yTicks={[0.01, 1, 100]} width={300} height={220} markers={[{ x: 5, y: 0.01, color: RUN_COLORS[1] }]} />
     </div>
   </div>
-  <p class="fig-note">DPO's slope at h = 20 is still {p(20).dDpo.toFixed(4)} and at h = 50 {p(50).dDpo.toFixed(5)}: smaller and smaller, never zero, so a pair can be pushed apart without limit. IPO's loss is zero at h = {p(5).target} and grows on both sides, so it pulls an overconfident pair back.</p>
+  <p class="fig-note">DPO's slope at Δ = 20 is still {p(20).dDpo.toFixed(4)} and at Δ = 50 {p(50).dDpo.toFixed(5)}: smaller and smaller, never zero, so a pair can be pushed apart without limit. IPO's loss is zero at Δ = {p(5).target} and grows on both sides, so it pulls an overconfident pair back.</p>
 </div>

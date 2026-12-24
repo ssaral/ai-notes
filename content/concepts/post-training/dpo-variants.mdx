@@ -3,7 +3,7 @@ id: dpo-variants
 title: DPO variants
 summary: IPO, KTO, ORPO, SimPO and others, each changing DPO's loss, data needs or reference model.
 region: post-training
-status: draft
+status: evolving
 requires: [dpo]
 fixes: []
 same_idea_as: []
@@ -48,16 +48,16 @@ Where the analogy breaks: these are not settled improvements on a single scale. 
   ]}
 />
 
-$y_w$ and $y_l$ are the chosen and rejected responses, $\pi_\theta$ and $\pi_{\text{ref}}$ the policy and reference (<C id="kl-regularized-rl" />). KTO uses the same log-ratio for single responses, passing it through a sigmoid around a reference point that estimates the KL, with separate weights for desirable and undesirable examples. ORPO adds to the supervised loss a term $-\log\sigma$ of the log odds ratio between the chosen and rejected responses, with no reference model. SimPO uses $-\log\sigma\big(\tfrac{\beta}{|y_w|}\log\pi_\theta(y_w) - \tfrac{\beta}{|y_l|}\log\pi_\theta(y_l) - \gamma\big)$: length-normalized log-likelihoods, no reference, and a target margin $\gamma$.
+$y_w$ and $y_l$ are the chosen and rejected responses, $\pi_\theta$ and $\pi_{\text{ref}}$ the policy and reference (<C id="kl-regularized-rl" />). KTO uses the same log-ratio for single responses, passing it through a sigmoid around a reference point that estimates the KL, with separate weights for desirable and undesirable examples. ORPO adds to the supervised loss a term $-\log\sigma$ of the log odds ratio between the chosen and rejected responses, with no reference model. SimPO uses $-\log\sigma\big(\tfrac{\beta}{|y_w|}\log\pi_\theta(y_w) - \tfrac{\beta}{|y_l|}\log\pi_\theta(y_l) - \gamma\big)$: length-normalized log-likelihoods, no reference, and a target margin $\gamma$ (SimPO's, not the discount factor).
 
-**Worked example.** In the Minimal code, a pair whose chosen response the policy has raised by 3 nats over the reference and whose rejected one it has lowered by 3 has a margin of 6.0. With β = 0.1 the DPO loss is 0.437; IPO with τ = 0.1 gives 1.000, the square of its distance from the target margin 5; SimPO with β = 2 and γ = 1 gives 1.350 from the two responses' average log-likelihoods; KTO's loss for the chosen response alone is 0.426.
+**Worked example.** In the Minimal code, a pair whose chosen response the policy has raised by 3 nats over the reference and whose rejected one it has lowered by 3 has a margin of 6.0. With β = 0.1 the DPO loss is 0.437; IPO with τ = 0.1 gives 1.000, the square of its distance from the target margin 5; SimPO with β = 2 and γ = 1 gives 1.350 from the two responses' average log-likelihoods; KTO's loss for the chosen response alone is 0.426, with its reference point set to 0 for simplicity.
 
 ## What it does in training
 
-- **IPO bounds the push.** DPO's gradient never reaches zero, so near-deterministic preferences drive margins up without limit; IPO's target margin keeps the solution near the reference (Azar et al., 2024).
+- **IPO bounds the push.** DPO's gradient never reaches zero, so near-deterministic preferences drive margins up without limit; IPO's target margin keeps the solution near the reference, in the analysis and toy experiments of Azar et al. (2024).
 - **KTO widens the data.** Single thumbs-up or thumbs-down labels are easier to collect than pairs; Ethayarajh et al. report it matching or beating preference-based methods from 1B to 30B parameters.
 - **ORPO and SimPO save memory and a stage.** Without a reference model, there is one fewer model in memory; ORPO also merges preference learning into supervised fine-tuning.
-- **SimPO targets length bias.** Summed log-probabilities favour some lengths; average log-likelihood, which generation itself tracks, removes that; Meng et al. report gains over DPO of up to 6.4 points on AlpacaEval 2.
+- **SimPO targets length bias.** Summed log-probabilities favour some lengths; average log-likelihood, which generation itself tracks, reduces that; Meng et al. report gains over DPO of up to 6.4 points on AlpacaEval 2.
 
 ## Check yourself
 
@@ -84,20 +84,20 @@ logp_w, logp_l = -42.0, -55.0
 ref_w, ref_l = -45.0, -52.0
 len_w, len_l = 30, 40                                 # response lengths in tokens
 beta = 0.1
-h = (logp_w - ref_w) - (logp_l - ref_l)               # margin of log-ratios: 3 - (-3) = 6
+delta = (logp_w - ref_w) - (logp_l - ref_l)           # margin of log-ratios: 3 - (-3) = 6
 
-dpo = -np.log(sig(beta * h))
+dpo = -np.log(sig(beta * delta))
 tau = 0.1
-ipo = (h - 1 / (2 * tau)) ** 2                        # squared distance from the target margin 5
+ipo = (delta - 1 / (2 * tau)) ** 2                       # squared distance from the target margin 5
 beta_s, gamma_s = 2.0, 1.0
 simpo = -np.log(sig(beta_s * logp_w / len_w - beta_s * logp_l / len_l - gamma_s))   # no reference model
 z0 = 0.0                                              # KTO's reference point (here set to 0)
 kto_w = 1 - sig(beta * ((logp_w - ref_w) - z0))       # a desirable example alone, no pair needed
 
-print(f"margin h = {h:.1f}")
+print(f"margin = {delta:.1f}")
 for name, v in [("DPO", dpo), ("IPO", ipo), ("SimPO", simpo), ("KTO (one desirable example)", kto_w)]:
     print(f"{name:28s} {v:.3f}")
-# margin h = 6.0
+# margin = 6.0
 # DPO                          0.437
 # IPO                          1.000
 # SimPO                        1.350
