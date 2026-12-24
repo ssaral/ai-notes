@@ -14,8 +14,8 @@ const line = (c: number) => { const [a, b] = P(-2.5, (c + 2.5) / 2); const [d, e
 const opt = [1 / Math.sqrt(5), 2 / Math.sqrt(5)];
 const [ox, oy] = P(opt[0], opt[1]);
 const arrow = (dx: number, dy: number, len: number) => { const n = Math.hypot(dx, dy); return [ox + (len * dx) / n, oy - (len * dy) / n]; };
-const [fx, fy] = arrow(1, 2, 42);
-const [gx, gy] = arrow(2 * opt[0], 2 * opt[1], 72);
+const [fx, fy] = arrow(1, 2, 30 * Math.sqrt(5)); // 30 px per unit: |∇f| = √5
+const [gx, gy] = arrow(2 * opt[0], 2 * opt[1], 30 * 2); // |∇c| = 2 at the optimum
 ---
 
 <div class="chart-fig">
@@ -28,16 +28,16 @@ const [gx, gy] = arrow(2 * opt[0], 2 * opt[1], 72);
       {levels.map((c) => { const l = line(c); return <line x1={l.a} y1={l.b} x2={l.d} y2={l.e} stroke={Math.abs(c - Math.sqrt(5)) < 1e-9 ? RUN_COLORS[1] : '#c9c5bb'} stroke-width={Math.abs(c - Math.sqrt(5)) < 1e-9 ? 2.4 : 1.2} />; })}
     </g>
     <path d={circle} fill="none" stroke={RUN_COLORS[0]} stroke-width="2.2" />
-    <line x1={ox} y1={oy} x2={gx} y2={gy} stroke={RUN_COLORS[3]} stroke-width="4" marker-end="url(#lg-arrow)" />
-    <line x1={ox} y1={oy} x2={fx} y2={fy} stroke={RUN_COLORS[2]} stroke-width="2.2" marker-end="url(#lg-arrow)" />
+    <line x1={ox} y1={oy} x2={fx} y2={fy} stroke={RUN_COLORS[2]} stroke-width="4" marker-end="url(#lg-arrow)" />
+    <line x1={ox} y1={oy} x2={gx} y2={gy} stroke={RUN_COLORS[3]} stroke-width="2.2" marker-end="url(#lg-arrow)" />
     <circle cx={ox} cy={oy} r="4" fill="#333" />
     <text x="490" y="40" class="fig-tick">grey: f = x + 2y</text>
     <text x="490" y="56" class="fig-tick">constant</text>
     <text x="490" y="80" class="fig-tick">blue: the</text>
     <text x="490" y="96" class="fig-tick">constraint</text>
     <text x="490" y="120" class="fig-tick">orange: f = √5</text>
-    <text x="490" y="144" class="fig-tick">red: ∇f (short)</text>
-    <text x="490" y="160" class="fig-tick">green: ∇c (long),</text>
+    <text x="490" y="144" class="fig-tick">red: ∇f, length √5</text>
+    <text x="490" y="160" class="fig-tick">green: ∇c, length 2,</text>
     <text x="490" y="176" class="fig-tick">same direction</text>
   </svg>
   <p class="fig-note">At the optimum ({opt.map((v) => v.toFixed(3)).join(', ')}), f = {Math.sqrt(5).toFixed(3)} and ∇f = (1, 2) is {(Math.sqrt(5) / 2).toFixed(3)} times ∇c = 2(x, y).</p>

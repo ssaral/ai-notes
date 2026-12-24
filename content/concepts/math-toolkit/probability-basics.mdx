@@ -23,7 +23,7 @@ import WordDistribution from '@/components/figures/WordDistribution.astro';
 
 ## Why it exists
 
-A language model never says "the next word is cat". It says "cat with probability 0.21, dog with 0.06, ..." for every word it knows. Training data are treated as random draws, minibatches are random samples, dropout is random, generation samples from a distribution. Probability is the language for all of that uncertainty, and every loss function on this site is a statement about probabilities (<C id="maximum-likelihood" />).
+A language model never says "the next word is cat". It says something like "cat with probability 0.21, dog with 0.06, ..." (invented numbers) for every word it knows. Training data are treated as random draws, minibatches are random samples, dropout is random, generation samples from a distribution. Probability is the language for all of that uncertainty, and most loss functions on this site are statements about probabilities (<C id="maximum-likelihood" />).
 
 ## Plain-words intuition
 
@@ -48,9 +48,9 @@ Where the analogy breaks: many uncertain things cannot be repeated (whether this
   ]}
 />
 
-The last rule, the sum rule, gives the marginal distribution of one variable from a joint distribution of several (Goodfellow et al., 2016, chapter 3). Two variables are independent when their joint probability is the product of the two marginals. For continuous variables, such as a weight or a measurement, sums become integrals and $P$ becomes a density, whose values can exceed 1 even though its integral is 1.
+The last rule, the sum rule, gives the marginal distribution of one variable from a joint distribution of several (Goodfellow et al., 2016, chapter 3). Two variables are independent when their joint probability is the product of the two marginals, for every pair of values. For continuous variables, such as a weight or a measurement, sums become integrals and the probability $P$ is replaced by a density $p$, whose values can exceed 1 even though its integral is 1.
 
-**Worked example.** In the code below, a 13-word sentence gives P(the) = 0.308 and P(sat) = 0.154, and the probabilities sum to 1. For two dice, the marginal of each die is 1/6 for every face, P(sum = 7) = 0.1667 and P(sum = 12) = 0.0278, and the joint distribution equals the product of the marginals: the dice are independent. The share of sixes in 50, 5,000 and 500,000 simulated rolls is 0.1400, 0.1768 and 0.1663, closing in on 1/6.
+**Worked example.** In the code below, a 13-word sentence gives P(the) = 0.308 and P(sat) = 0.154, and the probabilities sum to 1. For two dice, each die's marginal is 1/6 for every face, P(sum = 7) = 0.1667 and P(sum = 12) = 0.0278, and the joint distribution equals the product of the marginals: the dice are independent. The share of sixes in 50, 5,000 and 500,000 simulated rolls is 0.1400, 0.1768 and 0.1663, closing in on 1/6.
 
 ## What it does in training
 
@@ -84,18 +84,19 @@ counts = Counter(text)
 P = {w: c / len(text) for w, c in counts.items()}           # a distribution: non-negative, sums to 1
 print('P(the) =', round(P['the'], 3), ' P(sat) =', round(P['sat'], 3), ' total =', round(sum(P.values()), 3))
 
-# Rules: complement, and the sum rule over disjoint outcomes
+# Rules: the complement, and the addition rule for disjoint outcomes
 print('P(not the) =', round(1 - P['the'], 3), ' P(cat or dog) =', round(P['cat'] + P['dog'], 3))
 
 # A joint distribution of two dice; marginals by summing out the other variable
 joint = np.full((6, 6), 1 / 36)
 print('marginal of the first die:', joint.sum(axis=1).round(4))
+print('marginal of the second die:', joint.sum(axis=0).round(4))
 s = np.add.outer(np.arange(1, 7), np.arange(1, 7))          # the sum of the two dice
 print('P(sum = 7) =', round(joint[s == 7].sum(), 4), ' P(sum = 12) =', round(joint[s == 12].sum(), 4))
 
-# Independence: the joint equals the product of the marginals
-m = joint.sum(axis=1)
-print('independent:', np.allclose(joint, np.outer(m, m)))
+# Independence: the joint equals the product of the two marginals, cell by cell
+m1, m2 = joint.sum(axis=1), joint.sum(axis=0)
+print('independent:', np.allclose(joint, np.outer(m1, m2)))
 
 # Frequencies approach probabilities as the sample grows
 rng = np.random.default_rng(0)
@@ -105,6 +106,7 @@ for n in (50, 5_000, 500_000):
 # P(the) = 0.308  P(sat) = 0.154  total = 1.0
 # P(not the) = 0.692  P(cat or dog) = 0.154
 # marginal of the first die: [0.1667 0.1667 0.1667 0.1667 0.1667 0.1667]
+# marginal of the second die: [0.1667 0.1667 0.1667 0.1667 0.1667 0.1667]
 # P(sum = 7) = 0.1667  P(sum = 12) = 0.0278
 # independent: True
 #      50 rolls: share of sixes 0.1400  (1/6 = 0.1667)

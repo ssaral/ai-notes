@@ -23,7 +23,7 @@ import TaylorApprox from '@/components/figures/TaylorApprox.astro';
 
 ## Why it exists
 
-A loss surface in a billion dimensions cannot be pictured or solved. But near any one point, every smooth function looks simple: a constant, plus a slope, plus a curvature, plus terms too small to matter. The Taylor expansion writes that down. It is the reason optimizers work at all: gradient descent trusts the slope term, Newton's method trusts the curvature term too, and the analysis of learning rates, warmup and batch size on this site is built on the second-order version.
+A loss surface in a billion dimensions cannot be pictured or solved. But near any one point, every smooth function looks simple: a constant, plus a slope, plus a curvature, plus terms too small to matter. The Taylor expansion writes that down. It is the reason optimizers work at all: gradient descent trusts the slope term, Newton's method trusts the curvature term too, and the analysis of learning rates and batch size on this site is built on the second-order version.
 
 ## Plain-words intuition
 
@@ -50,13 +50,13 @@ Where the analogy breaks: the ball's future is one curve. A loss surface curves 
   ]}
 />
 
-Each extra term makes the error shrink faster as the step shrinks: the first-order error falls like the square of the step, the second-order error like its cube. Put the step $-\eta g$ into the second-order expansion and the predicted change in the loss is $-\eta\, g^{\top}g + \tfrac{1}{2}\eta^2\, g^{\top}Hg$: the first term is the gain from the slope, the second the penalty from curvature, which wins for large steps (Goodfellow et al., 2016, chapter 4). Minimizing the second-order expansion directly gives Newton's step, $-H^{-1}g$.
+Each extra term makes the error shrink faster as the step shrinks: the first-order error falls like the square of the step, the second-order error like its cube. Put the step $-\eta g$ into the second-order expansion and the predicted change in the loss is $-\eta\, g^{\top}g + \tfrac{1}{2}\eta^2\, g^{\top}Hg$: the first term is the gain from the slope, the second the penalty from curvature, which wins for large steps when the curvature along $g$ is positive (Goodfellow et al., 2016, chapter 4). When $H$ is positive definite, minimizing the second-order expansion gives Newton's step, $-H^{-1}g$; otherwise that step can head for a saddle or a maximum.
 
 **Worked example.** In the code below, around $x_0 = 0.5$ the first-order error of cos x falls from $9.76 \times 10^{-2}$ to $1.09 \times 10^{-3}$ to $1.10 \times 10^{-5}$ as the step shrinks tenfold each time: a hundredfold per tenfold, like the square of the step. The second-order error falls from $1.21 \times 10^{-2}$ to $1.02 \times 10^{-5}$ to $1.00 \times 10^{-8}$, a thousandfold, like the cube. For a quadratic loss the expansion is exact: one Newton step lands on the minimum, and the predicted change from a gradient step (−54.7067) equals the actual one.
 
 ## What it does in training
 
-- **It is why learning rates have a ceiling.** The curvature penalty grows with the square of the step: past $2/\lambda_{\max}$ it outweighs the gain and the loss goes up (<C id="learning-rate" />).
+- **It is why learning rates have a ceiling.** The curvature penalty grows with the square of the step. For one step along $-g$ it wins once $\eta > 2\,g^{\top}g / g^{\top}Hg$; along the steepest direction that threshold is $2/\lambda_{\max}$, and past it repeated steps grow that component until the loss diverges (<C id="learning-rate" />).
 - **It is the model behind optimizer analysis.** The noisy quadratic model used throughout this site's training-dynamics pages is a second-order Taylor expansion with gradient noise added (<C id="learning-rate-schedules" />, <C id="batch-size" />).
 - **Newton-type methods use the second term.** Second-order optimizers and their approximations step as if the expansion were exact (<C id="second-order-methods" />).
 - **It only holds nearby.** A step large enough to leave the region where the expansion is accurate can land anywhere, one reason warmup and clipping exist (<C id="learning-rate-warmup" />).
@@ -66,11 +66,11 @@ Each extra term makes the error shrink faster as the step shrinks: the first-ord
 <details>
 <summary>What is the first-order Taylor approximation of e^x around 0, and what does it predict for e^0.1?</summary>
 
-1 + x, predicting 1.1 against the true 1.10517.
+1 + x, predicting 1.1 against the true 1.10517 (printed at the end of the code below).
 </details>
 
 <details>
-<summary>The gradient is g and the curvature along it is g^T H g > 0. Which step size along −g minimizes the second-order expansion?</summary>
+<summary>The gradient is g and gᵀHg > 0 (positive curvature along g). Which step size along −g minimizes the second-order expansion?</summary>
 
 η* = gᵀg / gᵀHg: setting the derivative of −η gᵀg + ½η² gᵀHg to zero.
 </details>
@@ -102,9 +102,11 @@ lam_max = np.linalg.eigvalsh(H).max()
 eta = 1 / lam_max
 predicted = -eta * g @ g + 0.5 * eta ** 2 * g @ H @ g
 print(f'one gradient step: predicted change {predicted:.4f}, actual {loss(w - eta * g) - loss(w):.4f}')
+print('check-yourself: e^0.1 =', round(np.exp(0.1), 5))
 # h = 0.5: first-order error 9.76e-02, second-order error 1.21e-02
 # h = 0.05: first-order error 1.09e-03, second-order error 1.02e-05
 # h = 0.005: first-order error 1.10e-05, second-order error 1.00e-08
 # Newton step lands at [ 0.3333 -2.3333]  true minimum [ 0.3333 -2.3333]
 # one gradient step: predicted change -54.7067, actual -54.7067
+# check-yourself: e^0.1 = 1.10517
 ```

@@ -23,13 +23,13 @@ import LagrangeContours from '@/components/figures/LagrangeContours.astro';
 
 ## Why it exists
 
-Many of the optimization problems behind machine learning come with strings attached. A probability distribution must sum to one. A policy should get more reward but stay close to a reference model. The weights should fit the data while their size stays within a budget. Lagrange multipliers turn "optimize this, subject to that" into an ordinary unconstrained problem, and often into a closed-form answer: the formula behind the KL-regularized optimal policy that DPO is built on comes out of exactly this method (Rafailov et al., 2023).
+Many of the optimization problems behind machine learning come with strings attached. A probability distribution must sum to one. A policy should get more reward but stay close to a reference model. The weights should fit the data while their size stays within a budget. Lagrange multipliers turn "optimize this, subject to that" into an ordinary unconstrained problem, and often into a closed-form answer: the closed form of the KL-regularized optimal policy that DPO builds on can be derived exactly this way (Rafailov et al., 2023, take it from earlier work and prove it in their appendix with Gibbs' inequality instead).
 
 ## Plain-words intuition
 
 Walking a circular path around a hill, looking for the highest point on the path. At most places the hill still rises along the path in one direction, so you keep walking. At the highest point on the path, the uphill direction points straight off the path, sideways: any step along the path can only go down. That is the condition: the steepest-uphill direction is perpendicular to the path, so it lines up with the path's own perpendicular.
 
-Where the analogy breaks: on a path the condition finds lowest points and highest points alike. The Lagrange condition is necessary but not sufficient, so its solutions still have to be checked.
+Where the analogy breaks: on a path the condition finds lowest points and highest points alike. The Lagrange condition is necessary (wherever the constraint's gradient is not zero) but not sufficient, so its solutions still have to be checked.
 
 ## Picture
 
@@ -44,20 +44,20 @@ Where the analogy breaks: on a path the condition finds lowest points and highes
   read="add the constraint to the objective with an unknown weight; at the optimum the objective's gradient is a multiple of the constraint's gradient, and the constraint holds."
   terms={[
     { tex: '\\mathcal{L}', symbol: 'ℒ, μ_L, c_g', meaning: 'the Lagrangian: the objective with the constraint folded in' },
-    { tex: '\\mu', symbol: 'ℒ, μ_L, c_g', meaning: 'the Lagrange multiplier: how much the best value would improve per unit of loosening the constraint' },
+    { tex: '\\mu', symbol: 'ℒ, μ_L, c_g', meaning: 'the Lagrange multiplier: the rate at which the best value changes as the constraint is shifted to c(x) = ε' },
     { tex: 'c', symbol: 'ℒ, μ_L, c_g', meaning: 'the constraint, written as c(x) = 0' },
   ]}
 />
 
-Setting the Lagrangian's derivatives to zero gives both conditions at once. With inequality constraints the same idea extends to the Karush–Kuhn–Tucker conditions, where a multiplier is zero whenever its constraint is not tight (Goodfellow et al., 2016, chapter 4; Deisenroth et al., 2020, section 7.2).
+Setting the Lagrangian's derivatives to zero gives both conditions at once. With inequality constraints the same idea extends to the Karush–Kuhn–Tucker conditions, where a multiplier is zero whenever its constraint is not tight (Goodfellow et al., 2016, chapter 4). Deisenroth et al. (2020, section 7.2) write the Lagrangian with a plus sign, f + λc; for an equality constraint the sign only flips the multiplier.
 
-**Worked example.** In the code below, maximizing $x + 2y$ on the unit circle gives $(1, 2) = \mu(2x, 2y)$, so the optimum is $(0.4472, 0.8944)$ with value 2.2361 and $\mu = 1.118$; the best of 100,001 points on the circle agrees. The same method applied to "maximize expected reward minus β times the KL divergence from a reference, subject to the probabilities summing to one" gives $\pi^*(y) \propto \pi_{\text{ref}}(y)\, e^{r(y)/\beta}$: for four answers the closed form reaches an objective of 1.232, and none of 100,000 random distributions does better.
+**Worked example.** In the code below, maximizing $x + 2y$ on the unit circle gives $(1, 2) = \mu(2x, 2y)$, so the optimum is $(0.4472, 0.8944)$ with value 2.2361 and $\mu = 1.118$; the best of 100,001 points on the circle agrees. The same method applied to "maximize expected reward minus β times the KL divergence from a reference, subject to the probabilities summing to one" gives $\pi^*(y) \propto \pi_{\text{ref}}(y)\, e^{r(y)/\beta}$: for four answers the closed form reaches an objective of 1.232012, and the best of 100,000 random distributions reaches only 1.231981.
 
 ## What it does in training
 
 - **It gives closed forms for policies.** The KL-regularized optimum that RLHF aims at and DPO rearranges is a Lagrange-multiplier result (<C id="kl-regularized-rl" />, <C id="dpo" />).
-- **It explains the softmax.** Maximizing entropy subject to a fixed expected score gives probabilities proportional to the exponential of the score, which is the softmax, with the multiplier playing the role of inverse temperature (<C id="softmax" />, <C id="entropy" />).
-- **Penalties and constraints are two views of one thing.** Weight decay with strength λ corresponds to a constraint on the weights' size, with λ acting as the multiplier (<C id="l2-regularization" />).
+- **It explains the softmax.** Maximize the entropy $-\sum_k p_k \log p_k$ subject to $\sum_k p_k = 1$ and a fixed expected score $\sum_k p_k s_k$: setting the Lagrangian's derivative in $p_k$ to zero makes $\log p_k$ a linear function of $s_k$, so $p_k \propto e^{\mu s_k}$, which is the softmax, with the multiplier for the score playing the role of inverse temperature (<C id="softmax" />, <C id="entropy" />).
+- **Penalties and constraints are two views of one thing.** An L2 penalty with strength λ (weight decay, under plain SGD) corresponds to a constraint on the weights' size with λ as the multiplier, though the size it corresponds to depends on the loss (Goodfellow et al., 2016, section 7.2; <C id="l2-regularization" />).
 
 ## Check yourself
 
@@ -96,11 +96,11 @@ beta = 1.0
 objective = lambda p: p @ r - beta * np.sum(p * np.log(p / pi_ref))
 pi_star = pi_ref * np.exp(r / beta); pi_star /= pi_star.sum()
 others = rng.dirichlet(np.ones(4), size=100_000)
-print('closed form pi*', pi_star.round(4), ' objective', round(objective(pi_star), 4))
+print('closed form pi*', pi_star.round(4), ' objective', round(objective(pi_star), 6))
 scores = others @ r - beta * np.sum(others * np.log(others / pi_ref), axis=1)
-print('best of 100,000 random distributions:', round(scores.max(), 4))
+print('best of 100,000 random distributions:', round(scores.max(), 6))
 # Lagrange solution (0.4472, 0.8944), f = 2.2361, mu = 1.1180
 # best of 100,001 points on the circle: f = 2.2361
-# closed form pi* [0.1459 0.2379 0.3233 0.293 ]  objective 1.232
-# best of 100,000 random distributions: 1.232
+# closed form pi* [0.1459 0.2379 0.3233 0.293 ]  objective 1.232012
+# best of 100,000 random distributions: 1.231981
 ```

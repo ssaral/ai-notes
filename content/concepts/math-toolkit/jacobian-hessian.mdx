@@ -12,7 +12,7 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: [goodfellow-2016, mml-book-2020, baydin-2018]
+sources: [goodfellow-2016, mml-book-2020, baydin-2018, kingma-ba-2014]
 last_reviewed: 2026-12-24
 ---
 
@@ -29,7 +29,7 @@ The gradient describes a scalar function's slope. Two things are still missing. 
 
 The Jacobian is a mixing desk's wiring chart: for every slider and every speaker, how much nudging that slider changes that speaker's volume. The Hessian is the shape of a landscape under your feet: not just which way is downhill, but whether the ground is a bowl that curves up on all sides, a narrow gorge, or a saddle that rises one way and falls the other.
 
-Where the analogy breaks: both are local. They describe the function at one point, and for a neural network they change from point to point, so they are rarely written down in full: for a model with N parameters the Hessian has N² entries.
+Where the analogy breaks: both are local. They describe the function at one point, and for a neural network they change from point to point, so they are rarely written down in full: for a model with a billion parameters the Hessian has 10¹⁸ entries.
 
 ## Picture
 
@@ -48,15 +48,15 @@ Where the analogy breaks: both are local. They describe the function at one poin
   ]}
 />
 
-The Hessian is the Jacobian of the gradient (Goodfellow et al., 2016, chapter 4). Its eigenvalues are the curvatures along its eigenvectors (<C id="eigendecomposition" />). Along any unit direction $\mathbf{d}$ the curvature is $\mathbf{d}^{\top} H \mathbf{d}$, which always lies between the smallest and largest eigenvalue. All eigenvalues positive at a point where the gradient is zero means a minimum; mixed signs mean a saddle.
+The Hessian is the Jacobian of the gradient (Goodfellow et al., 2016, chapter 4; Deisenroth et al., 2020, chapter 5). Its eigenvalues are the curvatures along its eigenvectors (<C id="eigendecomposition" />). Along any unit direction $\mathbf{d}$ the curvature is $\mathbf{d}^{\top} H \mathbf{d}$, which always lies between the smallest and largest eigenvalue. All eigenvalues positive at a point where the gradient is zero means a local minimum; mixed signs mean a saddle; a zero eigenvalue leaves it undecided.
 
-**Worked example.** In the code below, the Jacobian of $(x_1 x_2,\ \sin x_1 + x_2^2)$ at (1, 2), computed by finite differences, matches the exact matrix with rows (2, 1) and (cos 1, 4). A quadratic's Hessian has eigenvalues 0.8902 and 10.1098, a condition number of 11.36, and the curvature along five random directions (4.279, 10.084, 6.255, 7.843, 3.975) stays between them. A Hessian-vector product computed by differentiating the gradient along $\mathbf{v}$ matches $H\mathbf{v}$ without forming $H$.
+**Worked example.** In the code below, the Jacobian of $(x_1 x_2,\ \sin x_1 + x_2^2)$ at (1, 2), computed by finite differences, matches the exact matrix with rows (2, 1) and (cos 1, 4). A quadratic's Hessian has eigenvalues 0.8902 and 10.1098, a condition number of 11.36, and the curvature along five random directions (4.279, 10.084, 6.255, 7.843, 3.975) stays between them. A Hessian-vector product computed by differentiating the gradient along $\mathbf{v}$ matches the exact $H\mathbf{v}$ without forming $H$.
 
 ## What it does in training
 
-- **Backpropagation multiplies Jacobians.** Each layer's Jacobian maps the gradient at its output to the gradient at its input; the product over all layers is what vanishes or explodes in deep networks (<C id="chain-rule" />, <C id="vanishing-exploding-gradients" />).
+- **Backpropagation multiplies Jacobians.** Each layer's Jacobian, transposed, maps the gradient at its output to the gradient at its input; the product over all layers is what vanishes or explodes in deep networks (<C id="chain-rule" />, <C id="vanishing-exploding-gradients" />).
 - **The Hessian sets the step size.** Gradient descent is stable only for learning rates below $2/\lambda_{\max}$, and the ratio of largest to smallest eigenvalue, the condition number, sets how slowly the flattest direction is learned (<C id="conditioning" />, <C id="learning-rate" />).
-- **Second-order optimizers approximate it.** Newton's method uses the Hessian's inverse; practical methods use cheap approximations of it or of its square root, from Adam's per-coordinate scaling to Shampoo's per-layer matrices (<C id="second-order-methods" />, <C id="shampoo" />).
+- **Second-order optimizers use curvature.** Newton's method uses the Hessian's inverse. Adaptive methods precondition with statistics of squared gradients instead, a cheap stand-in for curvature: Kingma and Ba (2014) relate Adam's second-moment estimate to the diagonal of the Fisher information, and Shampoo builds per-layer matrices from gradient outer products (<C id="second-order-methods" />, <C id="shampoo" />).
 - **Sharpness is curvature.** Flat and sharp minima are distinguished by the Hessian's top eigenvalues (<C id="sharp-flat-minima" />).
 
 ## Check yourself
@@ -70,7 +70,7 @@ Rows (2, 3) and (3, 10). Both eigenvalues are positive (determinant 11, trace 12
 <details>
 <summary>Why are Hessian-vector products used instead of the Hessian itself for large models?</summary>
 
-The full Hessian of a model with N parameters has N² entries, impossible to store for millions of parameters. A Hessian-vector product costs about as much as a couple of gradient computations and is enough for eigenvalue estimates and many second-order methods.
+The full Hessian of a model with n parameters has n² entries, impossible to store for millions of parameters. A Hessian-vector product costs a small constant multiple of one gradient computation (Baydin et al., 2018) and is enough for eigenvalue estimates and many second-order methods.
 </details>
 
 ## Minimal code
@@ -100,7 +100,8 @@ print('d^T H d for 5 random directions:', np.einsum('ij,jk,ik->i', d, H, d).roun
 # A Hessian-vector product without forming H: differentiate the gradient along v
 v, eps = np.array([1.0, 0.0]), 1e-6
 p = np.array([0.3, -0.7])
-print('H v by finite differences:', ((grad(p + eps * v) - grad(p - eps * v)) / (2 * eps)).round(4), ' exact:', (H @ v).round(4))
+H_exact = np.array([[10.0, 1.0], [1.0, 1.0]])         # written out by hand from f
+print('H v by finite differences:', ((grad(p + eps * v) - grad(p - eps * v)) / (2 * eps)).round(4), ' exact:', H_exact @ v)
 # Jacobian at (1, 2):
 #  [[2.     1.    ]
 #  [0.5403 4.    ]] 

@@ -1,7 +1,7 @@
 ---
 id: convexity
 title: Convex functions
-summary: Bowl-shaped functions with a single minimum, where local improvement always leads to the global optimum.
+summary: Bowl-shaped functions, where every local minimum is a global one, so local improvement always leads to the best value.
 region: math-toolkit
 status: draft
 requires: [jacobian-hessian]
@@ -23,7 +23,7 @@ import ConvexChord from '@/components/figures/ConvexChord.astro';
 
 ## Why it exists
 
-Gradient descent only ever looks at the ground under its feet. On some functions that is enough: every downhill path ends at the same, best point. On others, going downhill can strand you in a dip that is not the lowest. Convexity is the property that guarantees the first case. Classical models such as linear and logistic regression are convex, which is why they can be solved reliably; neural networks are not, and much of deep learning's practice exists to cope with that (Goodfellow et al., 2016, chapter 4).
+Gradient descent only ever looks at the ground under its feet. On some functions that is enough: every downhill path ends at the best value. On others, going downhill can strand you in a dip that is not the lowest. Convexity is the property that guarantees the first case. Classical models such as linear and logistic regression have convex losses, which is why they can be solved reliably; neural networks do not, and much of deep learning's practice exists to cope with that (Goodfellow et al., 2016, section 8.2).
 
 ## Plain-words intuition
 
@@ -33,7 +33,7 @@ Where the analogy breaks: a convex function's "bottom" can be a flat stretch wit
 
 ## Picture
 
-<Figure kind="computed" caption="Left: a convex function lies below the chord between any two of its points, and has one minimum. Right: a non-convex function rises above a chord, and has two separate minima, so where gradient descent ends depends on where it starts.">
+<Figure kind="computed" caption="Left: a convex function lies below the chord between any two of its points; this one has one minimum. Right: a non-convex function rises above a chord, and has two separate minima, so where gradient descent ends depends on where it starts.">
   <ConvexChord />
 </Figure>
 
@@ -48,15 +48,15 @@ Where the analogy breaks: a convex function's "bottom" can be a flat stretch wit
   ]}
 />
 
-For twice-differentiable functions there is an equivalent test: the Hessian is positive semidefinite everywhere, so the function curves up, or stays flat, in every direction (<C id="jacobian-hessian" />). Sums of convex functions are convex, and so is a convex function of a linear map, which is why the losses of linear and logistic regression are convex in their weights (Boyd and Vandenberghe, 2004, section 3.2).
+For twice-differentiable functions there is an equivalent test: the Hessian is positive semidefinite everywhere, so the function curves up, or stays flat, in every direction (<C id="jacobian-hessian" />). Sums of convex functions are convex, and so is a convex function of an affine (linear plus offset) map, which is why the losses of linear and logistic regression are convex in their weights (Boyd and Vandenberghe, 2004, section 3.2).
 
 **Worked example.** The code below runs the chord test at 20,000 random triples. It passes for $x^2$, $|x|$ and the logistic loss $\log(1 + e^{-x})$, and fails for $x^4 - 3x^2 + x$ and $\sin x$. On the non-convex function, gradient descent started at −2 ends at $x = -1.301$ with $f = -3.514$, while starts at 0.5 and 2 end at $x = 1.131$ with $f = -1.070$: same algorithm, different answers.
 
 ## What it does in training
 
-- **Convex models have one answer.** Linear regression, logistic and softmax regression have convex losses: any optimizer that converges reaches the best weights, and their theory gives clean convergence rates (<C id="convex-optimization" />, <C id="logistic-regression" />).
-- **Neural networks are not convex.** Hidden layers make the loss non-convex in the weights: swapping two hidden units gives the same function, so there are always many equivalent minima, and there are saddle points in between (<C id="saddle-points-local-minima" />).
-- **In practice it matters less than feared.** Large networks trained with SGD reach low training loss reliably; bad local minima are rarely the obstacle, and saddle points and poor conditioning matter more (<C id="loss-landscape" />).
+- **Convex models have no bad minima.** Linear regression, logistic and softmax regression have convex losses: any optimizer that converges reaches the best loss, though the weights achieving it need not be unique (collinear features, or softmax's freedom to shift every class's weights alike), and their theory gives clean convergence rates (<C id="convex-optimization" />, <C id="logistic-regression" />).
+- **Neural networks are not convex.** Hidden layers make the loss non-convex in the weights: swapping two hidden units gives the same function, so there are many equivalent minima, and the points between two of them usually fit worse, so the loss cannot be convex (<C id="saddle-points-local-minima" />).
+- **In practice it matters less than feared.** Large networks trained with SGD reach low training loss reliably; high-cost local minima are suspected to be rare, and poor conditioning, along with slow progress near saddle points and plateaus, matters more (Goodfellow et al., 2016, section 8.2; <C id="loss-landscape" />).
 - **Convex tools still help.** Much optimizer analysis, and the step-size rules derived from it, comes from convex theory applied locally (<C id="taylor-expansion" />).
 
 ## Check yourself
