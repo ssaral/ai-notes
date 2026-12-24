@@ -40,7 +40,7 @@
   year: 2016
   venue: MIT Press
   url: https://www.deeplearningbook.org/
-  note: Chapter 5 covers linear regression and maximum likelihood; chapter 4 numerical computation; chapter 8 optimization. Chapter 2 (linear algebra) — scalars to tensors, the matrix and Hadamard products, broadcasting, Lp, max and Frobenius norms (L1 preferred when exact zeros matter), x·y = ‖x‖‖y‖cos θ, eigendecomposition A = QΛQᵀ of real symmetric matrices, positive (semi)definite, the SVD A = UDVᵀ that every real matrix has, the pseudoinverse, the trace, PCA. Chapter 3 (probability) — sum rule, conditional probability (not intervention), chain rule, independence, expectation (linear), variance, covariance (zero covariance does not imply independence), Bernoulli, multinoulli, Gaussian (central limit theorem, maximum entropy), Laplace, sigmoid and softplus, Bayes' rule (Bayes a special case, Laplace the general form), self-information in nats, Shannon entropy, KL divergence (non-negative, zero only for equal distributions, asymmetric; forward KL covers modes, reverse KL picks one), cross-entropy = entropy + KL. Chapter 4 — overflow and underflow, softmax stabilized by subtracting the max, log-softmax implemented separately, condition number as the ratio of eigenvalue magnitudes, Jacobian and Hessian, second-order Taylor expansion and the step ε* = gᵀg / gᵀHg (1/λ_max in the worst case), directional curvature dᵀHd bounded by the extreme eigenvalues, critical points classified by eigenvalue signs, the generalized Lagrangian and KKT conditions, convex functions (PSD Hessian; local minima are global). Chapter 17 — Monte Carlo estimates (unbiased, variance Var[f]/n, law of large numbers, central limit theorem), importance sampling with optimal q ∝ p|f|, minibatches as subsampling.
+  note: Chapter 5 covers linear regression and maximum likelihood; chapter 4 numerical computation; chapter 8 optimization. Chapter 2 (linear algebra) — scalars to tensors, the matrix and Hadamard products, broadcasting, Lp, max and Frobenius norms (L1 preferred when exact zeros matter), x·y = ‖x‖‖y‖cos θ, eigendecomposition A = QΛQᵀ of real symmetric matrices, positive (semi)definite, the SVD A = UDVᵀ that every real matrix has, the pseudoinverse, the trace, PCA. Chapter 3 (probability) — sum rule, conditional probability (not intervention), chain rule, independence, expectation (linear), variance, covariance (zero covariance does not imply independence), Bernoulli, multinoulli, Gaussian (central limit theorem, maximum entropy), Laplace, sigmoid and softplus, Bayes' rule (Bayes a special case, Laplace the general form), self-information in nats, Shannon entropy, KL divergence (non-negative, zero only for equal distributions, asymmetric; forward KL covers modes, reverse KL picks one), cross-entropy = entropy + KL. Chapter 4 — overflow and underflow, softmax stabilized by subtracting the max, log-softmax implemented separately, condition number as the ratio of eigenvalue magnitudes, Jacobian and Hessian, second-order Taylor expansion and the step ε* = gᵀg / gᵀHg (1/λ_max in the worst case), directional curvature dᵀHd bounded by the extreme eigenvalues, critical points classified by eigenvalue signs, the generalized Lagrangian and KKT conditions, convex functions (PSD Hessian; local minima are global). Chapter 17 — Monte Carlo estimates (unbiased, variance Var[f]/n, law of large numbers, central limit theorem), importance sampling with optimal q ∝ p|f|, minibatches as subsampling. Chapter 6 — ReLU max{0, z} is the default recommendation for hidden units (derivative 1 where active, no learning where the activation is zero; leaky, parametric and maxout variants keep a slope); sigmoidal units saturate across most of their domain and are discouraged as hidden units, tanh usually better than the sigmoid since it resembles the identity near 0; the universal approximation theorem (Hornik et al. 1989, Cybenko 1989) says a large enough network can represent the function but not that training finds it or how large it must be, possibly exponentially many units in the worst case, and deep rectifier networks can have exponentially many linear regions in their depth (Montufar et al. 2014); computational graphs, the chain rule as Jacobian-gradient products, back-propagation computes only the gradient while a separate algorithm such as SGD learns, stored or recomputed subexpressions trade memory against time. Chapter 7 — L2 weight decay rescales the weights along each Hessian eigenvector by λᵢ/(λᵢ + α), shrinking low-curvature directions most; L1 gives sparse, soft-thresholded solutions; L2 is MAP with a Gaussian prior and L1 with a Laplace prior; early stopping (save the best parameters, stop after a patience of evaluations without improvement) is probably the most commonly used regularization in deep learning, and for a quadratic model acts like L2 with α ≈ 1/(τε); dropout trains an exponentially large ensemble of weight-sharing subnetworks, with typical inclusion probabilities 0.8 for inputs and 0.5 for hidden units, and at test time the weight scaling rule (or, equivalently, scaling up during training). Chapter 8 — cliffs and exploding gradients from multiplying many large weights, handled by clipping; repeated multiplication by the same W makes eigenvalues away from 1 vanish or explode, worst in recurrent networks; initialization must break symmetry between units, with weights random and biases usually constant, a scale neither too small (signal lost) nor too large (explosion or saturation), Glorot normalized initialization, orthogonal initialization with a gain, and some nonzero biases (0.1 for ReLU, 1 for LSTM forget gates). Chapter 9 — convolution brings sparse interactions, parameter sharing and translation equivariance; a two-element edge-detection kernel on a 320 × 280 image needs 267,960 operations where the equivalent dense matrix needs over sixteen billion, roughly 60,000 times more; pooling gives approximate invariance to small shifts; convolution and pooling act as an infinitely strong prior that can underfit when a task needs precise positions.
 - id: bottou-curtis-nocedal-2018
   title: Optimization Methods for Large-Scale Machine Learning
   authors: Léon Bottou, Frank E. Curtis, Jorge Nocedal
@@ -213,7 +213,7 @@
   year: 2018
   venue: Journal of Machine Learning Research 18(153)
   url: https://jmlr.org/papers/v18/17-468.html
-  note: Backpropagation as a special case of reverse-mode automatic differentiation.
+  note: "Backpropagation as a special case of reverse-mode automatic differentiation. Symbolic differentiation suffers expression swell; finite differences are ill-conditioned (truncation and round-off) and need O(n) evaluations for a gradient in n dimensions. Forward mode builds the Jacobian one column per pass, so a gradient of f with n inputs takes n evaluations; one reverse-mode pass gives the whole gradient of a scalar function, at a cost of c times the evaluation with c < 6 and typically 2 to 3, but with storage that can grow in proportion to the number of operations."
 - id: bengio-2003
   title: A Neural Probabilistic Language Model
   authors: Yoshua Bengio, Réjean Ducharme, Pascal Vincent, Christian Jauvin
@@ -862,7 +862,7 @@
   year: 2019
   venue: OpenAI
   url: https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf
-  note: GPT-2. Decoder-only transformer with layer norm moved to the input of each sub-block, a final layer norm, 50,257-token vocabulary and 1,024-token context; sizes from 117M to 1.5B parameters. Section 2.2 — byte-level BPE needs a base vocabulary of only 256, where Unicode code points would need over 130,000; BPE is prevented from merging across character categories (dog. dog! dog?), with an exception for spaces. Section 2.1 — WebText is built from outbound Reddit links with at least 3 karma (45 million links; slightly over 8 million documents, 40 GB, after de-duplication and cleaning), with Wikipedia removed.
+  note: GPT-2. Decoder-only transformer with layer norm moved to the input of each sub-block, a final layer norm, 50,257-token vocabulary and 1,024-token context; sizes from 117M to 1.5B parameters. Section 2.2 — byte-level BPE needs a base vocabulary of only 256, where Unicode code points would need over 130,000; BPE is prevented from merging across character categories (dog. dog! dog?), with an exception for spaces. Section 2.1 — WebText is built from outbound Reddit links with at least 3 karma (45 million links; slightly over 8 million documents, 40 GB, after de-duplication and cleaning), with Wikipedia removed. Section 2.3 — a modified initialization accounts for accumulation on the residual path with depth, scaling the weights of residual layers at initialization by 1/√N, where N is the number of residual layers.
 - id: he-2016
   title: Deep Residual Learning for Image Recognition
   authors: Kaiming He, Xiangyu Zhang, Shaoqing Ren, Jian Sun
@@ -1857,3 +1857,87 @@
   year: 2026
   url: https://github.com/huggingface/trl/releases/tag/v1.13.0
   note: Released 10 September 2026; PPOTrainer, PPOConfig and the value-head model were removed (the top-level import had stopped working in v1.10).
+- id: glorot-bengio-2010
+  title: Understanding the difficulty of training deep feedforward neural networks
+  authors: Xavier Glorot, Yoshua Bengio
+  year: 2010
+  venue: AISTATS 2010, PMLR 9
+  url: https://proceedings.mlr.press/v9/glorot10a.html
+  note: "The logistic sigmoid's non-zero mean drives the top hidden layer into saturation under random initialization; tanh avoids that but saturates from the bottom up under the standard U[−1/√n, 1/√n] initialization, which makes back-propagated gradients shrink with depth. Proposes normalized initialization, Var[W] = 2/(n_in + n_out), the compromise between keeping forward activation variance (n_in Var[W] = 1) and backward gradient variance (n_out Var[W] = 1) constant across layers."
+- id: he-2015-delving
+  title: "Delving Deep into Rectifiers: Surpassing Human-Level Performance on ImageNet Classification"
+  authors: Kaiming He, Xiangyu Zhang, Shaoqing Ren, Jian Sun
+  year: 2015
+  venue: ICCV 2015
+  url: https://arxiv.org/abs/1502.01852
+  note: "Derives an initialization for ReLU networks, (1/2) n_l Var[w_l] = 1, a zero-mean Gaussian with standard deviation √(2/n_l); the 1/2 accounts for ReLU zeroing half its inputs. A 30-layer ReLU model trains from scratch with it, while with Xavier initialization it stalls and does not converge. Also introduces PReLU (a learned negative slope); 4.94% top-5 test error on ImageNet 2012."
+- id: ioffe-szegedy-2015
+  title: "Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift"
+  authors: Sergey Ioffe, Christian Szegedy
+  year: 2015
+  venue: ICML 2015
+  url: https://arxiv.org/abs/1502.03167
+  note: "Normalizes each layer's inputs with the mean and variance of the mini-batch, then applies a learned scale and shift. Motivated as reducing internal covariate shift (layer input distributions changing as earlier layers train). Allows much higher learning rates and less care with initialization, acts as a regularizer (in some cases removing the need for dropout), and matches a state-of-the-art image classifier with 14 times fewer training steps."
+- id: santurkar-2018
+  title: How Does Batch Normalization Help Optimization?
+  authors: Shibani Santurkar, Dimitris Tsipras, Andrew Ilyas, Aleksander Madry
+  year: 2018
+  venue: NeurIPS 2018
+  url: https://arxiv.org/abs/1805.11604
+  note: "Argues that batch norm's success has little to do with stabilizing layer input distributions (internal covariate shift); instead it makes the optimization landscape significantly smoother, so gradients are more predictive and stable and training can go faster."
+- id: nair-hinton-2010
+  title: Rectified Linear Units Improve Restricted Boltzmann Machines
+  authors: Vinod Nair, Geoffrey E. Hinton
+  year: 2010
+  venue: ICML 2010
+  url: https://www.cs.toronto.edu/~fritz/absps/reluICML.pdf
+  note: "Replaces binary units with noisy rectified linear units in restricted Boltzmann machines; the learned features are better for object recognition (NORB) and face verification (Labeled Faces in the Wild)."
+- id: krizhevsky-2012
+  title: ImageNet Classification with Deep Convolutional Neural Networks
+  authors: Alex Krizhevsky, Ilya Sutskever, Geoffrey E. Hinton
+  year: 2012
+  venue: NeurIPS 2012
+  url: https://papers.nips.cc/paper_files/paper/2012/hash/c399862d3b9d6b76c8436e924a68c45b-Abstract.html
+  note: "AlexNet - 60 million parameters, five convolutional layers, non-saturating (ReLU) neurons and a GPU implementation; top-5 error 17.0% on the ILSVRC-2010 test set, and a variant won ILSVRC-2012 with 15.3% against 26.2% for the second-best entry. A four-layer CNN with ReLUs reaches 25% training error on CIFAR-10 six times faster than with tanh (Figure 1). Dropout (probability 0.5) in the first two fully connected layers roughly doubles the iterations needed to converge."
+- id: lecun-1998
+  title: Gradient-Based Learning Applied to Document Recognition
+  authors: Yann LeCun, Léon Bottou, Yoshua Bengio, Patrick Haffner
+  year: 1998
+  venue: Proceedings of the IEEE 86(11)
+  url: https://doi.org/10.1109/5.726791
+  note: "Convolutional networks combine three architectural ideas - local receptive fields, shared weights and spatial or temporal subsampling. LeNet-5 has about 345,000 connections but only about 60,000 free parameters because of weight sharing, and 0.95% test error on MNIST (0.8% when trained with distorted examples)."
+- id: hornik-1989
+  title: Multilayer Feedforward Networks are Universal Approximators
+  authors: Kurt Hornik, Maxwell Stinchcombe, Halbert White
+  year: 1989
+  venue: Neural Networks 2(5)
+  url: https://doi.org/10.1016/0893-6080(89)90020-8
+  note: "Standard multilayer feedforward networks with as few as one hidden layer of arbitrary squashing functions can approximate any Borel measurable function from one finite-dimensional space to another to any desired accuracy, provided sufficiently many hidden units are available."
+- id: leshno-1993
+  title: Multilayer Feedforward Networks With a Nonpolynomial Activation Function Can Approximate Any Function
+  authors: Moshe Leshno, Vladimir Ya. Lin, Allan Pinkus, Shimon Schocken
+  year: 1993
+  venue: Neural Networks 6(6)
+  url: https://doi.org/10.1016/S0893-6080(05)80131-5
+  note: "A standard one-hidden-layer network with a locally bounded, piecewise continuous activation can approximate any continuous function to any accuracy if and only if the activation is not a polynomial; covers ReLU, and stresses that the bias (threshold) is needed."
+- id: montufar-2014
+  title: On the Number of Linear Regions of Deep Neural Networks
+  authors: Guido Montúfar, Razvan Pascanu, Kyunghyun Cho, Yoshua Bengio
+  year: 2014
+  venue: NeurIPS 2014
+  url: https://arxiv.org/abs/1402.1869
+  note: "Deep networks with piecewise-linear units (rectifier, maxout) can compute functions with a number of linear regions that grows exponentially with depth, by re-using pieces of computation; improves earlier complexity bounds for such networks."
+- id: pytorch-backward-docs
+  title: torch.Tensor.backward
+  authors: PyTorch contributors
+  year: 2026
+  venue: PyTorch 2.16 documentation
+  url: https://docs.pytorch.org/docs/2.16/generated/torch.Tensor.backward.html
+  note: "backward() accumulates gradients into the leaves' .grad attributes rather than replacing them, so .grad may need to be zeroed or set to None before calling it."
+- id: pytorch-module-docs
+  title: torch.nn.Module
+  authors: PyTorch contributors
+  year: 2026
+  venue: PyTorch 2.16 documentation
+  url: https://docs.pytorch.org/docs/2.16/generated/torch.nn.Module.html
+  note: "Module.eval() sets evaluation mode, equivalent to train(False); it has an effect only on certain modules, such as Dropout and BatchNorm."
