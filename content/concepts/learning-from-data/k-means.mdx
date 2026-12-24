@@ -3,7 +3,7 @@ id: k-means
 title: k-means clustering
 summary: Group points around k centres by alternating between assigning points and moving centres.
 region: learning-from-data
-status: stub
+status: draft
 requires: [unsupervised-learning]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,102 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [lloyd-1982, goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import KmeansSteps from '@/components/figures/KmeansSteps.astro';
+
+## Why it exists
+
+Clustering groups unlabelled points that are close together (<C id="unsupervised-learning" />). **k-means** is the simplest and most used method: choose a number of clusters, $k$, and find $k$ centres, so that each point belongs to its nearest centre and the points are as close to their centres as possible. The standard algorithm alternates two easy steps, assign every point to its nearest centre and move every centre to the mean of its points, and was first written down by Lloyd at Bell Labs in 1957 (published 1982) for quantizing signals, where the "centres" are the levels a signal is rounded to (Lloyd, 1982).
+
+## Plain-words intuition
+
+Placing $k$ post offices in a town. Each household uses its nearest office; then each office moves to the middle of the households it serves; households re-pick their nearest office; repeat until nobody switches. Each round can only shorten the total walking distance, so it settles down.
+
+Where the analogy breaks: settling down is not the same as finding the best layout. Start the offices in a poor arrangement and they can settle into one that is worse than another stable arrangement, with no step that improves it.
+
+## Picture
+
+<Figure kind="computed" caption="Lloyd's algorithm with k = 3 on 150 points from three blobs. Left: the centroids (black) start bunched in one corner, and points are coloured by their first assignment. Right: after 10 iterations each centroid sits in the middle of one blob; black lines trace the centroids' paths.">
+  <KmeansSteps />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\min_{\text{assignments},\ \ta{\mu_1}, \ldots, \mu_{\tb{k}}} \ \sum_{i=1}^{N} \bigl\lVert x_i - \mu_{c(i)} \bigr\rVert^2"
+  read="choose the centroids, and which centroid each point belongs to, to make the total squared distance from points to their centroids as small as possible."
+  terms={[
+    { tex: '\\mu_1', symbol: 'μ_j, k_cl', meaning: 'the centroids, one per cluster; μ_c(i) is the centroid of the cluster point i is assigned to' },
+    { tex: 'k', symbol: 'μ_j, k_cl', meaning: 'the number of clusters, chosen in advance' },
+  ]}
+/>
+
+Each step of Lloyd's algorithm solves half of this problem exactly. With the centroids fixed, the best assignment sends each point to its nearest centroid. With the assignments fixed, the best centroid is the mean of its points (the mean minimizes the sum of squared distances). Neither step can raise the total, which is why it never increases and the algorithm stops, at a point where neither step changes anything (Lloyd, 1982). That point need not be the global minimum (Lloyd, 1982), and which one it reaches depends on the start.
+
+**Worked example (the Minimal code).** Three blobs of 50 points, centroids started bunched in one corner: the within-cluster sum of squares is 2,208.7 after the first assignment, 402.4 after one update, 203.2 at the end, never increasing; the centroids end near the blob centres. On five blobs with $k = 5$ and 20 random starts, the best run reaches 230.3 and the worst stalls at 598.6; 16 of the 20 get within 1% of the best.
+
+## What it does in training
+
+- **Run it several times.** Because the result depends on the start, restart from several random initializations and keep the lowest total, as the Minimal code's 20 starts do.
+- **Choosing $k$** is not settled by the objective, which always falls as $k$ grows. Clustering is ill-posed: different groupings can be equally reasonable, and nothing in the data alone says which one is right (Goodfellow et al., 2016).
+- **It assumes round, similar-sized clusters,** because it uses plain distance to a centre. Scale the features first (<C id="feature-scaling" />).
+- **It reappears inside modern systems** as vector quantization: snapping vectors to the nearest of a learned set of codes, for example to compress embeddings for retrieval (<C id="retrieval-augmented-generation" />) or to turn continuous signals into discrete tokens.
+
+## Check yourself
+
+<details>
+<summary>A cluster's points are (0, 0), (2, 0) and (1, 3). Where does the update step move its centroid?</summary>
+
+To their mean: $((0 + 2 + 1)/3, (0 + 0 + 3)/3) = (1, 1)$.
+</details>
+
+<details>
+<summary>Why does Lloyd's algorithm always stop?</summary>
+
+Neither step can increase the total squared distance, and there are only finitely many ways to assign the points to clusters, so the total cannot keep decreasing forever; it reaches a state where the assignments stop changing.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(13)
+centres_true = np.array([[0, 0], [4, 1], [1, 4]])
+X = np.vstack([c + 0.8 * rng.normal(size=(50, 2)) for c in centres_true])
+
+def kmeans(X, C, iters=20):
+    sse = []
+    for _ in range(iters):
+        d = ((X[:, None, :] - C[None, :, :]) ** 2).sum(axis=2)   # squared distance to each centroid
+        assign = d.argmin(axis=1)                                  # 1. assign to the nearest
+        sse.append(d.min(axis=1).sum())
+        C = np.array([X[assign == k].mean(axis=0) if np.any(assign == k) else C[k]
+                      for k in range(len(C))])                     # 2. move to the mean
+    return C, assign, sse
+
+C, assign, sse = kmeans(X, np.array([[-1.0, -1.0], [0.0, -1.0], [-1.0, 0.0]]))   # a bad start, bunched in a corner
+print(np.round(sse[:4], 1), round(sse[-1], 1), all(a >= b for a, b in zip(sse, sse[1:])))   # never increases
+print(np.round(C[np.argsort(C[:, 0])], 2))
+
+# Local minima: on five blobs, 20 random starts (k = 5, centroids started at
+# random data points) do not all reach the same answer.
+X5 = np.vstack([np.array(c) + 0.7 * rng.normal(size=(50, 2)) for c in [[0, 0], [4, 0], [8, 0], [0, 4], [4, 4]]])
+final = []
+for seed in range(20):
+    start = X5[np.random.default_rng(seed).choice(len(X5), 5, replace=False)]
+    C5, a5, _ = kmeans(X5, start, iters=30)
+    final.append(((X5 - C5[a5]) ** 2).sum())
+final = np.array(final)
+print(round(final.min(), 1), round(final.max(), 1), int(np.sum(final < 1.01 * final.min())))
+# [2208.7  402.4  223.3  203.8] 203.2 True
+# [[0.15 0.08]
+#  [0.91 3.99]
+#  [4.08 1.1 ]]
+# 230.3 598.6 16
+```
