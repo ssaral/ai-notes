@@ -1,0 +1,24 @@
+---
+page: l1-regularization
+kind: concept
+reviewed: 2026-12-24
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: stable
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | misleading | Caption: "all weights shrink smoothly together, and none reaches zero" | Computed from the figure's own data (ridgeFit on sparseRegression(50, 10, …, 5)): 4 of the 7 irrelevant ridge weights change sign along the plotted path, so each passes through zero. 6 of the 7 grow in size somewhere before shrinking. They do not "shrink together". The true point is that ridge weights do not stay at zero. The panel title "weights shrink, never zero" repeats the claim. | Fixed: caption and panel title now say large ridge weights shrink smoothly while small ones may wander or cross zero, none held at exactly zero. |
+| 2 | imprecise | "The kept weights are also pulled towards zero (2.85 rather than 3" | Shrinkage is relative to the unpenalized fit, not to the true weight. Plain least squares on the same data gives 2.965, −1.933 and 1.639. The lasso moves each by about 0.11 towards zero. Against the truth, the third weight (1.52) is above 1.5, so "pulled towards zero (… rather than 3)" mixes up shrinkage with estimation error. | Fixed: shrinkage measured against plain least squares (2.96), printed by the Minimal code. |
+| 3 | imprecise | "Tibshirani (1996) introduced it for regression as the lasso" | Tibshirani introduced and named the lasso. But the paper itself notes that Frank and Friedman's (1993) bridge regression, which bounds an Lq norm, includes q = 1, and it links the L1 penalty to Donoho et al.'s soft shrinkage. So the L1 penalty in regression is older than the lasso. | Fixed: "named and studied it for regression as the lasso". |
+| 4 | imprecise | "With strongly correlated features the lasso tends to keep one" | No source is given, and Tibshirani (1996) does not say this. Per the full text, he discusses sign changes with correlated predictors (Fig. 3), not keeping one of a group. The claim is standard (Zou and Hastie, 2005, elastic net), but CLAUDE.md rule 4 asks for facts to be sourced. | Fixed: reworded as a consequence (correlated features can do the same job, so the lasso may keep either), without the unsourced tendency claim. |
+| 5 | imprecise | Eq: "J(w) = \frac{1}{2N}…" | Notation clash (CLAUDE.md rule 5): notation.yaml registers J as the Jacobian ("J, H_f"). Here J is the objective. It is untagged, so the build does not catch it. | Fixed: L(w) instead of J(w). |
+| 6 | nit | Caption: "then the real ones, one at a time" | On the figure's λ grid, features 2 and 3 first reach zero at the same plotted point (λ ≈ 2.19). Feature 1 does so only at the last point (λ ≈ 3.98, at the axis edge 4). The order is not visible one at a time. | Fixed: "one at a time" dropped. |
+| 7 | nit | "minimize the squared error subject to a bound… interpretable models" | A close paraphrase of the two-sentence core of Tibshirani's abstract, in the same order: constraint, then exact zeros, then interpretable. No 15-word run is identical, but the protocol discourages close paraphrase of a passage. | Fixed: the Tibshirani sentence is rewritten in the page's own structure. |
+
+Sources opened: tibshirani-1996: the DOI resolves to OUP, which shows only the abstract; the full text was read from a public copy at sites.stat.washington.edu. Checked: Sec. 2.1, the constraint form with standardized predictors. Sec. 2.2, the orthonormal case: the lasso translates each coefficient towards 0 by a constant and truncates at 0, while ridge scales by a constant factor. Sec. 2.3 / Fig. 2: a rotated square, with contours that often first touch it at a corner, while ridge's disk has no corners. Motivation: Breiman's garotte, and Frank and Friedman's (1993) bridge, which includes q = 1. The paper makes no claim that the lasso picks one of a correlated group. goodfellow-2016: ch. 7, Sec. 7.1.2. The soft-thresholding solution under a diagonal Hessian, against L2's multiplicative scaling.
+
+Checks run: Python block with `python3 -I`: output identical to the comments. The prose numbers (2.85, −1.81, 1.52; six of seven zeros; −0.03; ridge with no zeros) match. An extra script gives the plain least-squares weights on the same data: 2.965, −1.933, 1.639. LassoPath figure via `npx tsx`: lasso, irrelevant weights first reach zero at λ between 0.029 and 0.127; real ones at 2.19, 2.19 and 3.98. Ridge paths: weights 4, 5, 6 and 8 change sign along the plotted λ range, and 6 of the 7 irrelevant weights are non-monotone in size. Rendered fig-note (6 zeros at 0.09; ridge smallest weight 3.0e-3) matches. Eq term symbols λ_L1 and ‖·‖_p are registered with matching meanings.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.
