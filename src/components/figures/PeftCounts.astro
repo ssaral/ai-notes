@@ -1,0 +1,23 @@
+---
+// Trainable parameters per task for a Llama-2-7B-like shape (width 4,096, 32
+// layers, MLP width 11,008, 32,000-token vocabulary), log scale: full
+// fine-tuning, bottleneck adapters, LoRA on all matrices or on W_q and W_v,
+// and prompt tuning. src/lib/finetune.ts peftCounts; exact arithmetic.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { peftCounts } from '../../lib/finetune';
+
+const c = peftCounts();
+const fmt = (v: number) => (v >= 1e9 ? `${(v / 1e9).toFixed(2)} billion` : v >= 1e6 ? `${(v / 1e6).toFixed(1)} million` : v.toLocaleString('en-US'));
+const rows = [
+  { name: 'full fine-tuning', v: c.full, col: '#8a867d' },
+  { name: 'adapters, bottleneck 64', v: c.adapters64, col: RUN_COLORS[0] },
+  { name: 'LoRA r = 16, all matrices', v: c.loraAll16, col: RUN_COLORS[1] },
+  { name: 'LoRA r = 8, W_q and W_v', v: c.loraQV8, col: RUN_COLORS[1] },
+  { name: 'prompt tuning, 20 tokens', v: c.prompt20, col: RUN_COLORS[3] },
+].map((r) => ({ name: r.name, bars: [{ v: r.v, color: r.col, text: r.v === c.full ? `${fmt(r.v)} (100%)` : `${fmt(r.v)} (${((100 * r.v) / c.full).toPrecision(2)}%)` }] }));
+---
+
+<div>
+  <HBars rows={rows} max={1e11} log={[1e4, 1e11]} ticks={[1e4, 1e6, 1e8, 1e10]} tickText={(v: number) => `10^${Math.round(Math.log10(v))}`} left={190} width={600} label="trainable parameters per task (log scale)" ariaLabel="Trainable parameters per task for full fine-tuning and four parameter-efficient methods" />
+</div>

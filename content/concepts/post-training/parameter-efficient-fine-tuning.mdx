@@ -3,7 +3,7 @@ id: parameter-efficient-fine-tuning
 title: Parameter-efficient fine-tuning
 summary: Adapt a large model by training only a small number of added or selected parameters.
 region: post-training
-status: stub
+status: draft
 requires: [supervised-fine-tuning]
 fixes:
 - node: supervised-fine-tuning
@@ -14,5 +14,89 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [houlsby-2019-adapters, lester-2021-prompt-tuning, hu-2021-lora]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import PeftCounts from '@/components/figures/PeftCounts.astro';
+
+## Why it exists
+
+Full fine-tuning updates every weight, so it needs the memory of pretraining (weights, gradients and optimizer state) and produces a whole new copy of the model for every task (<C id="supervised-fine-tuning" />). **Parameter-efficient fine-tuning** (PEFT) freezes the pretrained weights and trains a small number of added or selected parameters instead. Houlsby et al. (2019) inserted small bottleneck "adapter" layers into BERT and came within 0.4% of full fine-tuning on GLUE while adding only 3.6% parameters per task. Prompt tuning (Lester et al., 2021) trains only a few soft prompt vectors placed before the input, and closes the gap with full tuning once models reach billions of parameters. LoRA learns a low-rank change to existing weight matrices (Hu et al., 2021; <C id="lora" />).
+
+## Plain-words intuition
+
+Adding a short set of clip-on lens filters to a camera instead of building a new camera for every kind of photo. The camera (the pretrained model) stays the same; each job gets its own small, cheap filter.
+
+Where the analogy breaks: a filter cannot change what the camera's sensor can capture, and a PEFT method mostly redirects abilities the pretrained model already has; it is not a reliable way to teach large amounts of new knowledge.
+
+## Picture
+
+<Figure kind="computed" caption="Trainable parameters per task for a 7-billion-parameter model shape, on a log scale: full fine-tuning against adapters, two LoRA configurations and prompt tuning.">
+  <PeftCounts />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{model}\big(x;\ \ta{\theta_{\text{base}}},\ \tb{\phi}\big), \qquad \text{train only } \tb{\phi}, \qquad |\tb{\phi}| \ll |\ta{\theta_{\text{base}}}|"
+  read="keep the pretrained parameters fixed and train a small extra set that changes what the model computes."
+  terms={[
+    { tex: '\\theta_{\\text{base}}', symbol: 'θ_base, φ_peft', meaning: 'the frozen pretrained parameters, shared by every task' },
+    { tex: '\\phi', symbol: 'θ_base, φ_peft', meaning: 'the task\'s own trainable parameters: adapter layers, soft prompt vectors, or LoRA\'s low-rank factors' },
+  ]}
+/>
+
+The methods differ in where $\phi$ goes. **Adapters** add small layers between existing ones (a down-projection, a nonlinearity and an up-projection). **Prompt tuning** adds trainable vectors in front of the input tokens. **LoRA** adds a low-rank product to existing weight matrices, which can be merged into them afterwards so inference costs nothing extra. Gradients still flow through the frozen network, so training memory falls mainly because the optimizer state and weight gradients are needed only for $\phi$.
+
+**Worked example.** For a 7-billion-parameter shape (6,738,415,616 weights in the Minimal code), LoRA of rank 8 on the query and value projections trains 4,194,304 numbers, 0.0622% of the model; adapters with a 64-wide bottleneck train 33,820,672; prompt tuning with 20 soft tokens trains 81,920. Storing 100 task-specific copies in 16 bits takes 1,348 GB for full fine-tuning and 0.84 GB for the LoRA adapters.
+
+## What it does in training
+
+- **Less memory, one shared model.** The optimizer state and gradients shrink to the size of $\phi$; one frozen base serves every task, with a small file per task.
+- **Close to full fine-tuning on many tasks.** Adapters came within 0.4% on GLUE (Houlsby et al., 2019); LoRA matched or beat full fine-tuning on several models (Hu et al., 2021).
+- **Scale helps the lightest methods.** Prompt tuning trails full tuning on small models and closes the gap only past billions of parameters (Lester et al., 2021).
+- **Combines with quantization.** The frozen base can be stored in 4 bits while $\phi$ trains in higher precision (<C id="qlora" />).
+
+## Check yourself
+
+<details>
+<summary>A 13B model is fine-tuned for 50 customers. Roughly how much storage do full copies take in 16 bits, against LoRA adapters of 10 million parameters each?</summary>
+
+Full copies: 50 × 13 × 10⁹ × 2 bytes = 1.3 TB. Adapters: 50 × 10⁷ × 2 bytes = 1 GB, plus one shared base model of 26 GB.
+</details>
+
+<details>
+<summary>Gradients must still pass back through the frozen layers. So where does a PEFT method save training memory?</summary>
+
+In the weight gradients and the optimizer state: Adam keeps two numbers per trainable parameter, and only φ is trainable. Activations for the backward pass are still needed through the whole network.
+</details>
+
+## Minimal code
+
+```python
+# Trainable parameters for a Llama-2-7B-like shape: width 4,096, 32 layers, MLP width 11,008, 32,000 tokens.
+d, layers, dff, vocab = 4096, 32, 11_008, 32_000
+full = layers * (4 * d * d + 3 * d * dff + 2 * d) + 2 * vocab * d + d
+methods = {
+    "full fine-tuning": full,
+    "adapters (bottleneck 64, two per layer)": layers * 2 * (2 * d * 64 + 64 + d),
+    "LoRA r = 16 on all seven matrices": layers * (4 * 16 * (d + d) + 3 * 16 * (d + dff)),
+    "LoRA r = 8 on W_q and W_v": layers * 2 * 8 * (d + d),
+    "prompt tuning, 20 soft tokens": 20 * d,
+}
+for name, n in methods.items():
+    print(f"{name:42s} {n:>13,d}  ({100 * n / full:.4f}% of the model)")
+
+# Per extra task, full fine-tuning stores a whole model; a PEFT method stores only its own parameters.
+print(f"100 tasks in 16 bits: full copies {100 * full * 2 / 1e9:.0f} GB, LoRA q/v adapters {100 * methods['LoRA r = 8 on W_q and W_v'] * 2 / 1e9:.2f} GB")
+# full fine-tuning                           6,738,415,616  (100.0000% of the model)
+# adapters (bottleneck 64, two per layer)       33,820,672  (0.5019% of the model)
+# LoRA r = 16 on all seven matrices             39,976,960  (0.5933% of the model)
+# LoRA r = 8 on W_q and W_v                      4,194,304  (0.0622% of the model)
+# prompt tuning, 20 soft tokens                     81,920  (0.0012% of the model)
+# 100 tasks in 16 bits: full copies 1348 GB, LoRA q/v adapters 0.84 GB
+```
