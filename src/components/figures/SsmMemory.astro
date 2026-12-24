@@ -1,7 +1,7 @@
 ---
 // A one-dimensional state-space recurrence h_t = a h_(t−1) + x_t driven by a
 // single input spike at step 0 (left, fixed decay a), and a selective version
-// in which a reset token at step 40 sets a to 0 for one step (right).
+// in which a reset placed by hand at step 40 sets a to 0 for one step (right).
 // src/lib/arch.ts ssmRun; computed at build time.
 import LineChart from './LineChart.astro';
 import { RUN_COLORS } from '../../lib/palette';
@@ -28,7 +28,7 @@ const after = (a: number, k: number) => a ** k;
       <LineChart series={left} xLabel="step" yLabel="state h" xDomain={[0, T - 1]} yDomain={[0, 1.05]} xTicks={[0, 20, 40, 60, 79]} yTicks={[0, 0.5, 1]} width={300} height={220} />
     </div>
     <div>
-      <p class="fig-panel-title">Selective: the input can reset the state</p>
+      <p class="fig-panel-title">Selective: a reset at step 40 clears the state</p>
       <LineChart series={right} xLabel="step" yLabel="state h" xDomain={[0, T - 1]} yDomain={[0, 1.8]} xTicks={[0, 20, 40, 60, 79]} yTicks={[0, 0.5, 1, 1.5]} width={300} height={220} />
     </div>
   </div>
