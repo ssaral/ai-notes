@@ -231,8 +231,15 @@ bias-variance, double descent, basis functions, normal equations, feature scalin
 splits, cross-validation, L2, L1, maximum likelihood, MAP, PCA, k-means, unsupervised and
 self-supervised learning): 17 `stable`, self-supervised learning `evolving`, with figures from
 `src/lib/classic.ts`. With those prerequisites written, the Before the transformer track is now
-`stable`. Still to do: the remaining stub concepts (53: architectures 24, optimization 12,
-post-training 12, scaling and pretraining 4, tokenization and data 1), then the site redesign. The site redesign comes last and is mostly the landing page; the
+`stable`. Then the 24 architecture stubs, in two reviewed batches: positions and long context
+(learned positions, ALiBi, context extension, long context, sliding-window and linear attention,
+state-space and hybrid models), normalization placement, QK-norm, weight tying and MLA; then
+mixture-of-experts routing, balancing and capacity, fine-grained experts, masked language
+modeling, encoder-only and encoder-decoder models, multi-token prediction, ViT, CLIP and
+multimodal models. 9 `stable`, 14 `evolving`, hybrid architectures `frontier`; figures from
+`src/lib/arch.ts`, `src/lib/experts.ts` and `src/lib/encoders.ts`. Still to do: the remaining
+stub concepts (29: optimization 12, post-training 12, scaling and pretraining 4, tokenization
+and data 1), then the site redesign. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
 
