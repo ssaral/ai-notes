@@ -3,7 +3,7 @@ id: hybrid-architectures
 title: Hybrid attention and state-space models
 summary: Interleave attention layers with state-space or linear-attention layers to get much of both.
 region: architectures
-status: draft
+status: frontier
 requires: [state-space-models, transformer-block]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import HybridCache from '@/components/figures/HybridCache.astro';
 
 ## Why it exists
 
-Attention is good at looking things up precisely anywhere in the context but expensive at long lengths; state-space and linear-attention layers are cheap and fixed-size but compress the past, so they are weaker at exact recall (<C id="attention-cost" />, <C id="state-space-models" />, <C id="linear-attention" />). **Hybrid architectures** stack both: mostly cheap layers, with a few attention layers kept for the lookups that need them. Jamba, for example, uses blocks of eight layers with one attention layer and seven Mamba layers, plus mixture-of-experts in every other layer; it fits on a single 80 GB GPU, handles contexts up to 256K tokens, and its key-value cache at 256K is 4 GB against 32 GB for Mixtral (Lieber et al., 2024).
+Attention is good at looking things up precisely anywhere in the context but expensive at long lengths; state-space and linear-attention layers are cheap and fixed-size but compress the past, so they are weaker at exact recall (<C id="attention-cost" />, <C id="state-space-models" />, <C id="linear-attention" />). **Hybrid architectures** stack both: mostly cheap layers, with a few attention layers kept for the lookups that need them. Jamba, for example, uses blocks of eight layers with one attention layer and seven Mamba layers (Gu and Dao, 2023; <C id="state-space-models" />), plus mixture-of-experts in every other layer; it supports contexts up to 256K tokens, fits on a single 80 GB GPU with 8-bit weights and a context of about 140K tokens, and its key-value cache at 256K is 4 GB against 32 GB for Mixtral (Lieber et al., 2024).
 
 ## Plain-words intuition
 
@@ -42,15 +42,15 @@ Where the analogy breaks: nobody assigns these roles; the layers learn whatever 
 The cache grows only in the attention layers, so a hybrid's long-context memory scales with their share:
 
 <Eq
-  tex="\text{KV cache} = \frac{\ta{n_{\text{attn}}}}{n_{\text{layers}}} \times \text{(cache of the all-attention model)} \;+\; \tb{n_{\text{ssm}}} \times \text{(fixed state per layer)}"
+  tex="\text{inference memory per sequence} = \frac{\ta{n_{\text{attn}}}}{n_{\text{layers}}} \times \text{(cache of the all-attention model)} \;+\; \tb{n_{\text{ssm}}} \times \text{(fixed state per layer)}"
   read="with only some layers attending, the growing cache is that fraction of the all-attention one; the other layers add a fixed-size state that does not grow with the context."
   terms={[
-    { tex: 'n_{\\text{attn}}', symbol: 'n_layers', meaning: 'the number of attention layers (written as a count of layers)' },
-    { tex: 'n_{\\text{ssm}}', symbol: 'n_layers', meaning: 'the number of state-space (or linear-attention) layers, each with a fixed-size state' },
+    { tex: 'n_{\\text{attn}}', symbol: 'n_attn, n_ssm', meaning: 'the number of attention layers, out of n_layers in all' },
+    { tex: 'n_{\\text{ssm}}', symbol: 'n_attn, n_ssm', meaning: 'the number of state-space (or linear-attention) layers, each with a fixed-size state' },
   ]}
 />
 
-**Worked example (the Minimal code).** At 262,144 tokens, with 32 layers of 8 key-value heads of size 128 in 16 bits: 32.0 GiB of cache when all 32 layers attend, 4.0 GiB when 4 do (one in eight), and nothing that grows when none do. A state-space layer with a 16-number state per channel at width 4,096 holds 131,072 bytes whatever the length.
+**Worked example (the Minimal code).** At 262,144 tokens, with 32 layers of 8 key-value heads of size 128 in 16 bits: 32.0 GiB of cache when all 32 layers attend, 4.0 GiB when 4 do (one in eight), and nothing that grows when none do. A state-space layer with a 16-number state per channel at width 4,096, stored in 16 bits, holds 131,072 bytes whatever the length; real Mamba layers run on an expanded width (twice the model width in Gu and Dao's design) and keep a small convolution state too, so their state is a few times larger, still independent of length.
 
 **Why keep any attention at all?** In Jamba's 1.3B ablations, a pure Mamba model fell well behind on some tasks (on IMDB, 48.8 against 84.1 for pure attention and 90.9 for the hybrid) and often ignored the required answer format; the hybrid learned in context even with one attention layer in eight (Lieber et al., 2024). The authors offer this as evidence, not a proof, that attention supplies in-context lookup that SSM layers lack.
 
