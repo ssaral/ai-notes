@@ -3,7 +3,7 @@ id: early-stopping
 title: Early stopping
 summary: Stop training when validation performance stops improving.
 region: neural-networks
-status: stub
+status: draft
 requires: [train-validation-test-split, overfitting-underfitting, training-loop]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,100 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, nakkiran-2019-deep-double-descent]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import EarlyStoppingCurves from '@/components/figures/EarlyStoppingCurves.astro';
+
+## Why it exists
+
+Training loss only goes down: the optimizer's whole job is to lower it. Loss on held-out data usually goes down too, for a while, and then, in a model with enough capacity to memorize its training set, turns back up as the model starts fitting the noise in that particular sample (<C id="overfitting-underfitting" />). Early stopping simply watches the validation loss during training and keeps the weights from the point where it was lowest. It costs nothing but some evaluations, needs no change to the model or the loss, and Goodfellow et al. (2016) call it probably the most commonly used form of regularization in deep learning.
+
+## Plain-words intuition
+
+Studying for an exam by redoing the same practice paper: the first passes teach you the subject; after enough passes you are memorizing this paper's particular answers, and your score on a fresh paper starts to slip. Early stopping keeps a fresh paper to the side, checks yourself on it regularly, and goes with whatever you knew at your best score.
+
+## Picture
+
+<Figure kind="computed" caption="A 64-unit network trained by gradient descent on 40 noisy points (a fifth of the labels flipped), with validation loss measured on 500 fresh points. Training loss keeps falling; validation loss bottoms out early (marked) and then climbs as the network fits the flipped labels. Early stopping returns the marked weights.">
+  <EarlyStoppingCurves />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="t^{*} = \arg\min_{t \,\le\, t_{\text{stop}}}\ \ta{L_{\text{val}}}(\tb{\theta_t}), \qquad t_{\text{stop}} = \text{the first } t \text{ with no new minimum in the last } \tc{n_{\text{pat}}} \text{ evaluations}"
+  read="train while evaluating on held-out data; stop once the validation loss has gone patience-many evaluations without improving, and return the weights from its best evaluation."
+  terms={[
+    { tex: 'L_{\\text{val}}', symbol: 'L', meaning: 'the loss on the validation set, data the optimizer never trains on' },
+    { tex: '\\theta_t', symbol: 'θ', meaning: 'the weights after t steps (or epochs); a copy of the best ones so far is kept' },
+    { tex: 'n_{\\text{pat}}', symbol: 'n_pat', meaning: 'the patience: how long to wait for a new best before giving up' },
+  ]}
+/>
+
+The patience is there because validation loss is noisy: a single bad evaluation should not end the run. The "early" in the name is only half the point; the other half is **restoring the best weights**, so a long patience costs extra compute but not accuracy.
+
+**Worked example.** The Minimal code fits a linear regression with 50 weights to 60 noisy examples by gradient descent. Validation loss is lowest at epoch 116 (0.561); with a patience of 50 epochs training would stop at epoch 166 and restore epoch 116's weights. Left to run 5,000 epochs, the training loss falls to 0.036 while validation loss climbs to 1.303, more than twice the best.
+
+**Why it works like a penalty.** Gradient descent from small starting weights moves the weights out gradually, the directions the data supports strongly first. Stopping after a limited number of steps keeps the weights in a region near the start, much as an explicit penalty on their size would: for a quadratic loss, stopping after $t$ steps with learning rate $\eta$ behaves approximately like L2 regularization with strength $1/(t\eta)$ (Goodfellow et al., 2016; <C id="l2-regularization" />). Fewer steps, stronger regularization.
+
+## What it does in training
+
+- **Needs a validation set the model never trains on,** separate from the final test set: choosing the stopping point is itself a form of fitting to the validation data (<C id="train-validation-test-split" />).
+- **Saves compute** in runs that would overfit, and tells you roughly how long training is useful for.
+- **Can stop too soon.** Validation error is not always U-shaped; in epoch-wise double descent it rises and then falls again with more training (Nakkiran et al., 2019; <C id="double-descent" />), and noisy curves can trip a short patience.
+- **Rarely the deciding rule in large language model pretraining.** A single pass over a huge corpus leaves held-out loss falling to the end, so the run length is set by the compute budget instead (<C id="compute-optimal-training" />). Choosing the best checkpoint on held-out data is still routine in fine-tuning, where datasets are small and epochs repeat (<C id="supervised-fine-tuning" />).
+
+## Check yourself
+
+<details>
+<summary>Validation loss over ten evaluations: 0.90, 0.70, 0.62, 0.60, 0.61, 0.63, 0.59, 0.60, 0.62, 0.64. With a patience of 3, when does training stop, and which weights are kept?</summary>
+
+The best so far is 0.60 at evaluation 4; evaluations 5 and 6 are worse, but 7 sets a new best (0.59), resetting the count. Evaluations 8, 9 and 10 are all worse than 0.59, so training stops after evaluation 10 and restores evaluation 7's weights.
+</details>
+
+<details>
+<summary>Why not simply train for fewer epochs, chosen in advance?</summary>
+
+The right number depends on the model, the data, the learning rate and the noise, and is unknown in advance; early stopping measures it during the run. It also keeps the best weights rather than the last ones, which a fixed count does not.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+
+# Linear regression with nearly as many weights (50) as examples (60) and
+# noisy targets: enough freedom to fit the noise if trained for long.
+d, n = 50, 60
+w_true = rng.normal(size=d) / np.sqrt(d)
+X_tr, X_va = rng.normal(size=(n, d)), rng.normal(size=(1000, d))
+y_tr = X_tr @ w_true + 0.5 * rng.normal(size=n)
+y_va = X_va @ w_true + 0.5 * rng.normal(size=1000)
+
+w, lr, patience = np.zeros(d), 0.01, 50
+best, best_w, best_epoch, since, stop, history = np.inf, w.copy(), 0, 0, None, []
+for epoch in range(1, 5001):                        # keep going, to see what stopping avoids
+    w -= lr * X_tr.T @ (X_tr @ w - y_tr) / n       # one full-batch gradient step
+    val = np.mean((X_va @ w - y_va) ** 2)
+    history.append(val)
+    if val < best:
+        best, best_w, best_epoch, since = val, w.copy(), epoch, 0
+    else:
+        since += 1
+        if since >= patience and stop is None:
+            stop = epoch                            # where early stopping would halt
+train_end = np.mean((X_tr @ w - y_tr) ** 2)
+print(best_epoch, round(best, 3), stop)
+print(round(train_end, 3), round(history[-1], 3))  # after 5,000 epochs: train vs validation
+print(round(np.mean((X_va @ best_w - y_va) ** 2), 3))  # the restored weights
+# 116 0.561 166
+# 0.036 1.303
+# 0.561
+```
