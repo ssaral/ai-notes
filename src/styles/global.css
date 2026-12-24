@@ -115,6 +115,7 @@ a { color: var(--accent); text-underline-offset: 0.18em; }
   .search-dialog .sp-list { max-height: none; flex: 1; }
   .sp-foot { display: none; }
   .sp-map { opacity: 1; }
+  .sp-list em { display: none; }
 }
 
 .site-header nav a { color: var(--muted); text-decoration: none; }
