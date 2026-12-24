@@ -3,7 +3,7 @@ id: learned-positional-embeddings
 title: Learned positional embeddings
 summary: Learn one vector per position, as GPT-2 and BERT did.
 region: architectures
-status: draft
+status: stable
 requires: [positional-information]
 fixes: []
 same_idea_as: []
@@ -12,7 +12,7 @@ alternative_to: [sinusoidal-positional-encoding]
 tension: []
 threads: []
 aliases: []
-sources: [openai-gpt2-code, devlin-2019-bert, vaswani-2017, press-2022-alibi]
+sources: [openai-gpt2-code, devlin-2019-bert, vaswani-2017, press-2022-alibi, su-2021-roformer, touvron-2023-llama]
 last_reviewed: 2026-12-24
 ---
 
@@ -23,7 +23,7 @@ import PositionTable from '@/components/figures/PositionTable.astro';
 
 ## Why it exists
 
-Attention on its own ignores order: shuffle the tokens and each one gets the same output (<C id="positional-information" />). The simplest fix is to give every position its own vector and learn it like any other weight. Keep a table with one row per position, up to the longest context the model will handle; at the input, add row $t$ to the embedding of the token at position $t$. The original transformer paper tried this and found results nearly identical to its fixed sinusoidal encoding (Vaswani et al., 2017; <C id="sinusoidal-positional-encoding" />). GPT-2 (OpenAI's released code) and BERT (Devlin et al., 2019) used learned position tables, and so did many models of that generation.
+Attention on its own ignores order: shuffle the tokens and each one gets the same output (<C id="positional-information" />). The simplest fix is to give every position its own vector and learn it like any other weight. Keep a table with one row per position, up to the longest context the model will handle; at the input, add row $t$ to the embedding of the token at position $t$. The original transformer paper tried this and found results nearly identical to its fixed sinusoidal encoding (Vaswani et al., 2017; <C id="sinusoidal-positional-encoding" />). GPT-2 (OpenAI's released code) and BERT (Devlin et al., 2019) used learned position tables, and so did GPT-3 (Press et al., 2021).
 
 ## Plain-words intuition
 
@@ -44,7 +44,7 @@ Where the analogy breaks: the badges are only made for the seats that exist. A t
   read="the first layer's input at position t is the token's embedding row plus the position table's row t."
   terms={[
     { tex: 'W_E', symbol: 'W_E', meaning: 'the token embedding table, one row per vocabulary entry' },
-    { tex: 'W_{\\text{pos}}', symbol: 'W', meaning: 'the learned position table, one row of width d per position; trained with everything else' },
+    { tex: 'W_{\\text{pos}}', symbol: 'W_pos', meaning: 'the learned position table, one row of width d per position; trained with everything else' },
     { tex: 'n_{\\text{ctx}}', symbol: 'n_ctx', meaning: 'the context length: the number of rows, and so the longest input the model can take' },
   ]}
 />
@@ -56,9 +56,9 @@ Nothing forces the rows to encode position in any particular way; training decid
 ## What it does in training
 
 - **Simple and effective within the trained length,** with no extra machinery at the input: a lookup and an addition. At the lengths Vaswani et al. tried, it matched sinusoidal encodings.
-- **No extrapolation.** Unlike sinusoids, which can be evaluated at any position, a learned table cannot reach beyond its rows; schemes that put position into the attention scores, ALiBi and RoPE, were designed partly to cope with longer inputs (Press et al., 2022; <C id="alibi" />, <C id="rope" />).
+- **No extrapolation.** Unlike sinusoids, which can be evaluated at any position, a learned table cannot reach beyond its rows; ALiBi was designed to cope with longer inputs by putting position into the attention scores instead (Press et al., 2021; <C id="alibi" />), and rotary embeddings also put relative position into the scores (Su et al., 2021; <C id="rope" />).
 - **Absolute, not relative.** Each position has its own vector, so a pattern learned at positions 10 to 12 is not automatically known at 100 to 102; the model has to learn it at each offset, or learn a representation that generalizes (<C id="relative-position" />).
-- **Mostly replaced** in recent decoder models by rotary embeddings, which encode relative position directly in the attention scores.
+- **Replaced by rotary embeddings in LLaMA** (Touvron et al., 2023) and the models built on it, which encode relative position directly in the attention scores.
 
 ## Check yourself
 
