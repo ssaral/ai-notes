@@ -1153,7 +1153,7 @@
   shape: matrix, [P_patch² · channels, d]
   introduced_in: vision-transformer
 - symbol: ρ, ν, d_rand
-  latex: \rho, \nu, d
+  latex: \rho, \nu, d_{\text{rand}}
   meaning: on the loss-landscape page, the position along the straight line from the initial to the trained weights (0 at the start, 1 at the end), the distance along a random direction through the trained weights, and that direction
   shape: scalars; vector, same shape as θ
   introduced_in: loss-landscape

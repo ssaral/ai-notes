@@ -11,14 +11,15 @@ import { SURFACES } from '../../lib/surfaces';
 
 const S = SURFACES.valley;
 const start: [number, number] = [-2.66, -0.91];
-const opts = { lr: 0.03, beta1: 0.9, steps: 120, start, grad: S.grad };
+const opts = { lr: 0.03, beta1: 0.9, steps: 300, start, grad: S.grad };
 const cm = runOptimizer({ optimizer: 'momentum', ...opts }).points.map(([x, y]) => S.f(x, y));
 const nag = runOptimizer({ optimizer: 'nesterov', ...opts }).points.map(([x, y]) => S.f(x, y));
 const right = [
-  { label: 'classical momentum', color: RUN_COLORS[2], points: cm.map((v, t) => [t, Math.max(v, 1e-12)] as [number, number]) },
-  { label: 'Nesterov momentum', color: RUN_COLORS[0], points: nag.map((v, t) => [t, Math.max(v, 1e-12)] as [number, number]) },
+  { label: 'classical momentum', color: RUN_COLORS[2], points: cm.slice(0, 121).map((v, t) => [t, Math.max(v, 1e-12)] as [number, number]) },
+  { label: 'Nesterov momentum', color: RUN_COLORS[0], points: nag.slice(0, 121).map((v, t) => [t, Math.max(v, 1e-12)] as [number, number]) },
 ];
 const first = (fs: number[]) => fs.findIndex((v) => v < 1e-4);
+const stays = (fs: number[]) => fs.length - [...fs].reverse().findIndex((v) => v >= 1e-4);
 ---
 
 <div>
@@ -39,5 +40,5 @@ const first = (fs: number[]) => fs.findIndex((v) => v < 1e-4);
       <LineChart series={right} xLabel="step" yLabel="loss (log scale)" yLog xDomain={[0, 120]} yDomain={[1e-10, 100]} xTicks={[0, 40, 80, 120]} yTicks={[1e-10, 1e-6, 1e-2, 100]} yTickLabels={['1e−10', '1e−6', '0.01', '100']} width={300} height={230} />
     </div>
   </div>
-  <p class="fig-note">The first 40 steps are drawn on the left. Classical momentum swings across the valley several times before settling; Nesterov's look-ahead gradient brakes earlier. Loss below 10⁻⁴: step {first(cm)} for classical momentum, step {first(nag)} for Nesterov.</p>
+  <p class="fig-note">The first 40 steps are drawn on the left. Classical momentum swings across the valley several times before settling; Nesterov's look-ahead gradient brakes earlier. Both losses oscillate: they first dip below 10⁻⁴ at step {first(cm)} (classical) and step {first(nag)} (Nesterov), and stay below for good from step {stays(cm)} and step {stays(nag)}.</p>
 </div>

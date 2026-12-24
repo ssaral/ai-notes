@@ -2,9 +2,9 @@
 // Slices through the loss of a small trained network (2-16-1 tanh, 65
 // weights, two moons, full-batch gradient descent). Left: along the straight
 // line from the initial weights (ρ = 0) to the trained ones (ρ = 1). Right:
-// along two random directions through the trained weights, each rescaled unit
-// by unit to the trained weights' norms (filter normalization, Li et al.,
-// 2018). src/lib/landscape.ts netSlices; trained at build time.
+// along two random directions through the trained weights, each rescaled hidden
+// unit by hidden unit to the trained weights' norms (a unit-wise variant of Li
+// et al.'s 2018 filter normalization). src/lib/landscape.ts netSlices; trained at build time.
 import LineChart from './LineChart.astro';
 import { RUN_COLORS } from '../../lib/palette';
 import { netSlices } from '../../lib/landscape';
@@ -27,5 +27,5 @@ const monotone = s.line.filter((p) => p[0] >= 0 && p[0] <= 1).every((p, i, arr) 
       <LineChart series={right} xLabel="distance along the direction" yLabel="training loss" xDomain={[-1, 1]} yDomain={[0, 7]} xTicks={[-1, -0.5, 0, 0.5, 1]} yTicks={[0, 2, 4, 6]} width={300} height={230} />
     </div>
   </div>
-  <p class="fig-note">The loss goes from {s.initLoss.toFixed(2)} at the start to {s.finalLoss.toFixed(3)} after training; along the straight line between the two it {monotone ? 'falls without a single bump' : 'falls, with bumps'}. Through the trained weights, both random directions show a single valley with the trained point at its bottom. A one-dimensional slice of a {s.params}-dimensional surface shows very little of it.</p>
+  <p class="fig-note">The loss goes from {s.initLoss.toFixed(2)} at the start to {s.finalLoss.toFixed(3)} after training; along the straight line between the two it {monotone ? 'falls without a single bump' : 'falls, with bumps'}. Through the trained weights, each random direction shows a valley around the trained point, with the trained point at its bottom. A one-dimensional slice of a {s.params}-dimensional surface shows very little of it.</p>
 </div>
