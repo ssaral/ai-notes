@@ -1,0 +1,35 @@
+---
+// What long contexts cost, for a Llama-3-8B-shaped model (32 layers, width
+// 4,096, 8 key-value heads of size 128, 16-bit cache; about 8 billion
+// weights): key-value cache for one sequence, and forward FLOPs per token
+// split into weights and attention, against context length. src/lib/arch.ts.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { kvBytesPerToken, flopsPerToken } from '../../lib/arch';
+
+const ns = [1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576];
+const kv = kvBytesPerToken(32, 8, 128);
+const gib = 2 ** 30;
+const nParams = 8e9;
+const left = [{ label: 'KV cache for one sequence (GiB)', color: RUN_COLORS[0], points: ns.map((n) => [n, (kv * n) / gib] as [number, number]) }];
+const share = ns.map((n) => {
+  const f = flopsPerToken(nParams, 32, 4096, n);
+  return [n, f.attention / (f.attention + f.weights)] as [number, number];
+});
+const right = [{ label: 'attention share of forward FLOPs per token', color: RUN_COLORS[1], points: share }];
+const at = (n: number) => share.find((p) => p[0] === n)![1];
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">KV cache grows linearly</p>
+      <LineChart series={left} xLabel="context length (tokens, log)" yLabel="GiB (log)" xLog yLog xDomain={[1024, 1048576]} yDomain={[0.1, 200]} xTicks={[1024, 32768, 1048576]} xTickLabels={['1K', '32K', '1M']} yTicks={[0.1, 1, 10, 100]} width={300} height={230} />
+    </div>
+    <div>
+      <p class="fig-panel-title">Attention's share of compute</p>
+      <LineChart series={right} xLabel="context length (tokens, log)" yLabel="share" xLog xDomain={[1024, 1048576]} yDomain={[0, 1]} xTicks={[1024, 32768, 1048576]} xTickLabels={['1K', '32K', '1M']} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={300} height={230} />
+    </div>
+  </div>
+  <p class="fig-note">The cache takes {(kv / 1024).toFixed(0)} KiB per token: {((kv * 8192) / gib).toFixed(0)} GiB at 8K tokens, {((kv * 131072) / gib).toFixed(0)} GiB at 128K and {((kv * 1048576) / gib).toFixed(0)} GiB at 1M, against about 16 GB for the weights themselves. Attention's share of the forward compute per token is {(100 * at(8192)).toFixed(0)}% at 8K, {(100 * at(131072)).toFixed(0)}% at 128K and {(100 * at(1048576)).toFixed(0)}% at 1M.</p>
+</div>
