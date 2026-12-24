@@ -3,7 +3,7 @@ id: qlora
 title: QLoRA
 summary: Train LoRA adapters on top of a base model stored in 4-bit precision.
 region: post-training
-status: stub
+status: draft
 requires: [lora, quantization]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,98 @@ alternative_to: []
 tension: []
 threads: [low-rank, numerical-precision]
 aliases: []
-sources: []
+sources: [dettmers-2023-qlora, hu-2021-lora]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import QloraMemory from '@/components/figures/QloraMemory.astro';
+
+## Why it exists
+
+LoRA shrinks the optimizer state to almost nothing, but the frozen base model still sits in memory in 16 bits: 130 GB for 65 billion parameters (<C id="lora" />). **QLoRA** (Dettmers et al., 2023) stores the frozen weights in 4 bits instead and backpropagates through them into LoRA adapters kept in higher precision. Three ideas make that work without losing quality: a 4-bit data type, NormalFloat (NF4), designed for normally distributed weights; double quantization, which quantizes the quantization constants themselves; and paged optimizers that absorb memory spikes. QLoRA fine-tuned a 65B model on a single 48 GB GPU, down from more than 780 GB, while preserving the performance of full 16-bit fine-tuning (<C id="quantization" />).
+
+## Plain-words intuition
+
+A huge reference book kept in a heavily abbreviated shorthand, with a separate notebook of corrections written in full. Reading a page means expanding the shorthand on the fly; all the learning goes into the notebook.
+
+Where the analogy breaks: the shorthand loses detail for good, and the corrections are learned on top of the abbreviated book, not the original. That this costs no measurable quality on Dettmers et al.'s benchmarks is an empirical result, not something guaranteed in general.
+
+## Picture
+
+<Figure kind="computed" caption="Left: memory for the weights and optimizer state needed to fine-tune a 65-billion-parameter model four ways, by this page's arithmetic. Right: the 16 levels of an evenly spaced 4-bit grid and of a grid at normal quantiles, the idea behind NF4.">
+  <QloraMemory />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="h = \ta{\operatorname{dequant}}\big(\tb{W_{\text{4bit}}}\big)\, x + \frac{\alpha}{r}\, B\, A\, x"
+  read="expand the 4-bit weights to 16 bits when they are used, compute the frozen layer's output, and add the trainable low-rank correction."
+  terms={[
+    { tex: '\\operatorname{dequant}', symbol: 'dequant(·), W_4bit', meaning: 'turns each 4-bit code back into a number by looking up its level and multiplying by its block\'s scale' },
+    { tex: 'W_{\\text{4bit}}', symbol: 'dequant(·), W_4bit', meaning: 'the frozen weights in 4-bit codes, one scale per block of 64 weights' },
+  ]}
+/>
+
+$B$, $A$, $r$ and $\alpha$ are LoRA's. Gradients flow through the dequantized weights to the adapters; the 4-bit weights themselves never change. NF4's levels sit at quantiles of a normal distribution, so each level is used about equally often by normally distributed weights. Each block of 64 weights needs a scale; storing those scales in 8 bits, with one 32-bit scale per 256 of them, saves about 0.37 bits per parameter, about 3 GB for a 65B model (Dettmers et al., 2023).
+
+**Worked example.** In the Minimal code, quantizing normally distributed weights in blocks of 64 to an evenly spaced 4-bit grid leaves a squared error of 1.02% of their variance, and a grid at normal quantiles 0.84%. With fp32 block scales a weight costs 4.500 bits; with double quantization 4.127, a saving of 0.373. The 65B model's weights take 130 GB in 16 bits and 33.5 GB in QLoRA's format.
+
+## What it does in training
+
+- **Large models on one GPU.** The frozen base shrinks about fourfold, and LoRA keeps the trainable part small (Dettmers et al., 2023).
+- **Quality kept, in their tests.** Fine-tuning through 4-bit weights matched 16-bit fine-tuning on their benchmarks; their Guanaco models reached 99.3% of ChatGPT's level on the Vicuna benchmark, judged by GPT-4, after 24 hours on one GPU.
+- **Slower steps.** Every forward and backward pass dequantizes the weights, which costs compute that 16-bit LoRA does not pay.
+- **Merging needs care.** The adapters were trained against the 4-bit weights, so merging them into a 16-bit copy of the base gives a slightly different model from the one that was trained.
+
+## Check yourself
+
+<details>
+<summary>A 7B model in QLoRA's 4-bit format with double quantization: roughly how much memory do the frozen weights take?</summary>
+
+7 × 10⁹ × 4.127 bits ÷ 8 ≈ 3.6 GB, against 14 GB in 16 bits.
+</details>
+
+<details>
+<summary>Why are levels at normal quantiles better than evenly spaced levels for neural network weights?</summary>
+
+Weights are roughly normally distributed, so most fall near zero. Quantile levels put more levels where the weights are dense and fewer in the tails, which lowers the average rounding error for the same 16 levels.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+from statistics import NormalDist
+
+rng = np.random.default_rng(1)
+# Two 16-level grids on [-1, 1]: evenly spaced, and at quantiles of a normal distribution (NF4's idea).
+uniform = np.linspace(-1, 1, 16)
+q = np.array([NormalDist().inv_cdf((i + 0.5) / 16) for i in range(16)])
+normal = q / np.abs(q).max()
+
+def quantize(w, grid, block=64):
+    w = w.reshape(-1, block)
+    scale = np.abs(w).max(axis=1, keepdims=True)    # one absmax scale per block of 64
+    idx = np.abs(w[..., None] / scale[..., None] - grid).argmin(-1)
+    return (grid[idx] * scale).ravel()
+
+w = rng.normal(size=64 * 4000)
+for name, grid in [("evenly spaced", uniform), ("normal quantiles", normal)]:
+    err = np.mean((quantize(w, grid) - w) ** 2) / np.mean(w ** 2)
+    print(f"{name:17s} 4-bit grid: relative squared error {err:.4f}")
+
+# Bits per weight: 4 for the code, plus the block scale.
+plain = 4 + 32 / 64                                  # one fp32 scale per 64 weights
+double = 4 + 8 / 64 + 32 / (64 * 256)                # scales in 8 bits, one fp32 per 256 scales
+print(f"bits per weight: {plain:.3f} with fp32 scales, {double:.3f} with double quantization (saves {plain - double:.3f})")
+n = 65e9
+print(f"65B weights: {n * 2 / 1e9:.0f} GB in 16 bits, {n * double / 8 / 1e9:.1f} GB in QLoRA's 4-bit format")
+# evenly spaced     4-bit grid: relative squared error 0.0102
+# normal quantiles  4-bit grid: relative squared error 0.0084
+# bits per weight: 4.500 with fp32 scales, 4.127 with double quantization (saves 0.373)
+# 65B weights: 130 GB in 16 bits, 33.5 GB in QLoRA's 4-bit format
+```
