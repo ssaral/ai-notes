@@ -1147,3 +1147,8 @@
   meaning: in a hybrid model, the number of attention layers and the number of state-space (or linear-attention) layers
   shape: integers
   introduced_in: hybrid-architectures
+- symbol: W_patch
+  latex: W_{\text{patch}}
+  meaning: a vision transformer's patch embedding, one matrix mapping each flattened patch's pixel values to the model width
+  shape: matrix, [P_patch² · channels, d]
+  introduced_in: vision-transformer
