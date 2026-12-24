@@ -3,7 +3,7 @@ id: unsupervised-learning
 title: Unsupervised learning
 summary: 'Find structure in data that has no labels: clusters, directions, densities.'
 region: learning-from-data
-status: stub
+status: draft
 requires: []
 fixes: []
 same_idea_as: []
@@ -12,5 +12,89 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import DensityHist from '@/components/figures/DensityHist.astro';
+
+## Why it exists
+
+Most data has no labels. Nobody has annotated every photo, sensor reading or document, and labelling is slow and expensive. **Unsupervised learning** finds structure in the inputs alone: which points group together, which directions the data varies along, where it is dense and where it is empty, what a typical example looks like. Goodfellow et al. (2016) list the common goals as estimating the data's density, learning to draw samples from it, denoising, finding the low-dimensional surface the data lies near, and clustering, and describe the aim as representations that keep the information in the data while being simpler: lower-dimensional, sparse, or independent.
+
+## Plain-words intuition
+
+Sorting a box of photos with no captions. You cannot learn "this is a cat" without anyone saying so, but you can notice that some photos look alike, that they vary mostly in a few ways (lighting, angle), and that some are odd ones out. Unsupervised learning is that noticing, done systematically.
+
+Where the analogy breaks: you bring a lifetime of knowledge to the photos, and a learning algorithm only has its built-in assumptions, such as "close in pixel distance means similar". Those assumptions decide what structure it finds, and there is often no label to say whether it found the structure you cared about.
+
+## Picture
+
+<Figure kind="computed" caption="400 unlabelled numbers, as a histogram and as a smooth density estimate. Two groups show up as two peaks with a valley between them, although nothing told the method that there were two groups or which number belonged where.">
+  <DensityHist />
+</Figure>
+
+## The equation, decoded
+
+Most unsupervised methods fit a model of the inputs alone. Density estimation, the most general goal, makes it explicit:
+
+<Eq
+  tex="\max_{\theta}\ \sum_{i=1}^{N} \log \ta{P}(x_i;\ \tb{\theta})"
+  read="choose the parameters under which the unlabelled examples themselves are most probable."
+  terms={[
+    { tex: 'P', symbol: 'P(·)', meaning: 'the model\'s probability (or density) for an input, with no target involved' },
+    { tex: '\\theta', symbol: 'θ', meaning: 'the parameters of the density model' },
+  ]}
+/>
+
+It is maximum likelihood with the inputs as the data (<C id="maximum-likelihood" />). Other methods optimize a different measure of structure: PCA keeps the directions of largest variance (<C id="pca" />), k-means minimizes distances to cluster centres (<C id="k-means" />). The figure's density estimate is the simplest non-parametric kind, a sum of small bumps, one centred on each data point.
+
+**Worked example (the Minimal code: 400 numbers from two hidden groups).** The density estimate has a valley at 0.25. Cutting there splits the numbers into two groups that match the hidden ones for 99% of the points, without a single label.
+
+## What it does in training
+
+- **It is how most data gets used.** Language-model pretraining is unsupervised in this sense: it models the probability of text with no human labels, by predicting each token from the ones before. Because the targets come from the data itself, this is usually called self-supervised learning (<C id="self-supervised-learning" />, <C id="next-token-pretraining" />).
+- **Representations for later tasks.** Features learned without labels, such as embeddings or principal components, feed supervised models that need far fewer labels (<C id="supervised-learning" />).
+- **Evaluation is hard.** Without labels there is often no single right answer: different clusterings of the same data can be equally valid (Goodfellow et al., 2016), so results are judged by how useful they are downstream.
+
+## Check yourself
+
+<details>
+<summary>Is predicting the next word of unlabelled text supervised or unsupervised?</summary>
+
+Both, depending on the view: no human labels are used, so it learns from unlabelled data, but each training example has an input and a target (the next word), taken from the text itself. That combination is what "self-supervised" names.
+</details>
+
+<details>
+<summary>Why might two reasonable clusterings of the same customers disagree?</summary>
+
+Clustering is ill-posed: one grouping might follow spending, another location, and both describe real structure. The method's assumptions (distance, number of clusters, feature scaling) decide which it finds.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(14)
+
+# 400 unlabelled numbers. (Generated from two groups, but the learner is not told.)
+group = rng.random(400) < 0.6
+x = np.where(group, -1.5 + 0.7 * rng.normal(size=400), 2 + 0.9 * rng.normal(size=400))
+
+# Density estimation: a kernel density estimate, then look for its valley.
+grid = np.linspace(-4, 5, 181)
+h = 0.4
+density = np.exp(-(grid[:, None] - x[None, :]) ** 2 / (2 * h * h)).sum(axis=1) / (len(x) * h * np.sqrt(2 * np.pi))
+inner = (grid > -1) & (grid < 1.5)
+valley = grid[inner][np.argmin(density[inner])]
+print(round(valley, 2))
+
+# Clustering by cutting at the valley recovers the hidden groups almost exactly.
+found = x < valley
+print(round(np.mean(found == group), 3))
+# 0.25
+# 0.99
+```

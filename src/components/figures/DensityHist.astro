@@ -1,0 +1,35 @@
+---
+// Structure without labels: 400 unlabelled numbers (drawn, unknown to the
+// learner, from two groups centred at −1.5 and 2), shown as a histogram and as
+// a kernel density estimate (Gaussian kernels of width 0.4). The two groups
+// appear without anyone saying which number belongs where.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { mulberry32, gaussian } from '../../lib/datapipe';
+
+const r = mulberry32(14);
+const data = Array.from({ length: 400 }, () => (r() < 0.6 ? -1.5 + 0.7 * gaussian(r) : 2 + 0.9 * gaussian(r)));
+const lo = -4;
+const hi = 5;
+const bw = 0.5;
+const bins = Array.from({ length: (hi - lo) / bw }, (_, k) => lo + k * bw);
+const dens = bins.map((b) => data.filter((v) => v >= b && v < b + bw).length / (data.length * bw));
+const hist: [number, number][] = [];
+bins.forEach((b, k) => {
+  hist.push([b, dens[k]], [b + bw, dens[k]]);
+});
+const h = 0.4;
+const grid = Array.from({ length: 181 }, (_, i) => lo + i * 0.05);
+const kde = grid.map((x) => data.reduce((s, v) => s + Math.exp(-((x - v) ** 2) / (2 * h * h)), 0) / (data.length * h * Math.sqrt(2 * Math.PI)));
+const series = [
+  { label: 'histogram', color: '#a0cbe8', points: hist },
+  { label: 'kernel density estimate', color: RUN_COLORS[1], points: grid.map((x, i) => [x, kde[i]] as [number, number]) },
+];
+// the valley between the two bumps
+const mid = grid.map((x, i) => [x, kde[i]] as [number, number]).filter(([x]) => x > -1 && x < 1.5).reduce((m, q) => (q[1] < m[1] ? q : m));
+---
+
+<div>
+  <LineChart series={series} xLabel="value" yLabel="density" xDomain={[lo, hi]} yDomain={[0, 0.4]} xTicks={[-4, -2, 0, 2, 4]} yTicks={[0, 0.1, 0.2, 0.3, 0.4]} width={560} height={250} />
+  <p class="fig-note">The density estimate has two peaks with a valley at {mid[0].toFixed(2)}; {data.filter((v) => v < mid[0]).length} of the {data.length} values fall left of it. Nothing told the method there were two groups.</p>
+</div>
