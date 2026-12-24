@@ -1,0 +1,23 @@
+---
+// Why a network needs a nonlinearity: one hidden layer of 16 units fit by
+// least squares to the same curve, with no activation (the units are linear),
+// with tanh, and with ReLU. The hidden weights are random and fixed; only the
+// output weights are solved (src/lib/nnet.ts). Computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { randomFeatureFit } from '../../lib/nnet';
+
+const grid = Array.from({ length: 301 }, (_, i) => -3 + i * 0.02);
+const target = (x: number) => Math.sin(2 * x) + 0.5 * x;
+const fits = (['linear', 'tanh', 'relu'] as const).map((act) => ({ act, ...randomFeatureFit(target, 16, act, grid) }));
+const names = { linear: 'no activation (linear units)', tanh: 'tanh units', relu: 'ReLU units' };
+const series = [
+  { label: 'target: sin(2x) + x/2', color: '#8a867d', points: grid.map((x) => [x, target(x)] as [number, number]) },
+  ...fits.map((f, i) => ({ label: names[f.act], color: RUN_COLORS[i], dashed: f.act === 'linear', points: grid.map((x, k) => [x, f.fit[k]] as [number, number]) })),
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="input x" yLabel="output" xDomain={[-3, 3]} yDomain={[-2.8, 2.8]} xTicks={[-3, -2, -1, 0, 1, 2, 3]} yTicks={[-2, -1, 0, 1, 2]} width={560} height={270} />
+  <p class="fig-note">Largest gap from the target: {fits[0].maxErr.toFixed(2)} with linear units (sixteen of them still add up to one straight line), {fits[1].maxErr.toFixed(4)} with tanh and {fits[2].maxErr.toFixed(2)} with ReLU.</p>
+</div>

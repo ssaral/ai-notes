@@ -3,7 +3,7 @@ id: activation-functions
 title: Activation functions
 summary: The nonlinearities that let stacked layers represent more than a single linear map.
 region: neural-networks
-status: stub
+status: draft
 requires: [artificial-neuron]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,111 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016, leshno-1993, shazeer-2020-glu]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import NonlinearityFits from '@/components/figures/NonlinearityFits.astro';
+
+## Why it exists
+
+An <C id="artificial-neuron" /> computes a weighted sum of its inputs and then passes it through a fixed function, the activation. Drop the activation and a stack of layers is pointless: two linear layers in a row are one linear layer with different weights, so a hundred of them can still only draw a straight line (or a flat plane, in more dimensions). The activation is the bend that makes depth and width worth having: with it, a single hidden layer can already approximate almost any continuous function (<C id="universal-approximation" />), provided the activation is not a polynomial (Leshno et al., 1993).
+
+## Plain-words intuition
+
+Each unit in a layer is a ruler laid across the input: it measures one direction, a straight-line quantity. An activation lets each unit bend its ruler: flatten it on one side (<C id="relu" />), or squash it into an S (<C id="sigmoid-tanh" />). The next layer adds up these bent pieces, and enough bent pieces, shifted and scaled, can follow any curve.
+
+Where the analogy breaks: the bends are fixed in shape (the activation has no weights of its own in most networks); learning only moves and stretches them, through the weights and biases around them.
+
+## Picture
+
+<Figure kind="computed" caption="One hidden layer of 16 units, fit to the same curve three times. The hidden weights are random and fixed, and only the output weights are fit (by least squares). With linear units the best fit is a straight line, whatever the number of units; with tanh or ReLU units the same layer follows the curve.">
+  <NonlinearityFits />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{a} = \tb{\varphi}(\tc{W} x + \td{b})"
+  read="a layer's output is the activation applied, entry by entry, to the weighted sums of its inputs."
+  terms={[
+    { tex: 'a', symbol: 'a', meaning: 'the layer\'s activations, its output' },
+    { tex: '\\varphi', symbol: 'φ', meaning: 'the activation function, applied to each entry separately' },
+    { tex: 'W', symbol: 'W', meaning: 'the layer\'s weight matrix, one row per unit' },
+    { tex: 'b', symbol: 'b', meaning: 'the biases, one per unit' },
+  ]}
+/>
+
+The weighted sums $z = Wx + b$ are linear in the input. Without $\varphi$, a second layer gives $W_2(W_1 x + b_1) + b_2 = (W_2 W_1)x + (W_2 b_1 + b_2)$: one weight matrix, one bias, the same kind of map as a single layer. The Minimal code checks this numerically. Every useful network therefore alternates linear maps, which mix the inputs, with an activation, which bends each mixture.
+
+What makes a good activation:
+
+- **Nonlinear, and not a polynomial.** A network whose units are squares is a quadratic in its inputs no matter how many units it has; Leshno et al. (1993) show that being non-polynomial is exactly the condition for universal approximation.
+- **A slope that does not vanish.** Backpropagation multiplies every gradient by $\varphi'(z)$ on its way down (<C id="backpropagation" />). Activations that flatten out, the sigmoid and tanh far from zero, pass back almost nothing there (<C id="vanishing-exploding-gradients" />).
+- **Cheap.** It runs on every unit of every layer for every example, forward and backward.
+
+| Activation | Formula | Where it is used |
+|---|---|---|
+| sigmoid | $1/(1+e^{-z})$ | gates, and outputs that are probabilities (<C id="logistic-regression" />) |
+| tanh | $(e^z - e^{-z})/(e^z + e^{-z})$ | recurrent networks (<C id="lstm-gru" />) |
+| ReLU | $\max(0, z)$ | the default recommendation for hidden units (Goodfellow et al., 2016; <C id="relu" />) |
+| GELU, SiLU | $z\,\Phi(z)$, $z\,\sigma(z)$ | transformers, often inside a gated block (<C id="gelu-silu" />, <C id="swiglu" />) |
+
+The output layer is a separate choice, made by what the output means: a sigmoid for one probability, a <C id="softmax" /> for a distribution over classes, nothing at all for a regression target.
+
+## What it does in training
+
+- **It shapes the gradient.** Every unit's slope $\varphi'(z)$ multiplies the backward signal, so the activation decides whether gradients survive many layers: saturating ones shrink them, ReLU passes them unchanged where it is active and blocks them where it is not.
+- **It interacts with initialization.** How much an activation shrinks or keeps the spread of its inputs sets the right scale for the starting weights (<C id="weight-initialization" />).
+- **Among good choices, it matters less than you might expect.** In Shazeer's (2020) controlled transformer comparison, plain ReLU and GELU feed-forward blocks finished almost level (held-out log-perplexity 1.677 and 1.679); the larger gains came from changing the block's structure, gating, rather than the activation.
+
+## Check yourself
+
+<details>
+<summary>A network has ten layers, each a weight matrix and a bias, and no activations. What functions can it represent?</summary>
+
+Only affine ones, $Ax + c$: the ten layers multiply out into a single matrix and a single bias. It is no more expressive than one layer (and, if any layer is narrower than the input, less).
+</details>
+
+<details>
+<summary>Why can a network with square units, φ(z) = z², not approximate sin(x) on a wide interval, however many units it has?</summary>
+
+Each unit outputs $(wx + b)^2$, a quadratic in $x$, and a weighted sum of quadratics is a quadratic. A single quadratic cannot follow the many ups and downs of $\sin$ on a wide interval; more units only give more ways to write the same set of quadratics.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+
+# Two linear layers collapse into one.
+W1, b1 = rng.normal(size=(16, 1)), rng.normal(size=16)
+W2, b2 = rng.normal(size=(1, 16)), rng.normal(size=1)
+x = rng.normal(size=(5, 1))
+two = (x @ W1.T + b1) @ W2.T + b2
+one = x @ (W2 @ W1).T + (W2 @ b1 + b2)
+print(np.abs(two - one).max() < 1e-12)          # True: same function
+
+# Fit a curve with one hidden layer of 16 units (random hidden weights,
+# output weights by least squares), for three activations.
+xs = np.linspace(-3, 3, 301)
+target = np.sin(2 * xs) + 0.5 * xs
+a = rng.choice([-1, 1], 16) * rng.uniform(0.5, 3, 16)
+c = -a * rng.uniform(-3, 3, 16)
+acts = {"linear": lambda z: z, "tanh": np.tanh, "relu": lambda z: np.maximum(0, z)}
+for name, phi in acts.items():
+    H = np.column_stack([np.ones_like(xs), phi(np.outer(xs, a) + c)])
+    w = np.linalg.lstsq(H, target, rcond=None)[0]
+    print(name, round(np.abs(H @ w - target).max(), 3))
+# True
+# linear 1.135
+# tanh 0.259
+# relu 0.451
+```
+
+The largest gap with linear units is the same however many units you add. The tanh and ReLU fits here have only 16 random units; more units, or units whose hidden weights are trained, close the gap further (<C id="universal-approximation" />).
