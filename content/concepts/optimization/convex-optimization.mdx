@@ -3,7 +3,7 @@ id: convex-optimization
 title: Convex optimization
 summary: Problems with one bowl-shaped minimum, where gradient descent has clean guarantees; the baseline intuition for harder cases.
 region: optimization
-status: draft
+status: stable
 requires: [convexity, gradient-descent]
 fixes: []
 same_idea_as: []
@@ -33,7 +33,7 @@ Where the analogy breaks: a marble keeps its speed, while gradient descent takes
 
 ## Picture
 
-<Figure kind="computed" caption="Gradient descent on three convex functions, with the gap to the minimum on a log scale. On quadratics the gap shrinks by a fixed factor each step, faster when the condition number κ is small. On x⁴/4, which is convex but has no curvature at its minimum, it shrinks far more slowly.">
+<Figure kind="computed" caption="Gradient descent on three convex functions, with the gap to the minimum on a log scale. On quadratics the gap shrinks by a fixed factor each step, faster when the condition number κ is small. On x⁴/4, which is convex but has no curvature at its minimum, it starts fast but keeps slowing down, and is overtaken.">
   <ConvexRates />
 </Figure>
 
@@ -45,18 +45,18 @@ Where the analogy breaks: a marble keeps its speed, while gradient descent takes
   terms={[
     { tex: '\\kappa', symbol: 'κ', meaning: 'the condition number: the steepest curvature over the flattest, anywhere on the loss (for a quadratic, the ratio of the Hessian\'s extreme eigenvalues)' },
     { tex: '\\eta', symbol: 'η', meaning: 'the learning rate, here one over the steepest curvature' },
-    { tex: '\\lambda_{\\max}', symbol: 'λᵢ', meaning: 'the largest curvature (λ_max of the Hessian), which caps the safe step size' },
+    { tex: '\\lambda_{\\max}', symbol: 'λᵢ', meaning: 'the largest Hessian eigenvalue anywhere on the loss (M in Boyd and Vandenberghe, β in Bubeck), which caps the safe step size' },
   ]}
 />
 
-This is the linear-convergence bound for strongly convex losses, whose curvature is at least some positive amount everywhere; Boyd and Vandenberghe (2004, section 9.3) prove it with the factor 1 − m/M, where m and M bound the curvature. "Linear" means a straight line on a log scale: the number of steps to reach a given accuracy grows in proportion to κ. If the loss is convex but can be flat, as x⁴/4 is at its minimum, the guarantee weakens to a gap that shrinks like 1/t (Bubeck, 2014, Theorem 3.3). Accelerated methods improve both rates, to a factor depending on √κ and to 1/t², and lower bounds show no first-order method can do better in general (Bubeck, 2014; <C id="nesterov-momentum" />).
+This is the linear-convergence bound for strongly convex losses, whose curvature is at least some positive amount everywhere; Boyd and Vandenberghe (2004, section 9.3) prove the factor 1 − m/M, where m and M bound the curvature, for exact line search, and the same argument with the fixed step 1/M gives the bound shown. "Linear" means a straight line on a log scale: the number of steps to reach a given accuracy grows in proportion to κ. If the loss is convex but can be flat, as x⁴/4 is at its minimum, the guarantee weakens to a gap that shrinks like 1/t (Bubeck, 2014, Theorem 3.3). That is a worst-case bound over all such functions; x⁴/4 itself happens to do better, with a gap that shrinks like 1/t², but still more slowly than any fixed factor per step. Accelerated methods improve both rates, to a factor depending on √κ and to 1/t², and lower bounds show no first-order method can do better in general (Bubeck, 2014; <C id="nesterov-momentum" />).
 
-**Worked example.** In the Minimal code, gradient descent on a quadratic needs 1 step to reach a gap below 10⁻⁶ at κ = 1, 63 at κ = 10, 653 at κ = 100 and 6,558 at κ = 1,000: roughly ten times as many steps for ten times the condition number. On x⁴/4 the gap is still 5.55 × 10⁻⁷ after 1,000 steps. From four random starts, gradient descent on a convex logistic-regression loss ends at the same point every time.
+**Worked example.** In the Minimal code, gradient descent on a quadratic needs 1 step to reach a gap below 10⁻⁶ at κ = 1, 63 at κ = 10, 653 at κ = 100 and 6,558 at κ = 1,000: roughly ten times as many steps for ten times the condition number. On x⁴/4 the gap falls from 3.09 × 10⁻³ after 10 steps to 5.10 × 10⁻⁵ after 100 and 5.55 × 10⁻⁷ after 1,000, a hundredfold per tenfold more steps, the 1/t² pattern. From four random starts, gradient descent on logistic regression with a small L2 penalty, which makes the loss strongly convex and its minimizer unique, ends at the same point every time.
 
 ## What it does in training
 
 - **The baseline for step sizes.** The safe learning rate is about one over the steepest curvature; above two over it, gradient descent diverges along that direction (<C id="learning-rate" />).
-- **Why conditioning matters.** On a convex problem, κ alone sets how many steps are needed; much of optimizer design (momentum, adaptive methods, preconditioning) is about reducing its effect (<C id="momentum" />, <C id="second-order-methods" />).
+- **Why conditioning matters.** On a convex problem, κ sets how the number of steps scales; much of optimizer design (momentum, adaptive methods, preconditioning) is about reducing its effect (<C id="momentum" />, <C id="second-order-methods" />).
 - **Exact for linear models.** Least squares, logistic regression and many classical models are convex, so these guarantees apply to them directly.
 - **Only a guide for networks.** Neural network losses are non-convex, with saddles and many minima (<C id="saddle-points-local-minima" />); near a minimum, though, a smooth loss looks like a convex quadratic, so the local behaviour of optimizers is still read through this lens.
 
@@ -101,7 +101,8 @@ for t in range(1, 1001):
     if t in (10, 100, 1000):
         print(f"x^4/4 after {t:4d} steps: gap {x ** 4 / 4:.2e}")
 
-# On a convex function every local minimum is global: gradient descent from any start ends at the same point.
+# On a convex function every local minimum is global; with strong convexity (here from the L2 term) the
+# minimizer is unique, so gradient descent from any start ends at the same point.
 rng = np.random.default_rng(0)
 Xd = rng.normal(size=(50, 2)); yd = (Xd @ [1.0, -2.0] + 0.5 * rng.normal(size=50) > 0).astype(float)
 def grad_logreg(w):                                  # logistic loss plus a small L2 penalty: convex
