@@ -19,5 +19,5 @@ const series = [
 
 <div>
   <LineChart series={series} xLabel="input x" yLabel="output" xDomain={[-3, 3]} yDomain={[-2.8, 2.8]} xTicks={[-3, -2, -1, 0, 1, 2, 3]} yTicks={[-2, -1, 0, 1, 2]} width={560} height={270} />
-  <p class="fig-note">Largest gap from the target: {errs.map((r) => `${r.e.toFixed(r.e < 0.01 ? 4 : 2)} with ${r.n} units`).join(', ')}. Doubling the units cuts the gap roughly fourfold once the kinks are dense enough to follow the curve.</p>
+  <p class="fig-note">Largest gap from the target: {errs.map((r) => `${r.e.toPrecision(2)} with ${r.n} units`).join(', ')}. Doubling the units cuts the gap roughly fourfold once the kinks are dense enough to follow the curve.</p>
 </div>

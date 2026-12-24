@@ -19,5 +19,5 @@ const last = c[c.length - 1];
 
 <div>
   <LineChart series={series} xLabel="number of inputs n (log scale)" yLabel="operations for the whole gradient" xLog yLog xDomain={[10, 1000]} yDomain={[30, 3e7]} xTicks={[10, 100, 1000]} yTicks={[100, 1e4, 1e6]} yTickLabels={['100', '10K', '1M']} width={560} height={280} />
-  <p class="fig-note">At n = 1,000: reverse mode costs {(last.revOps / last.evalOps).toFixed(1)} times one evaluation; forward mode {(last.fwdOps / last.evalOps).toLocaleString('en-US', { maximumFractionDigits: 0 })} times. The two exact modes agree to within {last.maxDiff.toExponential(0)}.</p>
+  <p class="fig-note">At n = 1,000: reverse mode costs {(last.revOps / last.evalOps).toFixed(1)} times one evaluation; forward mode {(last.fwdOps / last.evalOps).toLocaleString('en-US', { maximumFractionDigits: 0 })} times. {last.maxDiff === 0 ? 'The two exact modes give identical gradients.' : `The two exact modes agree to within ${last.maxDiff.toExponential(0)}.`}</p>
 </div>

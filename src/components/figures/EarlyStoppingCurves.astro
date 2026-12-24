@@ -1,5 +1,5 @@
 ---
-// Early stopping: a one-hidden-layer tanh network (64 units) trained with
+// Early stopping: a one-hidden-layer tanh network (32 units) trained with
 // full-batch gradient descent on 40 noisy two-moons points (20% of labels
 // flipped), with validation loss on 500 fresh points from the same
 // distribution (src/lib/nnet.ts trainMlp). The marker is the best validation
@@ -10,8 +10,8 @@ import { moons, trainMlp } from '../../lib/nnet';
 
 const train = moons(40, 3, 0.25, 0.2);
 const val = moons(500, 4, 0.25, 0.2);
-const E = 2000;
-const run = trainMlp({ train, val, hidden: 64, epochs: E, lr: 1, batch: 40 });
+const E = 3000;
+const run = trainMlp({ train, val, hidden: 32, epochs: E, lr: 0.5, batch: 40 });
 const best = run.valLoss.indexOf(Math.min(...run.valLoss));
 const patience = 100;
 // First epoch at which validation loss has not improved for `patience` epochs.
@@ -34,6 +34,6 @@ const series = [
 ---
 
 <div>
-  <LineChart series={series} xLabel="epoch (one full-batch step each)" yLabel="cross-entropy loss" xDomain={[0, E]} yDomain={[0, 1.6]} xTicks={[0, 500, 1000, 1500, 2000]} yTicks={[0, 0.4, 0.8, 1.2, 1.6]} width={560} height={270} markers={[{ x: best, y: run.valLoss[best], color: RUN_COLORS[1] }]} />
+  <LineChart series={series} xLabel="epoch (one full-batch step each)" yLabel="cross-entropy loss" xDomain={[0, E]} yDomain={[0, 1.6]} xTicks={[0, 1000, 2000, 3000]} yTicks={[0, 0.4, 0.8, 1.2, 1.6]} width={560} height={270} markers={[{ x: best, y: run.valLoss[best], color: RUN_COLORS[1] }]} />
   <p class="fig-note">Validation loss is lowest at epoch {best} ({run.valLoss[best].toFixed(2)}, accuracy {(100 * run.valAcc[best]).toFixed(1)}%); with a patience of {patience} epochs, training stops at epoch {stop} and restores epoch {best}'s weights. Left to run to epoch {E}: training loss {run.trainLoss[E].toFixed(2)}, validation loss {run.valLoss[E].toFixed(2)}, accuracy {(100 * run.valAcc[E]).toFixed(1)}%.</p>
 </div>

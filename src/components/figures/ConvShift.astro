@@ -19,6 +19,7 @@ const pts = (a: number[]) => a.map((v, i) => [i, v] as [number, number]);
 const maxGap = Math.max(...ys.slice(s).map((v, i) => Math.abs(v - y[i])));
 ---
 
+<div>
 <div class="fig-grid-2">
   <div>
     <p class="fig-panel-title">Input, and the same input shifted by {s}</p>
@@ -30,3 +31,4 @@ const maxGap = Math.max(...ys.slice(s).map((v, i) => Math.abs(v - y[i])));
   </div>
 </div>
 <p class="fig-note">The output for the shifted input equals the original output shifted by {s} positions (largest difference {maxGap}). The kernel has {w.length} weights, reused at all {y.length} output positions.</p>
+</div>
