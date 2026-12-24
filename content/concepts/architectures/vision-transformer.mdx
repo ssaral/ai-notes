@@ -3,7 +3,7 @@ id: vision-transformer
 title: Vision transformers
 summary: Cut an image into patches, embed each patch as a token, and run a transformer over them.
 region: architectures
-status: draft
+status: stable
 requires: [transformer-block, convolutional-networks]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import PatchTokens from '@/components/figures/PatchTokens.astro';
 
 ## Why it exists
 
-Images were long the domain of convolutional networks, whose small sliding filters build in the assumption that nearby pixels matter together and that a pattern means the same thing anywhere in the image (<C id="convolutional-networks" />). Dosovitskiy et al. (2021) applied a standard transformer to images with as few changes as possible: cut the image into square patches, flatten and linearly project each patch into a vector, add learned position embeddings, prepend a learnable class token, and run ordinary transformer blocks (<C id="transformer-block" />). The **vision transformer** (ViT) has much less image-specific inductive bias than a CNN. Trained on ImageNet alone it landed a few points below comparable ResNets; pretrained on 300 million images (JFT-300M) it reached 88.55% on ImageNet, with substantially less training compute than state-of-the-art CNNs.
+Images were long the domain of convolutional networks, whose small sliding filters build in the assumption that nearby pixels matter together and that a pattern means the same thing anywhere in the image (<C id="convolutional-networks" />). Dosovitskiy et al. (2021) applied a standard transformer to images with as few changes as possible: cut the image into square patches, flatten and linearly project each patch into a vector, add learned position embeddings, prepend a learnable class token, and run ordinary transformer blocks (<C id="transformer-block" />). The **vision transformer** (ViT) has much less image-specific inductive bias than a CNN. Trained on ImageNet alone without strong regularization it landed a few points below comparable ResNets; pretrained on 300 million images (JFT-300M) it reached 88.55% on ImageNet, with substantially less training compute than state-of-the-art CNNs.
 
 ## Plain-words intuition
 
@@ -40,10 +40,10 @@ Where the analogy breaks: a sentence's words come in a meaningful order and from
 ## The equation, decoded
 
 <Eq
-  tex="z_0 = \big[\,x_{\text{class}};\ x^{1}_{p} \ta{W};\ x^{2}_{p} W;\ \ldots;\ x^{\tb{n_{\text{patch}}}}_{p} W\,\big] + \tc{W_{\text{pos}}}, \qquad n_{\text{patch}} = \frac{\tb{H_{\text{img}}\, W_{\text{img}}}}{\tb{P_{\text{patch}}}^2}"
+  tex="\text{input} = \big[\,x_{\text{class}};\ x^{1}_{p} \ta{W_{\text{patch}}};\ x^{2}_{p} W_{\text{patch}};\ \ldots;\ x^{\tb{n_{\text{patch}}}}_{p} W_{\text{patch}}\,\big] + \tc{W_{\text{pos}}}, \qquad n_{\text{patch}} = \frac{\tb{H_{\text{img}}\, W_{\text{img}}}}{\tb{P_{\text{patch}}}^2}"
   read="flatten each patch, multiply it by one shared matrix, put a learned class token in front, add a learned position vector to every entry, and hand the sequence to a transformer."
   terms={[
-    { tex: 'W', symbol: 'W', meaning: 'the patch embedding: one matrix from P_patch² × channels pixel values to width d, shared by all patches' },
+    { tex: 'W_{\\text{patch}}', symbol: 'W_patch', meaning: 'the patch embedding: one matrix from P_patch² × channels pixel values to width d, shared by all patches' },
     { tex: 'n_{\\text{patch}}', symbol: 'H_img, W_img, P_patch, n_patch', meaning: 'the number of patches, image height times width over the patch area; H_img, W_img and P_patch are in pixels' },
     { tex: 'W_{\\text{pos}}', symbol: 'W_pos', meaning: 'learned 1-D position embeddings, one per patch position plus the class token, as on the learned positional embeddings page' },
   ]}
@@ -57,7 +57,7 @@ The class token $x_{\text{class}}$ plays the role of BERT's [CLS]: its final vec
 
 - **Needs data or regularization.** With weak built-in assumptions about images, ViT learns them from data; on mid-sized datasets it trails CNNs, while large-scale pretraining reverses that (Dosovitskiy et al., 2021).
 - **Global from the first layer.** Any patch can attend to any other at every layer, where a CNN's receptive field grows gradually with depth.
-- **The same machinery as text.** Because images become token sequences, everything built for transformers applies, which is what lets CLIP and multimodal models pair a vision transformer with a text model (<C id="clip" />, <C id="multimodal-models" />); CLIP's best image encoder is a ViT-L/14 (Radford et al., 2021).
+- **The same machinery as text.** Because images become token sequences, everything built for transformers applies, which is what lets CLIP and multimodal models pair a vision transformer with a text model (<C id="clip" />, <C id="multimodal-models" />); CLIP's best image encoder is a ViT-L/14 at 336 pixels (Radford et al., 2021).
 - **Resolution is costly.** Higher resolution or smaller patches mean more tokens, and attention grows with their square.
 
 ## Check yourself
