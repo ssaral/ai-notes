@@ -26,7 +26,7 @@ import ResidualSignal from '@/components/figures/ResidualSignal.astro';
 
 ## Why it exists
 
-Deeper networks should be at least as good as shallow ones: the extra layers could simply learn to pass their input through unchanged. In practice, very deep plain networks were harder to train: He et al. (2016) found that adding layers to an already deep plain network raised even its training error, so the problem was not overfitting. Their fix changes what each block has to learn. Instead of computing a new representation from scratch, a block computes a correction and adds it to its input: output = input + $f(\text{input})$. Doing nothing now means $f = 0$, which is easy to learn, and the input has a clean path through every block. Residual networks trained to 152 layers, 8 times deeper than the VGG networks before them, and won the ILSVRC 2015 classification challenge (He et al., 2016). Every transformer is built this way (<C id="residual-stream" />).
+Deeper networks should be at least as good as shallow ones: the extra layers could simply learn to pass their input through unchanged. In practice, very deep plain networks were harder to train: He et al. (2016) found that adding layers to an already deep plain network raised even its training error, so the problem was not overfitting. Their fix changes what each block has to learn. Instead of computing a new representation from scratch, a block computes a correction and adds it to its input: output = input + $f(\text{input})$. Doing nothing now means $f = 0$, which is easy to learn, and the input has a direct path through every block (a fully clean one when nothing is applied after the addition, the design transformers use). Residual networks trained to 152 layers, 8 times deeper than the VGG networks before them, and won the ILSVRC 2015 classification challenge (He et al., 2016). Every transformer is built this way (<C id="residual-stream" />).
 
 ## Plain-words intuition
 
@@ -44,31 +44,31 @@ The same shortcut works backwards. The gradient flows down the unedited document
 
 <Eq
   tex="\ta{a_{\ell}} = a_{\ell-1} + \tb{f_{\ell}}(a_{\ell-1}) \qquad\Rightarrow\qquad \frac{\partial L}{\partial a_{\ell-1}} = \frac{\partial L}{\partial a_{\ell}}\Bigl(I + \frac{\partial f_{\ell}}{\partial a_{\ell-1}}\Bigr)"
-  read="each block adds its branch's output to its input; on the way back, the gradient gets an identity term plus whatever the branch contributes."
+  read="each block adds its branch's output to its input; on the way back, the gradient gets an identity term (I is the identity matrix) plus whatever the branch contributes."
   terms={[
     { tex: 'a_{\\ell}', symbol: 'a', meaning: 'the activations after block ℓ; a_0 is the input to the stack' },
     { tex: 'f_{\\ell}', symbol: 'f_ℓ(·)', meaning: 'block ℓ\'s residual branch: one or more layers (weights, activations, often a normalization) whose output has the same size as its input' },
   ]}
 />
 
-In a plain stack, the gradient reaching layer 1 is a product of one factor per layer, and a product of many factors below 1 vanishes (<C id="vanishing-exploding-gradients" />). With residual blocks each factor is $I$ plus something, and multiplying them out gives a sum that always contains the plain identity term: the top gradient arrives at the first layer unchanged, plus contributions from every combination of branches. He et al.'s follow-up paper (2016) shows that with identity skips, signals propagate directly from any block to any other, in both directions.
+In a plain stack, the gradient reaching layer 1 is a product of one factor per layer, and a product of many factors below 1 vanishes (<C id="vanishing-exploding-gradients" />). With residual blocks each factor is $I$ plus something, and multiplying them out gives a sum that always contains the plain identity term: the top gradient arrives at the first layer unchanged, plus contributions from every combination of branches. He et al.'s follow-up paper (2016) shows that with identity skips and no activation after the addition (the pre-activation design), signals propagate directly from any block to any other, in both directions.
 
 **Worked example.** The Minimal code wires the same random weights both ways, 50 layers deep: with sigmoids, the backward signal reaching layer 1 is $3.9 \times 10^{-32}$ of its top size through plain layers and 1.28 through residual blocks; with tanh at a small weight scale, $5.3 \times 10^{-16}$ against 8.91. It also checks the other half of the argument: a block whose branch outputs zero is exactly the identity.
 
-**The price: the sum grows.** Every block adds to the running total, so without care the activations get larger with depth (in the figure's residual stacks, several to tens of times their input size by layer 50). Real networks control this: normalization inside each branch (batch norm after every convolution in ResNets, layer norm in transformers; <C id="pre-norm-post-norm" />), and smaller starting weights for the layers that write into the sum, such as GPT-2's $1/\sqrt{N}$ scaling for its $N$ residual layers (Radford et al., 2019; <C id="weight-initialization" />).
+**The price: the sum grows.** Every block adds to the running total, so without care the activations get larger with depth (in the figure's residual stacks, several to tens of times their input size by layer 50). Real networks control this: normalization inside each branch (batch norm after every convolution in ResNets, layer norm in transformers; <C id="pre-norm-post-norm" />), and smaller starting weights for the layers that write into the sum, such as GPT-2's scaling by one over the square root of the number of residual layers (Radford et al., 2019; <C id="weight-initialization" />).
 
 ## What it does in training
 
-- **Depth stops being the obstacle.** With residual connections, networks of hundreds of layers train, and He et al. analysed CIFAR-10 networks with 1,000 layers.
-- **The shapes must match.** Adding requires the branch's output to have the input's shape; where a network changes width, the skip path gets a projection (a learned linear map; 1 × 1 convolutions in ResNets) instead of the identity.
+- **Depth stops being the obstacle.** With residual connections, networks of hundreds of layers train: He et al. trained a 1,202-layer CIFAR-10 network to under 0.1% training error (its test error was worse than shallower ones, which they put down to overfitting), and their follow-up a 1,001-layer one.
+- **The shapes must match.** Adding requires the branch's output to have the input's shape; where a network changes width, the skip path gets a projection (a learned linear map; 1 × 1 convolutions in the deeper ImageNet ResNets) or is padded with zeros, instead of the plain identity.
 - **In transformers it becomes the residual stream:** every attention and feed-forward block reads from and adds to one running vector per token, which is also why interpretability work can read off what each block contributes (<C id="residual-stream" />, <C id="transformer-block" />).
 
 ## Check yourself
 
 <details>
-<summary>A residual block's branch has weights all zero at the start. What does the block compute, and does its branch get any gradient?</summary>
+<summary>A residual block's branch has its last layer's weights set to zero at the start. What does the block compute, and does its branch get any gradient?</summary>
 
-It computes the identity, $a + f(a) = a$, since the branch outputs zero (for a branch ending in a linear layer with zero weights). The last layer of the branch still gets a gradient: its gradient depends on its input, which is not zero, times the gradient arriving from above, so it can start learning immediately. (If every layer in the branch were zero, the earlier layers would get no gradient; that is why usually only the last one is zero or small.)
+It computes the identity, $a + f(a) = a$, since the branch's last linear layer outputs zero. That last layer still gets a gradient: its gradient is its input, which is not zero because the earlier layers of the branch are random, times the gradient arriving from above, so it can start learning immediately. (If every layer in the branch were zero, with zero biases and an activation that maps 0 to 0, the last layer's input would be zero too and nothing but the biases could learn; that is why only the last layer is zeroed or made small.)
 </details>
 
 <details>

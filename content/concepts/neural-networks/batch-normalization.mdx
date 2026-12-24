@@ -26,7 +26,7 @@ import BatchNormLayers from '@/components/figures/BatchNormLayers.astro';
 
 As a network trains, every layer's weights change, so the inputs every later layer sees keep shifting in scale and centre. Ioffe and Szegedy (2015) called this internal covariate shift and proposed a direct fix: before each layer's activation, rescale each unit's weighted sums to mean 0 and variance 1, using the mean and variance of the current mini-batch, and then let the network learn its own scale and shift on top. The effect on training was large: much higher learning rates, far less sensitivity to the starting weights, some built-in regularization, and the same accuracy as a state-of-the-art image classifier in 14 times fewer training steps.
 
-Why it works is less settled than that it works. Santurkar et al. (2018) found that stabilizing the layer input distributions has little to do with it; what batch norm does is make the loss surface smoother, so the gradient is a more reliable guide to where to step and larger steps are safe.
+Why it works is less settled than that it works. Santurkar et al. (2018) found that stabilizing the layer input distributions has little to do with it; they argue that what batch norm mainly does is make the loss surface smoother, so the gradient is a more reliable guide to where to step and larger steps are safe.
 
 ## Plain-words intuition
 
@@ -43,25 +43,25 @@ Each unit gets a volume knob that is reset for every batch: whatever range its w
 For one unit, over a mini-batch of $B$ examples with weighted sums $z_1, \ldots, z_B$:
 
 <Eq
-  tex="\ta{\mu_B} = \frac{1}{B}\sum_{i=1}^{B} z_i, \quad \tb{\sigma_B^2} = \frac{1}{B}\sum_{i=1}^{B} (z_i - \mu_B)^2, \quad \tc{\hat{z}_i} = \frac{z_i - \mu_B}{\sqrt{\sigma_B^2 + \td{\varepsilon}}}, \quad y_i = \te{w_{\text{bn}}}\, \hat{z}_i + \tf{b_{\text{bn}}}"
+  tex="\ta{\mu_B} = \frac{1}{B}\sum_{i=1}^{B} z_i, \quad \tb{\sigma_B^2} = \frac{1}{B}\sum_{i=1}^{B} (z_i - \mu_B)^2, \quad \tc{\hat{z}_i} = \frac{z_i - \mu_B}{\sqrt{\sigma_B^2 + \td{\epsilon}}}, \quad y_i = \te{w_{\text{bn}}}\, \hat{z}_i + \tf{b_{\text{bn}}}"
   read="subtract the batch's mean, divide by the batch's standard deviation, then scale and shift by two learned numbers."
   terms={[
     { tex: '\\mu_B', symbol: 'μ_B', meaning: 'the unit\'s mean weighted sum over the current batch' },
     { tex: '\\sigma_B^2', symbol: 'σ_B²', meaning: 'the variance of the unit\'s weighted sums over the batch' },
     { tex: '\\hat{z}_i', symbol: 'ẑ', meaning: 'the normalized sum: mean 0 and variance (nearly) 1 across the batch' },
-    { tex: '\\varepsilon', symbol: 'ε', meaning: 'a small constant that keeps the division safe when the variance is near zero' },
+    { tex: '\\epsilon', symbol: 'ε', meaning: 'a small constant that keeps the division safe when the variance is near zero' },
     { tex: 'w_{\\text{bn}}', symbol: 'w_bn', meaning: 'learned scale, one per unit (γ in the paper)' },
     { tex: 'b_{\\text{bn}}', symbol: 'b_bn', meaning: 'learned shift, one per unit (β in the paper); it replaces the layer\'s own bias, which the mean subtraction would cancel' },
   ]}
 />
 
-The result $y$ then goes into the activation. Setting $w_{\text{bn}}$ to the batch standard deviation and $b_{\text{bn}}$ to the batch mean would give back the original sums, so normalizing costs the network no expressive power; it only changes which settings are easy to reach.
+The result $y$ then goes into the activation. Setting $w_{\text{bn}}$ to the standard deviation ($\sqrt{\sigma^2 + \epsilon}$) and $b_{\text{bn}}$ to the mean of the population statistics would give back the original sums at inference, so normalizing costs the network little expressive power (Ioffe and Szegedy make this argument); it mainly changes which settings are easy to reach.
 
 **Worked example.** One unit, a batch of four sums: 1, 2, 3, 6. The mean is 3, the variance $(4 + 1 + 0 + 9)/4 = 3.5$, the standard deviation 1.87, and the normalized values are −1.069, −0.535, 0 and 1.604. Note that each example's output depends on the other three examples in its batch.
 
 **Scale does not matter.** Multiply a layer's weights by 3 and its sums, their mean and their standard deviation all triple; the normalized values are unchanged. The Minimal code checks this. It is why the figure's three weight scales give the same curve, and why batch norm makes training far less sensitive to initialization.
 
-**At inference** there may be one example, not a batch, and the output should not depend on what else happens to be in it. So the network keeps running averages of each unit's mean and variance during training and uses those fixed population estimates at test time (Ioffe and Szegedy, 2015). Forgetting to switch modes is a classic bug; in PyTorch, `model.eval()` is what switches batch norm (and dropout) to their inference behaviour (PyTorch docs).
+**At inference** there may be one example, not a batch, and the output should not depend on what else happens to be in it. So the network uses fixed population estimates of each unit's mean and variance at test time (Ioffe and Szegedy, 2015); frameworks keep them as running averages updated during training (PyTorch docs). Forgetting to switch modes is a classic bug; in PyTorch, `model.eval()` is what switches batch norm (and dropout) to their inference behaviour (PyTorch docs).
 
 ## What it does in training
 

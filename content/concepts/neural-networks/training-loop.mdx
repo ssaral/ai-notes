@@ -1,7 +1,7 @@
 ---
 id: training-loop
 title: The training loop
-summary: 'Forward pass, loss, backward pass, update, repeat: the loop every model in these notes is trained with.'
+summary: 'Forward pass, loss, backward pass, update, repeat: the loop every neural network in these notes is trained with.'
 region: neural-networks
 status: draft
 requires: [backpropagation, sgd]
@@ -24,7 +24,7 @@ import TrainingLoopCurves from '@/components/figures/TrainingLoopCurves.astro';
 
 ## Why it exists
 
-Every model in these notes, from a two-weight regression to a trillion-token language model, is trained by the same loop. Take a small batch of examples, run them through the model (the forward pass), measure how wrong it is (the loss), compute the gradient of that loss with respect to every weight (the backward pass, <C id="backpropagation" />), and nudge the weights against the gradient (the optimizer step, <C id="sgd" />). Repeat until the budget runs out, checking now and then on held-out data that the model is learning something general rather than memorizing. The pieces are covered on their own pages; this page is how they fit together, and what each turn of the loop actually does.
+Every neural network in these notes, from a two-weight regression fitted by gradient descent to a trillion-token language model, is trained by the same loop (a few classical methods, such as counting n-grams or solving the normal equations, are fitted other ways). Take a small batch of examples, run them through the model (the forward pass), measure how wrong it is (the loss), compute the gradient of that loss with respect to every weight (the backward pass, <C id="backpropagation" />), and nudge the weights against the gradient (the optimizer step, <C id="sgd" />). Repeat until the budget runs out, checking now and then on held-out data that the model is learning something general rather than memorizing. The pieces are covered on their own pages; this page is how they fit together, and what each turn of the loop actually does.
 
 ## Plain-words intuition
 
@@ -71,7 +71,7 @@ for epoch in range(epochs):
         optimizer.step()                 # update
     model.eval()                         # inference behaviour for evaluation
     with torch.no_grad():                # no graph needed: no backward pass follows
-        val_loss = sum(loss_fn(model(X), y).item() for X, y in val_loader) / len(val_loader)
+        val_loss = sum(loss_fn(model(X), y).item() for X, y in val_loader) / len(val_loader)  # equal-size batches assumed
 ```
 
 `zero_grad()` is there because `backward()` adds into `.grad` rather than overwriting it (PyTorch docs); leave it out and every step uses the sum of all past gradients. `eval()` switches modules such as dropout and batch norm to their inference behaviour (PyTorch docs).
@@ -82,7 +82,7 @@ for epoch in range(epochs):
 
 - **The batch loss is noisy; the trend is what matters.** Single batches scatter around the epoch curve in the figure, which is why training curves are smoothed before anyone reads them (<C id="loss-curves" />).
 - **Training and validation loss tell different stories.** Training loss falling while validation loss rises means the model is fitting its training set too specifically (<C id="overfitting-underfitting" />); in the figure both fall together.
-- **At scale, the loop is the same; the work per turn is split.** A batch may be spread across thousands of GPUs (<C id="data-parallelism" />), accumulated over several smaller passes before one update (<C id="gradient-accumulation" />), computed in lower precision (<C id="mixed-precision" />), and guarded by clipping (<C id="gradient-clipping" />). A large language model's pretraining is usually a single pass over its data, so "epochs" are replaced by a token budget (<C id="pretraining-run-anatomy" />).
+- **At scale, the loop is the same; the work per turn is split.** A batch may be spread across thousands of GPUs (<C id="data-parallelism" />), accumulated over several smaller passes before one update (<C id="gradient-accumulation" />), computed in lower precision (<C id="mixed-precision" />), and guarded by clipping (<C id="gradient-clipping" />). A large language model's pretraining usually makes about one pass over most of its data (small, high-quality sources are repeated), so "epochs" give way to a token budget (<C id="epochs-and-data-repetition" />, <C id="pretraining-run-anatomy" />).
 
 ## Check yourself
 
@@ -133,14 +133,14 @@ def backward(p, X, y, h, prob):                      # gradients of the mean los
 lr, batch, epochs = 0.5, 32, 30
 for epoch in range(epochs + 1):
     if epoch > 0:
-        order = rng.permutation(len(X_train))         # shuffle once per epoch
+        order = rng.permutation(len(X_train))         # 1. shuffle once per epoch, then take batches
         for start in range(0, len(order), batch):
             idx = order[start:start + batch]
-            h, prob = forward(params, X_train[idx])          # 1. forward pass
-            grads = backward(params, X_train[idx], y_train[idx], h, prob)  # 2. backward pass
-            for k in params:                                  # 3. update
+            h, prob = forward(params, X_train[idx])          # 2. forward pass
+            grads = backward(params, X_train[idx], y_train[idx], h, prob)  # 3. backward pass
+            for k in params:                                  # 4. update
                 params[k] = params[k] - lr * grads[k]
-    if epoch in (0, 1, 10, 30):                       # 4. evaluate, without updating
+    if epoch in (0, 1, 10, 30):                       # 5. evaluate, without updating
         _, p_tr = forward(params, X_train)
         _, p_va = forward(params, X_val)
         acc = np.mean((p_va > 0.5) == y_val)
