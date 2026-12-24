@@ -1,0 +1,23 @@
+---
+page: qlora
+kind: concept
+reviewed: 2026-12-24
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass after fixes
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | misleading | "memory for the weights and optimizer state needed to fine-tune" | The caption does not describe what `finetuneMemory` computes. The full fine-tuning bar is 16 bytes per parameter (16-bit weights and gradients, an fp32 copy and two Adam moments) = 1,040 GB, which includes gradients; the LoRA and QLoRA bars are the frozen weights only, with no optimizer state or adapters at all (the code comment says "Adapter and activation memory left out"). The 16-bytes-per-parameter accounting is not on the page ("by this page's arithmetic"), and the 1,040 GB bar sits beside the prose's "more than 780 GB" from Dettmers et al. without explanation. | Fixed: the caption says what each bar counts (16 bytes per parameter for full fine-tuning; frozen weights only for the others) and sets it beside the paper's more than 780 GB; the panel title says the same. |
+| 2 | imprecise | "their Guanaco models reached 99.3% of ChatGPT's level" | The 99.3% is one model: Dettmers et al. Section 5.3, "Guanaco 65B is the best-performing model after GPT-4, achieving 99.3% performance relative to ChatGPT"; smaller Guanacos scored lower. | Fixed: "their best model, Guanaco 65B, reached 99.3%" (QLoRA note extended). |
+| 3 | imprecise | "while preserving the performance of full 16-bit fine-tuning" | This is the abstract's wording, but at LLaMA scale (7B to 65B, Table 4, MMLU) QLoRA was compared with 16-bit LoRA, not with full fine-tuning; full fine-tuning was compared only for smaller models on GLUE and Super-NaturalInstructions. A reader will take it that a 65B QLoRA run was benchmarked against full 65B fine-tuning. The bullet "matched 16-bit fine-tuning on their benchmarks" has the same gap. | Fixed: matched 16-bit LoRA at 7B to 65B, and full 16-bit fine-tuning on the smaller models where they ran it, in prose and bullet. |
+| 4 | imprecise | "h = \ta{\operatorname{dequant}}\big(\tb{W_{\text{4bit}}}\big)\, x" | Bare h is registered as the number of attention heads (notation.yaml; CLAUDE.md rule 5); here it is the layer's output. Same issue as on the LoRA page. | Fixed: the output is y. |
+| 5 | nit | "Three ideas make that work without losing quality" | Paged optimizers do not bear on quality: the paper introduces them to avoid out-of-memory spikes during gradient checkpointing. Only NF4 and double quantization are about keeping quality at low memory. | Fixed: "make that fit in memory without losing quality". |
+| 6 | nit | "a grid at normal quantiles, the idea behind NF4" | The page's grid (code and figure) is symmetric with no zero level; real NF4 is asymmetric (8 positive levels, 7 negative) so that zero is exactly representable (Dettmers et al. Section 3). The page says "the idea behind", so not wrong, but a reader may take the plotted levels for NF4's. | Fixed: notes that NF4 shifts its levels so zero is exact and that the page's grid omits that shift. |
+
+Sources opened: dettmers-2023-qlora: arXiv PDF. Checked the abstract (65B on a single 48 GB GPU, preserving full 16-bit fine-tuning task performance; Guanaco reaches 99.3% of ChatGPT on the Vicuna benchmark after 24 hours on one GPU), the introduction (more than 780 GB for 16-bit fine-tuning of LLaMA 65B; about 3 GB saved by double quantization), Section 3 (NF4 from normal quantiles, equal values per bin, asymmetric levels with an exact zero; double quantization from 0.5 to 0.127 bits, a saving of 0.373 bits, block sizes 64 and 256; paged optimizers against gradient-checkpointing memory spikes), Section 5.3 (the 99.3% is Guanaco 65B), Table 4 (LLaMA 7B to 65B compared against 16-bit LoRA). hu-2021-lora: opened for the LoRA terms (see lora review).
+
+Checks run: Python block with `python3 -I` from /tmp: output matches every comment (relative errors 0.0102 and 0.0084; 4.500 and 4.127 bits, saving 0.373; 130 GB and 33.5 GB) and the Worked example. `finetuneMemory(65e9)`, `gridError()` and `grids()` from src/lib/finetune.ts run with `npx tsx`: 1,040, 130, 36.6 and 33.5 GB; saving 0.373 bits and 3.0 GB; errors 0.83% and 1.00%; these match the rendered fig-note in dist/concepts/qlora/index.html (it says they come from the figure's own sample). Check-yourself: 7 × 10⁹ × 4.127 / 8 = 3.61 GB, correct. Eq symbols dequant(·), W_4bit are registered with a matching meaning. No quotation of 15+ words. "Where the analogy breaks" present.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.

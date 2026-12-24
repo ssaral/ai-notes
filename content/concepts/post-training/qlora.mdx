@@ -3,7 +3,7 @@ id: qlora
 title: QLoRA
 summary: Train LoRA adapters on top of a base model stored in 4-bit precision.
 region: post-training
-status: draft
+status: evolving
 requires: [lora, quantization]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import QloraMemory from '@/components/figures/QloraMemory.astro';
 
 ## Why it exists
 
-LoRA shrinks the optimizer state to almost nothing, but the frozen base model still sits in memory in 16 bits: 130 GB for 65 billion parameters (<C id="lora" />). **QLoRA** (Dettmers et al., 2023) stores the frozen weights in 4 bits instead and backpropagates through them into LoRA adapters kept in higher precision. Three ideas make that work without losing quality: a 4-bit data type, NormalFloat (NF4), designed for normally distributed weights; double quantization, which quantizes the quantization constants themselves; and paged optimizers that absorb memory spikes. QLoRA fine-tuned a 65B model on a single 48 GB GPU, down from more than 780 GB, while preserving the performance of full 16-bit fine-tuning (<C id="quantization" />).
+LoRA shrinks the optimizer state to almost nothing, but the frozen base model still sits in memory in 16 bits: 130 GB for 65 billion parameters (<C id="lora" />). **QLoRA** (Dettmers et al., 2023) stores the frozen weights in 4 bits instead and backpropagates through them into LoRA adapters kept in higher precision. Three ideas make that fit in memory without losing quality: a 4-bit data type, NormalFloat (NF4), designed for normally distributed weights; double quantization, which quantizes the quantization constants themselves; and paged optimizers that absorb memory spikes. QLoRA fine-tuned a 65B model on a single 48 GB GPU, down from more than 780 GB, matching 16-bit LoRA at 7B to 65B parameters and full 16-bit fine-tuning on the smaller models where they ran it (<C id="quantization" />).
 
 ## Plain-words intuition
 
@@ -33,14 +33,14 @@ Where the analogy breaks: the shorthand loses detail for good, and the correctio
 
 ## Picture
 
-<Figure kind="computed" caption="Top: memory for the weights and optimizer state needed to fine-tune a 65-billion-parameter model four ways, by this page's arithmetic. Bottom: the 16 levels of an evenly spaced 4-bit grid and of a grid at normal quantiles, the idea behind NF4.">
+<Figure kind="computed" caption="Top: memory to fine-tune a 65-billion-parameter model four ways, by this page's arithmetic: full fine-tuning at 16 bytes per parameter (16-bit weights and gradients, an fp32 copy and two Adam moments; Dettmers et al. report more than 780 GB for 16-bit fine-tuning), and only the frozen weights for the other three (adapters, their optimizer state and activations left out). Bottom: the 16 levels of an evenly spaced 4-bit grid and of a grid at normal quantiles, the idea behind NF4.">
   <QloraMemory />
 </Figure>
 
 ## The equation, decoded
 
 <Eq
-  tex="h = \ta{\operatorname{dequant}}\big(\tb{W_{\text{4bit}}}\big)\, x + \frac{\alpha}{r}\, B\, A\, x"
+  tex="y = \ta{\operatorname{dequant}}\big(\tb{W_{\text{4bit}}}\big)\, x + \frac{\alpha}{r}\, B\, A\, x"
   read="expand the 4-bit weights to 16 bits when they are used, compute the frozen layer's output, and add the trainable low-rank correction."
   terms={[
     { tex: '\\operatorname{dequant}', symbol: 'dequant(·), W_4bit', meaning: 'turns each 4-bit code back into a number by looking up its level and multiplying by its block\'s scale' },
@@ -48,14 +48,14 @@ Where the analogy breaks: the shorthand loses detail for good, and the correctio
   ]}
 />
 
-$B$, $A$, $r$ and $\alpha$ are LoRA's. Gradients flow through the dequantized weights to the adapters; the 4-bit weights themselves never change. NF4's levels sit at quantiles of a normal distribution, so each level is used about equally often by normally distributed weights. Each block of 64 weights needs a scale; storing those scales in 8 bits, with one 32-bit scale per 256 of them, saves about 0.37 bits per parameter, about 3 GB for a 65B model (Dettmers et al., 2023).
+$B$, $A$, $r$ and $\alpha$ are LoRA's. Gradients flow through the dequantized weights to the adapters; the 4-bit weights themselves never change. NF4's levels sit at quantiles of a normal distribution, so each level is used about equally often by normally distributed weights; NF4 also shifts them, with one more positive level than negative, so that zero is exact (the page's grid omits that shift). Each block of 64 weights needs a scale; storing those scales in 8 bits, with one 32-bit scale per 256 of them, saves about 0.37 bits per parameter, about 3 GB for a 65B model (Dettmers et al., 2023).
 
 **Worked example.** In the Minimal code, quantizing normally distributed weights in blocks of 64 to an evenly spaced 4-bit grid leaves a squared error of 1.02% of their variance, and a grid at normal quantiles 0.84%. With fp32 block scales a weight costs 4.500 bits; with double quantization 4.127, a saving of 0.373. The 65B model's weights take 130 GB in 16 bits and 33.5 GB in QLoRA's format.
 
 ## What it does in training
 
 - **Large models on one GPU.** The frozen base shrinks about fourfold, and LoRA keeps the trainable part small (Dettmers et al., 2023).
-- **Quality kept, in their tests.** Fine-tuning through 4-bit weights matched 16-bit fine-tuning on their benchmarks; their Guanaco models reached 99.3% of ChatGPT's level on the Vicuna benchmark, judged by GPT-4, after 24 hours on one GPU.
+- **Quality kept, in their tests.** Fine-tuning through 4-bit weights matched 16-bit LoRA at 7B to 65B; their best model, Guanaco 65B, reached 99.3% of ChatGPT's level on the Vicuna benchmark, judged by GPT-4, after 24 hours on one GPU.
 - **Slower steps.** Every forward and backward pass dequantizes the weights, which costs compute that 16-bit LoRA does not pay.
 - **Merging needs care.** The adapters were trained against the 4-bit weights, so merging them into a 16-bit copy of the base gives a slightly different model from the one that was trained.
 
