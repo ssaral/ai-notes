@@ -3,7 +3,7 @@ id: maximum-likelihood
 title: Maximum likelihood estimation
 summary: Choose the parameters that make the observed data most probable; the origin of most loss functions.
 region: learning-from-data
-status: stub
+status: draft
 requires: [probability-basics, common-distributions]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,99 @@ alternative_to: []
 tension: []
 threads: [likelihood]
 aliases: []
-sources: []
+sources: [goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import CoinLikelihood from '@/components/figures/CoinLikelihood.astro';
+
+## Why it exists
+
+A model with parameters assigns a probability to any data you might see. **Maximum likelihood** turns that around: having seen the data, choose the parameters under which it was most probable. It is the principle behind most loss functions in these notes. Squared error is maximum likelihood for regression with Gaussian noise, and cross-entropy is maximum likelihood for classification and for next-token prediction (Goodfellow et al., 2016; <C id="mse-loss" />, <C id="cross-entropy-loss" />). Knowing this makes losses less arbitrary: each one is a statement about what kind of noise or uncertainty the model assumes.
+
+## Plain-words intuition
+
+A coin lands heads 7 times in 10. Which heads-probability best explains that? Under p = 0.5, seven heads is a bit unusual; under p = 0.9, it is unusual the other way; under p = 0.7, it is as typical as it can be. Maximum likelihood picks the setting under which what actually happened looks most typical.
+
+Where the analogy breaks: "most likely to have produced the data" is not "most likely to be true". With 3 heads in 3 flips, maximum likelihood says p = 1, a coin that can never land tails, which almost nobody believes. Bringing in what you believed beforehand is what a prior does (<C id="map-estimation" />).
+
+## Picture
+
+<Figure kind="computed" caption="The likelihood of each heads-probability p after 7 heads in 10 flips (blue) and after 70 heads in 100 flips (orange), each scaled so its peak is 1. Both peak at the observed share, 0.7; with ten times the data the peak is about three times narrower, so the data pins p down more tightly.">
+  <CoinLikelihood />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\hat{\theta}_{\mathrm{ML}}} = \arg\max_{\theta}\ \sum_{i=1}^{N} \log \tb{P}\bigl(y_i \mid x_i;\ \tc{\theta}\bigr)"
+  read="choose the parameters that make the observed targets most probable, given their inputs; in practice, maximize the sum of log-probabilities."
+  terms={[
+    { tex: '\\hat{\\theta}_{\\mathrm{ML}}', symbol: 'θ̂_ML, θ̂_MAP', meaning: 'the maximum-likelihood estimate of the parameters' },
+    { tex: 'P', symbol: 'P(·)', meaning: 'the probability the model assigns to the observed target given the input' },
+    { tex: '\\theta', symbol: 'θ', meaning: 'the model\'s parameters' },
+  ]}
+/>
+
+The examples are assumed independent, so the probability of all of them is a product; taking the log turns it into a sum, which is numerically safe and easy to differentiate. Maximizing it is the same as minimizing the **negative log-likelihood**, averaged per example: that is the loss. Goodfellow et al. (2016) show it is also the same as minimizing the KL divergence from the data's empirical distribution to the model, which is why it is equivalent to minimizing cross-entropy (<C id="kl-divergence" />).
+
+Three cases:
+
+- **Coin.** $h$ heads in $n$ flips: log-likelihood $h \log p + (n - h)\log(1 - p)$, maximized at $p = h/n$. The Minimal code finds 0.7 for 7 of 10.
+- **Regression with Gaussian noise.** If $y = \hat{y}(x) + $ noise with fixed variance, the negative log-likelihood is the sum of squared errors divided by $2\sigma^2$, plus a constant: maximizing likelihood *is* least squares. The Minimal code's grid search over the likelihood finds slope 1.96 and intercept 0.94, matching least squares (1.97 and 0.93) to the grid's resolution.
+- **Classification.** If the model gives the true class probability 0.7, that example's negative log-likelihood is $-\ln 0.7 = 0.3567$: exactly its cross-entropy loss.
+
+## What it does in training
+
+- **It is what "train on the loss" usually means.** Next-token pretraining maximizes the likelihood of the training text under the model (<C id="next-token-pretraining" />); perplexity is the same quantity, exponentiated (<C id="perplexity" />).
+- **It overfits with too little data.** With few examples, the parameters that make *this* sample most probable can be extreme (p = 1 after three heads). Priors and penalties pull them back (<C id="map-estimation" />, <C id="l2-regularization" />).
+- **It has good large-sample properties.** As data grows the estimate converges to the true parameters, if the model family contains them, and Goodfellow et al. (2016) note it is also statistically efficient: as data grows, no consistent estimator gets lower mean squared error.
+- **The likelihood is a modelling choice.** Squared error assumes Gaussian noise; heavy-tailed noise calls for a different likelihood, such as the absolute error's (<C id="mae-loss" />, <C id="huber-loss" />).
+
+## Check yourself
+
+<details>
+<summary>A die is rolled 60 times and shows a six 15 times. What is the maximum-likelihood probability of a six?</summary>
+
+$15/60 = 0.25$: as for the coin, the observed share.
+</details>
+
+<details>
+<summary>Why maximize the log-likelihood rather than the likelihood itself?</summary>
+
+The log is increasing, so both have the same maximum; but the log turns a product of many small probabilities, which underflows to zero in floating point, into a sum that is stable and easy to differentiate example by example.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+# A coin: 7 heads in 10 flips. Log-likelihood of each heads-probability p.
+heads, n = 7, 10
+p = np.linspace(0.001, 0.999, 999)
+loglik = heads * np.log(p) + (n - heads) * np.log(1 - p)
+print(round(p[np.argmax(loglik)], 3))                 # the maximum: the observed share
+
+# Regression with Gaussian noise: maximizing the likelihood is minimizing squared error.
+rng = np.random.default_rng(10)
+x = rng.random(100); y = 2 * x + 1 + 0.3 * rng.normal(size=100)
+def neg_loglik(w, b, sigma=0.3):
+    r = y - (w * x + b)
+    return np.sum(r ** 2) / (2 * sigma ** 2) + len(y) * np.log(sigma * np.sqrt(2 * np.pi))
+ws = np.linspace(1, 3, 401); bs = np.linspace(0, 2, 401)
+nll = np.array([[neg_loglik(w, b) for b in bs] for w in ws])
+i, j = np.unravel_index(np.argmin(nll), nll.shape)
+w_ls, b_ls = np.polyfit(x, y, 1)                      # ordinary least squares
+print(round(ws[i], 2), round(bs[j], 2), round(w_ls, 2), round(b_ls, 2))
+
+# Classification: the negative log-likelihood of a categorical model is cross-entropy.
+probs = np.array([0.7, 0.2, 0.1]); true_class = 0
+print(round(-np.log(probs[true_class]), 4))
+# 0.7
+# 1.96 0.94 1.97 0.93
+# 0.3567
+```

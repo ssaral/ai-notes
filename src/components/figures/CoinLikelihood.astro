@@ -1,0 +1,31 @@
+---
+// Maximum likelihood for a coin: the likelihood of each heads-probability p
+// after 7 heads in 10 flips and after 70 heads in 100 flips, each scaled so
+// its peak is 1. Both peak at the observed share, 0.7; more data makes the
+// peak narrower. Computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const ps = Array.from({ length: 501 }, (_, i) => i / 500);
+const logLik = (p: number, h: number, n: number) => (p === 0 || p === 1 ? -Infinity : h * Math.log(p) + (n - h) * Math.log(1 - p));
+const curve = (h: number, n: number) => {
+  const peak = logLik(h / n, h, n);
+  return ps.map((p) => [p, Math.exp(logLik(p, h, n) - peak)] as [number, number]);
+};
+const width = (pts: [number, number][]) => {
+  const above = pts.filter(([, v]) => v >= 0.5).map(([p]) => p);
+  return Math.max(...above) - Math.min(...above);
+};
+const a = curve(7, 10);
+const b = curve(70, 100);
+const series = [
+  { label: '7 heads in 10 flips', color: RUN_COLORS[0], points: a },
+  { label: '70 heads in 100 flips', color: RUN_COLORS[1], points: b },
+];
+const argmax = (pts: [number, number][]) => pts.reduce((m, q) => (q[1] > m[1] ? q : m))[0];
+---
+
+<div>
+  <LineChart series={series} xLabel="heads probability p" yLabel="likelihood ÷ its maximum" xDomain={[0, 1]} yDomain={[0, 1.05]} xTicks={[0, 0.2, 0.4, 0.6, 0.8, 1]} yTicks={[0, 0.5, 1]} width={560} height={250} />
+  <p class="fig-note">Both peak at p = {argmax(a).toFixed(2)} and {argmax(b).toFixed(2)}. The range of p within half the peak is {width(a).toFixed(2)} wide after 10 flips and {width(b).toFixed(2)} after 100: about √10 ≈ 3.2 times narrower with 10 times the data.</p>
+</div>
