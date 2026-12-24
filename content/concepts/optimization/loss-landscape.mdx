@@ -3,7 +3,7 @@ id: loss-landscape
 title: Loss landscapes
 summary: 'Picture the loss as a surface over the parameters: valleys, ridges, plateaus and the paths optimizers take across them.'
 region: optimization
-status: stub
+status: draft
 requires: [gradient, mse-loss]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,114 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [li-2018-landscape, goodfellow-2015-qualitative, keskar-2017]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import LossSlices from '@/components/figures/LossSlices.astro';
+
+## Why it exists
+
+The loss of a network is a function of all its weights at once: a surface over a space with millions of dimensions. Nobody can look at that directly, but low-dimensional slices give useful pictures of what optimizers face: valleys, ridges, plateaus, sharp and flat minima. Goodfellow et al. (2015) plotted the loss along the straight line from the initial weights to the trained ones and found that several state-of-the-art networks never met a significant obstacle along it. Li et al. (2018) plotted slices along random directions and showed how to make such plots comparable, with filter normalization, and how architecture changes the picture: without skip connections, deep networks' landscapes turn chaotic, and residual connections keep them smooth.
+
+## Plain-words intuition
+
+A mountain range seen only through narrow cuts. Each cut is a single line or a thin strip through terrain you cannot see whole; many cuts together hint at whether the terrain is a smooth basin or a field of jagged peaks.
+
+Where the analogy breaks: the real terrain has millions of directions, not two. A slice through a few of them can look like a smooth bowl while the loss has sharp walls in directions the slice never visits.
+
+## Picture
+
+<Figure kind="computed" caption="Slices through the loss of a small network (2 inputs, 16 tanh units, 1 output: 65 weights) trained on two moons. Left: along the straight line from the initial weights to the trained ones. Right: along two random directions through the trained weights, each rescaled unit by unit to the trained weights' norms.">
+  <LossSlices />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{line: } L\big(\theta_{\text{init}} + \ta{\rho}\,(\theta_{\text{end}} - \theta_{\text{init}})\big), \qquad \text{random slice: } L\big(\theta_{\text{end}} + \tb{\nu}\, \tc{d}\big)"
+  read="evaluate the loss along the line from the starting weights to the trained ones, or along a random direction through the trained weights."
+  terms={[
+    { tex: '\\rho', symbol: 'ρ, ν, d_rand', meaning: 'the position along the line: 0 at the initial weights, 1 at the trained ones; values outside [0, 1] extend the line' },
+    { tex: '\\nu', symbol: 'ρ, ν, d_rand', meaning: 'the distance along the random direction from the trained weights' },
+    { tex: 'd', symbol: 'ρ, ν, d_rand', meaning: 'a random direction, with each filter or unit rescaled to the norm of the corresponding trained weights (filter normalization)' },
+  ]}
+/>
+
+Why rescale the random direction? With ReLU units or batch normalization, multiplying some weights by a constant can leave the network's function unchanged, so the same distance means very different things for differently scaled networks; without filter normalization, sharpness comparisons between plots can be meaningless (Li et al., 2018; <C id="sharp-flat-minima" />). Two random directions give a two-dimensional contour plot in the same way.
+
+**Worked example.** In the Minimal code, a 65-weight network on two moons goes from a loss of 0.643 to 0.136 under gradient descent. Along the line from the initial to the trained weights, the loss falls steadily from 0.643 to 0.136 and rises again beyond the trained point (0.258 at ρ = 1.5); along a random filter-normalized direction, the trained point sits at the bottom of a single valley.
+
+## What it does in training
+
+- **A way to see architectural choices.** Li et al. (2018) found that skip connections and width make landscapes smoother and minima flatter, consistent with those choices making networks easier to train (<C id="residual-connections" />).
+- **A way to compare minima,** once directions are normalized: wide valleys and narrow ones, for example from small and large batches (Keskar et al., 2017).
+- **Not a map.** One or two directions out of millions can hide whatever is in the others; a smooth slice does not prove a smooth landscape, and saddles are typically invisible in random slices (<C id="saddle-points-local-minima" />).
+- **A source of intuition for optimizers.** Valleys explain why momentum helps, plateaus why training can stall, curvature why step sizes have a ceiling (<C id="momentum" />, <C id="conditioning" />).
+
+## Check yourself
+
+<details>
+<summary>The loss falls steadily along the straight line from the initial to the trained weights. Does that mean gradient descent followed that line?</summary>
+
+No. Gradient descent took a curved path; the straight line is just a slice through the landscape. A smooth line only shows that the two endpoints are joined by a path without obstacles.
+</details>
+
+<details>
+<summary>Why can two plots of the same kind of minimum, one for a network and one for the same network with its first layer multiplied by 10 and its second divided by 10, look very different without filter normalization?</summary>
+
+With ReLU units the two networks compute the same function, but the same step in weight space is relatively huge for the small weights and tiny for the large ones, so the plots' widths differ for reasons unrelated to the function.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+# Two moons, 200 points.
+n = 200
+t = np.pi * rng.random(n); c = np.arange(n) % 2
+X = np.where(c[:, None] == 0, np.c_[np.cos(t), np.sin(t)], np.c_[1 - np.cos(t), 0.5 - np.sin(t)])
+X += 0.2 * rng.normal(size=X.shape)
+H = 16
+
+def unpack(th):
+    return th[:2 * H].reshape(H, 2), th[2 * H:3 * H], th[3 * H:4 * H], th[-1]
+
+def loss_grad(th):
+    W, b, v, b2 = unpack(th)
+    h = np.tanh(X @ W.T + b)
+    p = 1 / (1 + np.exp(-(h @ v + b2)))
+    L = -np.mean(c * np.log(p + 1e-12) + (1 - c) * np.log(1 - p + 1e-12))
+    dz = (p - c) / n
+    dh = dz[:, None] * v * (1 - h ** 2)
+    g = np.concatenate([(dh.T @ X).ravel(), dh.sum(0), h.T @ dz, [dz.sum()]])
+    return L, g
+
+theta0 = np.concatenate([rng.normal(size=2 * H) / np.sqrt(2), np.zeros(H), rng.normal(size=H) / np.sqrt(H), [0.0]])
+theta = theta0.copy()
+for step in range(3000):
+    theta -= 0.5 * loss_grad(theta)[1]
+print(f"{theta.size} parameters; loss {loss_grad(theta0)[0]:.3f} at init, {loss_grad(theta)[0]:.3f} after training")
+
+# Slice 1: the straight line from the initial to the trained weights.
+alphas = np.linspace(-0.5, 1.5, 9)
+print("along the line:", [round(float(loss_grad(theta0 + a * (theta - theta0))[0]), 3) for a in alphas])
+
+# Slice 2: a random direction, rescaled unit by unit to the trained weights' norms (filter normalization).
+d = rng.normal(size=theta.size)
+W, b, v, _ = unpack(theta); dW, db, dv, _ = unpack(d)
+for k in range(H):
+    own = np.sqrt(W[k] @ W[k] + b[k] ** 2 + v[k] ** 2)
+    mine = np.sqrt(dW[k] @ dW[k] + db[k] ** 2 + dv[k] ** 2)
+    dW[k] *= own / mine; db[k] *= own / mine; dv[k] *= own / mine
+d[-1] *= abs(theta[-1]) / abs(d[-1])
+print("random direction:", [round(float(loss_grad(theta + s * d)[0]), 3) for s in np.linspace(-1, 1, 9)])
+# 65 parameters; loss 0.643 at init, 0.136 after training
+# along the line: [3.038, 1.725, 0.643, 0.31, 0.231, 0.173, 0.136, 0.157, 0.258]
+# random direction: [1.533, 1.316, 1.039, 0.607, 0.136, 0.669, 1.52, 2.315, 2.901]
+```
