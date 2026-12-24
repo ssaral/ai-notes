@@ -249,10 +249,10 @@ export function shampooRace(opts: { n?: number; spread?: number; steps?: number;
     }
     return { loss: bestRun, lr: bestLr };
   };
-  const grid = [3, 1, 0.3, 0.1, 0.03, 0.01, 0.003, 0.001];
+  const grid = [100, 30, 10, 3, 1, 0.3, 0.1, 0.03, 0.01, 0.003, 0.001];
   const top = Math.max(...singular(A)) ** 2 * Math.max(...singular(B)) ** 2;
   return {
-    gd: best(runGd, grid.map((g) => g / top)),
+    gd: best(runGd, [1.9, 1.5, 1, 0.3, 0.1].map((g) => g / top)),
     adagrad: best(runAdagrad, grid),
     shampoo: best(runShampoo, grid),
     kappa: spread ** 4,

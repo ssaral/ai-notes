@@ -19,5 +19,5 @@ const at = (a: number[], t: number) => a[t].toExponential(1);
 
 <div>
   <LineChart series={series} xLabel="step" yLabel="loss (log scale)" yLog xDomain={[0, 200]} yDomain={[1e-20, 1e4]} xTicks={[0, 50, 100, 150, 200]} yTicks={[1e-20, 1e-15, 1e-10, 1e-5, 1, 1e4]} yTickLabels={['1e−20', '1e−15', '1e−10', '1e−5', '1', '1e4']} width={520} height={260} />
-  <p class="fig-note">After 50 steps the loss is {at(r.gd.loss, 50)} for gradient descent, {at(r.adagrad.loss, 50)} for AdaGrad and {at(r.shampoo.loss, 50)} for Shampoo. The problem's curvature is a Kronecker product of a left and a right matrix, exactly the structure Shampoo's two preconditioners capture; one scale per entry (AdaGrad) cannot undo the mixing between entries.</p>
+  <p class="fig-note">After 50 steps the loss is {at(r.gd.loss, 50)} for gradient descent, {at(r.adagrad.loss, 50)} for AdaGrad and {at(r.shampoo.loss, 50)} for Shampoo. The problem's curvature is a Kronecker product of a left and a right matrix, the shape of Shampoo's two-sided preconditioner; one scale per entry (AdaGrad) cannot undo the mixing between entries.</p>
 </div>

@@ -19,5 +19,5 @@ const big = Array.from({ length: T }, (_, i) => i + 1).filter((t) => t % 3 === 1
 
 <div>
   <LineChart series={series} xLabel="step (large gradient +3 at steps 1, 4, 7, ...)" yLabel="effective step size η/√v" xDomain={[1, T]} yDomain={[0, 1.1]} xTicks={big} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={520} height={250} />
-  <p class="fig-note">Adam takes its smallest step ({e.adam[0].toFixed(2)}) on the large +3 gradient and larger ones ({e.adam[1].toFixed(2)}, {e.adam[2].toFixed(2)}) on the two −1 gradients that follow, so over each three-step cycle it moves by {e.adamDrift.toFixed(2)}, toward the worst point. AMSGrad's step stays at {e.ams[0].toFixed(2)}, and each cycle moves it by {e.amsDrift.toFixed(2)}, toward the best point.</p>
+  <p class="fig-note">Adam takes its smallest step ({e.adam[0].toFixed(2)}) on the large +3 gradient and larger ones ({e.adam[1].toFixed(2)}, {e.adam[2].toFixed(2)}) on the two −1 gradients that follow, so each three-step cycle moves it {e.adamDrift.toFixed(2)} toward the worst point. AMSGrad's step stays at about {e.ams[0].toFixed(2)}, and each cycle moves it {Math.abs(e.amsDrift).toFixed(2)} toward the best point.</p>
 </div>
