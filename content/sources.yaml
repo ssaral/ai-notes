@@ -6,6 +6,7 @@
   authors: Augustin-Louis Cauchy
   year: 1847
   venue: Comptes rendus de l'Académie des Sciences 25, pp. 536–538
+  url: https://gtfp.cs.rhul.ac.uk/pulskamp/Cauchy/Orbits/1847%20CR%20536%28383%29.pdf
   note: The first description of gradient descent, proposed for solving systems of equations; steps proportional to minus the partial derivatives, with a small step or a line search.
 - id: kingma-ba-2014
   title: "Adam: A Method for Stochastic Optimization"
@@ -1348,7 +1349,7 @@
   authors: DeepSeek-AI
   year: 2024
   url: https://arxiv.org/abs/2412.19437
-  note: 671B-parameter MoE (37B active) trained on 14.8T tokens in 2.788M H800 GPU hours; FP8 GEMMs with 1×128 activation tiles and 128×128 weight blocks, loss within 0.25% of BF16; 64-way expert parallelism, 16-way pipeline, ZeRO-1, no tensor parallelism. Each MoE layer has 1 shared and 256 routed experts (intermediate width 2,048), 8 routed experts active per token; auxiliary-loss-free balancing adds a per-expert bias to the affinity scores, used only to choose experts and nudged down for overloaded experts and up for underloaded ones after each step.
+  note: 671B-parameter MoE (37B active) trained on 14.8T tokens in 2.788M H800 GPU hours; FP8 GEMMs with 1×128 activation tiles and 128×128 weight blocks, loss within 0.25% of BF16; 64-way expert parallelism, 16-way pipeline, ZeRO-1, no tensor parallelism. Each MoE layer has 1 shared and 256 routed experts (intermediate width 2,048), 8 routed experts active per token; auxiliary-loss-free balancing adds a per-expert bias to the affinity scores, used only to choose experts and nudged down for overloaded experts and up for underloaded ones after each step. Multi-head latent attention (section 2.1.1) caches one compressed latent vector per token, a low-rank down-projection of the attention input from which keys and values are rebuilt, plus a small decoupled key that carries the rotary positions.
 - id: yang-hu-2021
   title: Feature Learning in Infinite-Width Neural Networks
   authors: Greg Yang, Edward J. Hu

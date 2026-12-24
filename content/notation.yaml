@@ -841,7 +841,7 @@
   latex: A, B
   meaning: generic matrices on the math-toolkit pages; A_{ij} is the entry in row i, column j
   shape: matrices, [m, n] and [n, p]
-  introduced_in: matrix-multiplication
+  introduced_in: vectors-and-matrices
 - symbol: u_vec, v_vec
   latex: \mathbf{u}, \mathbf{v}
   meaning: generic vectors on the math-toolkit pages, with entries u_i and v_i
@@ -859,7 +859,7 @@
   introduced_in: norms
 - symbol: λ_eig, q_eig
   latex: \lambda, \mathbf{q}
-  meaning: an eigenvalue of a square matrix and its eigenvector, with A q = λ q; λᵢ (subscripted) keeps its meaning of the Hessian's eigenvalues
+  meaning: an eigenvalue of a square matrix and its eigenvector, with A q = λ q; on the math-toolkit pages λ₁ … λₙ may list a generic matrix's eigenvalues, elsewhere subscripted λᵢ are the Hessian's
   shape: scalar; vector, [n]
   introduced_in: eigendecomposition
 - symbol: U_svd, D_svd, V_svd, σ_k
@@ -918,7 +918,7 @@
   shape: scalar; matrix for vectors
   introduced_in: expectation-variance
 - symbol: 𝒩(μ, σ²), φ_b
-  latex: \mathcal{N}(\mu, \sigma^2), \phi
+  latex: \mathcal{N}(\mu, \sigma^2), \phi_b
   meaning: the Gaussian (normal) distribution with mean μ and variance σ² (μ here is not momentum), and the probability of 1 in a Bernoulli distribution
   shape: distribution; scalar in [0, 1]
   introduced_in: common-distributions
@@ -952,3 +952,8 @@
   meaning: machine epsilon, the largest relative rounding error when rounding to nearest, and the number of significand bits (counting the hidden bit) that sets it, ε_mach = 2^−p
   shape: scalars
   introduced_in: floating-point
+- symbol: Q_eig
+  latex: Q
+  meaning: on the eigendecomposition page, the orthogonal matrix whose columns are a symmetric matrix's eigenvectors (plain Q elsewhere is the action value Q(s, a), always with its arguments)
+  shape: matrix, [n, n]
+  introduced_in: eigendecomposition
