@@ -3,7 +3,7 @@ id: load-balancing-loss
 title: Load-balancing loss
 summary: An extra loss that pushes the router to spread tokens evenly across experts.
 region: architectures
-status: stub
+status: draft
 requires: [moe-routing]
 fixes:
 - node: moe-routing
@@ -14,5 +14,106 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [shazeer-2017-moe, fedus-2021-switch, wang-2024-lossfree, deepseek-2024-v3]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import BalanceLoss from '@/components/figures/BalanceLoss.astro';
+
+## Why it exists
+
+A router trained only on the main loss tends to settle on a few favourite experts: they get more tokens, so they train faster, so the router favours them more (Shazeer et al., 2017). The idle experts are wasted parameters, and the busy ones overflow their capacity (<C id="expert-capacity" />). Shazeer et al. added an importance loss, the squared coefficient of variation of the total router weight each expert receives over a batch, plus a separate load loss. Switch (Fedus et al., 2021) replaced them with one simpler term: the number of experts times the sum, over experts, of each expert's share of tokens times its mean router probability. It is smallest when the tokens are spread evenly.
+
+## Plain-words intuition
+
+A dispatcher at a taxi rank is docked pay in proportion to how busy the busiest cars are, weighted by how much the dispatcher liked sending to them. The cheapest strategy is to spread the fares, and the penalty bites hardest on the cars that are both popular and favoured.
+
+Where the analogy breaks: the dispatcher can only adjust how much it likes each car (the probabilities), not the count of fares directly. The count follows from the liking, one routing decision at a time.
+
+## Picture
+
+<Figure kind="computed" caption="Left: the balancing term n · Σ f P for 8 experts, without its weight α, when one expert takes a given share of the tokens and the router's probabilities match the shares. Right: an untrained router over 256 random tokens, one expert per token: each expert's share of first choices, coloured by whether the loss's gradient lowers (red) or raises (green) that expert's router logit.">
+  <BalanceLoss />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{loss}_{\text{bal}} = \ta{\alpha_{\text{bal}}} \cdot \tb{n_{\text{exp}}} \sum_{e=1}^{n_{\text{exp}}} \tc{f_e}\, \tc{P_e}, \qquad f_e = \frac{1}{\td{B}} \sum_{x} \te{\mathbf{1}[\cdot]}\big[\arg\max_j p_j(x) = e\big], \quad P_e = \frac{1}{B} \sum_x p_e(x)"
+  read="for each expert, multiply the share of the batch's tokens it was the first choice for by its average router probability; add these up, scale by the number of experts and by a small weight."
+  terms={[
+    { tex: '\\alpha_{\\text{bal}}', symbol: 'α_bal', meaning: 'the weight of the term; 10⁻² in Switch' },
+    { tex: 'n_{\\text{exp}}', symbol: 'n_exp, k_act', meaning: 'the number of experts; multiplying by it makes the even case equal 1 whatever the count' },
+    { tex: 'f_e, P_e', symbol: 'f_e, P_e', meaning: 'expert e\'s share of first choices (a count, with no gradient) and its mean router probability p_e(x) over the batch (differentiable)' },
+    { tex: 'B', symbol: 'B', meaning: 'the batch size in tokens' },
+    { tex: '\\mathbf{1}[\\cdot]', symbol: '𝟙[·]', meaning: 'the indicator: 1 if expert e is the token\'s top choice, 0 otherwise' },
+  ]}
+/>
+
+Why a product and not just the shares? The shares $f_e$ are counts, which have no gradient; the probabilities $P_e$ do. Multiplying them makes the gradient on each expert's probability proportional to its share of tokens, so the busiest experts are pushed down hardest. When every share and every mean probability is $1/n_{\text{exp}}$, the term is $n_{\text{exp}} \cdot n_{\text{exp}} \cdot (1/n_{\text{exp}})^2 = 1$; Fedus et al. (2021) note it is minimized under uniform routing. When the probabilities match the shares, $n_{\text{exp}} \sum f_e^2$ is exactly 1 plus the squared coefficient of variation of the shares, so it measures the same spread as Shazeer et al.'s importance loss.
+
+**Worked example.** In the Minimal code an untrained router sends 512 tokens to 8 experts with shares from 0.326 down to 0.016; the term is 1.395. Its gradient pushes down the router logits of experts 0 and 1, the two busiest, and pushes up the other six. Every token on one expert would give 8.
+
+## What it does in training
+
+- **Keeps every expert in use.** Without it, collapse onto a few experts is the default outcome (Shazeer et al., 2017).
+- **It pulls against the main loss.** The gradient that evens out loads is not the gradient that lowers the language-modeling loss; Wang et al. (2024) call these interference gradients and find that a large balancing weight hurts quality, while a small one leaves the loads unbalanced.
+- **Its weight is a trade-off.** Switch used 10⁻² (Fedus et al., 2021). DeepSeek-V3 balances mainly with routing biases and keeps only a tiny sequence-wise version of the loss, with weight 0.0001, to prevent extreme imbalance within a single sequence (DeepSeek-AI, 2024; <C id="aux-loss-free-balancing" />).
+- **It balances over the batch, not per token.** The term can be 1 while individual tokens are routed very confidently; it only asks that the totals come out even.
+
+## Check yourself
+
+<details>
+<summary>Eight experts; two of them each take half the tokens and the others none, and the router's mean probabilities match those shares. What is n_exp · Σ f P?</summary>
+
+8 × (0.5 × 0.5 + 0.5 × 0.5) = 8 × 0.5 = 4: four times the even value of 1, halfway to the worst case of 8.
+</details>
+
+<details>
+<summary>Why not use the loss n_exp · Σ f_e² directly, which measures the same spread?</summary>
+
+f_e counts which expert won each token, a step function of the router's scores, so its gradient is zero almost everywhere. Replacing one factor with the differentiable mean probability P_e gives the router a signal.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(1)
+T, d, n_exp = 512, 16, 8
+common = rng.normal(size=d)
+x = rng.normal(size=(T, d)) + 1.5 * common        # tokens share a direction
+W_r = rng.normal(size=(d, n_exp)) / np.sqrt(d)
+z = x @ W_r
+p = np.exp(z - z.max(1, keepdims=True)); p /= p.sum(1, keepdims=True)
+
+def balance_loss(p):
+    first = p.argmax(1)
+    f = np.bincount(first, minlength=n_exp) / len(p)   # share of first choices
+    P = p.mean(0)                                       # mean router probability
+    return n_exp * (f * P).sum(), f, P
+
+loss, f, P = balance_loss(p)
+print("first-choice shares f:", np.round(f, 3).tolist())
+print(f"balancing loss n_exp * sum(f * P) = {loss:.3f}  (1 when even)")
+
+# The gradient of the loss with respect to each token's router logits.
+# f is a count and passes no gradient; only P does.
+avg = p @ f                                            # per token: sum_j p_j f_j
+grad = (n_exp / T) * p * (f - avg[:, None])
+print("summed gradient per expert's logit:", np.round(grad.sum(0), 3).tolist())
+print("experts whose logits the loss pushes down:", np.flatnonzero(grad.sum(0) > 0).tolist())
+
+# Even routing in the uniform case: every f and P equal 1/n_exp.
+u = np.full(n_exp, 1 / n_exp)
+print(f"uniform: {n_exp * (u * u).sum():.3f}; all on one expert: {n_exp * 1 * 1:.3f}")
+# first-choice shares f: [0.326, 0.256, 0.08, 0.018, 0.033, 0.109, 0.162, 0.016]
+# balancing loss n_exp * sum(f * P) = 1.395  (1 when even)
+# summed gradient per expert's logit: [0.233, 0.113, -0.081, -0.043, -0.08, -0.06, -0.007, -0.075]
+# experts whose logits the loss pushes down: [0, 1]
+# uniform: 1.000; all on one expert: 8.000
+```

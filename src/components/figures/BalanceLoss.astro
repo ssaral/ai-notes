@@ -1,0 +1,41 @@
+---
+// Switch's balancing loss. Left: its value n·Σ f P (without α) for 8 experts
+// when one expert takes a share q of the tokens, the others split the rest
+// evenly and the router's mean probabilities match the shares. Right: an
+// untrained router over 256 random tokens (top-1): each expert's share of
+// first choices, and whether the loss's gradient pushes its router logit
+// down or up. src/lib/experts.ts; computed at build time.
+import LineChart from './LineChart.astro';
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { balanceGradient, lossFamily } from '../../lib/experts';
+import { route, routingToy } from '../../lib/transformer';
+
+const n = 8;
+const qs = Array.from({ length: 101 }, (_, i) => 1 / n + (i / 100) * (1 - 1 / n));
+const left = [{ label: '', color: RUN_COLORS[0], points: qs.map((q) => [q, lossFamily(n, q).switchLoss] as [number, number]) }];
+const half = lossFamily(n, 0.5).switchLoss;
+
+const { tokens, Wr } = routingToy(256, 16, n, 3);
+const r = route(tokens, Wr, 1);
+const g = balanceGradient(r.probs);
+const rows = g.f.map((f, e) => ({
+  name: `expert ${e}`,
+  bars: [{ v: f, color: g.grad[e] > 0 ? RUN_COLORS[2] : RUN_COLORS[3], text: `${(100 * f).toFixed(0)}%, ${g.grad[e] > 0 ? 'pushed down' : 'pushed up'}` }],
+}));
+const down = g.grad.filter((v) => v > 0).length;
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">Loss against the busiest expert's share (8 experts)</p>
+      <LineChart series={left} xLabel="busiest expert's share of tokens" yLabel="n · Σ f P" xDomain={[0, 1]} yDomain={[0, 8.5]} xTicks={[0, 0.125, 0.5, 1]} xTickLabels={['0', '1/8', '1/2', '1']} yTicks={[0, 1, 2, 4, 6, 8]} width={300} height={230} markers={[{ x: 1 / n, y: 1, color: RUN_COLORS[3] }, { x: 1, y: n, color: RUN_COLORS[2] }]} />
+    </div>
+    <div>
+      <p class="fig-panel-title">An untrained router: share of first choices, and the loss's push</p>
+      <HBars rows={rows} max={0.6} left={70} width={300} rowH={22} label="share of first choices" ticks={[0, 0.2, 0.4, 0.6]} ariaLabel="Each expert's share of first choices and the direction the balancing loss pushes its router logit" />
+    </div>
+  </div>
+  <p class="fig-note">Left: with the router's probabilities matching the shares, the loss runs from 1 (even) to {n} (every token on one expert); at a share of one half it is {half.toFixed(2)}. Right: the balancing loss on this batch is {g.loss.toFixed(2)}; its gradient pushes down the router logits of the {down} busiest experts and pushes up all the others.</p>
+</div>
