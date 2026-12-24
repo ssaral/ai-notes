@@ -24,19 +24,25 @@ export const normalize = (s: string) =>
     .replace(/[^a-z0-9µμ+]+/g, ' ')
     .trim();
 
+// Question words and articles are skipped, so 'why adamw' finds AdamW.
+const STOP = new Set(['why', 'what', 'how', 'when', 'is', 'are', 'does', 'do', 'the', 'a', 'an', 'of', 'in', 'to', 'and', 'for', 'vs', 'versus', 'instead']);
+
 const KIND_BONUS: Record<SearchItem['kind'], number> = { concept: 3, track: 2, capstone: 1, check: 1 };
 
 /**
- * Score one item against a query: every query word must appear somewhere
- * (title, an alias or the summary). Matches at the start of the title or of a
+ * Score one item against a query: every query word (question words aside)
+ * must appear somewhere (title, an alias or the summary); a query of three or
+ * more words may miss one, at a cost. Matches at the start of the title or of a
  * title word count most, then alias matches, then plain substrings, then the
  * summary.
  */
 export function score(item: SearchItem, query: string): number {
   const q = normalize(query);
   if (!q) return 0;
-  const words = q.split(' ');
-  const title = normalize(item.title);
+  const all = q.split(' ');
+  const kept = all.filter((w) => !STOP.has(w));
+  const words = kept.length ? kept : all;
+  const title = normalize(item.title).replace(/^(the|a|an) /, '');
   const titleWords = title.split(' ');
   const aliases = (item.aliases ?? []).map(normalize);
   const summary = normalize(item.summary);
@@ -44,6 +50,10 @@ export function score(item: SearchItem, query: string): number {
   if (title === q || aliases.includes(q)) total += 120;
   else if (title.startsWith(q)) total += 80;
   else if (aliases.some((a) => a.startsWith(q))) total += 70;
+  else if (words.length > 1 && title.includes(q)) total += 60;
+  // Long queries may miss one word (at a cost), so phrasing matters less.
+  let misses = 0;
+  const allowed = words.length >= 3 ? 1 : 0;
   for (const w of words) {
     let best = 0;
     if (titleWords.some((t) => t === w)) best = 30;
@@ -52,7 +62,10 @@ export function score(item: SearchItem, query: string): number {
     else if (title.includes(w)) best = 12;
     else if (summary.split(' ').some((t) => t.startsWith(w))) best = 6;
     else if (summary.includes(w)) best = 3;
-    if (best === 0) return 0;
+    if (best === 0) {
+      if (++misses > allowed) return 0;
+      total -= 10;
+    }
     total += best;
   }
   return total + KIND_BONUS[item.kind];
