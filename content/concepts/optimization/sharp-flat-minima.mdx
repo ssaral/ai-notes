@@ -3,7 +3,7 @@ id: sharp-flat-minima
 title: Sharp and flat minima
 summary: Why the shape of the minimum a model lands in may matter for how well it generalizes.
 region: optimization
-status: stub
+status: draft
 requires: [saddle-points-local-minima, sgd]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,97 @@ alternative_to: []
 tension: []
 threads: [noise-as-regularizer]
 aliases: []
-sources: []
+sources: [keskar-2017, dinh-2017, foret-2021-sam, li-2018-landscape]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import SharpFlat from '@/components/figures/SharpFlat.astro';
+
+## Why it exists
+
+Two sets of weights can reach the same training loss and still generalize differently. One proposed explanation is the shape of the minimum: in a flat one, the loss stays low over a wide region of weights; in a sharp one, it rises steeply nearby. If the test loss surface is a slightly shifted version of the training one, a flat minimum loses little and a sharp one a lot. Keskar et al. (2017) found that large-batch training converged to sharp minimizers, with many large Hessian eigenvalues, and generalized worse, by as much as 5% even for smaller networks. Dinh et al. (2017) then showed that sharpness is not well defined on its own: in ReLU networks, rescaling the weights can make a minimum arbitrarily sharp without changing the function, so most notions of flatness cannot directly explain generalization.
+
+## Plain-words intuition
+
+Parking in a wide garage against a narrow one. If the garage moves a little (the test data differ slightly from the training data), the car in the wide garage is still inside; the car in the narrow one hits a wall.
+
+Where the analogy breaks: the width of a minimum depends on the units the weights are measured in. Stretch one layer's weights and shrink the next, and the same function sits in a garage of any width you like, which is why a flatness measure has to be defined carefully before it can mean anything.
+
+## Picture
+
+<Figure kind="computed" caption="Left: a training loss with two equally deep minima, one sharp and one flat, and a test loss shifted slightly from it. Right: a ReLU unit's weights rescaled, one up and one down, so the function stays exactly the same while the curvature of its loss grows without limit.">
+  <SharpFlat />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{sharpness} \approx \tb{\lambda_i}^{\max}(H), \qquad \text{SAM: } \min_{\theta}\ \max_{\|\tc{\Delta\theta}\| \le \ta{\rho}}\ L(\theta + \Delta\theta)"
+  read="sharpness is usually measured by the largest curvature at the minimum; sharpness-aware minimization looks for weights whose whole neighbourhood of radius rho has low loss."
+  terms={[
+    { tex: '\\lambda_i', symbol: 'λᵢ', meaning: 'the Hessian\'s eigenvalues; the largest one, λ_max, is the steepest curvature at the minimum' },
+    { tex: '\\rho', symbol: 'ρ_sam, Δθ', meaning: 'the radius of the neighbourhood; 0.05 is Foret et al.\'s default' },
+    { tex: '\\Delta\\theta', symbol: 'ρ_sam, Δθ', meaning: 'a perturbation of the weights within that radius; the inner maximum finds the worst one' },
+  ]}
+/>
+
+Keskar et al. (2017) measured sharpness as the largest rise of the loss within a small box around the minimizer. Sharpness-aware minimization (SAM) turns the idea into a training rule: approximate the worst perturbation by ρ times the normalized gradient, then step using the gradient at the perturbed point, which costs two forward and backward passes per step (Foret et al., 2021). SAM improved generalization on CIFAR-10, CIFAR-100, ImageNet and fine-tuning tasks. Li et al. (2018) showed that sharpness comparisons are only meaningful when the scale of the weights is accounted for (<C id="loss-landscape" />).
+
+**Worked example.** In the Minimal code the two wells both reach a training loss of 0.099 and 0.100, with curvatures 40.0 and 1.4. Shifting the loss by 0.2 raises the sharp minimum's value to 0.630 and the flat one's to only 0.128. Rescaling a ReLU unit's two weights by 1/c and c leaves its function and its zero loss unchanged while the largest curvature goes 1.40, 2.97, 11.24 and 44.81 for c = 1, 2, 4 and 8.
+
+## What it does in training
+
+- **Batch size and noise.** Keskar et al. attributed small batches' flatter minima to gradient noise, which makes narrow minima hard to stay in (<C id="sgd" />, <C id="batch-size" />).
+- **A training objective.** SAM and its variants explicitly seek flat regions, at about twice the cost per step.
+- **A contested explanation.** Because rescaling symmetries can change sharpness without changing the function, flatness measures must be invariant to such changes before they can explain generalization (Dinh et al., 2017).
+- **Still useful intuition:** a solution that keeps working when its weights are disturbed is more robust, whatever its relation to test accuracy.
+
+## Check yourself
+
+<details>
+<summary>Two minima have the same training loss; one has curvature 40, the other 1.4. If the test loss is the training loss shifted by a small δ, roughly how much worse is each on the test loss?</summary>
+
+Near a minimum the loss rises by about ½ × curvature × δ². With δ = 0.2: about 0.5 × 40 × 0.04 = 0.8 for the sharp one (in the Minimal code, the rise is 0.53, as the well flattens out away from its centre) and 0.5 × 1.4 × 0.04 = 0.028 for the flat one.
+</details>
+
+<details>
+<summary>Why can't the largest Hessian eigenvalue, on its own, decide whether a ReLU network generalizes well?</summary>
+
+Multiplying one layer's weights by c and dividing the next layer's by c gives the same function, so the same test accuracy, but changes the Hessian's eigenvalues by a factor that can be made as large as you like.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+# Two wells of equal depth: sharp at w = -1.5 (width 0.15), flat at w = +1.5 (width 0.8).
+train = lambda w: 1 - 0.9 * np.exp(-(w + 1.5) ** 2 / (2 * 0.15 ** 2)) - 0.9 * np.exp(-(w - 1.5) ** 2 / (2 * 0.8 ** 2))
+test = lambda w: train(w - 0.2)          # the test loss: the same curve, shifted a little
+curv = lambda f, w, h=1e-4: (f(w + h) - 2 * f(w) + f(w - h)) / h ** 2
+for name, w in [("sharp", -1.5), ("flat", 1.5)]:
+    print(f"{name}: train {train(w):.3f}, test {test(w):.3f}, curvature {curv(train, w):.1f}")
+
+# Rescaling a ReLU unit changes the curvature but not the function.
+relu = lambda z: np.maximum(z, 0)
+x = np.linspace(-1, 1, 41); y = 2 * relu(x)
+loss = lambda a, b: np.mean((a * relu(b * x) - y) ** 2)
+for c in (1, 2, 4, 8):
+    a, b = np.sqrt(2) / c, np.sqrt(2) * c
+    h = 1e-4
+    H = np.array([[(loss(a + h, b) - 2 * loss(a, b) + loss(a - h, b)) / h ** 2,
+                   (loss(a + h, b + h) - loss(a + h, b - h) - loss(a - h, b + h) + loss(a - h, b - h)) / (4 * h * h)],
+                  [0, (loss(a, b + h) - 2 * loss(a, b) + loss(a, b - h)) / h ** 2]])
+    H[1, 0] = H[0, 1]
+    same = np.allclose(a * relu(b * x), 2 * relu(x))
+    print(f"c = {c}: same function {same}, loss {loss(a, b):.1e}, largest curvature {np.linalg.eigvalsh(H)[-1]:.2f}")
+# sharp: train 0.099, test 0.630, curvature 40.0
+# flat: train 0.100, test 0.128, curvature 1.4
+# c = 1: same function True, loss 2.4e-32, largest curvature 1.40
+# c = 2: same function True, loss 2.4e-32, largest curvature 2.97
+# c = 4: same function True, loss 2.4e-32, largest curvature 11.24
+# c = 8: same function True, loss 2.4e-32, largest curvature 44.81
+```

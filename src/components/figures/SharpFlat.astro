@@ -1,0 +1,33 @@
+---
+// Sharp and flat minima. Left: a one-dimensional training loss with two wells
+// of equal depth, sharp (width 0.15) and flat (width 0.8), and a test loss that
+// is the same curve shifted by 0.2. Right: the ReLU rescaling symmetry,
+// a·relu(b·x) → (a/c)·relu(c·b·x): the same function, with the largest
+// curvature of its loss growing as c grows. src/lib/landscape.ts; exact.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { rescaledCurvature, twoWells } from '../../lib/landscape';
+
+const ws = Array.from({ length: 401 }, (_, i) => -3 + i * 0.015);
+const shift = 0.2;
+const left = [
+  { label: 'training loss', color: RUN_COLORS[0], points: ws.map((w) => [w, twoWells(w)] as [number, number]) },
+  { label: `test loss (shifted by ${shift})`, color: RUN_COLORS[1], dashed: true, points: ws.map((w) => [w, twoWells(w - shift)] as [number, number]) },
+];
+const cs = Array.from({ length: 31 }, (_, i) => 2 ** (i / 6));
+const right = [{ label: '', color: RUN_COLORS[2], points: cs.map((c) => [c, rescaledCurvature(c)] as [number, number]) }];
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">Two minima, equally deep on the training loss</p>
+      <LineChart series={left} xLabel="parameter w" yLabel="loss" xDomain={[-3, 3]} yDomain={[0, 1.05]} xTicks={[-3, -1.5, 0, 1.5, 3]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={300} height={230} markers={[{ x: -1.5, y: twoWells(-1.5), color: RUN_COLORS[0] }, { x: 1.5, y: twoWells(1.5), color: RUN_COLORS[0] }]} />
+    </div>
+    <div>
+      <p class="fig-panel-title">Same function, rescaled: a/c and c·b</p>
+      <LineChart series={right} xLabel="rescaling factor c (log scale)" yLabel="largest curvature (log)" xLog yLog xDomain={[1, 32]} yDomain={[1, 2000]} xTicks={[1, 2, 4, 8, 16, 32]} yTicks={[1, 10, 100, 1000]} width={300} height={230} />
+    </div>
+  </div>
+  <p class="fig-note">Left: both minima reach {twoWells(-1.5).toFixed(2)} on the training loss; at the same two points the shifted test loss is {twoWells(-1.5 - shift).toFixed(2)} for the sharp one and {twoWells(1.5 - shift).toFixed(2)} for the flat one. Right: the network computes exactly the same function at every c, yet the largest curvature goes from {rescaledCurvature(1).toFixed(1)} at c = 1 to {rescaledCurvature(32).toFixed(0)} at c = 32, so this measure of sharpness says nothing about this function's generalization by itself.</p>
+</div>
