@@ -3,7 +3,7 @@ id: double-descent
 title: Double descent
 summary: Test error can fall again once models grow far past the point where they fit the training data exactly.
 region: learning-from-data
-status: stub
+status: draft
 requires: [bias-variance-tradeoff]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,98 @@ alternative_to: []
 tension: [bigger-models-overfit]
 threads: []
 aliases: []
-sources: []
+sources: [belkin-2019-double-descent, nakkiran-2019-deep-double-descent, nakkiran-2020-optimal-regularization]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import DoubleDescentCurve from '@/components/figures/DoubleDescentCurve.astro';
+
+## Why it exists
+
+The classical bias-variance picture says test error is U-shaped in model size: too small underfits, too large overfits (<C id="bias-variance-tradeoff" />). Yet modern networks are routinely trained until they fit their training data exactly, which the classical picture calls overfit, and they generalize well. Belkin et al. (2019) reconciled the two with the **double-descent** curve: test error follows the U up to the *interpolation threshold*, the size at which the model can just fit every training example, peaks there, and then falls again as the model keeps growing, often below the bottom of the U. Nakkiran et al. (2019) found the same shape in modern deep networks as model size grows, as training goes on (epoch-wise double descent), and even as data grows: in some regimes, more training data makes the test error worse.
+
+## Plain-words intuition
+
+Asked to draw a smooth curve through exactly as many points as you have degrees of freedom, you have one way to do it, and if the points are noisy it is a wild one. Given far more freedom than you need, you can choose among many curves that pass through every point, and the procedure can pick a calm one. The worst position is in between: just enough freedom to hit every point, not enough to do it gracefully.
+
+Where the analogy breaks: the calm choice is not a matter of taste. It is a property of the training procedure; for least squares solved by gradient descent from zero, it is the fit with the smallest weights (Belkin et al.'s proposed mechanism).
+
+## Picture
+
+<Figure kind="synthetic" caption="Random ReLU features fitted to 100 noisy training points: test error (against the noise-free target) against the number of features, log scales, medians over 20 seeds. Without regularization (blue) the error follows a U, spikes at width 100, where the features just suffice to fit every point, and falls again past it, ending below the best narrow model. With a ridge penalty picked from five values on held-out data (orange) the spike disappears.">
+  <DoubleDescentCurve />
+</Figure>
+
+## The equation, decoded
+
+Past the threshold there are more weights than equations, so infinitely many fits reach zero training error. Least squares picks one by a rule:
+
+<Eq
+  tex="\hat{w} = \arg\min_{w} \ \lVert w \rVert \quad \text{subject to} \quad \ta{X} w = \tb{y}"
+  read="among all weight vectors that fit the training targets exactly, take the one with the smallest size."
+  terms={[
+    { tex: 'X', symbol: 'X_data', meaning: 'the training inputs as rows (here, each input\'s random features), N rows and more columns than rows past the threshold' },
+    { tex: 'y', symbol: 'y', meaning: 'the training targets' },
+  ]}
+/>
+
+This minimum-norm solution is what gradient descent started from zero reaches on a linear least-squares problem, and what the pseudoinverse computes. Exactly at the threshold, when the number of features equals the number of points, there is a single solution, and fitting noise through it typically needs huge weights; the curve's peak is that blow-up. With more features, more solutions are available and the smallest one gets smaller and smoother.
+
+**Worked example (the Minimal code: 40 training points, random ReLU features).** Test error with 5 features: 0.067. With 35 and 40 (approaching and at the threshold): 1.712 and 2.24, with the weights' size growing from 0.7 to about 30. With 80: 0.283; with 400: 0.117, and the weights back down to size 1.0.
+
+## What it does in training
+
+- **The worst model size depends on the data size.** The peak sits where the model can only just fit the training set, so adding data moves it; that is how more data can hurt a model sitting just past the threshold (Nakkiran et al., 2019).
+- **Regularization removes the peak.** A penalty tuned on held-out data makes the curve fall smoothly instead (the orange line), and Nakkiran et al. (2020) show that well-tuned regularization can mitigate double descent in some settings (<C id="l2-regularization" />).
+- **Epoch-wise double descent complicates early stopping:** held-out error can rise and then fall again with more training, so a stopping rule that waits only briefly can stop on the bump (<C id="early-stopping" />).
+
+## Reality check
+
+<RealityCheckNote id="bigger-models-overfit">
+The textbook says bigger models overfit more. Past the interpolation threshold, growing a model further can lower test error again, often below the best smaller model, so "bigger" is not one knob: near the threshold more parameters hurt, well past it they help. Which side a model is on depends on its size relative to its data, which is also why more data can sometimes hurt.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>A model with 1,000 weights is fit by least squares to 1,000 noisy examples. Is this a good size to stop growing it?</summary>
+
+No: this is the interpolation threshold, where test error typically peaks. Either a smaller model (with fewer weights than examples) or a much larger one, or a tuned penalty, would usually do better.
+</details>
+
+<details>
+<summary>Past the threshold, many weight vectors fit the training data exactly. Why does the choice among them matter for test error?</summary>
+
+They all agree on the training points but differ between them. A solution with huge weights swings wildly between the points; the minimum-norm solution spreads the fit over many features and stays smoother, so it predicts new points better.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(15)
+
+n, d, noise = 40, 5, 0.2
+w = rng.normal(size=d) / np.sqrt(d)
+f = lambda X: np.tanh(1.5 * X @ w)
+X_tr = rng.normal(size=(n, d)); y_tr = f(X_tr) + noise * rng.normal(size=n)
+X_te = rng.normal(size=(2000, d)); y_te = f(X_te)
+
+W = rng.normal(size=(400, d)) / np.sqrt(d); b = 0.5 * rng.normal(size=400)
+feats = lambda X, p: np.maximum(0, X @ W[:p].T + b[:p])      # the first p random ReLU features
+
+for p in [5, 20, 35, 40, 45, 80, 400]:
+    a = np.linalg.pinv(feats(X_tr, p)) @ y_tr                   # minimum-norm least squares
+    print(p, round(np.mean((feats(X_te, p) @ a - y_te) ** 2), 3), round(np.linalg.norm(a), 1))
+# 5 0.067 0.7
+# 20 0.072 1.2
+# 35 1.712 29.5
+# 40 2.24 29.7
+# 45 0.799 6.7
+# 80 0.283 3.0
+# 400 0.117 1.0
+```
