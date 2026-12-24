@@ -3,7 +3,7 @@ id: data-replay
 title: Replay of old data
 summary: Mix some of the original training data into continued training to keep old skills.
 region: scaling-pretraining
-status: draft
+status: evolving
 requires: [catastrophic-forgetting, continued-pretraining]
 fixes:
 - node: continued-pretraining
@@ -31,11 +31,11 @@ Continued pretraining (<C id="continued-pretraining" />) adapts a model to a new
 
 Someone moving to a new country takes an intensive course in the new language. If they never speak their first language again, it gets rusty. A phone call home now and then, a small share of their week, keeps most of it alive while the new language still gets almost all the practice.
 
-Where the analogy breaks: for a model, the replayed share is taken out of a fixed training budget, so every old example displaces a new one, and how much is "enough" depends on how far the new data is from the old, which is found by experiment.
+Where the analogy breaks: when the training budget is fixed, as in most studies, every old example replayed displaces a new one, and how much is "enough" depends on how far the new data is from the old, which is found by experiment.
 
 ## Picture
 
-<Figure kind="computed" caption="Replay in the toy from the forgetting page: continued training on task B with a share of every batch drawn from task A. Final loss on the old task and the new one against the replay share.">
+<Figure kind="computed" caption="Replay in the linear two-task toy from the forgetting page: continued training on task B with a share of every batch drawn from task A. Loss on each task, averaged over the last 100 of 400 steps, against the replay share.">
   <ReplayTradeoff />
 </Figure>
 
@@ -56,14 +56,14 @@ With replay, each batch is drawn from a mixture, so the loss being minimized is 
 
 Even a small $\rho_{\text{replay}}$ keeps a gradient that pulls toward the old data, which ordinary continued training ($\rho_{\text{replay}} = 0$) does not have.
 
-**Worked example.** In the Minimal code, after 400 steps on task B the old task's loss is 20.56 with no replay, 18.66 with 5%, 12.06 with 25% and 5.78 with 50%, while the new task's loss rises from 0.09 to 0.16, 1.34 and 4.81. In this toy 1% replay does nothing measurable (20.68), because the two tasks fight over every weight. Large models behave better: Ibrahim et al. (2024) found that even 1% replay substantially reduced forgetting of the original data.
+**Worked example.** In the Minimal code (a different random draw of the two tasks than the forgetting page's code), after 400 steps on task B the old task's loss is 20.56 with no replay, 18.66 with 5%, 12.06 with 25% and 5.78 with 50%, while the new task's loss rises from 0.09 to 0.16, 1.34 and 4.81. In this toy 1% replay does nothing measurable (20.68): in a linear model, replay at share ρ_replay pulls the shared weights only that fraction of the way back toward task A, so the old task's extra loss shrinks by a factor (1 − ρ_replay)², about 2% at 1%, which is lost in the noise of training. Real models behave better than this toy: Ibrahim et al. (2024) found that even 1% replay substantially reduced forgetting in their 405M-parameter models.
 
 ## What it does in training
 
-- **How much.** Ibrahim et al. (2024) tested replay from 0.5% to 50% when continuing to pretrain 405M and 10B models. They used 5% for a mild shift (from the Pile to another English corpus) and 25% for a strong one (to German). Up to 10% cost little on the new data; 50% adapted noticeably worse.
+- **How much.** Ibrahim et al. (2024) tested replay from 0.5% to 50% when continuing to pretrain 405M models, then used 5% at 10B. They used 5% for a mild shift (from the Pile to another English corpus) and 25% for a strong one (to German). Up to 10% cost little on the new data; 50% adapted noticeably worse.
 - **It nearly matches retraining.** Their 10B model with 5% replay reached an average final validation loss of 1.89 over both datasets, against 1.87 for a model trained on the two datasets together from scratch, at much lower cost.
-- **It comes with a learning-rate choice.** Continuing from a fully decayed checkpoint means raising the learning rate again (re-warming; <C id="warmup" />), which itself raises the loss for a while. Schedules that never fully decay, such as <C id="wsd-schedule" />, sidestep part of this.
-- **The same idea later in training.** Long-context stages and annealing phases also mix ordinary data back in, so the model keeps its short-context ability while it learns the new skill (Llama 3's long-context stages continued until short-context performance recovered; Dubey et al., 2024).
+- **It comes with a learning-rate choice.** Continuing from a fully decayed checkpoint means raising the learning rate again (re-warming; <C id="warmup" />), which itself raises the loss for a while. Ibrahim et al. propose infinite learning-rate schedules that never need re-warming (tested at 405M without a shift in data); <C id="wsd-schedule" /> is related.
+- **Watch the old skills.** Whatever the fix, the old data's performance has to be measured: Llama 3's long-context stages each continued until short-context performance had recovered (Dubey et al., 2024).
 
 ## Check yourself
 

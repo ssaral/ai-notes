@@ -22,5 +22,5 @@ const at = (r: number) => res.find((v) => v.r === r)!;
 
 <div>
   <LineChart series={series} xLabel="share of each batch replayed from task A (%)" yLabel="final test loss" xDomain={[0, 50]} yDomain={[0, 12]} xTicks={[0, 5, 10, 25, 50]} yTicks={[0, 3, 6, 9, 12]} width={520} height={260} markers={res.flatMap((v) => [{ x: v.r * 100, y: v.a, color: RUN_COLORS[0] }, { x: v.r * 100, y: v.b, color: RUN_COLORS[1] }])} />
-  <p class="fig-note">No replay: old-task loss {at(0).a.toFixed(1)}, new-task loss {at(0).b.toFixed(2)}. 5%: {at(0.05).a.toFixed(1)} and {at(0.05).b.toFixed(2)}. 25%: {at(0.25).a.toFixed(1)} and {at(0.25).b.toFixed(2)}. 50%: {at(0.5).a.toFixed(1)} and {at(0.5).b.toFixed(2)}. Replay buys back the old task at a price on the new one; in this toy the two tasks share every unit of capacity, so the price is steep.</p>
+  <p class="fig-note">No replay: old-task loss {at(0).a.toFixed(1)}, new-task loss {at(0).b.toFixed(2)}. 5%: {at(0.05).a.toFixed(1)} and {at(0.05).b.toFixed(2)}. 25%: {at(0.25).a.toFixed(1)} and {at(0.25).b.toFixed(2)}. 50%: {at(0.5).a.toFixed(1)} and {at(0.5).b.toFixed(2)}. Replay buys back the old task at a price on the new one; in this toy the two tasks want different values of the same ten weights, so the price is steep.</p>
 </div>
