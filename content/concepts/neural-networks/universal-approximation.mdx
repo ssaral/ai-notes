@@ -3,7 +3,7 @@ id: universal-approximation
 title: Universal approximation
 summary: A wide enough network can approximate almost any continuous function, which says nothing about how to find it.
 region: neural-networks
-status: stub
+status: draft
 requires: [mlp]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,95 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [cybenko-1989, hornik-1989, leshno-1993, montufar-2014, goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import HingeApprox from '@/components/figures/HingeApprox.astro';
+
+## Why it exists
+
+Before trusting neural networks with arbitrary tasks, one would like to know they are not fundamentally limited the way a single-layer perceptron is (<C id="artificial-neuron" />). The universal approximation theorems settle this. A network with just one hidden layer, given enough units, can approximate any continuous function on a bounded region as closely as you like: Cybenko (1989) proved it for sigmoid units, Hornik, Stinchcombe and White (1989) for any squashing activation, and Leshno et al. (1993) showed the exact condition: it holds for any reasonable activation that is not a polynomial, ReLU included. So failures in practice are not a lack of expressive power, which is useful to know. It is also all the theorem says, which is just as useful to know.
+
+## Plain-words intuition
+
+With ReLU units you can build a bump: three hinges, added with the right signs, make a tent that is zero everywhere except near one spot (<C id="relu" />). Line up many narrow tents, scale each to the height of the target function at its spot, and add them: a curve drawn in short straight segments. Make the segments shorter and the drawing gets as close to the curve as you like. That is the whole idea; the theorems make it precise for any number of inputs and other activations.
+
+## Picture
+
+<Figure kind="computed" caption="One hidden layer of ReLU units, kinks evenly spaced over the interval, output weights fit by least squares, against a fixed curve. With 4 units the fit is crude; with 8 it follows the shape; with 32 it is hard to tell from the target. The note gives the largest gap for each size.">
+  <HingeApprox />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\bigl|\, \tb{\hat{y}(x)} - \ta{f^{*}(x)} \,\bigr| < \tc{\varepsilon_{\text{apx}}} \ \text{ for every } x \text{ in the region}, \qquad \hat{y}(x) = w_2^{\top} \td{\varphi}(W_1 x + b_1) + b_2"
+  read="for any continuous target and any tolerance, some one-hidden-layer network stays within that tolerance of the target everywhere in the region, if it has enough hidden units."
+  terms={[
+    { tex: 'f^{*}', symbol: 'f*', meaning: 'the target: any continuous function on a bounded region (Hornik et al.\'s version covers the broader class of Borel measurable functions, in a weaker sense of closeness)' },
+    { tex: '\\hat{y}(x)', symbol: 'ŷ', meaning: 'the network\'s output: n_hid hidden units, then a linear output layer' },
+    { tex: '\\varepsilon_{\\text{apx}}', symbol: 'ε_apx', meaning: 'the tolerance, as small as you like; a smaller one may need more hidden units' },
+    { tex: '\\varphi', symbol: 'φ', meaning: 'the activation; any non-polynomial one works (Leshno et al., 1993)' },
+  ]}
+/>
+
+**Why not a polynomial?** A hidden layer of polynomial units of degree $k$ outputs a polynomial of degree at most $k$, however many units it has, and a fixed-degree polynomial cannot follow every continuous curve. The Minimal code tries square units, $\varphi(z) = z^2$: the error stays at 1.135 from 4 units to 128. With ReLU units it falls from 1.008 to 0.00044.
+
+**How fast it falls.** In the Minimal code, each doubling of the ReLU units cuts the largest error by roughly four once the kinks are dense enough to follow the curve's bends (0.040 at 16 units, 0.0106 at 32, 0.0024 at 64): straight segments of length $h$ miss a smooth curve by an amount proportional to $h^2$. That is fine in one dimension. With many inputs, covering a region with bumps of width $h$ takes about $1/h$ bumps along each input direction, multiplied together over all the directions, which is why the theorem's "enough units" can mean astronomically many.
+
+## What it does in training
+
+The theorem's limits are the practical lessons (Goodfellow et al., 2016):
+
+- **It says such a network exists, not that training finds it.** Gradient descent may not reach the good weights, and the network that fits the training data may still generalize poorly (<C id="generalization" />).
+- **It says nothing about size.** In the worst case the number of hidden units needed grows exponentially with the number of inputs.
+- **Depth is more efficient than width.** Deep ReLU networks can form a number of linear pieces that grows exponentially with depth (Montúfar et al., 2014), so many functions that one hidden layer could only approximate with enormous width are compact as deep networks. That, more than the theorem, is why practical networks are deep (<C id="mlp" />).
+- **It is a reason not to blame the architecture's class first.** When an MLP fails to fit training data, the likely culprits are optimization, size or data, not a missing ability in principle.
+
+## Check yourself
+
+<details>
+<summary>A colleague argues that since one hidden layer is universal, deeper networks are unnecessary. What is wrong with the argument?</summary>
+
+Universality says nothing about how many units are needed or whether training finds them. Some functions need exponentially many units in one layer but few in a deep network, and deep networks are often easier to train to good solutions in practice.
+</details>
+
+<details>
+<summary>Would a network with no activation at all (linear units) be a universal approximator? Why or why not?</summary>
+
+No. With linear units the whole network is one linear map (<C id="activation-functions" />), and a linear map cannot approximate a curve such as sin(x) on a wide interval. The identity is a polynomial of degree 1, so this is the simplest case of Leshno et al.'s condition failing.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+xs = np.linspace(-3, 3, 301)
+target = np.sin(2 * xs) + 0.5 * xs
+
+def fit(n, phi):
+    """One hidden layer of n units phi(x - k), kinks k evenly spaced over [-3, 3);
+    output weights and bias by least squares. Returns the largest error."""
+    kinks = -3 + 6 * np.arange(n) / n
+    H = np.column_stack([np.ones_like(xs), phi(xs[:, None] - kinks)])
+    w = np.linalg.lstsq(H, target, rcond=None)[0]
+    return np.abs(H @ w - target).max()
+
+relu = lambda z: np.maximum(0, z)
+square = lambda z: z ** 2
+for n in [4, 8, 16, 32, 64, 128]:
+    print(n, f"{fit(n, relu):.5f}", f"{fit(n, square):.3f}")
+# 4 1.00823 1.135
+# 8 0.18334 1.135
+# 16 0.04048 1.135
+# 32 0.01056 1.135
+# 64 0.00235 1.135
+# 128 0.00044 1.135
+```
+
+The hidden layer here is fixed and only the output layer is fit, which is enough to show the theorem's point; a trained hidden layer would place its kinks where the curve bends most and do better with the same units.

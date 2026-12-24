@@ -1,0 +1,23 @@
+---
+// Universal approximation, constructively: one hidden layer of n ReLU units
+// with kinks evenly spaced over [−3, 3], output weights fit by least squares
+// (src/lib/nnet.ts randomFeatureFit, even = true). More units, closer fit.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { randomFeatureFit } from '../../lib/nnet';
+
+const grid = Array.from({ length: 301 }, (_, i) => -3 + i * 0.02);
+const target = (x: number) => Math.sin(2 * x) + 0.5 * x;
+const ns = [4, 8, 32];
+const fits = ns.map((n) => randomFeatureFit(target, n, 'relu', grid, 5, true));
+const errs = [4, 8, 16, 32, 64, 128].map((n) => ({ n, e: randomFeatureFit(target, n, 'relu', grid, 5, true).maxErr }));
+const series = [
+  { label: 'target: sin(2x) + x/2', color: '#8a867d', points: grid.map((x) => [x, target(x)] as [number, number]) },
+  ...fits.map((f, i) => ({ label: `${ns[i]} ReLU units`, color: RUN_COLORS[i], dashed: i < 2, points: grid.map((x, k) => [x, f.fit[k]] as [number, number]) })),
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="input x" yLabel="output" xDomain={[-3, 3]} yDomain={[-2.8, 2.8]} xTicks={[-3, -2, -1, 0, 1, 2, 3]} yTicks={[-2, -1, 0, 1, 2]} width={560} height={270} />
+  <p class="fig-note">Largest gap from the target: {errs.map((r) => `${r.e.toFixed(r.e < 0.01 ? 4 : 2)} with ${r.n} units`).join(', ')}. Doubling the units cuts the gap roughly fourfold once the kinks are dense enough to follow the curve.</p>
+</div>
