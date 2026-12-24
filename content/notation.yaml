@@ -1207,3 +1207,18 @@
   meaning: on the model-merging page, a task vector (a fine-tuned model's weights minus the base's) and the scale applied to their sum; written τ_i and λ there, not temperature or weight decay
   shape: same as θ; scalar
   introduced_in: model-merging
+- symbol: Δ_pref, τ_ipo, γ_simpo
+  latex: \Delta, \tau, \gamma
+  meaning: on the DPO-variants page, the margin between the chosen and rejected responses' log-likelihood ratios, IPO's regularization constant (its target margin is 1/(2τ)), and SimPO's target reward margin; written Δ, τ and γ there, not temperature or discount
+  shape: scalars
+  introduced_in: dpo-variants
+- symbol: c_refuse, μ_harm
+  latex: c, \mu
+  meaning: on the safety page, the threshold on a model's internal "looks harmful" score above which it refuses, and the mean score of a group of prompts
+  shape: scalars
+  introduced_in: safety-training
+- symbol: L⁺, L⁻, τ_f
+  latex: L^{+}, L^{-}, \tau_f
+  meaning: in Toolformer's filter, the loss on the tokens after a sampled tool call when the call and its result are inserted, the lower loss of no call or a call without its result, and the threshold by which the call must lower the loss to be kept
+  shape: scalars
+  introduced_in: tool-use

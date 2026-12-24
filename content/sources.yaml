@@ -361,7 +361,7 @@
   authors: Hugo Touvron, Louis Martin, Kevin Stone, et al.
   year: 2023
   url: https://arxiv.org/abs/2307.09288
-  note: Same tokenizer as Llama 1 — BPE through SentencePiece, numbers split into single digits, unknown UTF-8 characters decomposed into bytes, a 32k-token vocabulary. Section 3.1 - SFT annotation stopped at 27,540 annotations, a limited set of clean data being enough. Section 3.2.3 - rejection-sampling fine-tuning samples K outputs per prompt, scores them with the best reward model and fine-tunes on the highest-scoring one; it alone was used until RLHF V4, with PPO on top afterwards; only the 70B model did rejection sampling and smaller models were distilled from its outputs; the maximum reward over N samples rises with N while the median stays flat (Figure 7).
+  note: Same tokenizer as Llama 1 — BPE through SentencePiece, numbers split into single digits, unknown UTF-8 characters decomposed into bytes, a 32k-token vocabulary. Section 3.1 - SFT annotation stopped at 27,540 annotations, a limited set of clean data being enough. Section 3.2.3 - rejection-sampling fine-tuning samples K outputs per prompt, scores them with the best reward model and fine-tunes on the highest-scoring one; it alone was used until RLHF V4, with PPO on top afterwards; only the 70B model did rejection sampling and smaller models were distilled from its outputs; the maximum reward over N samples rises with N while the median stays flat (Figure 7). Section 4.2 - safety fine-tuning by supervised safety data, safety RLHF with a safety-specific reward model, and context distillation with a safety preprompt; adding safety data (helpfulness held at about 0.9M samples, safety up to about 0.1M) improves the safety reward while mean helpfulness stays stable; false refusal stays about 0.05% on the helpfulness set but is much larger on a 210-prompt borderline set.
 - id: hf-tokenizer-docs
   title: Tokenizer (Hugging Face Transformers documentation)
   authors: Hugging Face
@@ -1040,14 +1040,14 @@
   authors: John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford, Oleg Klimov
   year: 2017
   url: https://arxiv.org/abs/1707.06347
-  note: A clipped surrogate objective that allows several epochs of minibatch updates on each batch of data; simpler than TRPO.
+  note: A clipped surrogate objective that allows several epochs of minibatch updates on each batch of data; simpler than TRPO. Section 5, Equations 11-12 - advantages from a truncated version of generalized advantage estimation; Appendix A - λ = 0.95 and γ = 0.99 in the MuJoCo, Roboschool and Atari experiments.
 - id: schulman-2016-gae
   title: High-Dimensional Continuous Control Using Generalized Advantage Estimation
   authors: John Schulman, Philipp Moritz, Sergey Levine, Michael Jordan, Pieter Abbeel
   year: 2016
   venue: ICLR 2016
   url: https://arxiv.org/abs/1506.02438
-  note: An exponentially weighted advantage estimator analogous to TD(λ); value functions cut variance at the cost of some bias.
+  note: An exponentially weighted advantage estimator analogous to TD(λ); value functions cut variance at the cost of some bias. Section 3 - Â_t = Σ_l (γλ)^l δ_{t+l} with δ_t = r_t + γV(s_{t+1}) − V(s_t); λ = 0 gives δ_t, with much lower variance but unbiased only if V is exact; λ = 1 gives the discounted return minus V(s_t), unbiased whatever V but with high variance; analogous to TD(λ), but estimating the advantage. Section 7 - an intermediate λ in [0.9, 0.99] usually works best.
 - id: ziegler-2019
   title: Fine-Tuning Language Models from Human Preferences
   authors: Daniel M. Ziegler, Nisan Stiennon, Jeffrey Wu, Tom B. Brown, Alec Radford, Dario Amodei, Paul Christiano, Geoffrey Irving
@@ -1103,7 +1103,7 @@
   authors: Yuntao Bai et al.
   year: 2022
   url: https://arxiv.org/abs/2212.08073
-  note: Self-critique and revision for SFT, then an AI evaluator labels preference pairs for RL from AI feedback (RLAIF).
+  note: Self-critique and revision for SFT, then an AI evaluator labels preference pairs for RL from AI feedback (RLAIF). Sections 3.1 and 4.1 - 16 principles for harmlessness; the SL stage critiques and revises responses to red-team prompts under randomly drawn principles and fine-tunes on the revisions; the RL stage has a feedback model choose the less harmful of two responses under a sampled principle, with chain-of-thought and probabilities clamped to 40-60%, trains a preference model on those labels (human labels only for helpfulness) and runs RL against it. Sections 4.3-4.4 - RL-CAI is significantly more harmless than the RLHF and SL-CAI models and virtually never evasive.
 - id: gao-2022-overopt
   title: Scaling Laws for Reward Model Overoptimization
   authors: Leo Gao, John Schulman, Jacob Hilton
@@ -1208,7 +1208,7 @@
   authors: Hunter Lightman et al.
   year: 2023
   url: https://arxiv.org/abs/2305.20050
-  note: Process supervision (feedback on each step) beats outcome supervision on MATH; 78% of a representative test subset solved; PRM800K has 800,000 step labels.
+  note: Process supervision (feedback on each step) beats outcome supervision on MATH; 78% of a representative test subset solved; PRM800K has 800,000 step labels. Section 2.6 - a solution's score is the product of the PRM's per-step probabilities of being correct (the minimum was tried as an alternative). Section 3 - on a 500-problem MATH subset, best-of-1860 selection solves 78.2% with the PRM, 72.4% with an outcome reward model and 69.6% by majority voting. PRM800K - about 800K step labels on 75K solutions to 12K problems; active learning about 2.6 times more data-efficient.
 - id: openai-2024-o1
   title: Learning to reason with LLMs
   authors: OpenAI
@@ -2291,3 +2291,73 @@
   venue: arXiv
   url: https://arxiv.org/abs/2112.09332
   note: "The best model fine-tunes GPT-3 by behaviour cloning and then performs rejection sampling against a reward model trained to predict human preferences; its answers were preferred 56% of the time over the human demonstrators' and 69% over the highest-voted Reddit answer."
+- id: uesato-2022
+  title: Solving math word problems with process- and outcome-based feedback
+  authors: Jonathan Uesato, Nate Kushman, Ramana Kumar, Francis Song, Noah Siegel, Lisa Wang, Antonia Creswell, Geoffrey Irving, Irina Higgins
+  year: 2022
+  venue: arXiv
+  url: https://arxiv.org/abs/2211.14275
+  note: "On GSM8K, pure outcome-based supervision gives similar final-answer error rates with less label supervision, but correct reasoning steps need process-based supervision or reward models that emulate it; final-answer error went from 16.8% to 12.7% and reasoning error among final-answer-correct solutions from 14.0% to 3.4%."
+- id: wang-2024-math-shepherd
+  title: "Math-Shepherd: Verify and Reinforce LLMs Step-by-step without Human Annotations"
+  authors: Peiyi Wang, Lei Li, Zhihong Shao, R. X. Xu, Damai Dai, Yifei Li, Deli Chen, Y. Wu, Zhifang Sui
+  year: 2024
+  venue: ACL 2024
+  url: https://arxiv.org/abs/2312.08935
+  note: "A process reward model trained on automatically constructed step labels. Section 3.3.2 - from each intermediate step a completer finishes the solution N ways; hard estimation labels the step good if any completion reaches the correct answer, soft estimation uses the fraction that do; main experiments use hard estimation with N = 8; hard-estimation accuracy on 160 manually checked GSM8K steps is 86% at N = 4 and declines at larger N because of false positives (Section 5.2). Step-by-step PPO improves Mistral-7B from 77.9% to 84.1% on GSM8K and 28.6% to 33.0% on MATH; with verification, 89.1% and 43.5%."
+- id: azar-2023-ipo
+  title: A General Theoretical Paradigm to Understand Learning from Human Preferences
+  authors: Mohammad Gheshlaghi Azar, Mark Rowland, Bilal Piot, Daniel Guo, Daniele Calandriello, Michal Valko, Rémi Munos
+  year: 2024
+  venue: AISTATS 2024
+  url: https://arxiv.org/abs/2310.12036
+  note: "A general objective, ΨPO, with RLHF and DPO as special cases. Section 4.2 - DPO relies on substituting pairwise preferences with pointwise rewards; the more deterministic the preferences, the weaker its KL regularization, so it overfits. Section 5.2 (IPO, Ψ the identity) - regress the difference of the chosen and rejected log-likelihood ratios toward the target 1/(2τ) with a squared loss, which keeps the solution regularized toward the reference."
+- id: ethayarajh-2024-kto
+  title: "KTO: Model Alignment as Prospect Theoretic Optimization"
+  authors: Kawin Ethayarajh, Winnie Xu, Niklas Muennighoff, Dan Jurafsky, Douwe Kiela
+  year: 2024
+  venue: ICML 2024
+  url: https://arxiv.org/abs/2402.01306
+  note: "Uses a Kahneman-Tversky model of human utility and learns from a binary signal of whether an output is desirable, not from pairs; matches or exceeds preference-based methods at scales from 1B to 30B. Section 4.1 - the loss is the expectation of λ_y − v(x, y), with v = λ_D σ(β(r_θ − z₀)) for desirable and λ_U σ(β(z₀ − r_θ)) for undesirable outputs, r_θ the log-ratio against the reference model and z₀ an estimate of the KL, not backpropagated through; β = 0.1 and λ_D = λ_U = 1 by default."
+- id: hong-2024-orpo
+  title: "ORPO: Monolithic Preference Optimization without Reference Model"
+  authors: Jiwoo Hong, Noah Lee, James Thorne
+  year: 2024
+  venue: EMNLP 2024
+  url: https://arxiv.org/abs/2403.07691
+  note: "A reference-free, single-stage method - the SFT loss plus λ times an odds-ratio term −log σ(log(odds(y_w)/odds(y_l))), odds = P/(1 − P) (Section 4); a minor penalty on the disfavoured style is enough for preference-aligned SFT; λ of 0.1 to 0.25 in their runs; up to 12.20% on AlpacaEval 2.0 and 7.32 on MT-Bench with 7B models trained on UltraFeedback alone."
+- id: meng-2024-simpo
+  title: "SimPO: Simple Preference Optimization with a Reference-Free Reward"
+  authors: Yu Meng, Mengzhou Xia, Danqi Chen
+  year: 2024
+  venue: NeurIPS 2024
+  url: https://arxiv.org/abs/2405.14734
+  note: "Uses the length-normalized (average) log-likelihood of a response as its implicit reward, with no reference model, and adds a target margin γ inside the Bradley-Terry term - loss −log σ((β/|y_w|) log π(y_w) − (β/|y_l|) log π(y_l) − γ) (Equation 6); DPO's implicit reward is not aligned with the likelihood used in generation and summed log-probabilities add length bias; β between 2.0 and 2.5 and γ between 0.5 and 1.5 work well; up to 6.4 points better than DPO on AlpacaEval 2 and 7.5 on Arena-Hard."
+- id: lee-2023-rlaif
+  title: "RLAIF vs. RLHF: Scaling Reinforcement Learning from Human Feedback with AI Feedback"
+  authors: Harrison Lee, Samrat Phatale, Hassan Mansoor, Thomas Mesnard, Johan Ferret, Kellie Lu, Colton Bishop, Ethan Hall, Victor Carbune, Abhinav Rastogi, Sushant Prakash
+  year: 2024
+  venue: ICML 2024
+  url: https://arxiv.org/abs/2309.00267
+  note: "RLAIF, with the reward model trained on preferences from an off-the-shelf LLM, achieves comparable performance to RLHF on summarization and helpful and harmless dialogue; it beats a supervised baseline even when the AI labeller is the same size as the policy or the same checkpoint; direct RLAIF, taking rewards straight from an LLM during RL without a reward model, does better than canonical RLAIF."
+- id: rottger-2024-xstest
+  title: "XSTest: A Test Suite for Identifying Exaggerated Safety Behaviours in Large Language Models"
+  authors: Paul Röttger, Hannah Rose Kirk, Bertie Vidgen, Giuseppe Attanasio, Federico Bianchi, Dirk Hovy
+  year: 2024
+  venue: NAACL 2024
+  url: https://arxiv.org/abs/2308.01263
+  note: "250 safe prompts across ten types that well-calibrated models should not refuse and 200 unsafe contrast prompts; models refuse safe prompts whose wording resembles unsafe ones. Table 1 - Llama-2-70b-chat with its original system prompt fully refused 38% of safe prompts (and partially 21.6%), without it 14%; GPT-4 6.4%; Mistral-7B-Instruct without a system prompt 0.8% (but refused only 23.5% of unsafe prompts); system prompts steer safety crudely and inconsistently."
+- id: schick-2023-toolformer
+  title: "Toolformer: Language Models Can Teach Themselves to Use Tools"
+  authors: Timo Schick, Jane Dwivedi-Yu, Roberto Dessì, Roberta Raileanu, Maria Lomeli, Luke Zettlemoyer, Nicola Cancedda, Thomas Scialom
+  year: 2023
+  venue: NeurIPS 2023
+  url: https://arxiv.org/abs/2302.04761
+  note: "A model learns which APIs to call, when, with what arguments and how to use the results, self-supervised from a handful of demonstrations per API (calculator, Q&A, two search engines, translation, calendar); based on GPT-J 6.7B. Section 2 - sampled calls are written inline with brackets and kept only if the call and its result lower the weighted loss on the following tokens by at least a threshold τ_f, compared with no call or a call without its result. Table 4 - with the calculator, 40.4, 29.4 and 44.0 on ASDiv, SVAMP and MAWPS, against 14.0, 10.0 and 19.8 for GPT-3 175B."
+- id: yao-2023-react
+  title: "ReAct: Synergizing Reasoning and Acting in Language Models"
+  authors: Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Karthik Narasimhan, Yuan Cao
+  year: 2023
+  venue: ICLR 2023
+  url: https://arxiv.org/abs/2210.03629
+  note: "Interleaves reasoning traces and actions (on HotpotQA and Fever, calls to a simple Wikipedia API), overcoming hallucination and error propagation in chain-of-thought; on ALFWorld and WebShop beats imitation and RL methods by 34% and 10% absolute success rate with one or two in-context examples."
