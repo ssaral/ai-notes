@@ -3,8 +3,8 @@ id: fine-grained-shared-experts
 title: Fine-grained and shared experts
 summary: Many small experts plus a few always-on shared ones, as in DeepSeekMoE.
 region: architectures
-status: draft
-requires: [mixture-of-experts, load-balancing-loss]
+status: evolving
+requires: [mixture-of-experts, moe-routing]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -23,7 +23,7 @@ import ExpertCombos from '@/components/figures/ExpertCombos.astro';
 
 ## Why it exists
 
-With a few large experts, each token's two or so experts must cover everything it needs, so every expert ends up learning a mix of unrelated things, and several experts relearn the same common knowledge. DeepSeekMoE (Dai et al., 2024) made two changes. **Fine-grained segmentation** splits each expert into $m_{\text{fg}}$ smaller ones and activates $m_{\text{fg}}$ times as many, keeping parameters and compute fixed but allowing far more combinations. **Shared expert isolation** sets aside a few experts that every token always uses, to hold common knowledge, so the routed experts need not duplicate it. Their 2B model matched GShard at 2.9B, which has 1.5 times the expert parameters and compute; their 16B model matched LLaMA2 7B with about 40% of the computation.
+With a few large experts, each token's two or so experts must cover everything it needs, so every expert ends up learning a mix of unrelated things, and several experts relearn the same common knowledge. DeepSeekMoE (Dai et al., 2024) made two changes. **Fine-grained segmentation** splits each expert into $m_{\text{fg}}$ smaller ones and activates $m_{\text{fg}}$ times as many, keeping parameters and compute fixed but allowing far more combinations. **Shared expert isolation** sets aside a few experts that every token always uses, to hold common knowledge, and activates that many fewer routed experts so compute stays the same, so the routed experts need not duplicate it. Their 2B model matched GShard at 2.9B, which has 1.5 times the expert parameters and compute; their 16B model matched LLaMA2 7B with about 40% of the computation.
 
 ## Plain-words intuition
 
@@ -50,7 +50,7 @@ Where the analogy breaks: nobody assigns the specialties. Each expert's role eme
 
 Splitting changes nothing about the parameter count: one expert with hidden width 4,096 holds the same weights as four with width 1,024. What changes is choice. Sixteen experts with 2 active allow 120 different pairs; splitting each into 4 and activating 8 allows 4,426,165,368 teams for the same compute. DeepSeek-V3 has, in each MoE layer, 1 shared expert and 256 routed experts with hidden width 2,048, and sends each token to 8 of the routed ones (DeepSeek-AI, 2024).
 
-**Worked example.** The Minimal code counts the combinations as the split factor goes from 1 to 8 (120; 35,960; 4,426,165,368; about 9.3 × 10¹⁹) and checks that one 1,024 × 4,096 expert and four 1,024 × 1,024 pieces hold the same 8,388,608 weights.
+**Worked example.** The Minimal code counts the combinations as the split factor goes from 1 to 8 (120; 35,960; 4,426,165,368; about 9.3 × 10¹⁹) and checks that an expert with two 1,024 × 4,096 matrices and four pieces with two 1,024 × 1,024 matrices each hold the same 8,388,608 weights.
 
 ## What it does in training
 
