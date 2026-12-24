@@ -1,0 +1,40 @@
+---
+// Underfitting and overfitting: polynomials of degree 1, 3 and 9 fit by
+// least squares to the same 10 noisy points of a sine (left), and training
+// and test error for every degree from 0 to 9 (right; test error on 2,000
+// fresh points). src/lib/classic.ts; computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { evenSine, noisySine, polyErrors, sineTarget } from '../../lib/classic';
+
+const train = evenSine(10, 1);
+const test = noisySine(2000, 2);
+const grid = Array.from({ length: 201 }, (_, i) => i / 200);
+const shown = [1, 3, 9];
+const fits = shown.map((d) => polyErrors(train, test, d));
+const left = [
+  { label: 'true curve', color: '#8a867d', dashed: true, points: grid.map((x) => [x, sineTarget(x)] as [number, number]) },
+  ...fits.map((f, i) => ({ label: `degree ${shown[i]}`, color: RUN_COLORS[i], points: grid.map((x) => [x, f.f(x)] as [number, number]) })),
+];
+const degs = Array.from({ length: 10 }, (_, d) => d);
+const errs = degs.map((d) => polyErrors(train, test, d));
+const right = [
+  { label: 'training error', color: RUN_COLORS[0], points: errs.map((e, d) => [d, e.train] as [number, number]) },
+  { label: 'test error', color: RUN_COLORS[1], points: errs.map((e, d) => [d, e.test] as [number, number]) },
+];
+const best = errs.reduce((b, e, d) => (e.test < errs[b].test ? d : b), 0);
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">Three fits to the same 10 points</p>
+      <LineChart series={left} xLabel="x" yLabel="y" xDomain={[0, 1]} yDomain={[-1.6, 1.6]} xTicks={[0, 0.5, 1]} yTicks={[-1, 0, 1]} width={300} height={230} markers={train.x.map((x, i) => ({ x, y: train.y[i], color: '#222' }))} />
+    </div>
+    <div>
+      <p class="fig-panel-title">Error against polynomial degree</p>
+      <LineChart series={right} xLabel="degree" yLabel="mean squared error" xDomain={[0, 9]} yDomain={[0, 0.6]} xTicks={[0, 3, 6, 9]} yTicks={[0, 0.2, 0.4, 0.6]} width={300} height={230} />
+    </div>
+  </div>
+  <p class="fig-note">Degree 1: training error {fits[0].train.toFixed(3)}, test {fits[0].test.toFixed(3)} (underfit). Degree 3: {fits[1].train.toFixed(3)} and {fits[1].test.toFixed(3)}. Degree 9 passes through all 10 points (training error {fits[2].train.toExponential(0)}) and its test error rises to {fits[2].test.toFixed(3)} (overfit). Lowest test error at degree {best}.</p>
+</div>

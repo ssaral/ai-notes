@@ -3,7 +3,7 @@ id: overfitting-underfitting
 title: Overfitting and underfitting
 summary: Models that memorize noise versus models too simple to capture the pattern.
 region: learning-from-data
-status: stub
+status: draft
 requires: [generalization, basis-functions]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,98 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import PolyFits from '@/components/figures/PolyFits.astro';
+
+## Why it exists
+
+A model can fail to generalize in two opposite ways (Goodfellow et al., 2016). **Underfitting**: it is too simple to capture the pattern, so its error is high even on the training data. **Overfitting**: it is flexible enough to fit the training data's noise and accidents too, so its training error is low but its error on new data is much higher. Naming the two tells you which way to adjust: a more flexible model, more features or longer training for the first; more data, regularization or a simpler model for the second.
+
+## Plain-words intuition
+
+Drawing a curve through scattered points: a ruler cannot follow the bend (underfitting); a hand that insists on passing through every single point produces a wild scribble that will miss the next point badly (overfitting). The right curve follows the trend and ignores the scatter.
+
+Where the analogy breaks: "simple" and "flexible" are not just the number of parameters. A huge model trained briefly, or with a strong penalty, can behave like a simple one, and some very large models fit noise yet still generalize well (<C id="double-descent" />).
+
+## Picture
+
+<Figure kind="computed" caption="Left: polynomials of degree 1, 3 and 9 fit by least squares to the same 10 noisy points of a sine. Degree 1 cannot bend (underfit); degree 9 passes through every point and swings between them (overfit). Right: training error falls steadily with the degree, while test error falls, levels off, then rises.">
+  <PolyFits />
+</Figure>
+
+## The equation, decoded
+
+The two failures are read off two numbers:
+
+<Eq
+  tex="\text{underfitting: } \ta{L_{\text{train}}} \text{ high}, \qquad \text{overfitting: } \tb{L_{\text{test}}} - L_{\text{train}} \text{ large}"
+  read="underfitting shows up as high error on the training data itself; overfitting as a large gap between error on new data and error on the training data."
+  terms={[
+    { tex: 'L_{\\text{train}}', symbol: 'L', meaning: 'the loss on the training examples' },
+    { tex: 'L_{\\text{test}}', symbol: 'L', meaning: 'the loss on held-out examples from the same source' },
+  ]}
+/>
+
+What decides which one you get is the model's **capacity**, how wide a range of functions it can fit, relative to how much data there is (Goodfellow et al., 2016). A polynomial of degree 9 has 10 coefficients, so it can pass exactly through any 10 points, noise and all. With 1,000 points the same polynomial could not chase the noise of each one, and would generalize well.
+
+**Worked example (the Minimal code, its own random draw).** Ten evenly spaced noisy points, polynomials of degree 0 to 9, test error on 5,000 fresh points:
+
+- Degree 1: training error 0.270, test 0.319. Both high: underfitting.
+- Degree 3: training 0.033, test 0.103. Both near the noise level, 0.09.
+- Degree 9: training error 0.0000 (it interpolates) but test error 0.278: overfitting.
+
+The test error is lowest around degrees 3 to 5. Training error alone would have picked degree 9.
+
+## What it does in training
+
+- **Diagnose by comparing curves.** Both losses high and close: underfitting, so add capacity or train longer. Training loss low, held-out loss much higher or rising: overfitting, so add data, regularize, or stop earlier (<C id="early-stopping" />, <C id="l2-regularization" />, <C id="dropout" />).
+- **Capacity has several dials.** Parameter count, but also training time, penalty strength and data augmentation all move a model along the scale between the two failures.
+- **Modern regimes bend the picture.** Very large networks can fit their training data exactly and still generalize, and growing them further can lower test error again (<C id="double-descent" />). Large language models trained on about one pass of a huge corpus rarely overfit in this sense: their held-out loss keeps tracking their training loss, and more parameters or more data keep helping (<C id="scaling-laws" />).
+
+## Check yourself
+
+<details>
+<summary>Training loss 0.05, validation loss 0.06. Training loss 0.05, validation loss 0.60. Which run is overfitting?</summary>
+
+The second: the same training loss but a validation loss twelve times higher. The first generalizes well (whether 0.05 is good enough is a separate question about underfitting).
+</details>
+
+<details>
+<summary>Why does a degree-9 polynomial reach zero training error on 10 points?</summary>
+
+It has 10 coefficients, so it can satisfy 10 equations exactly: one for each point. Passing through every point, noise included, leaves no training error and nothing learned about the noise.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(1)
+f = lambda x: np.sin(2 * np.pi * x)
+x = np.linspace(0, 1, 10)                            # 10 evenly spaced training points
+y = f(x) + 0.3 * rng.normal(size=10)
+x_test = rng.random(5000)
+y_test = f(x_test) + 0.3 * rng.normal(size=5000)
+
+for deg in range(10):
+    p = np.polynomial.Polynomial.fit(x, y, deg)
+    train = np.mean((p(x) - y) ** 2)
+    test = np.mean((p(x_test) - y_test) ** 2)
+    print(deg, f"{train:.4f}", f"{test:.3f}")
+# 0 0.4581 0.598
+# 1 0.2702 0.319
+# 2 0.2682 0.319
+# 3 0.0332 0.103
+# 4 0.0328 0.105
+# 5 0.0312 0.099
+# 6 0.0234 0.114
+# 7 0.0229 0.117
+# 8 0.0022 0.193
+# 9 0.0000 0.278
+```
