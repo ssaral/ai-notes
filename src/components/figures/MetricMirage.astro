@@ -1,0 +1,25 @@
+---
+// One smooth improvement, two metrics. Per-token cross-entropy falls as a
+// power law in parameters N, (3×10⁸/N)^0.3, so the chance of each correct
+// token p = exp(−CE) rises smoothly; exact match on an answer of 5 or 10
+// tokens needs every token right, p^L, and looks like a sudden jump. The
+// shape of the argument is Schaeffer et al. (2023, section 2); the constants
+// are illustrative. src/lib/longrun.ts metricView.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { metricView } from '../../lib/longrun';
+
+const Ns = Array.from({ length: 121 }, (_, i) => 1e7 * 10 ** (i / 24)); // 1e7 to 1e12
+const series = [
+  { label: 'per-token accuracy', color: RUN_COLORS[0], points: Ns.map((N) => [N, 100 * metricView(N, 1).perToken] as [number, number]) },
+  { label: 'exact match, 5 tokens', color: RUN_COLORS[1], points: Ns.map((N) => [N, 100 * metricView(N, 5).exact] as [number, number]) },
+  { label: 'exact match, 10 tokens', color: RUN_COLORS[2], points: Ns.map((N) => [N, 100 * metricView(N, 10).exact] as [number, number]) },
+];
+const v9 = metricView(1e9, 10);
+const v10 = metricView(1e10, 10);
+---
+
+<div>
+  <LineChart series={series} xLabel="parameters (log scale)" yLabel="score (%)" xLog xDomain={[1e7, 1e12]} yDomain={[0, 100]} xTicks={[1e7, 1e8, 1e9, 1e10, 1e11, 1e12]} xTickLabels={['10M', '100M', '1B', '10B', '100B', '1T']} yTicks={[0, 25, 50, 75, 100]} width={520} height={260} />
+  <p class="fig-note">From 1B to 10B parameters the per-token accuracy goes from {(100 * v9.perToken).toFixed(0)}% to {(100 * v10.perToken).toFixed(0)}%, while 10-token exact match goes from {(100 * v9.exact).toFixed(1)}% to {(100 * v10.exact).toFixed(1)}%: flat near zero, then a climb. Nothing in the model changed suddenly; the metric is all-or-nothing.</p>
+</div>
