@@ -1,0 +1,23 @@
+---
+// Vanishing and exploding gradients: the size of the backward signal
+// ∂L/∂a reaching each layer of a 50-layer, 64-unit network at initialization,
+// relative to its size at the top (src/lib/nnet.ts deepSignal). Weights drawn
+// from N(0, gain²/64). Computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { deepSignal } from '../../lib/nnet';
+
+const runs = [
+  { label: 'sigmoid, gain 1', act: 'sigmoid', gain: 1 },
+  { label: 'tanh, gain 0.5', act: 'tanh', gain: 0.5 },
+  { label: 'tanh, gain 2', act: 'tanh', gain: 2 },
+  { label: 'ReLU, gain √2', act: 'relu', gain: Math.SQRT2 },
+] as const;
+const res = runs.map((r) => ({ ...r, s: deepSignal({ act: r.act, gain: r.gain }).backSignal }));
+const series = res.map((r, i) => ({ label: r.label, color: RUN_COLORS[i], points: r.s.map((v, l) => [l + 1, v] as [number, number]) }));
+---
+
+<div>
+  <LineChart series={series} xLabel="layer (1 = nearest the input; 50 = top)" yLabel="backward signal ÷ its size at the top" yLog xDomain={[1, 50]} yDomain={[1e-32, 1e5]} xTicks={[1, 10, 20, 30, 40, 50]} yTicks={[1e-30, 1e-20, 1e-10, 1]} width={560} height={290} />
+  <p class="fig-note">At layer 1 the signal is {res[0].s[0].toExponential(0)} of its top size with sigmoid, {res[1].s[0].toExponential(0)} with tanh at gain 0.5, {res[2].s[0].toExponential(1)} with tanh at gain 2, and {res[3].s[0].toFixed(2)} with ReLU at gain √2.</p>
+</div>
