@@ -3,7 +3,7 @@ id: lion
 title: Lion
 summary: An optimizer that steps by the sign of a momentum blend, using one state per parameter instead of two.
 region: optimization
-status: stub
+status: draft
 requires: [adamw]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,98 @@ alternative_to: [adamw]
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [chen-2023-lion, loshchilov-hutter-2019]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import LionUpdates from '@/components/figures/LionUpdates.astro';
+
+## Why it exists
+
+AdamW keeps two moving averages per parameter and divides one by the square root of the other (<C id="adamw" />). Chen et al. (2023) searched over programs for a better optimizer and found a simpler one, **Lion** (EvoLved Sign Momentum): blend the momentum with the current gradient, take only the sign of the blend, and step by that sign. It keeps only the momentum, so it needs less memory than AdamW. They reported up to 2% better accuracy for vision transformers on ImageNet and up to 5 times less pretraining compute on JFT, with similar or better results for language models.
+
+## Plain-words intuition
+
+A committee that, instead of debating how far to move, only votes on the direction for each parameter: up or down. Every parameter then moves by the same amount, set by the learning rate, in the direction the vote chose.
+
+Where the analogy breaks: the vote is not a fresh poll each time. It weighs the long-run momentum heavily (0.9) against the newest gradient (0.1), while the momentum itself is updated more slowly (0.99), so the direction is steadier than a single noisy gradient's sign.
+
+## Picture
+
+<Figure kind="computed" caption="Lion against AdamW on a noisy 100-dimensional quadratic. Left: the size of each update direction before the learning rate; Lion's is always exactly 1. Right: the loss, with Lion given a learning rate five times smaller than AdamW's.">
+  <LionUpdates />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\theta_t = \theta_{t-1} - \tc{\eta}\Big(\operatorname{sign}\big(\ta{\beta_1}\, m_{t-1} + (1 - \beta_1)\, \tb{g_t}\big) + \td{\lambda}\, \theta_{t-1}\Big), \qquad m_t = \ta{\beta_2}\, m_{t-1} + (1 - \beta_2)\, g_t"
+  read="step every parameter by the same amount, in the direction of the sign of a blend of momentum and gradient, plus decoupled weight decay; then update the momentum more slowly."
+  terms={[
+    { tex: '\\beta_1, \\beta_2', symbol: 'β₁, β₂', meaning: 'the blend for the sign (0.9) and the momentum\'s own decay (0.99); here both act on the first moment, unlike Adam\'s β₂' },
+    { tex: 'g_t', symbol: 'g', meaning: 'the gradient at step t' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate, typically 3 to 10 times smaller than AdamW\'s' },
+    { tex: '\\lambda', symbol: 'λ', meaning: 'decoupled weight decay, correspondingly larger than AdamW\'s' },
+  ]}
+/>
+
+Because every coordinate of $\operatorname{sign}(\cdot)$ is ±1, the update has the same size in every direction, larger than AdamW's typical update, which is why Chen et al. recommend a learning rate 3 to 10 times smaller and a weight decay correspondingly larger. The sign throws away the magnitude information that AdamW's division keeps; it works best with large batches, and Chen et al. expect it to be no better than AdamW below a batch size of 64.
+
+**Worked example.** In the Minimal code, on a noisy quadratic in 100 dimensions, AdamW's update has an RMS of 0.23 over the last 100 steps and Lion's exactly 1.00, about four times larger. With learning rates of 0.05 and 0.01, both bring the loss from 10.90 to similar values (0.62 and 0.69) after 400 steps.
+
+## What it does in training
+
+- **Half of AdamW's optimizer state:** one moving average per parameter instead of two.
+- **Uniform step sizes.** Every parameter moves by exactly η per step (plus decay), which makes the learning rate a direct cap on how far weights move.
+- **Different hyperparameters.** Copying AdamW's learning rate makes Lion's updates several times too large; the learning rate and weight decay must be retuned (Chen et al., 2023).
+- **Batch size matters.** Gains shrink with small batches or strong augmentation, where the gradient's sign is noisier.
+
+## Check yourself
+
+<details>
+<summary>A model has 7 billion parameters with optimizer state in 32 bits. How much state memory does Lion save over AdamW?</summary>
+
+AdamW keeps 2 × 7 × 10⁹ numbers, Lion 7 × 10⁹: a saving of 7 × 10⁹ × 4 bytes = 28 GB.
+</details>
+
+<details>
+<summary>Two parameters have gradients of 0.001 and 100, consistently, for many steps. How far does each move per step under Lion (ignoring decay)?</summary>
+
+Both by exactly η: the momentum blend has the same sign as the gradient, and only the sign is used.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(1)
+d = 100
+h = 0.01 * 100 ** (np.arange(d) / (d - 1))          # curvatures from 0.01 to 1
+x_adam, x_lion = np.ones(d), np.ones(d)
+m_a, v_a, m_l = np.zeros(d), np.zeros(d), np.zeros(d)
+rms_adam, rms_lion = [], []
+for t in range(1, 401):
+    noise = rng.normal(size=d)
+    g = h * x_adam + np.sqrt(h) * noise
+    m_a = 0.9 * m_a + 0.1 * g; v_a = 0.999 * v_a + 0.001 * g * g
+    u_adam = (m_a / (1 - 0.9 ** t)) / (np.sqrt(v_a / (1 - 0.999 ** t)) + 1e-8)
+    x_adam -= 0.05 * u_adam
+
+    g = h * x_lion + np.sqrt(h) * noise
+    u_lion = np.sign(0.9 * m_l + 0.1 * g)            # Lion: the sign of a blend of momentum and gradient
+    m_l = 0.99 * m_l + 0.01 * g                      # then the momentum is updated with beta2 = 0.99
+    x_lion -= 0.01 * u_lion
+    rms_adam.append(np.sqrt(np.mean(u_adam ** 2))); rms_lion.append(np.sqrt(np.mean(u_lion ** 2)))
+
+print(f"update RMS over the last 100 steps: AdamW {np.mean(rms_adam[-100:]):.2f}, Lion {np.mean(rms_lion[-100:]):.2f}")
+loss = lambda x: 0.5 * np.sum(h * x * x)
+print(f"loss after 400 steps: AdamW (lr 0.05) {loss(x_adam):.2f}, Lion (lr 0.01) {loss(x_lion):.2f}, start {loss(np.ones(d)):.2f}")
+print("optimizer state per parameter: AdamW 2 numbers (m, v), Lion 1 (m)")
+# update RMS over the last 100 steps: AdamW 0.23, Lion 1.00
+# loss after 400 steps: AdamW (lr 0.05) 0.62, Lion (lr 0.01) 0.69, start 10.90
+# optimizer state per parameter: AdamW 2 numbers (m, v), Lion 1 (m)
+```

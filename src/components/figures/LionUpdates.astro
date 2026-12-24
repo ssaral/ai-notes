@@ -1,0 +1,36 @@
+---
+// Lion against AdamW on a noisy quadratic in 100 dimensions (curvatures from
+// 0.01 to 1, gradient noise scaled to each curvature). Left: the RMS of each
+// update direction before the learning rate; Lion's is a sign vector, so it
+// is exactly 1. Right: the loss, with learning rates 0.05 (AdamW) and 0.01
+// (Lion). src/lib/variants.ts lionVsAdam; seeded.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { lionVsAdam } from '../../lib/variants';
+
+const r = lionVsAdam();
+const pts = (a: number[]) => a.map((v, t) => [t + 1, v] as [number, number]);
+const left = [
+  { label: 'AdamW', color: RUN_COLORS[2], points: pts(r.adam.rms) },
+  { label: 'Lion', color: RUN_COLORS[1], points: pts(r.lion.rms) },
+];
+const right = [
+  { label: 'AdamW, lr 0.05', color: RUN_COLORS[2], points: pts(r.adam.loss) },
+  { label: 'Lion, lr 0.01', color: RUN_COLORS[1], points: pts(r.lion.loss) },
+];
+const tail = (a: number[]) => a.slice(-100).reduce((s, v) => s + v, 0) / 100;
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">Update size before the learning rate (RMS)</p>
+      <LineChart series={left} xLabel="step" yLabel="update RMS" xDomain={[1, 400]} yDomain={[0, 1.2]} xTicks={[1, 100, 200, 300, 400]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={300} height={230} />
+    </div>
+    <div>
+      <p class="fig-panel-title">Loss</p>
+      <LineChart series={right} xLabel="step" yLabel="loss (log scale)" yLog xDomain={[1, 400]} yDomain={[0.1, 20]} xTicks={[1, 100, 200, 300, 400]} yTicks={[0.1, 1, 10]} width={300} height={230} />
+    </div>
+  </div>
+  <p class="fig-note">Over the last 100 steps AdamW's update has RMS {tail(r.adam.rms).toFixed(2)} and Lion's exactly {tail(r.lion.rms).toFixed(2)}, about {(tail(r.lion.rms) / tail(r.adam.rms)).toFixed(1)} times larger, which is why Lion wants a learning rate several times smaller. With these rates both reach a similar loss ({tail(r.adam.loss).toFixed(2)} and {tail(r.lion.loss).toFixed(2)} on average over the last 100 steps).</p>
+</div>
