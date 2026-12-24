@@ -3,7 +3,7 @@ id: muon
 title: Muon
 summary: Orthogonalize each weight matrix's momentum update so every direction moves by a similar amount.
 region: optimization
-status: stub
+status: draft
 requires: [momentum, svd]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,98 @@ alternative_to: [adamw]
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [jordan-2024-muon, liu-2025-muon, sutskever-2013]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import MuonSpectrum from '@/components/figures/MuonSpectrum.astro';
+
+## Why it exists
+
+Adam treats every weight as an independent number, although most of a network's weights live in matrices. Jordan et al. (2024) observed that the updates SGD with momentum and Adam produce for transformer weight matrices are nearly low-rank: a few directions dominate, and the rest barely move. **Muon** (MomentUm Orthogonalized by Newton-Schulz) takes the momentum update of each hidden weight matrix and replaces it with the nearest semi-orthogonal matrix, which keeps the update's directions but makes every singular value about 1, so rare directions move as much as dominant ones (<C id="svd" />). Muon set speed records on the NanoGPT training speedrun and CIFAR-10, and Liu et al. (2025) reported about twice AdamW's computational efficiency for compute-optimal language-model training once weight decay and per-parameter update scaling were added.
+
+## Plain-words intuition
+
+A team where one loud voice usually dominates the discussion. Orthogonalizing is like hearing out every distinct opinion at the same volume: each direction the momentum proposes still counts, but none drowns out the others.
+
+Where the analogy breaks: the "opinions" are the singular directions of a matrix, which only exist for two-dimensional weights. Muon has nothing to say about a bias vector or a single scale, which is why those, and the embedding and output layers, stay with AdamW.
+
+## Picture
+
+<Figure kind="computed" caption="The singular values of a 48 × 64 update matrix dominated by four directions, before and after Muon's five Newton–Schulz steps, on a log scale.">
+  <MuonSpectrum />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="W \leftarrow W - \tb{\eta}\, \ta{\operatorname{Ortho}}(M), \qquad \operatorname{Ortho}(U D V^{\top}) = U V^{\top}"
+  read="take the momentum matrix, keep its singular directions but set every singular value to 1, and step along that."
+  terms={[
+    { tex: '\\operatorname{Ortho}', symbol: 'Ortho(·)', meaning: 'the nearest semi-orthogonal matrix, U Vᵀ from the singular value decomposition; Muon approximates it with five Newton-Schulz steps instead of computing the SVD' },
+    { tex: '\\eta', symbol: 'η', meaning: 'the learning rate' },
+  ]}
+/>
+
+Here $M$ is the momentum buffer of one weight matrix (Nesterov-style by default) and $U D V^{\top}$ its singular value decomposition. Computing an SVD every step would be slow on accelerators, so Muon runs a Newton–Schulz iteration: a few matrix multiplications that push all singular values toward 1 at once, with Jordan's coefficients (3.4445, −4.7750, 2.0315) chosen to do it in five steps; Jordan estimates the extra cost below 1% of a language model's training FLOPs. Liu et al. (2025) added weight decay and adjusted each matrix's update scale to train at scale, including Moonlight, a mixture-of-experts model with 3 billion active of 16 billion parameters trained on 5.7 trillion tokens.
+
+**Worked example.** In the Minimal code, a 48 × 64 momentum matrix built from four strong directions has singular values from 8.03 down to 0.070 and a stable rank of 1.46. After five Newton–Schulz steps they all lie between 0.69 and 1.13, and the stable rank is 32.8 out of 48. The exact target, U Vᵀ, has orthonormal rows.
+
+## What it does in training
+
+- **Only for hidden matrices.** Embeddings, the output head, biases and gains use AdamW (Jordan et al., 2024).
+- **Updates of controlled size.** An orthogonalized update has the same size in every direction, so the learning rate directly sets how much each matrix changes per step.
+- **Cheap enough to be practical:** a handful of matrix multiplications per weight matrix per step, under 1% of the training FLOPs in Jordan's estimate.
+- **Young but promising.** Its large-scale record is short (Liu et al., 2025); how it interacts with other recipe choices is still being worked out.
+
+## Check yourself
+
+<details>
+<summary>A momentum matrix has singular values 10, 1 and 0.1. What are they after exact orthogonalization, and what happens to the update along the weakest direction?</summary>
+
+All three become 1. The weakest direction's component grows tenfold relative to its original size, and the strongest shrinks tenfold, so all three directions move equally.
+</details>
+
+<details>
+<summary>Why can't Muon be applied to a bias vector?</summary>
+
+A vector seen as a 1 × n matrix has a single singular value, so orthogonalizing it just normalizes it to unit length: it reduces to a normalized gradient step, with no rare directions to rebalance.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(2)
+m, n = 48, 64
+# A momentum matrix dominated by a few directions, as Jordan observed for transformer updates.
+M = 0.05 * rng.normal(size=(m, n))
+for s in (8, 4, 2, 1):
+    M += s * np.outer(rng.normal(size=m) / np.sqrt(m), rng.normal(size=n) / np.sqrt(n))
+
+def newton_schulz(G, steps=5):
+    a, b, c = 3.4445, -4.7750, 2.0315              # Jordan's quintic coefficients
+    X = G / (np.linalg.norm(G) + 1e-7)
+    for _ in range(steps):
+        A = X @ X.T
+        X = a * X + (b * A + c * A @ A) @ X
+    return X
+
+stable_rank = lambda s: (s ** 2).sum() / s[0] ** 2
+s_before = np.linalg.svd(M, compute_uv=False)
+O = newton_schulz(M)
+s_after = np.linalg.svd(O, compute_uv=False)
+print(f"singular values before: largest {s_before[0]:.2f}, smallest {s_before[-1]:.3f}; stable rank {stable_rank(s_before):.2f}")
+print(f"after 5 Newton-Schulz steps: from {s_after[-1]:.2f} to {s_after[0]:.2f}; stable rank {stable_rank(s_after):.1f} of {m}")
+
+# The exact target: U V^T from the SVD, the nearest semi-orthogonal matrix.
+U, _, Vt = np.linalg.svd(M, full_matrices=False)
+print("U V^T has orthonormal rows:", np.allclose((U @ Vt) @ (U @ Vt).T, np.eye(m)))
+# singular values before: largest 8.03, smallest 0.070; stable rank 1.46
+# after 5 Newton-Schulz steps: from 0.69 to 1.13; stable rank 32.8 of 48
+# U V^T has orthonormal rows: True
+```

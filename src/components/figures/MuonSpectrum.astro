@@ -1,0 +1,22 @@
+---
+// Muon's orthogonalization: the singular values of a 48 × 64 update matrix
+// dominated by four directions (plus weak noise), before and after five
+// Newton–Schulz steps with Jordan's coefficients, which push every singular
+// value toward 1. src/lib/variants.ts newtonSchulz; seeded.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { newtonSchulz, singular, skewedUpdate, stableRank } from '../../lib/variants';
+
+const G = skewedUpdate();
+const before = singular(G);
+const after = singular(newtonSchulz(G));
+const series = [
+  { label: 'momentum update', color: RUN_COLORS[2], points: before.map((v, i) => [i + 1, v] as [number, number]) },
+  { label: 'after 5 Newton–Schulz steps', color: RUN_COLORS[0], points: after.map((v, i) => [i + 1, v] as [number, number]) },
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="singular value, largest to smallest" yLabel="size (log scale)" yLog xDomain={[1, 48]} yDomain={[0.01, 20]} xTicks={[1, 12, 24, 36, 48]} yTicks={[0.01, 0.1, 1, 10]} width={520} height={250} />
+  <p class="fig-note">Before: from {before[0].toFixed(1)} down to {before[before.length - 1].toFixed(3)}, a stable rank of {stableRank(before).toFixed(2)}, so the update moves the weights almost entirely along a few directions. After: every singular value lies between {after[after.length - 1].toFixed(2)} and {after[0].toFixed(2)}, a stable rank of {stableRank(after).toFixed(1)} out of 48, so the rare directions move about as much as the dominant ones.</p>
+</div>
