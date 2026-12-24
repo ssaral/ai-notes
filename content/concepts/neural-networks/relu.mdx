@@ -3,7 +3,7 @@ id: relu
 title: ReLU
 summary: 'Zero for negative inputs, identity for positive ones: cheap, and it does not saturate for positive values.'
 region: neural-networks
-status: stub
+status: draft
 requires: [sigmoid-tanh]
 fixes:
 - node: sigmoid-tanh
@@ -14,5 +14,111 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [nair-hinton-2010, krizhevsky-2012, goodfellow-2016, he-2015-delving, montufar-2014]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import HingeSum from '@/components/figures/HingeSum.astro';
+
+## Why it exists
+
+Sigmoid and tanh units go flat for large inputs, and a flat unit passes back almost no gradient (<C id="sigmoid-tanh" />). The rectified linear unit, ReLU, keeps one side perfectly straight: for positive inputs it is the identity, slope exactly 1, so the gradient passes through undiminished however large the input. For negative inputs it outputs zero. That one change made deep networks much easier to train. Nair and Hinton (2010) used rectified units to learn better features in restricted Boltzmann machines; AlexNet (Krizhevsky et al., 2012), the network that won ImageNet 2012 by a wide margin, used them throughout, and reported that a small convolutional network with ReLUs reached 25% training error on CIFAR-10 six times faster than the same network with tanh. It has been the default recommendation for hidden units since (Goodfellow et al., 2016).
+
+## Plain-words intuition
+
+ReLU is a one-way valve: positive signal flows through untouched, negative signal is blocked. A unit is either on, and then perfectly linear, or off.
+
+A network of such valves is a patchwork of flat pieces. Each unit adds one fold, a kink where it switches on; adding up a few folded lines, shifted and scaled, builds any shape out of straight segments, and enough segments can trace any curve.
+
+## Picture
+
+<Figure kind="computed" caption="Three ReLU units with different biases and output weights (dashed) and their sum (solid). Each unit is zero on one side of its kink and a straight line on the other; together they make a bump that is zero outside [−1, 1]. Shifted and scaled bumps like this one can be added to draw any curve.">
+  <HingeSum />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\mathrm{ReLU}}(z) = \max(0, z), \qquad \mathrm{ReLU}'(z) = \begin{cases} 1 & z > 0 \\ 0 & z < 0 \end{cases}"
+  read="keep positive inputs as they are, replace negative ones with zero; the slope is 1 where the unit is on and 0 where it is off."
+  terms={[
+    { tex: '\\mathrm{ReLU}', symbol: 'ReLU(·)', meaning: 'the rectified linear unit, applied to each entry of a vector separately' },
+  ]}
+/>
+
+At exactly $z = 0$ the slope is undefined (the corner); frameworks simply use one of the two values there, and it does not matter in practice because a weighted sum lands exactly on 0 almost never.
+
+**Why the slope matters.** In backpropagation, the gradient reaching a unit's weighted sum is the gradient at its output times the activation's slope (<C id="backpropagation" />). For an active ReLU that factor is exactly 1, so stacking many layers does not shrink the gradient through the activations, where sigmoid slopes, at most 0.25, would (the weights still scale it; see <C id="weight-initialization" />).
+
+**Piecewise linear.** On a single input $x$, a hidden layer of ReLU units computes $\sum_k c_k\,\mathrm{ReLU}(w_k x + b_k)$: straight segments joined at the kinks $x = -b_k / w_k$, one kink per unit at most. The Minimal code counts them for a random 8-unit network: the 6 units whose kinks fall in the window give exactly 6 kinks. Deeper ReLU networks fold these pieces again at every layer, and the number of pieces can grow exponentially with depth (Montúfar et al., 2014).
+
+**Worked example.** The bump in the figure is $\mathrm{ReLU}(x + 1) - 2\,\mathrm{ReLU}(x) + \mathrm{ReLU}(x - 1)$. At $x = -2$ all three are 0. At $x = 0$: $1 - 0 + 0 = 1$. At $x = 2$: $3 - 4 + 1 = 0$. Past $x = 1$ the slopes cancel, $1 - 2 + 1 = 0$, so the sum stays at zero.
+
+<Deeper title="Dead units, and the variants that avoid them">
+
+A ReLU unit whose weighted sum is negative for every input in the data outputs zero everywhere and has zero slope everywhere, so its weights get no gradient and never change again: a **dead unit**. A large learning-rate step or a strongly negative bias can put a unit there; the Minimal code builds one and shows its gradient is exactly 0.
+
+Variants keep a small slope on the negative side so no unit is ever completely silent: **leaky ReLU** uses $\max(0.01z, z)$ (a small fixed slope for negative inputs; 0.01 is a typical value), and **PReLU** learns that slope along with the weights (He et al., 2015). Smooth versions, GELU and SiLU, are the usual choice in transformers (<C id="gelu-silu" />).
+
+</Deeper>
+
+## What it does in training
+
+- **Gradients survive depth.** Active units pass the gradient through with slope 1, so ReLU networks avoid the saturation that held back deep sigmoid networks (<C id="vanishing-exploding-gradients" />).
+- **About half the units are off for any given input** at initialization, when weighted sums are centred on zero (the Minimal code measures 0.5). The activations are sparse, and each layer passes on only part of its input's spread, which is why ReLU networks need larger starting weights than tanh networks: He initialization (<C id="weight-initialization" />).
+- **Cheap.** A comparison and nothing else, forward and backward.
+- **Unbounded above,** so nothing stops activations from growing layer after layer when the weights are too large; initialization and normalization keep them in check (<C id="batch-normalization" />, <C id="layer-normalization" />).
+
+## Check yourself
+
+<details>
+<summary>What does ReLU pass back to the layer below for a unit whose weighted sum is −3? And for one at 2?</summary>
+
+Nothing for the first: the slope at −3 is 0, so that unit contributes no gradient to its weights or to the layer below. For the second, the gradient at its output, unchanged: the slope at 2 is 1.
+</details>
+
+<details>
+<summary>A network has one hidden layer of 5 ReLU units and a single input. At most how many straight pieces can its output have?</summary>
+
+Six: each unit adds at most one kink, and 5 kinks split the line into at most 6 pieces.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+relu = lambda z: np.maximum(0, z)
+rng = np.random.default_rng(0)
+
+# For random inputs centred on zero, about half the units output exactly 0.
+z = rng.normal(size=(1000, 256))
+print(round(np.mean(relu(z) == 0), 3))
+
+# A one-hidden-layer ReLU network on a scalar input is piecewise linear,
+# with at most one kink per unit: count the kinks of a random 8-unit net.
+w1, b1, w2 = rng.normal(size=8), rng.normal(size=8), rng.normal(size=8)
+x = np.linspace(-6, 6, 120_001)
+y = relu(np.outer(x, w1) + b1) @ w2
+slope = np.diff(y) / np.diff(x)
+change = np.abs(np.diff(slope)) > 1e-6          # a kink shows up as 1 or 2 adjacent changes
+print(change[0] + np.sum(change[1:] & ~change[:-1]))   # kinks inside [-6, 6]
+print(np.sum(np.abs(-b1 / w1) < 6))             # units whose kink lies there
+
+# A dead unit: a bias so negative that no input switches it on gets zero
+# gradient, so gradient descent never changes its weights.
+X = rng.normal(size=(500, 4))
+w, b = rng.normal(size=4), -20.0
+z = X @ w + b
+grad_w = ((z > 0)[:, None] * X).mean(axis=0)    # dReLU/dw, averaged over the data
+print(np.all(z < 0), np.abs(grad_w).max())
+# 0.5
+# 6
+# 6
+# True 0.0
+```
+
+In PyTorch: `torch.relu` or `nn.ReLU()`; `nn.LeakyReLU(0.01)` and `nn.PReLU()` for the variants.

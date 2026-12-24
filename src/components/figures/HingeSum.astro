@@ -1,0 +1,25 @@
+---
+// Three ReLU units, ReLU(x + 1), −2·ReLU(x) and ReLU(x − 1), and their sum: a
+// bump that is zero outside [−1, 1]. Shifted and scaled bumps like this one
+// can be added up to draw any curve. Computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const relu = (z: number) => Math.max(0, z);
+const xs = Array.from({ length: 121 }, (_, i) => -3 + i * 0.05);
+const parts = [
+  { label: 'ReLU(x + 1)', f: (x: number) => relu(x + 1) },
+  { label: '−2 · ReLU(x)', f: (x: number) => -2 * relu(x) },
+  { label: 'ReLU(x − 1)', f: (x: number) => relu(x - 1) },
+];
+const sum = (x: number) => parts.reduce((s, p) => s + p.f(x), 0);
+const series = [
+  ...parts.map((p, i) => ({ label: p.label, color: RUN_COLORS[i], dashed: true, points: xs.map((x) => [x, p.f(x)] as [number, number]) })),
+  { label: 'their sum', color: '#222', points: xs.map((x) => [x, sum(x)] as [number, number]) },
+];
+---
+
+<div>
+  <LineChart series={series} xLabel="input x" yLabel="output" xDomain={[-3, 3]} yDomain={[-3, 3]} xTicks={[-3, -2, -1, 0, 1, 2, 3]} yTicks={[-3, -2, -1, 0, 1, 2, 3]} width={560} height={270} />
+  <p class="fig-note">The sum is {sum(-2)} at x = −2, {sum(0)} at x = 0 and {sum(2)} at x = 2: each unit is a straight line with one kink, and the three kinks make a bump.</p>
+</div>
