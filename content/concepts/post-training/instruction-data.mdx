@@ -3,7 +3,7 @@ id: instruction-data
 title: Instruction datasets
 summary: 'Where prompt and response pairs come from: human writing, existing tasks and model-generated data.'
 region: post-training
-status: stub
+status: draft
 requires: [supervised-fine-tuning, synthetic-data]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,105 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [ouyang-2022, wang-2023-self-instruct, zhou-2023-lima, touvron-2023-llama2, wei-2022-flan]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import InstructionSizes from '@/components/figures/InstructionSizes.astro';
+
+## Why it exists
+
+Supervised fine-tuning teaches a pretrained model to answer instructions by showing it examples of instructions paired with good responses (<C id="supervised-fine-tuning" />). Where those pairs come from shapes the resulting assistant. There are three main sources. People can write them: InstructGPT's labelers wrote and collected about 13,000 training prompts with demonstrations (Ouyang et al., 2022), and Llama 2 stopped at 27,540 annotations, finding a limited set of clean data enough (Touvron et al., 2023). Existing datasets can be rephrased as instructions: FLAN recast over 60 tasks this way (Wei et al., 2022). And models can generate them: Self-Instruct had GPT-3 write 52,445 instructions from 175 seed tasks (Wang et al., 2023; <C id="synthetic-data" />).
+
+## Plain-words intuition
+
+Training a new assistant by giving them a binder of example requests and model answers. The binder's coverage (what kinds of requests), quality (how good the answers are) and style (how answers are written) become the assistant's habits.
+
+Where the analogy breaks: the binder mostly teaches the format and manner of answering, not the knowledge. Zhou et al. (2023) argue that almost all a model knows comes from pretraining, which is why 1,000 well-chosen examples can go a long way.
+
+## Picture
+
+<Figure kind="data" caption="Published sizes of four instruction datasets, on a log scale: from 1,000 carefully curated examples to tens of thousands of human-written or model-generated ones.">
+  <InstructionSizes />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{loss} = -\sum_{t \,\in\, \text{response}} \log \ta{P}\big(y_t \,\big|\, \text{instruction},\ y_{<t}\big)"
+  read="the model is trained to predict each token of the response, given the instruction and the response so far; the instruction's own tokens are context, not targets."
+  terms={[
+    { tex: 'P', symbol: 'P(·)', meaning: 'the model\'s probability for the next response token' },
+  ]}
+/>
+
+The loss is the ordinary next-token loss, restricted to the response, so the data's content is what matters. Size is less decisive than quality and coverage: LIMA fine-tuned a 65B model on 1,000 curated examples, with no reinforcement learning (Zhou et al., 2023). Generated data is cheap but noisy: of 200 sampled Self-Instruct instructions, about 92% were valid tasks but only about 54% had every field valid (Wang et al., 2023).
+
+**Worked example.** The Minimal code lists the four datasets' sizes and, at an assumed 10 minutes per human-written example, the person-hours behind the three written ones: 167 for 1,000 examples, 2,167 for 13,000 and 4,590 for 27,540. It also runs Self-Instruct's similarity filter: a candidate that overlaps an existing instruction with a ROUGE-L score of 0.86 is dropped, one at 0.15 is kept.
+
+## What it does in training
+
+- **Sets the assistant's manner.** Format, tone, length and refusal habits come largely from these examples.
+- **Quality over quantity.** Small, clean, diverse sets can rival much larger noisy ones (Zhou et al., 2023; Touvron et al., 2023).
+- **Coverage matters.** InstructGPT's prompts were mostly generation (45.6% of its reward-model prompts), with open questions, brainstorming and chat next (Ouyang et al., 2022); a dataset without some kind of request leaves the model unpractised at it.
+- **Model-generated data needs filtering** for validity and near-duplicates, and inherits the generating model's errors and style.
+
+## Check yourself
+
+<details>
+<summary>Why is the loss computed only on the response tokens?</summary>
+
+The goal is to learn how to answer, not to predict the user's instructions. Training on the instruction tokens too would spend capacity on modelling prompts, which the model never has to write.
+</details>
+
+<details>
+<summary>Self-Instruct filters a new instruction if its ROUGE-L with any existing one is 0.7 or more. What problem does that prevent?</summary>
+
+Near-duplicates: a model asked to generate new tasks tends to repeat close variants of the seeds, which would make the dataset large but narrow.
+</details>
+
+## Minimal code
+
+```python
+# Published sizes of some instruction datasets (examples), and a back-of-envelope cost of writing them.
+datasets = {
+    "LIMA (curated by the authors)": 1_000,
+    "InstructGPT SFT prompts": 13_000,
+    "Llama 2 SFT annotations": 27_540,
+    "Self-Instruct (generated by GPT-3)": 52_445,
+}
+for name, n in datasets.items():
+    print(f"{name:36s} {n:>7,d}")
+
+# If a person writes one careful prompt and response in 10 minutes (the generated set needed no writers):
+for name, n in list(datasets.items())[:3]:
+    print(f"{name:36s} {n * 10 / 60:>9,.0f} person-hours")
+
+# Self-Instruct keeps a generated instruction only if it is not too similar to any existing one.
+def rouge_l(a, b):
+    a, b = a.split(), b.split()
+    L = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a)):
+        for j in range(len(b)):
+            L[i + 1][j + 1] = L[i][j] + 1 if a[i] == b[j] else max(L[i][j + 1], L[i + 1][j])
+    lcs = L[-1][-1]
+    p, r = lcs / len(b), lcs / len(a)
+    return 0 if lcs == 0 else 2 * p * r / (p + r)
+
+pool = ["Write a short poem about the sea.", "Summarize the following article in two sentences."]
+for cand in ["Write a short poem about the moon.", "List three uses of a paperclip."]:
+    best = max(rouge_l(cand, p) for p in pool)
+    print(f"{cand!r}: highest ROUGE-L {best:.2f} -> {'keep' if best < 0.7 else 'drop'}")
+# LIMA (curated by the authors)          1,000
+# InstructGPT SFT prompts               13,000
+# Llama 2 SFT annotations               27,540
+# Self-Instruct (generated by GPT-3)    52,445
+# LIMA (curated by the authors)              167 person-hours
+# InstructGPT SFT prompts                  2,167 person-hours
+# Llama 2 SFT annotations                  4,590 person-hours
+# 'Write a short poem about the moon.': highest ROUGE-L 0.86 -> drop
+# 'List three uses of a paperclip.': highest ROUGE-L 0.15 -> keep
+```
