@@ -1,72 +1,360 @@
 ---
+// The home page (Phase 6): the Atlas opening section (headline, example
+// questions, headline numbers and the live concept map) followed by the
+// Explorer body (search, regions, start-here routes, a reality check that
+// changes daily, recently reviewed pages, interactive figures, capstones).
+// Every number and list here is computed from the graph at build time.
 import Base from '../layouts/Base.astro';
-import ConceptLink from '../components/ConceptLink.astro';
-import { graph, capstones, href } from '../lib/graph';
+import HeroMap from '../components/HeroMap.astro';
+import SearchPalette from '../components/SearchPalette.astro';
+import ContourRuns from '../components/figures/ContourRuns.astro';
+import RopeDecay from '../components/figures/RopeDecay.astro';
+import AttentionMap from '../components/figures/AttentionMap.astro';
+import TemperatureBars from '../components/figures/TemperatureBars.astro';
+import FirstMerges from '../components/figures/FirstMerges.astro';
+import { graph, capstones, nodeById, href } from '../lib/graph';
+import { regionColor } from '../lib/regions';
 
-type Region = { id: string; number: number; title: string; summary: string };
+type Region = { id: string; number: number; title: string; short?: string };
+type Check = { id: string; title: string; claim: string; summary: string; status: string };
 const regions = graph.regions as Region[];
-const byRegion = (id: string) =>
-  graph.nodes.filter((n) => n.region === id).sort((a, b) => a.title.localeCompare(b.title));
-const written = graph.nodes.filter((n) => n.status !== 'stub').length;
+const checks = graph.realityChecks as Check[];
+const trackById = new Map(graph.tracks.map((t) => [t.id, t]));
+const must = <T,>(x: T | undefined, what: string): T => {
+  if (x === undefined) throw new Error(`Home page: unknown ${what}`);
+  return x;
+};
+
+// Opening section
+const questions = [
+  { q: 'Why AdamW?', id: 'adamw' },
+  { q: 'What is the KV cache?', id: 'kv-cache' },
+  { q: 'How does RoPE encode position?', id: 'rope' },
+  { q: 'Why GRPO instead of PPO?', id: 'grpo' },
+].map((x) => ({ ...x, url: href(`/concepts/${must(nodeById.get(x.id), `concept ${x.id}`).id}/`) }));
+const count = (s: string) => graph.nodes.filter((n) => n.status === s).length;
+const stats = [
+  { n: graph.nodes.length, label: 'concepts' },
+  { n: graph.tracks.length, label: 'guided tracks' },
+  { n: checks.length, label: 'reality checks' },
+  { n: count('stable'), label: 'pages marked stable' },
+];
+
+// Regions
+const degree = new Map<string, number>();
+for (const e of graph.edges) {
+  degree.set(e.from, (degree.get(e.from) ?? 0) + 1);
+  degree.set(e.to, (degree.get(e.to) ?? 0) + 1);
+}
+const STATUSES = [
+  { s: 'stable', label: 'stable' },
+  { s: 'evolving', label: 'evolving: reviewed, field still moving' },
+  { s: 'frontier', label: 'frontier' },
+];
+const tiles = regions.map((r) => {
+  const ns = graph.nodes.filter((n) => n.region === r.id);
+  return {
+    ...r,
+    color: regionColor(r.id),
+    count: ns.length,
+    examples: ns
+      .slice()
+      .sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0) || a.title.localeCompare(b.title))
+      .slice(0, 3)
+      .map((n) => n.title),
+    parts: STATUSES.map(({ s }) => ns.filter((n) => n.status === s).length),
+  };
+});
+
+// Start here
+const routes = [
+  { who: 'Brand new to ML', tracks: ['math-toolkit', 'regression-to-transformer'] },
+  { who: 'I know ML, teach me LLMs', tracks: ['before-the-transformer', 'inside-the-transformer'] },
+  { who: 'I train models', tracks: ['life-of-a-training-run', 'training-at-scale'] },
+  { who: 'I fine-tune and align', tracks: ['post-training-sft-to-grpo'] },
+].map((r) => {
+  const ts = r.tracks.map((id) => must(trackById.get(id), `track ${id}`));
+  const short = (t: { id: string; title: string }) => t.title.replace(/^The math toolkit, part 1:.*$/, 'Math toolkit, part 1');
+  return { who: r.who, path: ts.map(short).join(' → '), url: href(`/tracks/${ts[0].id}/`) };
+});
+
+// Recently reviewed: the pages with the latest review date (rotated daily in the browser).
+const latest = graph.nodes.map((n) => String(n.last_reviewed ?? '')).sort().at(-1) ?? '';
+const recent = graph.nodes
+  .filter((n) => String(n.last_reviewed ?? '') === latest)
+  .sort((a, b) => a.title.localeCompare(b.title))
+  .map((n) => ({ id: n.id, title: n.title, status: n.status, color: regionColor(n.region), url: href(`/concepts/${n.id}/`) }));
+const latestText = latest ? new Date(`${latest}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
+
+// Interactive figures: each card shows a figure computed at build time and links to the page with its widget.
+const figures = [
+  { id: 'momentum', title: 'Momentum against gradient descent in a narrow valley' },
+  { id: 'rope', title: 'RoPE: why only the distance between tokens matters' },
+  { id: 'attention-mechanism', title: 'Attention weights, word by word' },
+  { id: 'sampling-temperature', title: 'Temperature, top-k and top-p, side by side' },
+  { id: 'bpe', title: 'Watch BPE learn its merges one at a time' },
+].map((f) => {
+  const n = must(nodeById.get(f.id), `concept ${f.id}`);
+  return { ...f, url: href(`/concepts/${n.id}/`), region: regions.find((r) => r.id === n.region)?.short ?? n.region };
+});
 ---
 
-<Base title="AI field notes" description="A connected map of AI concepts, from linear regression to how frontier language models are trained.">
-  <h1>AI field notes</h1>
-  <p class="lead">
-    A map of AI concepts, from linear regression to how today's language models are trained. Every concept is one
-    page, and every page says what it builds on, what problem it fixes, and where it leads.
-  </p>
-  <p class="meta">
-    {graph.nodes.length} concepts on the map · {written} written · {graph.tracks.length} track{graph.tracks.length === 1 ? '' : 's'}
-  </p>
+<Base title="AI field notes" description="A connected map of AI concepts, from linear regression to how today's language models are trained: one short page per idea, with figures computed from code and sources for every claim." home>
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-text">
+        <p class="eyebrow">An atlas of modern AI</p>
+        <h1>Every idea behind today's language models, on one map.</h1>
+        <p class="hero-sub">
+          {graph.nodes.length} short pages, each saying what it builds on, which problem it fixes and where it leads. Figures are
+          computed from real code, and every claim cites its source.
+        </p>
+        <ul class="chips" aria-label="Example questions">
+          {questions.map((x) => <li><a href={x.url}>{x.q}</a></li>)}
+        </ul>
+        <dl class="stats">
+          {stats.map((s) => <div><dt>{s.label}</dt><dd>{s.n}</dd></div>)}
+        </dl>
+      </div>
+      <HeroMap />
+    </div>
+  </section>
 
-  <h2>Start with a track</h2>
-  <ul class="concept-list">
-    {graph.tracks.map((t) => (
-      <li>
-        <a href={href(`/tracks/${t.id}/`)}>{t.title}</a> <span class="badge">{t.concepts.length} concepts</span>
-        <span class="summary">{t.goal}</span>
-      </li>
-    ))}
-  </ul>
+  <div class="wrap explorer">
+    <section class="ex-head" aria-labelledby="ex-title">
+      <h2 id="ex-title">What do you want to understand?</h2>
+      <p>{graph.nodes.length} linked concept pages on how modern AI models are built, trained and run.</p>
+      <SearchPalette uid="home-search" suggest={['adamw', 'kv-cache', 'rope', 'grpo', 'scaling-laws', 'scaled-dot-product-attention']} />
+    </section>
 
-  {capstones.length > 0 && (
-    <>
-      <h2>Or read a capstone</h2>
-      <ul class="concept-list">
-        {capstones.map((c) => (
+    <div class="ex-grid">
+      <section class="panel" aria-labelledby="regions-title">
+        <div class="panel-head">
+          <h2 id="regions-title">Browse by region</h2>
+          <span>{regions.length} regions · {count('stable')} stable · {count('evolving')} evolving · {count('frontier')} frontier</span>
+        </div>
+        <ul class="tiles">
+          {tiles.map((t) => (
+            <li>
+              <a class="tile" href={href(`/map/#region:${t.id}`)} style={`--c:${t.color}`}>
+                <span class="tile-no">{String(t.number).padStart(2, '0')}</span>
+                <b>{t.title}</b>
+                <span class="tile-n">{t.count} concepts</span>
+                <span class="tile-ex">{t.examples.join(' · ')}</span>
+                <span class="tile-bar" aria-label={STATUSES.map((s, i) => `${t.parts[i]} ${s.s}`).join(', ')}>
+                  {t.parts.map((p, i) => p > 0 && <i class={`seg-${STATUSES[i].s}`} style={`flex:${p}`}></i>)}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <p class="legend">
+          {STATUSES.map((s) => <span><i class={`seg-${s.s}`}></i>{s.label}</span>)}
+          <a href={href('/contents/')}>Every concept, listed by region →</a>
+        </p>
+      </section>
+
+      <aside class="ex-side">
+        <section class="panel" aria-labelledby="start-title">
+          <div class="panel-head"><h2 id="start-title">Start here</h2></div>
+          <ul class="routes">
+            {routes.map((r) => (
+              <li><a href={r.url}><b>{r.who}</b><span>{r.path}</span><i aria-hidden="true">→</i></a></li>
+            ))}
+          </ul>
+        </section>
+
+        <section class="rcard" aria-label="Reality check" data-daily>
+          {checks.map((c, i) => (
+            <div class="rc-item" data-i={i} hidden={i !== 0}>
+              <p class="rc-kicker">Reality check</p>
+              <p class="rc-claim">“{c.claim}”</p>
+              <p class="rc-title">{c.title}.</p>
+              <a href={href(`/reality-checks/${c.id}/`)}>Why →</a>
+            </div>
+          ))}
+        </section>
+
+        {recent.length > 0 && (
+          <section class="panel" aria-labelledby="recent-title">
+            <div class="panel-head"><h2 id="recent-title">Recently reviewed</h2><span>{latestText}</span></div>
+            <ul class="recent" data-daily-list>
+              {recent.map((n, i) => (
+                <li data-i={i} hidden={i >= 6}>
+                  <span class="dot" style={`background:${n.color}`}></span><a href={n.url}>{n.title}</a><em>{n.status}</em>
+                </li>
+              ))}
+            </ul>
+            {recent.length > 6 && <p class="recent-more">{recent.length} pages reviewed that day; a different six each day.</p>}
+          </section>
+        )}
+      </aside>
+    </div>
+
+    <section class="panel" aria-labelledby="figs-title">
+      <div class="panel-head"><h2 id="figs-title">Interactive figures</h2><span>drag, slide, and watch the maths</span></div>
+      <ul class="figs">
+        {figures.map((f, i) => (
           <li>
-            <a href={href(`/capstones/${c.id}/`)}>{c.title}</a> <span class="badge">{c.concepts.length} concepts</span>
-            <span class="summary">{c.summary}</span>
+            <a class="fig-card" href={f.url}>
+              <div class="fig-thumb" aria-hidden="true">
+                {i === 0 && (
+                  <ContourRuns
+                    surface="valley"
+                    start={[-2.66, -0.91]}
+                    size={240}
+                    runs={[
+                      { label: 'gradient descent', lr: 0.07, steps: 40, color: '#8a867d' },
+                      { label: 'momentum', optimizer: 'momentum', lr: 0.03, beta1: 0.7, steps: 40, color: '#e15759' },
+                    ]}
+                  />
+                )}
+                {i === 1 && <RopeDecay />}
+                {i === 2 && <AttentionMap head={0} title="Who is each word about?" />}
+                {i === 3 && <TemperatureBars />}
+                {i === 4 && <FirstMerges />}
+              </div>
+              <span class="fig-region">{f.region}</span>
+              <b>{f.title}</b>
+            </a>
           </li>
         ))}
       </ul>
-    </>
-  )}
+    </section>
 
-  <h2>The map, by region</h2>
-  {regions.map((r) => {
-    const concepts = byRegion(r.id);
-    return (
-      <section class="region" id={r.id}>
-        <div class="region-head">
-          <span class="region-num">{r.number}</span>
-          <h3>{r.title}</h3>
-        </div>
-        <p class="region-summary">{r.summary}</p>
-        {concepts.length > 0 ? (
-          <ul class="concept-list">
-            {concepts.map((n) => (
-              <li>
-                <ConceptLink id={n.id} />
-                <span class="summary">{n.summary}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p class="meta">No concepts yet. They arrive with the skeleton.</p>
-        )}
-      </section>
-    );
-  })}
+    <section class="panel" aria-labelledby="caps-title">
+      <div class="panel-head"><h2 id="caps-title">Capstones</h2><span>long reads that light up the map</span></div>
+      <ul class="caps">
+        {capstones.map((c) => (
+          <li>
+            <a href={href(`/capstones/${c.id}/`)}><span class="cap-n">{c.concepts.length}</span><span><b>{c.title}</b><span>{c.summary}</span></span></a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  </div>
 </Base>
+
+<script>
+  // One reality check, and six of the latest reviewed pages, per day: chosen by
+  // the reader's local date, so the static page changes without a server.
+  const now = new Date();
+  const day = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 86400000);
+  const rc = [...document.querySelectorAll<HTMLElement>('[data-daily] .rc-item')];
+  if (rc.length) rc.forEach((el, i) => (el.hidden = i !== day % rc.length));
+  const rec = [...document.querySelectorAll<HTMLElement>('[data-daily-list] li')];
+  if (rec.length > 6) {
+    const start = (day * 6) % rec.length;
+    const pick = new Set(Array.from({ length: 6 }, (_, k) => (start + k) % rec.length));
+    rec.forEach((el, i) => (el.hidden = !pick.has(i)));
+  }
+</script>
+
+<style>
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 40px; }
+  .hero { background: #0d1120; color: #e9eefb; }
+  .hero-grid { display: grid; grid-template-columns: 1fr 1.08fr; gap: 24px; align-items: center; padding-top: 40px; padding-bottom: 64px; }
+  .eyebrow { margin: 0; color: #ffd27a; font-size: 13px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; }
+  .hero h1 { font-size: clamp(2.3rem, 4.4vw, 3.6rem); line-height: 1.05; letter-spacing: -0.025em; margin: 16px 0 18px; color: #fff; font-weight: 750; }
+  .hero-sub { color: #9aa6c0; font-size: 1.08rem; line-height: 1.6; max-width: 34rem; margin: 0 0 22px; }
+  .chips { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; max-width: 36rem; }
+  .chips a { display: block; border: 1px solid #2a3350; color: #c9d3ea; border-radius: 999px; padding: 6px 12px; font-size: 0.82rem; text-decoration: none; }
+  .chips a:hover { border-color: #ffd27a; color: #fff; }
+  .stats { display: flex; flex-wrap: wrap; gap: 14px 34px; margin: 32px 0 0; }
+  .stats div { display: flex; flex-direction: column-reverse; }
+  .stats dd { margin: 0; color: #fff; font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
+  .stats dt { color: #9aa6c0; font-size: 0.8rem; }
+
+  .explorer { padding-bottom: 56px; }
+  .ex-head { text-align: center; padding: 40px 0 8px; }
+  .ex-head h2 { font-size: clamp(1.7rem, 3vw, 2.4rem); letter-spacing: -0.02em; margin: 0 0 6px; }
+  .ex-head p { color: var(--muted); margin: 0 0 22px; }
+  .ex-head :global(.sp) { max-width: 760px; margin: 0 auto; box-shadow: 0 18px 50px rgba(30, 25, 10, 0.12); }
+  .ex-grid { display: grid; grid-template-columns: 1fr 340px; gap: 22px; margin-top: 34px; align-items: start; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; margin-top: 22px; }
+  .ex-grid .panel, .ex-side > :first-child { margin-top: 0; }
+  .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .panel-head h2 { font-size: 1rem; margin: 0; }
+  .panel-head span { color: var(--muted); font-size: 0.8rem; }
+
+  .tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .tile {
+    position: relative; overflow: hidden; height: 100%; display: flex; flex-direction: column; gap: 3px; padding: 13px 13px 11px;
+    border: 1px solid var(--border); border-radius: 11px; color: var(--text); text-decoration: none;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--c) 10%, var(--surface)) 0%, var(--surface) 62%);
+  }
+  .tile::before { content: ''; position: absolute; left: 0; top: 0; right: 0; height: 4px; background: var(--c); }
+  .tile:hover { border-color: var(--c); }
+  .tile-no { font-size: 0.7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tile b { font-size: 0.9rem; line-height: 1.25; }
+  .tile-n { font-size: 0.78rem; color: var(--muted); }
+  .tile-ex { font-size: 0.74rem; color: var(--muted); line-height: 1.4; flex: 1; }
+  .tile-bar { display: flex; gap: 1px; height: 5px; border-radius: 3px; overflow: hidden; margin-top: 6px; }
+  .tile-bar i, .legend i { display: block; }
+  .tile .seg-stable { background: var(--c); }
+  .tile .seg-evolving { background: color-mix(in srgb, var(--c) 45%, var(--surface)); }
+  .seg-frontier { background: color-mix(in srgb, var(--muted) 35%, var(--surface)); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 14px 0 0; font-size: 0.75rem; color: var(--muted); }
+  .legend i { display: inline-block; width: 14px; height: 5px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+  .legend .seg-stable { background: #4e79a7; }
+  .legend .seg-evolving { background: color-mix(in srgb, #4e79a7 45%, var(--surface)); }
+  .legend a { margin-left: auto; }
+
+  .ex-side { display: flex; flex-direction: column; gap: 22px; }
+  .routes { list-style: none; margin: 0; padding: 0; }
+  .routes li + li { border-top: 1px solid var(--border); }
+  .routes a { display: grid; grid-template-columns: 1fr auto; padding: 9px 0; color: var(--text); text-decoration: none; }
+  .routes b { font-size: 0.88rem; }
+  .routes span { grid-column: 1; font-size: 0.78rem; color: var(--muted); }
+  .routes i { grid-row: 1 / 3; grid-column: 2; align-self: center; color: var(--accent); font-style: normal; font-size: 1.1rem; }
+  .routes a:hover b { color: var(--accent); }
+
+  .rcard { background: #1d2433; color: #eef1f7; border-radius: 14px; padding: 18px 20px; }
+  .rc-kicker { margin: 0; color: #ffd27a; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .rc-claim { margin: 10px 0; color: #aab3c5; text-decoration: line-through; text-decoration-color: #e15759; font-size: 0.9rem; line-height: 1.5; }
+  .rc-title { margin: 0 0 12px; font-size: 1.02rem; font-weight: 650; line-height: 1.35; }
+  .rcard a { color: #ffd27a; font-size: 0.82rem; font-weight: 600; }
+
+  .recent { list-style: none; margin: 0; padding: 0; }
+  .recent li { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 0.85rem; }
+  .recent li[hidden] { display: none; }
+  .recent a { color: var(--text); text-decoration: none; flex: 1; min-width: 0; }
+  .recent a:hover { color: var(--accent); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .recent em { font-style: normal; font-size: 0.7rem; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
+  .recent-more { margin: 8px 0 0; font-size: 0.75rem; color: var(--muted); }
+
+  .figs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+  .fig-card { display: block; height: 100%; border: 1px solid var(--border); border-radius: 11px; padding: 10px; color: var(--text); text-decoration: none; }
+  .fig-card:hover { border-color: var(--accent); }
+  .fig-thumb { height: 140px; overflow: hidden; border-radius: 7px; background: var(--bg); pointer-events: none; position: relative; }
+  .fig-thumb > :global(*) { transform: scale(0.42); transform-origin: top left; width: 238%; margin: 0; }
+  .fig-region { display: block; margin: 9px 2px 2px; font-size: 0.68rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; }
+  .fig-card b { display: block; margin: 0 2px; font-size: 0.85rem; line-height: 1.35; }
+
+  .caps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .caps a { display: flex; gap: 14px; align-items: center; height: 100%; border: 1px solid var(--border); border-radius: 11px; padding: 14px 16px; color: var(--text); text-decoration: none; }
+  .caps a:hover { border-color: var(--accent); }
+  .cap-n { width: 56px; height: 56px; flex: none; border-radius: 10px; background: var(--bg); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem; color: var(--accent); }
+  .caps b { display: block; font-size: 0.95rem; }
+  .caps a > span:last-child > span { font-size: 0.8rem; color: var(--muted); line-height: 1.45; display: block; }
+
+  @media (max-width: 1080px) {
+    .ex-grid { grid-template-columns: 1fr; }
+    .ex-side { display: grid; grid-template-columns: 1fr 1fr; }
+    .ex-side .rcard { grid-row: span 1; }
+  }
+  @media (max-width: 900px) {
+    .hero-grid { grid-template-columns: 1fr; padding-bottom: 40px; }
+    .tiles { grid-template-columns: repeat(3, 1fr); }
+    .caps { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 700px) {
+    .wrap { padding: 0 18px; }
+    .tiles { grid-template-columns: repeat(2, 1fr); }
+    .ex-side { display: flex; }
+    .figs { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+    .figs li { flex: 0 0 72%; scroll-snap-align: start; }
+    .legend a { margin-left: 0; }
+  }
+</style>

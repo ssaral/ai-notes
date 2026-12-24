@@ -438,3 +438,22 @@ section.widget { border: 1px solid var(--border); border-radius: calc(var(--radi
 .chat-render { white-space: pre-wrap; word-break: break-word; font-size: 0.82rem; background: var(--surface, #f6f4ef); border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem; }
 .chat-special { background: #eadff0; color: #4a2f63; border-radius: 3px; padding: 0 2px; }
 .chat-loss { text-decoration: underline; text-decoration-color: #c2410c; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+/* ---------- Home page (Phase 6): full-width layout and a dark top bar ---------- */
+main.bare { max-width: none; padding: 0; }
+body.home .site-header {
+  max-width: none; background: #0d1120; border-bottom: 0;
+  padding-left: max(1.25rem, calc((100% - 1240px) / 2 + 40px));
+  padding-right: max(1.25rem, calc((100% - 1240px) / 2 + 40px));
+}
+body.home .brand { color: #fff; }
+body.home .site-header nav a { color: #9aa6c0; }
+body.home .site-header nav a:hover { color: #fff; }
+body.home .search-btn { background: transparent; border-color: #2a3350; color: #9aa6c0; }
+body.home .search-btn:hover { color: #fff; border-color: #4a5578; }
+body.home .search-btn kbd { background: #1b2238; border-color: #2a3350; color: #9aa6c0; }
+body.home .site-footer { max-width: 1240px; padding-left: 40px; padding-right: 40px; }
+@media (max-width: 700px) {
+  body.home .site-header { padding-left: 18px; padding-right: 18px; }
+  body.home .site-footer { padding-left: 18px; padding-right: 18px; }
+}
