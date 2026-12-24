@@ -3,8 +3,8 @@ id: long-context
 title: Long-context models
 summary: What it takes to train and serve models on hundreds of thousands of tokens.
 region: architectures
-status: draft
-requires: [context-extension, attention-cost, kv-cache, flash-attention]
+status: evolving
+requires: [context-extension, attention-cost, kv-cache]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -23,7 +23,7 @@ import ContextCosts from '@/components/figures/ContextCosts.astro';
 
 ## Why it exists
 
-Many tasks need a lot of text at once: a long contract, a codebase, a book, a long conversation, many retrieved documents. A model can only use what is inside its context window. Extending that window from a few thousand tokens to hundreds of thousands takes three things: position encodings that work at the new length (<C id="context-extension" />), enough memory and compute to process it, and training that teaches the model to actually use distant information, not just accept it. Llama 3, for example, was pretrained at 8K tokens and then raised to 128K in six stages over about 800 billion tokens; each stage continued until short-context performance recovered and the model solved needle-in-a-haystack retrieval at that length (Dubey et al., 2024).
+Many tasks need a lot of text at once: a long contract, a codebase, a book, a long conversation, many retrieved documents. A model can only use what is inside its context window. Extending that window from a few thousand tokens to hundreds of thousands takes three things: position encodings that work at the new length (<C id="context-extension" />), enough memory and compute to process it, and training that teaches the model to actually use distant information, not just accept it. Llama 3 405B, for example, was pretrained at 8K tokens and then raised to 128K in six stages over about 800 billion tokens; each stage continued until short-context performance recovered and the model solved needle-in-a-haystack retrieval at that length; the smaller Llama 3 models used similar recipes (Dubey et al., 2024).
 
 ## Plain-words intuition
 
@@ -33,7 +33,7 @@ Where the analogy breaks: a person skims and takes notes, whereas a transformer 
 
 ## Picture
 
-<Figure kind="computed" caption="What a long context costs a Llama-3-8B-shaped model (32 layers, width 4,096, 8 key-value heads of size 128). Left: the key-value cache for one sequence grows in proportion to its length. Right: the attention part of the forward compute per token, small at 8K tokens, dominates at a million.">
+<Figure kind="computed" caption="What a long context costs a Llama-3-8B-shaped model (32 layers, width 4,096, 8 key-value heads of size 128). Left: the key-value cache for one sequence grows in proportion to its length. Right: the attention part of the forward compute per token, averaged over a causal sequence of that length, small at 8K tokens, dominant at a million.">
   <ContextCosts />
 </Figure>
 
@@ -43,7 +43,7 @@ Two numbers grow with the context length $n_{\text{ctx}}$:
 
 <Eq
   tex="\text{KV cache} = 2 \cdot \ta{n_{\text{layers}}} \cdot \tb{h_{\text{kv}}} \cdot d_k \cdot n_{\text{bytes}} \cdot \tc{n_{\text{ctx}}}, \qquad \text{attention FLOPs per token} \approx 2\, n_{\text{layers}}\, n_{\text{ctx}}\, d"
-  read="the cache holds a key and a value per layer, key-value head and position; and each new token's attention work grows with the number of positions it attends to."
+  read="the cache holds a key and a value per layer, key-value head and position; and the attention work per token, averaged over a causal sequence, grows in proportion to its length."
   terms={[
     { tex: 'n_{\\text{layers}}', symbol: 'n_layers', meaning: 'the number of layers' },
     { tex: 'h_{\\text{kv}}', symbol: 'h_kv', meaning: 'the number of key-value heads (8 in Llama 3 8B, thanks to grouped-query attention)' },
@@ -51,15 +51,15 @@ Two numbers grow with the context length $n_{\text{ctx}}$:
   ]}
 />
 
-The attention FLOP count is Kaplan et al.'s (2020), next to about 2 FLOPs per weight for the rest of the model (<C id="parameter-count-flops" />). For a Llama-3-8B shape (16-bit cache; Llama 3 8B's released configuration), the Minimal code finds 131,072 bytes (128 KiB) of cache per token: 1.0 GiB at 8,192 tokens, 16.0 GiB at 131,072 and 128.0 GiB at about a million, against 14.9 GiB for the weights. Attention's share of the forward compute per token grows from 0.12 at 8K to 0.68 at 128K and 0.94 at a million.
+The attention FLOP count is Kaplan et al.'s (2020), read here as an average over the tokens of a causal sequence of length $n_{\text{ctx}}$; a single new token attending to all $n_{\text{ctx}}$ positions costs about twice that, one product for the scores and one for the weighted sum of values. It sits next to about 2 FLOPs per weight for the rest of the model (<C id="parameter-count-flops" />). For a Llama-3-8B shape (16-bit cache; Llama 3 8B's released configuration), the Minimal code finds 131,072 bytes (128 KiB) of cache per token: 1.0 GiB at 8,192 tokens, 16.0 GiB at 131,072 and 128.0 GiB at about a million, against 14.9 GiB for the weights. Attention's share of the forward compute per token grows from 0.12 at 8K to 0.68 at 128K and 0.94 at a million.
 
-**Making it affordable.** Fewer key-value heads shrink the cache (<C id="grouped-query-attention" />, <C id="multi-head-latent-attention" />); FlashAttention avoids storing the score matrix (<C id="flash-attention" />); splitting the sequence across devices spreads the work in training (<C id="context-parallelism" />); and some layers can attend locally or use fixed-size state instead (<C id="sliding-window-attention" />, <C id="hybrid-architectures" />).
+**Making it affordable.** Sharing or compressing keys and values shrinks the cache (<C id="grouped-query-attention" />, <C id="multi-head-latent-attention" />); FlashAttention avoids storing the score matrix (<C id="flash-attention" />); splitting the sequence across devices spreads the work in training (<C id="context-parallelism" />); and some layers can attend locally or use fixed-size state instead (<C id="sliding-window-attention" />, <C id="hybrid-architectures" />).
 
 ## What it does in training
 
 - **Long context comes late.** Because attention's cost grows quadratically with length, Llama 3 trained at long lengths only in a dedicated stage after most of pretraining (Dubey et al., 2024).
-- **Accepting is not using.** Liu et al. (2023) found models answer best when the relevant information is at the start or end of the context and worse when it is in the middle, even for long-context models. RULER found that, of 17 models, nearly all solved the basic needle-in-a-haystack test, but only about half of those claiming 32K tokens or more performed satisfactorily at 32K on harder tasks (Hsieh et al., 2024).
-- **Data matters.** Long documents that genuinely need long-range reading are scarce, so long-context training mixes must be built deliberately (<C id="data-mixtures" />).
+- **Accepting is not using.** Liu et al. (2023) found models often answer best when the relevant information is at the start or end of the context and worse when it is in the middle, even for long-context models. RULER found that, of 17 models, nearly all solved the basic needle-in-a-haystack test, and all of them claimed 32K tokens or more, yet only about half performed satisfactorily at 32K on harder tasks (Hsieh et al., 2024).
+- **Data matters.** A model learns to use long context only from inputs that are long and whose later parts depend on their earlier parts, so long-context training mixes have to include enough of them on purpose (<C id="data-mixtures" />).
 - **Serving cost is mostly memory.** At long lengths the cache, not the weights, limits how many requests fit on a GPU (<C id="kv-cache" />, <C id="continuous-batching" />).
 
 ## Check yourself
