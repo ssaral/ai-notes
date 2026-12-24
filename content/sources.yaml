@@ -1014,7 +1014,7 @@
   authors: Chunting Zhou et al.
   year: 2023
   url: https://arxiv.org/abs/2305.11206
-  note: A 65B LLaMA fine-tuned on 1,000 curated examples, no RL; almost all knowledge comes from pretraining.
+  note: A 65B LLaMA fine-tuned on 1,000 curated examples, no RL; almost all knowledge comes from pretraining. Table 1 - of the 1,000 training examples, 200 from Stack Exchange STEM, 200 from other Stack Exchange sites, 200 from wikiHow, 150 from r/WritingPrompts, 50 from Natural Instructions and 200 written by the authors; LIMA's responses were equivalent or preferred to GPT-4's in 43% of cases.
 - id: shi-2024-im
   title: Instruction Tuning With Loss Over Instructions
   authors: Zhengyan Shi et al.
@@ -2248,7 +2248,7 @@
   year: 2023
   venue: NeurIPS 2023
   url: https://arxiv.org/abs/2305.14314
-  note: "Backpropagates through a frozen 4-bit quantized model into LoRA adapters. 4-bit NormalFloat (NF4), information-theoretically optimal for normally distributed weights; double quantization of the quantization constants saves about 0.37 bits per parameter (about 3 GB for a 65B model); paged optimizers prevent memory spikes during gradient checkpointing; a block size of 64 for the weights. Fine-tunes a 65B model on a single 48GB GPU (from more than 780GB) while preserving full 16-bit fine-tuning performance; Guanaco reaches 99.3% of ChatGPT's level on the Vicuna benchmark (judged by GPT-4) after 24 hours on one GPU."
+  note: "Backpropagates through a frozen 4-bit quantized model into LoRA adapters. 4-bit NormalFloat (NF4), information-theoretically optimal for normally distributed weights; double quantization of the quantization constants saves about 0.37 bits per parameter (about 3 GB for a 65B model); paged optimizers prevent memory spikes during gradient checkpointing; a block size of 64 for the weights. Fine-tunes a 65B model on a single 48GB GPU (from more than 780GB) while preserving full 16-bit fine-tuning performance; Guanaco reaches 99.3% of ChatGPT's level on the Vicuna benchmark (judged by GPT-4) after 24 hours on one GPU. Section 5.3 - Guanaco 65B, the best of the Guanaco models, reaches 99.3% of ChatGPT; Table 4 - at 7B to 65B QLoRA is compared with 16-bit LoRA (MMLU), full 16-bit fine-tuning only for smaller models on GLUE and Super-NaturalInstructions. Section 3 - NF4 is asymmetric (more positive than negative levels) so that zero is represented exactly."
 - id: houlsby-2019-adapters
   title: Parameter-Efficient Transfer Learning for NLP
   authors: Neil Houlsby, Andrei Giurgiu, Stanislaw Jastrzebski, Bruna Morrone, Quentin de Laroussilhe, Andrea Gesmundo, Mona Attariyan, Sylvain Gelly
@@ -2283,7 +2283,7 @@
   year: 2023
   venue: NeurIPS 2023
   url: https://arxiv.org/abs/2306.01708
-  note: "Merging loses performance to two kinds of interference - redundant parameter values and disagreement on the sign of a parameter's change across models. TIES trims changes that were small, elects a sign per parameter, and merges only the values that agree with it; it outperforms several existing merging methods, with sign resolution mattering most."
+  note: "Merging loses performance to two kinds of interference - redundant parameter values and disagreement on the sign of a parameter's change across models. TIES trims changes that were small, elects a sign per parameter, merges only the values that agree with it (a disjoint mean) and scales the result; it outperforms several existing merging methods. Section 7.3, Table 6 - every step helps, scaling and the disjoint mean most (removing them drops T5-base from 74.5 to 72.0 and 72.6, against 73.1 without sign election). Section 7.4 - with the multitask model's signs as an oracle, the merge scores 72.0 against 66.4 for TIES and 73.1 for multitask training."
 - id: nakano-2021-webgpt
   title: "WebGPT: Browser-assisted question-answering with human feedback"
   authors: Reiichiro Nakano, Jacob Hilton, Suchir Balaji, et al.
@@ -2361,3 +2361,10 @@
   venue: ICLR 2023
   url: https://arxiv.org/abs/2210.03629
   note: "Interleaves reasoning traces and actions (on HotpotQA and Fever, calls to a simple Wikipedia API), overcoming hallucination and error propagation in chain-of-thought; on ALFWorld and WebShop beats imitation and RL methods by 34% and 10% absolute success rate with one or two in-context examples."
+- id: beirami-2024-bon
+  title: Theoretical guarantees on the best-of-n alignment policy
+  authors: Ahmad Beirami, Alekh Agarwal, Jonathan Berant, Alexander D'Amour, Jacob Eisenstein, Chirag Nagpal, Ananda Theertha Suresh
+  year: 2025
+  venue: ICML 2025
+  url: https://arxiv.org/abs/2401.01879
+  note: "Theorem 3.1 - the commonly used formula log n − (n − 1)/n is an upper bound on the KL divergence of the best-of-n policy from the reference, not its exact value. Corollary 3.5 - if every outcome has reference probability at most δ, the gap is at most 2n(n − 1)δ, so the formula is nearly exact when n²δ is small; Theorem 3.6 and Corollary 3.7 - the gap grows without bound when the best outcome is likely enough to appear repeatedly among the n samples. Proposes a tighter estimator; win rate against the reference is at most n/(n + 1)."

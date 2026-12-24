@@ -1189,7 +1189,7 @@
   introduced_in: ema-of-weights
 - symbol: W_0, B_lora, A_lora, r_lora, α_lora
   latex: W_0, B, A, r, \alpha
-  meaning: on the LoRA pages, a frozen pretrained weight matrix, the two small trainable matrices whose product is the learned change (B is d × r and starts at zero, A is r × k), their rank, and the scale α of the change (applied as α/r); written plainly in LoRA's equations, where they do not mean batch size or reward
+  meaning: on the LoRA pages, a frozen pretrained d × k weight matrix (d and k its dimensions there, y = W_0 x its output), the two small trainable matrices whose product is the learned change (B is d × r and starts at zero, A is r × k), their rank, and the scale α of the change (applied as α/r); written plainly in LoRA's equations, where they do not mean batch size or reward
   shape: "[d, k]; [d, r]; [r, k]; integer; scalar"
   introduced_in: lora
 - symbol: θ_base, φ_peft

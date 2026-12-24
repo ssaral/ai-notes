@@ -217,5 +217,5 @@ export function expectedMax(n: number): number {
   return s;
 }
 
-/** KL divergence of the best-of-n policy from the base policy (as used by Gao et al., 2022, after Stiennon et al., 2020). */
+/** Upper bound on the KL divergence of the best-of-n policy from the base policy, log n − (n − 1)/n (used by Gao et al., 2022, after Stiennon et al., 2020; an upper bound per Beirami et al., 2025). */
 export const bestOfNKL = (n: number) => Math.log(n) - (n - 1) / n;

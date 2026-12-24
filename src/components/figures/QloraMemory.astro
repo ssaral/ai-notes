@@ -27,7 +27,7 @@ const e = gridError();
 ---
 
 <div>
-  <p class="fig-panel-title">Memory for a 65B model (weights and optimizer state)</p>
+  <p class="fig-panel-title">Memory for a 65B model (full fine-tuning: all state; others: frozen weights only)</p>
   <HBars rows={rows} max={1300} left={170} width={600} rowH={26} label="GB" ticks={[0, 250, 500, 750, 1000, 1250]} ariaLabel="Memory to fine-tune a 65B model four ways" />
   <p class="fig-panel-title">The 16 levels of two 4-bit grids</p>
   <LineChart series={right} xLabel="level" yLabel="value (block scale = 1)" xDomain={[0, 15]} yDomain={[-1, 1]} xTicks={[0, 5, 10, 15]} yTicks={[-1, -0.5, 0, 0.5, 1]} width={520} height={230} markers={[...g.uniform.map((v, i) => ({ x: i, y: v, color: RUN_COLORS[2] })), ...g.normal.map((v, i) => ({ x: i, y: v, color: RUN_COLORS[0] }))]} />

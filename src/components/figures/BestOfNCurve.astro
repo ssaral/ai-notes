@@ -1,7 +1,7 @@
 ---
 // Best-of-n with rewards standardized to a normal distribution. Left: the
 // expected reward of the best of n samples, in standard deviations, by exact
-// integration. Right: the KL divergence of the best-of-n policy from the base
+// integration. Right: the upper bound on the KL divergence of the best-of-n policy from the base
 // policy, log n − (n − 1)/n (Gao et al., 2022, after Stiennon et al.). Both against n, log
 // scale. src/lib/finetune.ts.
 import LineChart from './LineChart.astro';
@@ -21,9 +21,9 @@ const at = (n: number) => expectedMax(n).toFixed(2);
       <LineChart series={left} xLabel="n (log scale)" yLabel="standard deviations above the mean" xLog xDomain={[1, 1024]} yDomain={[0, 3.5]} xTicks={[1, 4, 16, 64, 256, 1024]} xTickLabels={['1', '4', '16', '64', '256', '1,024']} yTicks={[0, 1, 2, 3]} width={300} height={230} markers={ns.map((n) => ({ x: n, y: expectedMax(n), color: RUN_COLORS[0] }))} />
     </div>
     <div>
-      <p class="fig-panel-title">How far the selected outputs drift (KL)</p>
-      <LineChart series={right} xLabel="n (log scale)" yLabel="KL from the base policy (nats)" xLog xDomain={[1, 1024]} yDomain={[0, 7]} xTicks={[1, 4, 16, 64, 256, 1024]} xTickLabels={['1', '4', '16', '64', '256', '1,024']} yTicks={[0, 2, 4, 6]} width={300} height={230} />
+      <p class="fig-panel-title">How far the selected outputs can drift (KL bound)</p>
+      <LineChart series={right} xLabel="n (log scale)" yLabel="upper bound on KL (nats)" xLog xDomain={[1, 1024]} yDomain={[0, 7]} xTicks={[1, 4, 16, 64, 256, 1024]} xTickLabels={['1', '4', '16', '64', '256', '1,024']} yTicks={[0, 2, 4, 6]} width={300} height={230} />
     </div>
   </div>
-  <p class="fig-note">The best of 4 is {at(4)} standard deviations above the average sample, the best of 64 is {at(64)} and the best of 1,024 only {at(1024)}: each doubling of n adds less, while the cost grows in proportion to n. The KL from the base policy grows like log n, {bestOfNKL(64).toFixed(2)} nats at n = 64.</p>
+  <p class="fig-note">The best of 4 is {at(4)} standard deviations above the average sample, the best of 64 is {at(64)} and the best of 1,024 only {at(1024)}: each doubling of n adds less, while the cost grows in proportion to n. The bound on the KL from the base policy grows like log n, {bestOfNKL(64).toFixed(2)} nats at n = 64.</p>
 </div>
