@@ -3,7 +3,7 @@ id: clip
 title: CLIP
 summary: Train image and text encoders together so matching pairs land close in a shared embedding space.
 region: architectures
-status: stub
+status: draft
 requires: [contrastive-learning, vision-transformer]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,116 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [radford-2021-clip, dosovitskiy-2021-vit, chen-2020-simclr]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import ClipToy from '@/components/figures/ClipToy.astro';
+
+## Why it exists
+
+Image classifiers were trained on fixed label sets, so adding a category meant collecting new labelled examples. Radford et al. (2021) instead trained on 400 million images paired with text from the internet. **CLIP** has an image encoder and a text encoder trained together so that, in a batch, each image's embedding is closest to its own caption's and each caption's to its own image (<C id="contrastive-learning" />). The text encoder then turns any list of class names into a classifier: embed a prompt such as A photo of a dog. for each class, and label an image by the nearest prompt. With no ImageNet training examples, CLIP matched the original ResNet-50's ImageNet accuracy, 76.2%.
+
+## Plain-words intuition
+
+A matching game with a pile of photos and a pile of captions: pull each photo toward its own caption and away from every other caption in the pile, and the same for each caption. After many piles, photos and descriptions of the same kind of thing end up near each other, whatever words or pixels they are made of.
+
+Where the analogy breaks: CLIP never sees an explicit label. Its zero-shot classifier works only as far as the class names, written as prompts, resemble the captions it was trained on, so the wording of the prompt changes the accuracy.
+
+## Picture
+
+<Figure kind="computed" caption="A tiny CLIP: two linear encoders trained with the symmetric contrastive loss on synthetic image-caption pairs generated from the same hidden scene, each belonging to one of 10 classes. Left: training loss. Right: held-out retrieval and zero-shot classification with noise-free class captions as prompts.">
+  <ClipToy />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{loss} = -\frac{1}{2\tc{B}} \sum_{i=1}^{B} \Big[ \log \frac{e^{s_{ii}/\tb{\tau}}}{\sum_{j} e^{s_{ij}/\tau}} + \log \frac{e^{s_{ii}/\tau}}{\sum_{j} e^{s_{ji}/\tau}} \Big], \qquad s_{ij} = \td{\operatorname{sim}}\big(\ta{f_{\text{img}}}(x_i),\, \ta{f_{\text{txt}}}(t_j)\big)"
+  read="score every image against every caption in the batch; each image should pick out its own caption from all of them, and each caption its own image; average the two cross-entropies."
+  terms={[
+    { tex: 'f_{\\text{img}}, f_{\\text{txt}}', symbol: 'f_img(·), f_txt(·)', meaning: 'the image and text encoders, each ending in a normalization to unit length' },
+    { tex: '\\tau', symbol: 'τ', meaning: 'the temperature, learned in CLIP: it starts at 0.07 and is clipped so logits are scaled by at most 100' },
+    { tex: 'B', symbol: 'B', meaning: 'the batch size in pairs; 32,768 in CLIP, so each image competes against 32,767 wrong captions' },
+    { tex: '\\operatorname{sim}', symbol: 'sim(·, ·)', meaning: 'cosine similarity between an image embedding and a text embedding' },
+  ]}
+/>
+
+The first term is a softmax over captions for each image (a row of the $B \times B$ score matrix), the second a softmax over images for each caption (a column). At zero-shot time, the class prompts' embeddings act as the weights of a linear classifier; Radford et al. describe the text encoder as a hypernetwork that generates them. Prompting with A photo of a label. instead of the bare label improved ImageNet accuracy by 1.3 points, and the contrastive objective was 4 times more efficient than predicting a caption's bag of words, itself 3 times faster than predicting the caption's exact words (Radford et al., 2021).
+
+**Worked example.** In the Minimal code, two linear encoders trained for 200 steps on batches of 128 synthetic pairs bring the loss from 9.18 to 1.36. On 256 held-out pairs an image finds its own caption 66% of the time (chance 0.4%), and classifying by the nearest class prompt is right 80% of the time (chance 10%), with no classifier ever trained.
+
+## What it does in training
+
+- **Labels from the web, not annotators.** Any image with nearby text is a training pair; the scale (400 million pairs) is what made zero-shot transfer work.
+- **Big batches matter.** Each pair's negatives are the other pairs in the batch, so larger batches give harder, more varied comparisons (Chen et al., 2020, found the same for image-only contrastive learning).
+- **A shared space for two modalities.** Image and text embeddings can be compared directly, so one can search images with text, and CLIP's image encoder can serve as the vision side of multimodal language models (<C id="multimodal-models" />).
+- **Encoders are interchangeable.** CLIP was trained with five ResNets and three vision transformers as image encoders; the best was a ViT-L/14 at 336 pixels (<C id="vision-transformer" />).
+
+## Check yourself
+
+<details>
+<summary>With a batch of 32,768 pairs and an untrained model that scores every pair the same, what is each cross-entropy term?</summary>
+
+Each softmax is uniform over 32,768 options, so each term is ln 32,768 ≈ 10.4 nats, and so is their average.
+</details>
+
+<details>
+<summary>How does CLIP classify images into categories it was never trained on as labels?</summary>
+
+Write each category as a caption-like prompt, embed the prompts with the text encoder, embed the image, and pick the category whose prompt is most similar. The classifier's weights come from the text encoder, not from labelled images.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(4)
+k, dx, dt, n_class, tau = 8, 16, 12, 10, 0.1
+A = rng.normal(size=(dx, k)) / np.sqrt(k)            # how a latent scene becomes an "image"
+Bm = rng.normal(size=(dt, k)) / np.sqrt(k)           # ... and a "caption"
+mu = rng.normal(size=(n_class, k))                    # one centre per class
+
+def sample(n):
+    c = rng.integers(n_class, size=n)
+    z = mu[c] + 0.6 * rng.normal(size=(n, k))
+    return c, z @ A.T + 0.3 * rng.normal(size=(n, dx)), z @ Bm.T + 0.3 * rng.normal(size=(n, dt))
+
+unit = lambda u: u / np.linalg.norm(u, axis=1, keepdims=True)
+def softmax(L, axis):
+    e = np.exp(L - L.max(axis, keepdims=True)); return e / e.sum(axis, keepdims=True)
+
+W_img = rng.normal(size=(k, dx)) / np.sqrt(dx)        # f_img: linear, then normalized
+W_txt = rng.normal(size=(k, dt)) / np.sqrt(dt)        # f_txt
+c_test, x_test, t_test = sample(256)
+
+for step in range(201):
+    c, x, t = sample(128)
+    ui, ut = x @ W_img.T, t @ W_txt.T
+    U, T = unit(ui), unit(ut)
+    L = U @ T.T / tau                                  # 128 x 128 similarities
+    R, Cm = softmax(L, 1), softmax(L, 0)
+    loss = -(np.log(np.diag(R)).mean() + np.log(np.diag(Cm)).mean()) / 2
+    if step % 50 == 0:
+        Ut, Tt = unit(x_test @ W_img.T), unit(t_test @ W_txt.T)
+        retrieval = (np.argmax(Ut @ Tt.T, 1) == np.arange(256)).mean()
+        prompts = unit(mu @ Bm.T @ W_txt.T)            # a noise-free caption per class
+        zero_shot = (np.argmax(Ut @ prompts.T, 1) == c_test).mean()
+        print(f"step {step:3d}: loss {loss:.2f}, retrieval {retrieval:.2f} (chance 0.004), "
+              f"zero-shot {zero_shot:.2f} (chance 0.10)")
+    I = np.eye(128)
+    G = ((R - I) + (Cm - I)) / (2 * 128)              # gradient of the loss w.r.t. the logits
+    dU, dT = G @ T / tau, G.T @ U / tau
+    back = lambda u, uh, du: (du - uh * (uh * du).sum(1, keepdims=True)) / np.linalg.norm(u, axis=1, keepdims=True)
+    W_img -= 2.0 * back(ui, U, dU).T @ x
+    W_txt -= 2.0 * back(ut, T, dT).T @ t
+# step   0: loss 9.18, retrieval 0.01 (chance 0.004), zero-shot 0.06 (chance 0.10)
+# step  50: loss 1.54, retrieval 0.60 (chance 0.004), zero-shot 0.80 (chance 0.10)
+# step 100: loss 1.29, retrieval 0.65 (chance 0.004), zero-shot 0.80 (chance 0.10)
+# step 150: loss 1.29, retrieval 0.66 (chance 0.004), zero-shot 0.81 (chance 0.10)
+# step 200: loss 1.36, retrieval 0.66 (chance 0.004), zero-shot 0.80 (chance 0.10)
+```

@@ -1,0 +1,40 @@
+---
+// A tiny CLIP: two linear encoders trained with CLIP's symmetric contrastive
+// loss (temperature 0.1, batches of 128) on synthetic pairs, an 'image' and a
+// 'caption' generated from the same hidden scene, which belongs to one of 10
+// classes. Left: the training loss. Right: on 256 held-out pairs, how often an
+// image's nearest caption is its own (retrieval), and zero-shot accuracy:
+// each held-out image is labelled with the class whose noise-free caption
+// embeds nearest, though no classifier was trained.
+// src/lib/encoders.ts tinyClip; trained at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { tinyClip } from '../../lib/encoders';
+
+const run = tinyClip({ steps: 200, every: 5 });
+const log = run.log;
+const chance = Math.log(run.batch);
+const left = [
+  { label: 'training loss', color: RUN_COLORS[0], points: log.map((l) => [l.step, l.loss] as [number, number]) },
+  { label: `chance level, ln ${run.batch}`, color: '#8a867d', dashed: true, points: [[0, chance], [200, chance]] as [number, number][] },
+];
+const right = [
+  { label: 'zero-shot accuracy (10 classes)', color: RUN_COLORS[1], points: log.map((l) => [l.step, l.zeroShot] as [number, number]) },
+  { label: `retrieval among ${run.testSize}`, color: RUN_COLORS[3], points: log.map((l) => [l.step, l.retrieval] as [number, number]) },
+];
+const last = log[log.length - 1];
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">Contrastive loss</p>
+      <LineChart series={left} xLabel="training step" yLabel="loss" xDomain={[0, 200]} yDomain={[0, 10]} xTicks={[0, 50, 100, 150, 200]} yTicks={[0, 2, 4, 6, 8, 10]} width={300} height={230} />
+    </div>
+    <div>
+      <p class="fig-panel-title">Held-out accuracy</p>
+      <LineChart series={right} xLabel="training step" yLabel="accuracy" xDomain={[0, 200]} yDomain={[0, 1]} xTicks={[0, 50, 100, 150, 200]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={300} height={230} />
+    </div>
+  </div>
+  <p class="fig-note">The random start is worse than chance ({log[0].loss.toFixed(1)} against {chance.toFixed(2)}): unrelated vectors scored at temperature 0.1 give confident, wrong matches. After 200 steps, zero-shot accuracy is {last.zeroShot.toFixed(2)} (chance 0.10) and an image finds its own caption among {run.testSize} {last.retrieval.toFixed(2)} of the time (chance {(1 / run.testSize).toFixed(3)}). Retrieval stays well below 1 because many pairs from the same class look alike.</p>
+</div>
