@@ -1,0 +1,23 @@
+---
+// Shampoo on a matrix least-squares problem L(W) = ½‖A W B − C‖², 8 × 8,
+// whose Hessian (BBᵀ) ⊗ (AᵀA) has condition number 256, against gradient
+// descent and diagonal AdaGrad; each method with the best step size from a
+// grid. Loss per step, log scale. src/lib/variants.ts shampooRace; seeded.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { shampooRace } from '../../lib/variants';
+
+const r = shampooRace();
+const pts = (a: number[]) => a.map((v, t) => [t, Math.max(v, 1e-20)] as [number, number]);
+const series = [
+  { label: 'gradient descent', color: '#8a867d', points: pts(r.gd.loss) },
+  { label: 'AdaGrad (diagonal)', color: RUN_COLORS[1], points: pts(r.adagrad.loss) },
+  { label: 'Shampoo', color: RUN_COLORS[4], points: pts(r.shampoo.loss) },
+];
+const at = (a: number[], t: number) => a[t].toExponential(1);
+---
+
+<div>
+  <LineChart series={series} xLabel="step" yLabel="loss (log scale)" yLog xDomain={[0, 200]} yDomain={[1e-20, 1e4]} xTicks={[0, 50, 100, 150, 200]} yTicks={[1e-20, 1e-15, 1e-10, 1e-5, 1, 1e4]} yTickLabels={['1e−20', '1e−15', '1e−10', '1e−5', '1', '1e4']} width={520} height={260} />
+  <p class="fig-note">After 50 steps the loss is {at(r.gd.loss, 50)} for gradient descent, {at(r.adagrad.loss, 50)} for AdaGrad and {at(r.shampoo.loss, 50)} for Shampoo. The problem's curvature is a Kronecker product of a left and a right matrix, exactly the structure Shampoo's two preconditioners capture; one scale per entry (AdaGrad) cannot undo the mixing between entries.</p>
+</div>
