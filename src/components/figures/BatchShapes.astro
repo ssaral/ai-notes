@@ -1,0 +1,36 @@
+---
+// A layer applied to a batch: the batch X (B = 4 examples, each with
+// d_in = 3 features, one per row) times the transposed weights (3 × 2) plus
+// the bias, broadcast to every row, gives Z (4 × 2), one row per example.
+const c = 20;
+const grid = (x0: number, y0: number, rows: number, cols: number, hi: (i: number, j: number) => boolean) =>
+  Array.from({ length: rows * cols }, (_, k) => {
+    const i = Math.floor(k / cols), j = k % cols;
+    return { x: x0 + j * c, y: y0 + i * c, on: hi(i, j) };
+  });
+const X = grid(40, 40, 4, 3, (i) => i === 2);
+const W = grid(170, 50, 3, 2, () => false);
+const b = grid(280, 70, 1, 2, () => false);
+const Z = grid(380, 40, 4, 2, (i) => i === 2);
+const B = 4;
+const din = 3;
+const dout = 2;
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 640 175" width="100%" role="img" aria-label="A batch matrix of 4 rows and 3 columns times a 3 by 2 weight matrix plus a bias row of 2 gives a 4 by 2 output; the third input row maps to the third output row">
+    {[...X, ...W, ...Z].map((q) => <rect x={q.x} y={q.y} width={c - 2} height={c - 2} rx="3" fill={q.on ? '#f28e2b' : '#a0cbe8'} />)}
+    {b.map((q) => <rect x={q.x} y={q.y} width={c - 2} height={c - 2} rx="3" fill="#59a14f" />)}
+    <text x="69" y="135" text-anchor="middle" class="fig-label">X: [{B}, {din}]</text>
+    <text x="189" y="135" text-anchor="middle" class="fig-label">Wᵀ: [{din}, {dout}]</text>
+    <text x="299" y="135" text-anchor="middle" class="fig-label">b: [{dout}]</text>
+    <text x="399" y="135" text-anchor="middle" class="fig-label">Z: [{B}, {dout}]</text>
+    <text x="150" y="84" text-anchor="middle" class="fig-label">×</text>
+    <text x="260" y="84" text-anchor="middle" class="fig-label">+</text>
+    <text x="350" y="84" text-anchor="middle" class="fig-label">=</text>
+    <text x="440" y="70" class="fig-tick">row 3 of Z depends only on row 3 of X:</text>
+    <text x="440" y="86" class="fig-tick">each example passes through</text>
+    <text x="440" y="102" class="fig-tick">the same W and b, side by side</text>
+    <text x="320" y="165" text-anchor="middle" class="fig-tick">b is added to every row (broadcasting); the batch size {B} rides along as the first axis</text>
+  </svg>
+</div>

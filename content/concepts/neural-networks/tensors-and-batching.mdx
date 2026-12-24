@@ -3,7 +3,7 @@ id: tensors-and-batching
 title: Tensors, shapes and batching
 summary: Multi-dimensional arrays, their shapes, and how a batch of examples flows through a network at once.
 region: neural-networks
-status: stub
+status: draft
 requires: [vectors-and-matrices, mlp]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,120 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import BatchShapes from '@/components/figures/BatchShapes.astro';
+
+## Why it exists
+
+Neural networks are written as operations on arrays: a vector of features, a matrix of weights, a stack of examples. Deep-learning code calls an array with any number of axes a **tensor** (in the programming sense; nothing about the physics meaning is needed), and most bugs and most performance come down to its **shape**, the length of each axis. The most important shape decision is **batching**: instead of running one example at a time, stack $B$ examples into one array and push them through together. The maths per example does not change; the hardware does far more work per second, and the gradient averages over $B$ examples, which makes it less noisy (<C id="batch-size" />).
+
+## Plain-words intuition
+
+A layer is a machine that turns one row of numbers into another. Batching is feeding it a whole sheet of rows at once: every row goes through the same machine with the same settings, independently of the others, and comes out as one row of the output sheet. Shapes are the sheet's dimensions, and an operation only works if the sheets line up.
+
+## Picture
+
+<Figure kind="sketch" caption="One layer applied to a batch: four examples with three features each, times the transposed weight matrix, plus the bias, gives four rows of two outputs. Each output row depends only on its own input row; the batch size rides along as the first axis.">
+  <BatchShapes />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\underbrace{Z}_{[B,\ d_{\text{out}}]} = \underbrace{\ta{X}}_{[B,\ d_{\text{in}}]}\ \underbrace{\tb{W}^{\top}}_{[d_{\text{in}},\ d_{\text{out}}]} + \underbrace{\tc{b}}_{[d_{\text{out}}]}"
+  read="stack the examples as rows, multiply by the transposed weights, and add the bias to every row."
+  terms={[
+    { tex: 'X', symbol: 'X_batch', meaning: 'the batch: B examples, one per row, each with d_in features' },
+    { tex: 'W', symbol: 'W', meaning: 'the weight matrix, one row per output unit, so [d_out, d_in]; transposed here because the examples are rows' },
+    { tex: 'b', symbol: 'b', meaning: 'the biases, one per output unit; broadcast, i.e. added to every row' },
+  ]}
+/>
+
+Row $i$ of $Z$ is $W x_i + b$, the same layer applied to example $i$; the Minimal code checks that the batched product equals the loop over examples. Matrix shapes must match on the inside, $[B, d_{\text{in}}] \times [d_{\text{in}}, d_{\text{out}}]$, and the outside sizes give the result (<C id="matrix-multiplication" />).
+
+**Common shapes.**
+
+- **Tabular data or features:** $[B, d]$.
+- **Text:** $[B, T, d]$, batch by sequence length by width. A linear layer acts on the last axis and treats every position of every sequence the same way, so $[B, T, d_{\text{in}}]$ becomes $[B, T, d_{\text{out}}]$; attention is the one operation that mixes positions (<C id="self-attention" />).
+- **Images:** $[B, C, H, W]$ in PyTorch's convention, batch by channels by height by width (<C id="convolutional-networks" />).
+
+**Broadcasting.** When shapes differ, libraries line them up from the right and repeat any axis of length 1 (or a missing one) to match (Goodfellow et al., 2016). That is how a bias of shape $[d_{\text{out}}]$ is added to $[B, d_{\text{out}}]$. It is also a common source of silent bugs: an array of shape $[B]$ added to $[B, d_{\text{out}}]$ fails loudly in the Minimal code, but one of shape $[B, 1]$ would broadcast without complaint, to a different result than intended.
+
+**Why batching is faster.** A matrix-vector product reads every weight from memory to do 2 floating-point operations with it (a multiply and an add). A batch of $B$ examples reuses each weight $B$ times: $2B$ operations per weight read. On accelerators, where reading memory is the bottleneck, that reuse is most of the speed (<C id="gpu-memory-and-bandwidth" />). For a 4,096-by-4,096 layer: 2 operations per weight at $B = 1$, 64 at $B = 32$, 1,024 at $B = 512$.
+
+## What it does in training
+
+- **The loss is an average over the batch** (and, for text, over its positions), so its gradient is the average of the per-example gradients (<C id="training-loop" />).
+- **Batches are rectangles; data often is not.** Sequences of different lengths are padded to a common length and the padding is masked out of attention and the loss, or several short documents are packed into one row (<C id="sequence-packing" />, <C id="loss-masking" />).
+- **The batch axis is what gets split** across GPUs in data parallelism; the other axes are split by other forms of parallelism (<C id="data-parallelism" />, <C id="tensor-parallelism" />).
+- **Memory grows with the batch.** Activations kept for the backward pass scale with $B$ (and $T$), which is often what limits the batch size on one device (<C id="activation-checkpointing" />).
+
+## Check yourself
+
+<details>
+<summary>X has shape [32, 128, 512] and a linear layer maps 512 features to 2,048. What is the output's shape, and how many weights does the layer have?</summary>
+
+[32, 128, 2,048]. The layer has a 2,048 × 512 weight matrix plus 2,048 biases: 1,050,624 parameters, the same for every position and every example.
+</details>
+
+<details>
+<summary>Why does a mean loss make the learning rate easier to keep when the batch size changes than a summed loss would?</summary>
+
+With a mean, the gradient's size does not grow with $B$; only its noise shrinks. With a sum, doubling the batch would double the gradient, and so the effective step, at the same learning rate.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+
+B, d_in, d_out = 4, 3, 2
+X = rng.normal(size=(B, d_in))                    # a batch: one example per row
+W = rng.normal(size=(d_out, d_in))                # one row per output unit
+b = rng.normal(size=d_out)
+
+Z = X @ W.T + b                                   # b is broadcast to every row
+print(X.shape, W.T.shape, b.shape, Z.shape)
+
+# Same result as running the examples one at a time.
+Z_loop = np.stack([W @ x + b for x in X])
+print(np.allclose(Z, Z_loop))
+
+# Sequences add an axis: [B, T, d_in] -> [B, T, d_out], same weights everywhere.
+T = 5
+X_seq = rng.normal(size=(B, T, d_in))
+print((X_seq @ W.T + b).shape)
+
+# Broadcasting lines shapes up from the right; mismatches are errors.
+print((np.ones((B, d_out)) + np.ones(d_out)).shape)
+try:
+    np.ones((B, d_out)) + np.ones(B)
+except ValueError as e:
+    print("error:", str(e)[:40])
+
+# The loss is averaged over the batch, so the gradient is an average too.
+per_example = (Z ** 2).sum(axis=1)                # some per-example loss
+print(per_example.shape, round(per_example.mean(), 3))
+
+# Arithmetic per weight read: a batch reuses every weight B times.
+for B_ in [1, 32, 512]:
+    flops = 2 * B_ * 4096 * 4096                  # a 4096 x 4096 layer on B_ examples
+    print(B_, flops // (4096 * 4096))             # FLOPs per weight loaded
+# (4, 3) (3, 2) (2,) (4, 2)
+# True
+# (4, 5, 2)
+# (4, 2)
+# error: operands could not be broadcast together
+# (4,) 5.842
+# 1 2
+# 32 64
+# 512 1024
+```
