@@ -1,6 +1,7 @@
 ---
 // A small line chart rendered to SVG at build time. Series are passed in
-// already computed; see the figure components that call this one.
+// already computed; see the figure components that call this one. A series
+// with an empty label is drawn but left out of the legend.
 import { linear, log10Scale, logTicks, fmt } from '../../lib/plot';
 
 interface Series {
@@ -91,7 +92,7 @@ const clipId = `lc-clip-${hash.toString(36)}`;
     </g>
   </svg>
   <ul class="fig-legend">
-    {series.map((s) => (
+    {series.filter((s) => s.label).map((s) => (
       <li><span class={s.dashed ? 'swatch dashed' : 'swatch'} style={s.dashed ? `border-color:${s.color}` : `background:${s.color}`}></span>{s.label}</li>
     ))}
   </ul>
