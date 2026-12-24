@@ -3,7 +3,7 @@ id: nesterov-momentum
 title: Nesterov momentum
 summary: Take the gradient at the point momentum is about to reach, which corrects overshooting earlier.
 region: optimization
-status: draft
+status: stable
 requires: [momentum]
 fixes:
 - node: momentum
@@ -25,7 +25,7 @@ import NesterovRuns from '@/components/figures/NesterovRuns.astro';
 
 ## Why it exists
 
-Momentum speeds gradient descent along narrow valleys by accumulating past gradients, but the accumulated velocity carries it past the valley floor, so it overshoots and swings (<C id="momentum" />; Polyak, 1964). Nesterov's accelerated gradient changes one thing: it measures the gradient not where the parameters are, but where the momentum is about to carry them. If that look-ahead point has overshot, the gradient there already points back, and the velocity is corrected a step earlier. Sutskever et al. (2013) showed that, written this way, Nesterov's method is a small change to classical momentum that is more stable, especially at high momentum, and they used it to train deep and recurrent networks well. On smooth convex problems it is provably faster: its error shrinks like 1/t² rather than gradient descent's 1/t (Bubeck, 2014).
+Momentum speeds gradient descent along narrow valleys by accumulating past gradients, but the accumulated velocity carries it past the valley floor, so it overshoots and swings (<C id="momentum" />; Polyak, 1964). Nesterov's accelerated gradient changes one thing: it measures the gradient not where the parameters are, but where the momentum is about to carry them. If that look-ahead point has overshot, the gradient there already points back, and the velocity is corrected a step earlier. Sutskever et al. (2013) showed that, written this way, Nesterov's method is a small change to classical momentum that is more stable, especially at high momentum, and they used it to train deep and recurrent networks well. On smooth convex problems it is provably faster: with step 1/β and a momentum coefficient that grows toward 1 on a set schedule, its error shrinks like 1/t² rather than gradient descent's 1/t (Bubeck, 2014).
 
 ## Plain-words intuition
 
@@ -52,14 +52,14 @@ Where the analogy breaks: the look-ahead is not a real prediction of the future.
   ]}
 />
 
-The only difference from classical momentum is where the gradient is taken (Sutskever et al., 2013, section 2). An algebraically equivalent form evaluates the gradient at the current parameters and adjusts the update instead, which is more convenient in code because no extra point has to be stored. For small learning rates the two methods behave almost the same; the difference shows when the step is large enough for the velocity to overshoot.
+The only difference from classical momentum is where the gradient is taken (Sutskever et al., 2013, section 2). Renaming the look-ahead point as the stored parameters gives an equivalent form whose gradient is taken at the stored parameters, which is more convenient in code. For small learning rates the two methods behave almost the same; the difference shows when the step is large enough for the velocity to overshoot.
 
-**Worked example.** In the Minimal code, on the narrow valley with step 0.03 and momentum 0.9, classical momentum needs 66 steps to bring the loss below 10⁻⁴ and Nesterov needs 30. On this quadratic both methods are linear maps, and their per-step contraction factors are 0.949 and 0.934.
+**Worked example.** In the Minimal code, on the narrow valley with step 0.03 and momentum 0.9, the loss first dips below 10⁻⁴ at step 66 for classical momentum and at step 30 for Nesterov; because both oscillate, it stays below for good only from step 99 and step 79. On this quadratic both methods are linear maps, and their per-step contraction factors are 0.949 and 0.934.
 
 ## What it does in training
 
 - **Steadier at high momentum.** The early correction damps the swings that classical momentum makes across narrow valleys (Sutskever et al., 2013).
-- **Optimal on convex problems.** No first-order method can beat its rates in general: order 1/t² on smooth convex functions and a factor depending on √κ rather than κ on strongly convex ones (Bubeck, 2014; <C id="convex-optimization" />).
+- **Optimal on convex problems, with the right settings.** With step 1/β and a momentum schedule that grows toward 1, it reaches order 1/t² on smooth convex functions; with constant momentum (√κ − 1)/(√κ + 1) on strongly convex ones, a factor depending on √κ rather than κ. No first-order method can beat these rates in general (Bubeck, 2014; <C id="convex-optimization" />). With an arbitrary fixed μ such as 0.9, these guarantees do not apply as such.
 - **Free.** One gradient per step, like classical momentum.
 - **No new hyperparameters.** It uses the same η and μ as classical momentum, so trying it costs nothing beyond the switch.
 
@@ -74,7 +74,7 @@ They don't: the look-ahead point θ_t − η·0·m_t is θ_t itself, so both red
 <details>
 <summary>Classical momentum has overshot the valley floor. Where does Nesterov's gradient point, and why does that help?</summary>
 
-At the look-ahead point, further past the floor, the gradient points back toward the floor, so it reduces the velocity immediately; classical momentum only feels that pull after it has actually moved there.
+The gradient at the look-ahead point, further past the floor, pulls back harder than the gradient where the parameters stand, so the velocity is reduced sooner and more strongly.
 </details>
 
 ## Minimal code
@@ -88,18 +88,21 @@ Hm = R @ np.diag([1.0, 25.0]) @ R.T
 f = lambda w: 0.5 * w @ Hm @ w
 grad = lambda w: Hm @ w
 
-def run(nesterov, lr=0.03, mu=0.9, steps=200):
+def run(nesterov, lr=0.03, mu=0.9, steps=300):
     w, v = np.array([-2.66, -0.91]), np.zeros(2)
+    losses = []
     for t in range(1, steps + 1):
         look = w - lr * mu * v if nesterov else w      # Nesterov: gradient where momentum is heading
         v = mu * v + grad(look)
         w = w - lr * v
-        if f(w) < 1e-4:
-            return t
-    return None
+        losses.append(f(w))
+    below = np.array(losses) < 1e-4
+    first = int(np.argmax(below)) + 1                  # first step below 1e-4
+    stays = int(len(below) - np.argmin(below[::-1]))  + 1  # first step after which it stays below
+    return first, stays
 
-print("steps to f < 1e-4, classical momentum:", run(False))
-print("steps to f < 1e-4, Nesterov momentum:", run(True))
+print("classical momentum: first below 1e-4 at step %d, stays below from step %d" % run(False))
+print("Nesterov momentum:  first below 1e-4 at step %d, stays below from step %d" % run(True))
 
 # On a quadratic, each method is a linear map of (w, v); its largest eigenvalue modulus sets the rate.
 def rate(nesterov, lr=0.03, mu=0.9):
@@ -112,7 +115,7 @@ def rate(nesterov, lr=0.03, mu=0.9):
     M[:2, :2], M[:2, 2:] = I - lr * Vw, -lr * Vv
     return max(abs(np.linalg.eigvals(M)))
 print(f"per-step contraction: classical {rate(False):.3f}, Nesterov {rate(True):.3f}")
-# steps to f < 1e-4, classical momentum: 66
-# steps to f < 1e-4, Nesterov momentum: 30
+# classical momentum: first below 1e-4 at step 66, stays below from step 99
+# Nesterov momentum:  first below 1e-4 at step 30, stays below from step 79
 # per-step contraction: classical 0.949, Nesterov 0.934
 ```
