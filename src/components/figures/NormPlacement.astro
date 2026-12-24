@@ -1,0 +1,36 @@
+---
+// Post-norm against pre-norm, at initialization: 48 residual blocks with
+// random two-layer ReLU branches (width 64). Left: the size of the residual
+// stream after each block. Right: how large each block's update is relative
+// to the stream it is added to. src/lib/arch.ts normStack.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { normStack } from '../../lib/arch';
+
+const post = normStack('post');
+const pre = normStack('pre');
+const pts = (v: number[]) => v.map((y, l) => [l + 1, y] as [number, number]);
+const left = [
+  { label: 'post-norm: LN(x + f(x))', color: RUN_COLORS[1], points: pts(post.streamRms) },
+  { label: 'pre-norm: x + f(LN(x))', color: RUN_COLORS[0], points: pts(pre.streamRms) },
+];
+const right = [
+  { label: 'post-norm', color: RUN_COLORS[1], points: pts(post.updateRatio) },
+  { label: 'pre-norm', color: RUN_COLORS[0], points: pts(pre.updateRatio) },
+];
+const L = post.streamRms.length;
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">Size of the residual stream</p>
+      <LineChart series={left} xLabel="block" yLabel="RMS" xDomain={[1, L]} yDomain={[0, 8]} xTicks={[1, 12, 24, 36, 48]} yTicks={[0, 2, 4, 6, 8]} width={300} height={220} />
+    </div>
+    <div>
+      <p class="fig-panel-title">Update size ÷ stream size</p>
+      <LineChart series={right} xLabel="block" yLabel="ratio" xDomain={[1, L]} yDomain={[0, 1.6]} xTicks={[1, 12, 24, 36, 48]} yTicks={[0, 0.5, 1, 1.5]} width={300} height={220} />
+    </div>
+  </div>
+  <p class="fig-note">Post-norm resets the stream to size 1 after every block, so each block's update is about as large as everything before it (ratio {post.updateRatio[L - 1].toFixed(2)} at block {L}). Pre-norm lets the stream grow (to {pre.streamRms[L - 1].toFixed(1)} by block {L}) while each update stays near a fixed size, so later blocks change it by a shrinking fraction ({pre.updateRatio[L - 1].toFixed(2)} at block {L}).</p>
+</div>
