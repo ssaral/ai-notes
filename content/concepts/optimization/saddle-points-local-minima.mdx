@@ -3,7 +3,7 @@ id: saddle-points-local-minima
 title: Saddle points and local minima
 summary: The flat spots of non-convex losses; in high dimensions, saddles are far more common than bad local minima.
 region: optimization
-status: stub
+status: draft
 requires: [loss-landscape, jacobian-hessian]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,105 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [dauphin-2014, goodfellow-2015-qualitative]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import SaddleEscape from '@/components/figures/SaddleEscape.astro';
+
+## Why it exists
+
+Gradient descent stops wherever the gradient is zero, and a zero gradient need not be a minimum: it can be a saddle, downhill in some directions and uphill in others, or a maximum. The old worry about training networks was getting trapped in bad local minima. Dauphin et al. (2014) argued that in high dimensions the real obstacle is saddle points: arguments from statistical physics and random matrix theory suggest that critical points with high error are exponentially likely to be saddles, while local minima tend to have error close to the global minimum. Saddles are surrounded by plateaus that can stall training and look like local minima.
+
+## Plain-words intuition
+
+A mountain pass. Standing on it, the ground is level, but it rises toward the two peaks on either side and falls toward the two valleys ahead and behind. A walker who only reads the slope underfoot can stand there a long time, and a single nudge toward a valley sets them moving again.
+
+Where the analogy breaks: a pass has one downhill direction out of two. A saddle in a million dimensions can have thousands of downhill directions or only a handful, and the fewer there are, the longer a gradient method can linger near it.
+
+## Picture
+
+<Figure kind="computed" caption="Left: three methods near the saddle of a two-dimensional loss, starting a little off the ridge. Right: how often a random symmetric matrix is positive definite, which is what a minimum's Hessian must be, as the dimension grows.">
+  <SaddleEscape />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\nabla L}(\theta^\star) = 0: \quad \text{all } \tb{\lambda_i}(\tc{H}) > 0 \Rightarrow \text{minimum}, \quad \text{some} > 0 \text{ and some} < 0 \Rightarrow \text{saddle}"
+  read="at a point where the gradient vanishes, the Hessian's eigenvalues decide: all positive is a minimum, mixed signs a saddle, all negative a maximum."
+  terms={[
+    { tex: '\\nabla L', symbol: '∇L', meaning: 'the gradient of the loss; zero at every critical point' },
+    { tex: '\\lambda_i', symbol: 'λᵢ', meaning: 'the curvatures along the Hessian\'s eigen-directions' },
+    { tex: 'H', symbol: 'H', meaning: 'the Hessian of the loss at the critical point, its matrix of second derivatives' },
+  ]}
+/>
+
+The fraction of negative eigenvalues is a saddle's index. Dauphin et al. (2014) found that critical points of networks on MNIST and CIFAR-10 with higher error had a larger index. The figure's right panel is a cartoon of why minima become rare as dimension grows: a minimum needs every eigenvalue positive, and for random symmetric matrices that happens less and less often.
+
+**Worked example.** In the Minimal code, the loss ½x² − ½y² + y⁴/16 has a saddle at the origin (eigenvalues −1 and 1) and minima at y = ±2 (eigenvalues 1 and 2). Gradient descent started a millionth of a unit off the ridge has moved only to y = 0.0138 after 100 steps: escape is exponential, but from such a small start it takes time. Of 100,000 random symmetric matrices, 2,479 are positive definite at n = 3, 255 at n = 4, 15 at n = 5 and none at n = 6.
+
+## What it does in training
+
+- **Plateaus, not traps.** Saddles slow gradient descent where the gradient is small, then let it go; gradient noise from minibatches can help push it off (<C id="sgd" />).
+- **Newton's method is attracted to saddles.** Dividing by a negative curvature reverses the step, so Newton moves toward the saddle (left panel); Dauphin et al.'s saddle-free Newton divides by the curvature's absolute value instead (<C id="second-order-methods" />).
+- **Bad local minima matter less than feared** in large networks, by Dauphin et al.'s argument and in practice; Goodfellow et al. (2015) found no significant obstacles on the straight path from initialization to the solution for several networks (<C id="loss-landscape" />).
+- **Which minimum still matters:** many minima reach similar training loss but can differ in how they generalize (<C id="sharp-flat-minima" />).
+
+## Check yourself
+
+<details>
+<summary>At a critical point the Hessian's eigenvalues are 3, 0.5 and −0.01. What kind of point is it, and why might gradient descent linger there?</summary>
+
+A saddle: two positive curvatures and one negative. The only way down has curvature −0.01, so the push away is very weak; starting close to the saddle, the distance grows by a factor of only 1 + 0.01η per step.
+</details>
+
+<details>
+<summary>Newton's method at a saddle: why does it move toward it rather than away?</summary>
+
+Along a direction with negative curvature, dividing the gradient by that curvature flips the step's sign, so the step goes uphill in that direction, toward the critical point. Newton seeks any zero of the gradient, not specifically a minimum.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+# f(x, y) = x^2/2 - y^2/2 + y^4/16: a saddle at the origin, minima at (0, +-2).
+grad = lambda w: np.array([w[0], -w[1] + w[1] ** 3 / 4])
+hess = lambda w: np.diag([1.0, -1 + 3 * w[1] ** 2 / 4])
+for p in [(0, 0), (0, 2)]:
+    ev = np.linalg.eigvalsh(hess(np.array(p, float)))
+    kind = "minimum" if (ev > 0).all() else "saddle" if (ev < 0).any() and (ev > 0).any() else "maximum"
+    print(f"critical point {p}: Hessian eigenvalues {ev.round(2).tolist()} -> {kind}")
+
+# Gradient descent started almost exactly on the ridge creeps, then escapes.
+w = np.array([1.5, 1e-6])
+for t in range(1, 101):
+    w -= 0.1 * grad(w)
+    if t in (25, 50, 75, 100):
+        print(f"step {t:3d}: y = {w[1]:.6f}")
+
+# How often is a random symmetric matrix positive definite (all eigenvalues > 0)?
+rng = np.random.default_rng(1)
+for n in range(1, 7):
+    A = rng.normal(size=(100_000, n, n))
+    A = (A + A.transpose(0, 2, 1)) / np.sqrt(2)
+    count = int((np.linalg.eigvalsh(A)[:, 0] > 0).sum())
+    print(f"n = {n}: {count:,} of 100,000 random symmetric matrices are positive definite")
+# critical point (0, 0): Hessian eigenvalues [-1.0, 1.0] -> saddle
+# critical point (0, 2): Hessian eigenvalues [1.0, 2.0] -> minimum
+# step  25: y = 0.000011
+# step  50: y = 0.000117
+# step  75: y = 0.001272
+# step 100: y = 0.013780
+# n = 1: 49,774 of 100,000 random symmetric matrices are positive definite
+# n = 2: 14,564 of 100,000 random symmetric matrices are positive definite
+# n = 3: 2,479 of 100,000 random symmetric matrices are positive definite
+# n = 4: 255 of 100,000 random symmetric matrices are positive definite
+# n = 5: 15 of 100,000 random symmetric matrices are positive definite
+# n = 6: 0 of 100,000 random symmetric matrices are positive definite
+```

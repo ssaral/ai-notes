@@ -1,0 +1,37 @@
+---
+// Saddles. Left: near the saddle of f = ½x² − ½y² + y⁴/16 (minima at
+// y = ±2), from y = 0.3: gradient descent drifts away and reaches a minimum;
+// Newton's method jumps to the saddle; the saddle-free variant, which divides
+// by the absolute curvature, escapes fastest (Dauphin et al., 2014). Right: the
+// share of random symmetric n × n matrices that are positive definite,
+// 200,000 samples per n. src/lib/landscape.ts; computed at build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { posDefShare, saddleRuns } from '../../lib/landscape';
+
+const it = 20;
+const r = saddleRuns(it);
+const pts = (ys: number[]) => ys.map((y, t) => [t, y] as [number, number]);
+const left = [
+  { label: 'gradient descent', color: RUN_COLORS[0], points: pts(r.gd) },
+  { label: 'Newton', color: RUN_COLORS[2], points: pts(r.newton) },
+  { label: 'saddle-free Newton', color: RUN_COLORS[3], points: pts(r.saddleFree) },
+];
+const ns = [1, 2, 3, 4, 5];
+const shares = ns.map((n) => posDefShare(n, 200000));
+const right = [{ label: '', color: RUN_COLORS[1], points: ns.map((n, i) => [n, shares[i]] as [number, number]) }];
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <p class="fig-panel-title">Leaving a saddle (y = 0 is the saddle, y = 2 a minimum)</p>
+      <LineChart series={left} xLabel="iteration" yLabel="y" xDomain={[0, it]} yDomain={[-0.5, 3]} xTicks={[0, 5, 10, 15, 20]} yTicks={[0, 1, 2, 3]} width={300} height={230} />
+    </div>
+    <div>
+      <p class="fig-panel-title">Random symmetric matrices that are positive definite</p>
+      <LineChart series={right} xLabel="dimension n" yLabel="share (log scale)" yLog xDomain={[1, 5]} yDomain={[1e-4, 1]} xTicks={[1, 2, 3, 4, 5]} yTicks={[1e-4, 1e-3, 1e-2, 0.1, 1]} yTickLabels={['0.0001', '0.001', '0.01', '0.1', '1']} width={300} height={230} markers={ns.map((n, i) => ({ x: n, y: shares[i], color: RUN_COLORS[1] }))} />
+    </div>
+  </div>
+  <p class="fig-note">Left: Newton's step lands at y = {r.newton[1].toFixed(4)} after one iteration and stays at the saddle; gradient descent reaches y = {r.gd[it].toFixed(2)} after {it} steps; the saddle-free step overshoots to {Math.max(...r.saddleFree).toFixed(2)} and settles at 2. Right: {shares.map((s) => s.toPrecision(2)).join(', ')} for n = 1 to 5, each dimension cutting the share by a larger factor than the last. If a critical point's curvature were random in every direction, a minimum would need luck in all of them at once.</p>
+</div>
