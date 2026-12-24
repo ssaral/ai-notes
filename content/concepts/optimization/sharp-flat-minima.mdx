@@ -3,7 +3,7 @@ id: sharp-flat-minima
 title: Sharp and flat minima
 summary: Why the shape of the minimum a model lands in may matter for how well it generalizes.
 region: optimization
-status: draft
+status: evolving
 requires: [saddle-points-local-minima, sgd]
 fixes: []
 same_idea_as: []
@@ -40,16 +40,16 @@ Where the analogy breaks: the width of a minimum depends on the units the weight
 ## The equation, decoded
 
 <Eq
-  tex="\text{sharpness} \approx \tb{\lambda_i}^{\max}(H), \qquad \text{SAM: } \min_{\theta}\ \max_{\|\tc{\Delta\theta}\| \le \ta{\rho}}\ L(\theta + \Delta\theta)"
+  tex="\text{sharpness} \approx \tb{\lambda_{\max}}(H), \qquad \text{SAM: } \min_{\theta}\ \max_{\|\tc{\Delta\theta}\| \le \ta{\rho}}\ L(\theta + \Delta\theta)"
   read="sharpness is usually measured by the largest curvature at the minimum; sharpness-aware minimization looks for weights whose whole neighbourhood of radius rho has low loss."
   terms={[
-    { tex: '\\lambda_i', symbol: 'λᵢ', meaning: 'the Hessian\'s eigenvalues; the largest one, λ_max, is the steepest curvature at the minimum' },
+    { tex: '\\lambda_{\\max}', symbol: 'λᵢ', meaning: 'the largest of the Hessian\'s eigenvalues λᵢ, the steepest curvature at the minimum' },
     { tex: '\\rho', symbol: 'ρ_sam, Δθ', meaning: 'the radius of the neighbourhood; 0.05 is Foret et al.\'s default' },
     { tex: '\\Delta\\theta', symbol: 'ρ_sam, Δθ', meaning: 'a perturbation of the weights within that radius; the inner maximum finds the worst one' },
   ]}
 />
 
-Keskar et al. (2017) measured sharpness as the largest rise of the loss within a small box around the minimizer. Sharpness-aware minimization (SAM) turns the idea into a training rule: approximate the worst perturbation by ρ times the normalized gradient, then step using the gradient at the perturbed point, which costs two forward and backward passes per step (Foret et al., 2021). SAM improved generalization on CIFAR-10, CIFAR-100, ImageNet and fine-tuning tasks. Li et al. (2018) showed that sharpness comparisons are only meaningful when the scale of the weights is accounted for (<C id="loss-landscape" />).
+Keskar et al. (2017) measured sharpness as the largest relative rise of the loss within a small box around the minimizer, with box sides that scale with each weight's size. Sharpness-aware minimization (SAM) turns the idea into a training rule: approximate the worst perturbation by ρ times the normalized gradient, then step using the gradient at the perturbed point, which costs two forward and backward passes per step (Foret et al., 2021, whose objective also adds an L2 penalty). SAM improved generalization on CIFAR-10, CIFAR-100, ImageNet and fine-tuning tasks. Li et al. (2018) showed that sharpness comparisons are only meaningful when the scale of the weights is accounted for (<C id="loss-landscape" />).
 
 **Worked example.** In the Minimal code the two wells both reach a training loss of 0.099 and 0.100, with curvatures 40.0 and 1.4. Shifting the loss by 0.2 raises the sharp minimum's value to 0.630 and the flat one's to only 0.128. Rescaling a ReLU unit's two weights by 1/c and c leaves its function and its zero loss unchanged while the largest curvature goes 1.40, 2.97, 11.24 and 44.81 for c = 1, 2, 4 and 8.
 
