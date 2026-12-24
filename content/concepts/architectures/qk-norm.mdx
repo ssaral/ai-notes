@@ -3,7 +3,7 @@ id: qk-norm
 title: QK-norm
 summary: Normalize queries and keys before the dot product so attention logits stay bounded.
 region: architectures
-status: draft
+status: evolving
 requires: [scaled-dot-product-attention, layer-normalization, loss-spikes]
 fixes:
 - node: scaled-dot-product-attention
@@ -14,7 +14,7 @@ alternative_to: []
 tension: []
 threads: [normalization]
 aliases: []
-sources: [dehghani-2023-vit22b, henry-2020-qknorm, olmo-2024, wortsman-2023]
+sources: [dehghani-2023-vit22b, henry-2020-qknorm, olmo-2024, wortsman-2023, gemma-2024-gemma2]
 last_reviewed: 2026-12-24
 ---
 
@@ -49,14 +49,14 @@ Where the analogy breaks: the "volume" of a query or key was not pure noise; it 
   ]}
 />
 
-This is Henry et al.'s form, which replaces the usual division by $\sqrt{d_k}$ with the learned gain. Dehghani et al. and OLMo 2 instead apply a LayerNorm or RMSNorm (with learned per-coordinate scales) to queries and keys and keep the $\sqrt{d_k}$; the effect is the same in spirit: the sizes of queries and keys are reset before they meet, so the scores cannot grow without limit.
+This is Henry et al.'s form, which replaces the usual division by $\sqrt{d_k}$ with the learned gain. Dehghani et al. and OLMo 2 instead apply a LayerNorm or RMSNorm (with learned per-coordinate scales) to queries and keys and keep the $\sqrt{d_k}$; the effect is the same in spirit: the sizes of queries and keys are reset before they meet, so the scores can grow only through the norm's learned scales, not through the sizes of the projected queries and keys.
 
-**Worked example (the Minimal code: one query, 128 keys of dimension 64).** At scale 1, plain attention's entropy is 4.369 nats (uniform would be $\ln 128 = 4.852$); scaled up 4 times it drops to 0.329, and at 8 times to 0.09, nearly one-hot. With QK-norm and a gain of 8, the entropy is 4.366 to 4.385 at every scale, and every score lies within $[-8, 8]$.
+**Worked example (the Minimal code: one query, 128 keys of dimension 64).** At scale 1, plain attention's entropy is 4.369 nats (uniform would be $\ln 128 = 4.852$); scaled up 4 times it drops to 0.329, and at 8 times to 0.09, nearly one-hot. With QK-norm and a gain of 8, the entropy is 4.366 to 4.385 at every scale (the spread is only because each scale draws fresh random vectors; for the same vectors it would be identical), and every score lies within $[-8, 8]$.
 
 ## What it does in training
 
 - **Prevents attention-logit growth,** one of the instabilities of large-scale training; Wortsman et al. (2023) show such instabilities also appear in small models trained at high learning rates, where their fixes can be studied cheaply (<C id="loss-spikes" />).
-- **Pairs with output-logit control:** QK-norm bounds the attention scores; a z-loss or soft-capping keeps the final logits in check (<C id="z-loss" />).
+- **Pairs with output-logit control:** QK-norm bounds the attention scores; a z-loss, or soft-capping as in Gemma 2 (Gemma Team, 2024), keeps the final logits in check (<C id="z-loss" />).
 - **Cheap:** one normalization of each query and key per head, small next to the attention itself.
 - **Combines with RoPE:** rotations preserve vector lengths, so queries and keys normalized to unit length stay that way after their positional rotation (<C id="rope" />).
 
