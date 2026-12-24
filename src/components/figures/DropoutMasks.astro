@@ -1,0 +1,35 @@
+---
+// Three training steps with dropout (rate 0.5 on the two hidden layers):
+// each step samples a fresh mask, so each step trains a different thinned
+// network that shares its weights with all the others. Masks drawn from a
+// seeded generator; dropped units are hollow and their connections removed.
+import { mulberry32 } from '../../lib/datapipe';
+
+const layers = [4, 6, 6, 2];
+const panelW = 200;
+const rand = mulberry32(12);
+const panels = [0, 1, 2].map((p) => {
+  const keep = layers.map((n, l) => Array.from({ length: n }, () => (l === 0 || l === layers.length - 1 ? true : rand() >= 0.5)));
+  const pos = layers.map((n, l) => Array.from({ length: n }, (_, i) => ({ x: p * panelW + 30 + l * 46, y: 20 + ((i + 0.5) * 150) / n })));
+  const edges: { x1: number; y1: number; x2: number; y2: number }[] = [];
+  for (let l = 0; l + 1 < layers.length; l++)
+    for (let i = 0; i < layers[l]; i++)
+      for (let j = 0; j < layers[l + 1]; j++)
+        if (keep[l][i] && keep[l + 1][j]) edges.push({ x1: pos[l][i].x, y1: pos[l][i].y, x2: pos[l + 1][j].x, y2: pos[l + 1][j].y });
+  const kept = keep.slice(1, -1).flat().filter(Boolean).length;
+  return { keep, pos, edges, kept };
+});
+const hidden = layers[1] + layers[2];
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 600 210" width="100%" role="img" aria-label={`Three copies of a small network, each with a different random half of its hidden units removed: ${panels.map((p) => p.kept).join(', ')} of ${hidden} hidden units kept.`}>
+    {panels.map((p, k) => (
+      <g>
+        {p.edges.map((e) => <line x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} stroke="#a0cbe8" stroke-width="0.8" />)}
+        {p.pos.map((col, l) => col.map((q, i) => <circle cx={q.x} cy={q.y} r="6" fill={p.keep[l][i] ? '#4e79a7' : 'white'} stroke={p.keep[l][i] ? '#4e79a7' : '#b9b5ab'} stroke-dasharray={p.keep[l][i] ? undefined : '2 2'} />))}
+        <text x={k * panelW + 99} y="198" text-anchor="middle" class="fig-tick">step {k + 1}: {p.kept} of {hidden} hidden units kept</text>
+      </g>
+    ))}
+  </svg>
+</div>

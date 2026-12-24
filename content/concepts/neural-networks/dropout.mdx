@@ -3,7 +3,7 @@ id: dropout
 title: Dropout
 summary: Randomly switch off units during training so the network cannot rely on any single one.
 region: neural-networks
-status: stub
+status: draft
 requires: [overfitting-underfitting, mlp]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,116 @@ alternative_to: []
 tension: [dropout-in-pretraining]
 threads: [noise-as-regularizer]
 aliases: []
-sources: []
+sources: [srivastava-2014-dropout, krizhevsky-2012, goodfellow-2016, vaswani-2017, chowdhery-2022, liu-2025-drop-dropout, pytorch-module-docs]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import Deeper from '@/components/Deeper.astro';
+import RealityCheckNote from '@/components/RealityCheckNote.astro';
+import DropoutMasks from '@/components/figures/DropoutMasks.astro';
+
+## Why it exists
+
+A large network trained on limited data can memorize it: units learn to rely on very specific combinations of other units that happen to fit the training examples and nothing else. Dropout breaks those dependencies by force. At every training step, each unit is switched off at random with some probability (0.5 is a typical rate for hidden units; Goodfellow et al., 2016), so no unit can count on any particular other unit being there, and each has to be useful in many different combinations. Srivastava et al. describe this as preventing units from co-adapting too much, and found it significantly reduced overfitting in vision, speech recognition, document classification and computational biology. AlexNet's ImageNet win used it in its first two fully connected layers (Krizhevsky et al., 2012).
+
+## Plain-words intuition
+
+A team where any member might be absent on any given day cannot let one person hold knowledge nobody else has; everyone learns enough to cover. Dropout makes every training step one of those days. At test time the whole team shows up.
+
+A second reading: each random mask picks out a different thinned network, all sharing the same weights. Training with dropout trains this enormous family of networks at once, and using the full network at test time approximates averaging all their predictions, an ensemble for the price of one model (Srivastava et al., 2014).
+
+## Picture
+
+<Figure kind="sketch" caption="Three training steps with dropout at rate 0.5 on both hidden layers. Each step samples a new mask, so each trains a different thinned network (hollow units are switched off, with their connections); all of them share the same weights. At test time every unit is used.">
+  <DropoutMasks />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\mathrm{dropout}(a)_i = \frac{\ta{\mathrm{mask}_i}\; \tb{a_i}}{1 - \tc{p_{\text{drop}}}}, \qquad \mathrm{mask}_i = \begin{cases} 1 & \text{with probability } 1 - p_{\text{drop}} \\ 0 & \text{with probability } p_{\text{drop}} \end{cases}"
+  read="during training, zero each unit with probability p_drop and scale the survivors up by 1/(1 − p_drop); at inference, pass everything through unchanged."
+  terms={[
+    { tex: '\\mathrm{mask}_i', symbol: 'mask_i', meaning: 'a fresh random 0 or 1 for unit i, drawn independently for every example at every step' },
+    { tex: 'a_i', symbol: 'a', meaning: 'the unit\'s activation' },
+    { tex: 'p_{\\text{drop}}', symbol: 'p_drop', meaning: 'the dropout rate, the probability a unit is zeroed' },
+  ]}
+/>
+
+The scaling keeps each unit's average output the same with and without dropout: $\mathbb{E}[\mathrm{mask}_i] = 1 - p_{\text{drop}}$, so dividing by it restores the mean, and the layers above see inputs of the same size in training and at test time. This is *inverted* dropout, the usual implementation. The original paper scaled the other way, multiplying the weights by the keep probability at test time; the two are equivalent (Goodfellow et al., 2016).
+
+**Worked example.** The Minimal code applies dropout with $p_{\text{drop}} = 0.5$ to a million activations: half are zeroed (0.5), and the mean is unchanged (1.001 before and after). With 100 hidden units there are $2^{100} \approx 1.27 \times 10^{30}$ possible masks, so in practice no thinned network is ever trained twice.
+
+**What it does to a linear model.** For linear regression with dropout on its inputs, averaging the loss over all masks gives exactly the ordinary loss plus a penalty, $\frac{p_{\text{drop}}}{1 - p_{\text{drop}}} \sum_j w_j^2 \cdot \overline{x_j^2}$, each weight's square times its input's mean square: a weight-decay-like penalty that hits weights on large inputs hardest. The Minimal code checks the formula (5.623) against 20,000 random masks (5.621). In deep networks the effect is not exactly a penalty, but the intuition carries over: dropout pulls towards weights spread over many inputs.
+
+## What it does in training
+
+- **Regularizes when data is scarce relative to the model.** It is a cure for overfitting, so it helps most where overfitting is the problem (<C id="overfitting-underfitting" />).
+- **Slows training.** Each step trains a noisier, smaller network; AlexNet's authors found dropout roughly doubled the iterations needed to converge.
+- **Train and test behave differently,** so the framework must know which mode it is in; in PyTorch, `model.eval()` turns dropout off (PyTorch docs).
+- **Typical rates:** 0.5 for hidden units and 0.8 *inclusion* (0.2 dropout) for inputs in the classic recipe (Goodfellow et al., 2016); 0.1 in the original transformer's base model (Vaswani et al., 2017).
+- **Often off in large language model pretraining,** where data is seen about once and there is little overfitting to prevent; it typically comes back for fine-tuning on small datasets (see the reality check).
+
+## Reality check
+
+<RealityCheckNote id="dropout-in-pretraining">
+Large language models are usually pretrained without dropout. PaLM's report says the model was trained without it and used 0.1 only for most fine-tuning (Chowdhery et al., 2022), and when Liu, Bauer and Manning (2025) tested it directly in single-epoch pretraining, models trained without dropout did better on language modeling and downstream tasks. A regularizer earns its cost only while the model would otherwise overfit, and a model that sees each example once has little to overfit.
+</RealityCheckNote>
+
+## Check yourself
+
+<details>
+<summary>With inverted dropout at p_drop = 0.2, a unit's activation is 3.0. What values can it take during training, and with what probabilities?</summary>
+
+0 with probability 0.2, and $3.0 / 0.8 = 3.75$ with probability 0.8. The average is $0.8 \times 3.75 = 3.0$, the original value.
+</details>
+
+<details>
+<summary>A model's training and validation losses are both high and close together. Should you add dropout?</summary>
+
+No: that is underfitting, not overfitting. Dropout makes the model's job harder, so it would push both losses up. A bigger model or longer training is the usual cure.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+
+def dropout(a, p_drop, training):
+    if not training:
+        return a                                   # inference: use every unit, unscaled
+    mask = rng.random(a.shape) >= p_drop           # keep each unit with probability 1 - p_drop
+    return a * mask / (1 - p_drop)                 # inverted dropout: rescale the survivors
+
+a = rng.normal(1.0, 1.0, size=(10_000, 100))       # some activations
+out = dropout(a, 0.5, training=True)
+print(round(np.mean(out == 0), 3))                 # about half zeroed
+print(round(a.mean(), 3), round(out.mean(), 3))    # same mean on average
+print(np.array_equal(dropout(a, 0.5, training=False), a))
+
+# Every mask picks out a different thinned network: 2^n of them for n units.
+print(f"{2.0 ** 100:.2e}")
+
+# For linear regression with dropout on the inputs, the average loss over
+# masks equals the plain loss plus a penalty on the weights (inverted dropout):
+#   p/(1-p) * sum_j w_j^2 * mean_i x_ij^2
+X = rng.normal(size=(200, 5)) * np.array([1, 2, 0.5, 1, 3])
+w = rng.normal(size=5)
+y = X @ w + rng.normal(size=200)
+p = 0.3
+plain = np.mean((y - X @ w) ** 2)
+penalty = p / (1 - p) * np.sum(w ** 2 * np.mean(X ** 2, axis=0))
+masked = np.mean([np.mean((y - (X * (rng.random(X.shape) >= p) / (1 - p)) @ w) ** 2) for _ in range(20_000)])
+print(round(plain + penalty, 3), round(masked, 3))
+# 0.5
+# 1.001 1.001
+# True
+# 1.27e+30
+# 5.623 5.621
+```
+
+In PyTorch: `nn.Dropout(p=0.1)`, where `p` is the drop probability; it is active after `model.train()` and does nothing after `model.eval()`.
