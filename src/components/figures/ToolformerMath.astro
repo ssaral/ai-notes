@@ -1,0 +1,24 @@
+---
+// Toolformer's math results (Schick et al., 2023, Table 4): accuracy on three
+// math word-problem benchmarks for Toolformer, a 6.7B GPT-J model that learned
+// to call a calculator, against GPT-3 175B without tools.
+import HBars from './HBars.astro';
+import { RUN_COLORS } from '../../lib/palette';
+
+const data = [
+  { name: 'ASDiv', t: 40.4, g: 14.0 },
+  { name: 'SVAMP', t: 29.4, g: 10.0 },
+  { name: 'MAWPS', t: 44.0, g: 19.8 },
+];
+const rows = data.map((d) => ({
+  name: d.name,
+  bars: [
+    { v: d.g, color: '#8a867d', text: `GPT-3 175B: ${d.g}` },
+    { v: d.t, color: RUN_COLORS[0], text: `Toolformer 6.7B: ${d.t}` },
+  ],
+}));
+---
+
+<div>
+  <HBars rows={rows} max={60} left={80} width={600} label="accuracy (%)" ticks={[0, 20, 40, 60]} ariaLabel="Math benchmark accuracy for Toolformer and GPT-3" />
+</div>
