@@ -3,7 +3,7 @@ id: feature-scaling
 title: Feature scaling
 summary: Put input features on similar scales so gradient descent can make even progress in every direction.
 region: learning-from-data
-status: stub
+status: draft
 requires: [linear-regression, gradient-descent]
 fixes:
 - node: gradient-descent
@@ -14,5 +14,93 @@ alternative_to: []
 tension: []
 threads: [normalization]
 aliases: []
-sources: []
+sources: [ioffe-szegedy-2015, goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import ScalingRuns from '@/components/figures/ScalingRuns.astro';
+
+## Why it exists
+
+Real features come in wildly different units: a house's area in square metres runs into the hundreds, its number of bathrooms is 1 to 4, a pixel is 0 to 255, a probability 0 to 1. A linear model's loss is then far more sensitive to the weight on the large feature than to the weight on the small one, so the loss surface becomes a long, narrow valley. <C id="gradient-descent" /> must use a learning rate small enough for the steep direction, and then crawls along the shallow one. Rescaling every feature to a similar range rounds the valley out and lets one learning rate suit every weight. It has long been known that training converges faster when inputs are transformed to zero mean and unit variance (Ioffe and Szegedy, 2015, citing LeCun et al. and Wiesler and Ney), and the same idea inside the network is what normalization layers do (<C id="batch-normalization" />, <C id="layer-normalization" />).
+
+## Plain-words intuition
+
+Imagine tuning a radio with two dials, one of which moves the frequency a thousand times more per turn than the other. Every nudge the same size means either barely touching the fine dial or overshooting wildly with the coarse one. Relabel the dials so a turn of either moves the frequency by a similar amount, and equal nudges work for both.
+
+Where the analogy breaks: rescaling a feature does not change which predictions the model can make: the weight simply rescales the other way. For least squares, the best predictions are identical before and after. What changes is how easy that answer is to find by gradient descent, and how a penalty on weight size treats each feature (<C id="l2-regularization" />).
+
+## Picture
+
+<Figure kind="computed" caption="Gradient descent on least squares with two features, one with 30 times the spread of the other, using the step 1/λ_max for each problem. On the raw features (red) the loss creeps down the long shallow direction of the valley; after standardizing (blue) both directions have nearly the same curvature and it reaches the minimum in a few steps.">
+  <ScalingRuns />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tilde{x}_j = \frac{x_j - \ta{\bar{x}_j}}{\tb{s_j}}"
+  read="standardize each feature: subtract its mean over the training set and divide by its standard deviation, so it has mean 0 and spread 1."
+  terms={[
+    { tex: '\\bar{x}_j', symbol: 'x̄_j, s_j', meaning: 'the mean of feature j over the training set' },
+    { tex: 's_j', symbol: 'x̄_j, s_j', meaning: 'the standard deviation of feature j over the training set' },
+  ]}
+/>
+
+Why it works: for least squares, the curvature of the loss along each weight is the mean square of that weight's feature, so a feature with 30 times the spread gives about $30^2 = 900$ times the curvature. Gradient descent's speed is set by the ratio between the largest and smallest curvature, the condition number (<C id="conditioning" />): the step must be small enough for the steepest direction (about $1/\lambda_{\max}$), and progress along the flattest is then only a fraction $\lambda_{\min}/\lambda_{\max}$ per step. Standardizing makes every feature's curvature about 1. (Correlated features still leave the valley tilted; decorrelating them too, *whitening*, rounds it fully.)
+
+**Worked example (the Minimal code).** Two features, the second with 30 times the spread. The condition number of the raw problem is 905.6, and after 100 gradient-descent steps the loss is still 1.5 above its minimum. After standardizing, the condition number is 1.1 and after 100 steps the loss is at its minimum to machine precision.
+
+**Use training-set statistics only.** Compute $\bar{x}_j$ and $s_j$ on the training data and apply the same numbers to validation, test and production data. Computing them on everything leaks information from the held-out data into training (<C id="train-validation-test-split" />).
+
+## What it does in training
+
+- **Faster, steadier gradient descent** for linear models and the input layer of networks; it also makes a single learning rate reasonable across features.
+- **Fairer penalties.** An L2 or L1 penalty charges every weight the same, so without scaling it punishes features measured in small units (which need large weights) much more than others (<C id="l2-regularization" />, <C id="l1-regularization" />).
+- **Some methods do not care:** least squares solved exactly gives the same predictions either way (<C id="normal-equations" />), and adaptive optimizers such as Adam rescale each weight's step and so absorb part of the problem (<C id="adam" />).
+- **Inside deep networks** the same fix is applied to every layer's inputs by normalization layers, since earlier layers produce new features at shifting scales.
+
+## Check yourself
+
+<details>
+<summary>A feature's training values have mean 50 and standard deviation 10. What does a test value of 70 become after standardizing?</summary>
+
+$(70 - 50)/10 = 2$: two standard deviations above the training mean. The training mean and spread are used, not the test set's.
+</details>
+
+<details>
+<summary>After standardizing, a linear model fit exactly by least squares makes the same predictions as before. So why bother?</summary>
+
+For the exact solution it changes nothing, but for gradient descent it changes how fast you get there (the condition number), and for penalized fits it changes the answer itself, because the penalty treats all weights alike.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(5)
+
+N = 200
+X = np.column_stack([rng.normal(size=N), 30 * rng.normal(size=N)])   # second feature 30x larger
+y = X @ np.array([2.0, 0.5 / 30]) + 0.3 * rng.normal(size=N)
+
+def gd(X, steps=100):
+    H = X.T @ X / N                                    # curvature of the squared loss
+    lam = np.linalg.eigvalsh(H)
+    w_opt = np.linalg.solve(H, X.T @ y / N)
+    loss = lambda w: np.mean((X @ w - y) ** 2) / 2
+    w = np.zeros(2)
+    for _ in range(steps):
+        w -= (1 / lam.max()) * X.T @ (X @ w - y) / N  # the largest safe-and-simple step
+    return lam.max() / lam.min(), loss(w) - loss(w_opt)
+
+Xs = (X - X.mean(axis=0)) / X.std(axis=0)            # standardize each feature
+for name, M in [("raw", X), ("standardized", Xs)]:
+    kappa, gap = gd(M)
+    print(name, round(kappa, 1), f"{gap:.1e}")
+# raw 905.6 1.5e+00
+# standardized 1.1 0.0e+00
+```

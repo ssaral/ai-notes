@@ -1,0 +1,24 @@
+---
+// Feature scaling and gradient descent: least squares with two features,
+// the second 30 times larger in spread than the first, solved by full-batch
+// gradient descent with step 1/λ_max, on the raw features and after
+// dividing each by its standard deviation (src/lib/classic.ts scalingRuns).
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { scalingRuns } from '../../lib/classic';
+
+const steps = 100;
+const { raw, scaled } = scalingRuns(30, steps);
+const floor = 1e-14;
+const pts = (v: number[]) => v.map((e, t) => [t, Math.max(e, floor)] as [number, number]);
+const series = [
+  { label: `raw features (condition number ${raw.kappa.toFixed(0)})`, color: RUN_COLORS[2], points: pts(raw.excess) },
+  { label: `standardized features (condition number ${scaled.kappa.toFixed(2)})`, color: RUN_COLORS[0], points: pts(scaled.excess) },
+];
+const hit = scaled.excess.findIndex((e) => e < 1e-10);
+---
+
+<div>
+  <LineChart series={series} xLabel="gradient-descent step" yLabel="loss above its minimum (log scale)" yLog xDomain={[0, steps]} yDomain={[floor, 10]} xTicks={[0, 25, 50, 75, 100]} yTicks={[1e-12, 1e-8, 1e-4, 1]} width={560} height={270} />
+  <p class="fig-note">After {steps} steps the raw problem is still {raw.excess[steps].toFixed(2)} above its minimum (it started at {raw.excess[0].toFixed(2)}); the standardized one is within 10⁻¹⁰ after {hit} steps. Each run uses the largest-curvature step 1/λ_max for its own problem.</p>
+</div>
