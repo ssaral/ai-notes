@@ -3,7 +3,7 @@ id: gae
 title: Generalized advantage estimation
 summary: Blend short- and long-horizon advantage estimates to trade bias against variance.
 region: post-training
-status: draft
+status: stable
 requires: [actor-critic]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import GaeTradeoff from '@/components/figures/GaeTradeoff.astro';
 
 ## Why it exists
 
-A policy-gradient update needs to know how much better an action was than expected: its advantage (<C id="policy-gradient" />, <C id="actor-critic" />). There are two extreme ways to estimate it. Use the rewards actually received for the rest of the episode, minus the critic's prediction: unbiased, but noisy, because every later reward adds its randomness. Or use a single step: the reward plus the critic's estimate of the next state, minus its estimate of this one: much less noisy, but only as good as the critic. **Generalized advantage estimation** (GAE; Schulman et al., 2016) blends every horizon in between with a single parameter λ, from the one-step estimate at λ = 0 to the full return at λ = 1. PPO uses a truncated version of it, with λ = 0.95 in its experiments (Schulman et al., 2017; <C id="ppo" />).
+A policy-gradient update needs to know how much better an action was than expected: its advantage (<C id="policy-gradient" />, <C id="actor-critic" />). There are two extreme ways to estimate it. Use the rewards actually received for the rest of the episode, minus the critic's prediction: unbiased, but noisy, because every later reward adds its randomness. Or use a single step: the reward plus the critic's estimate of the next state, minus its estimate of this one: much less noisy, but only as good as the critic. **Generalized advantage estimation** (GAE; Schulman et al., 2016) blends every horizon in between with a single parameter λ_GAE (written λ below; not weight decay), from the one-step estimate at λ = 0 to the full return at λ = 1. PPO uses a truncated version of it, with λ = 0.95 in its experiments (Schulman et al., 2017; <C id="ppo" />).
 
 ## Plain-words intuition
 
@@ -50,14 +50,14 @@ Where the analogy breaks: the "coach" here is a critic network trained alongside
   ]}
 />
 
-At λ = 0 the sum keeps only $\delta_t$, which has much lower variance but is unbiased only if the critic is exact. At λ = 1 it telescopes to the discounted return minus $V(s_t)$, unbiased whatever the critic but noisy (Schulman et al., 2016, section 3). In practice the sum is computed backwards over a rollout, $\hat{A}_t = \delta_t + \gamma\lambda\,\hat{A}_{t+1}$. Schulman et al. found an intermediate λ between 0.9 and 0.99 usually works best.
+At λ = 0 the sum keeps only $\delta_t$, which has much lower variance but is unbiased only if the critic is exact. At λ = 1 it telescopes to the discounted return minus $V(s_t)$, unbiased whatever the critic (for the discounted objective; γ < 1 is itself a source of bias) but noisy (Schulman et al., 2016, section 3). In practice the sum is computed backwards over a rollout, $\hat{A}_t = \delta_t + \gamma\lambda_{\text{GAE}}\,\hat{A}_{t+1}$. Schulman et al. found an intermediate λ between 0.9 and 0.99 usually works best.
 
-**Worked example.** In the Minimal code, with a critic 5% low and rewards of standard deviation 0.5, the value estimate built from GAE at the first state has squared bias 18.31 and variance 0.25 at λ = 0, 3.43 and 6.44 at λ = 0.99, and 0.01 and 12.62 at λ = 1: the total error is lowest, 9.86, at 0.99.
+**Worked example.** In the Minimal code, with a critic 5% low and rewards of standard deviation 0.5, the value estimate built from GAE at the first state has squared bias 18.31 and variance 0.25 at λ = 0, 3.43 and 6.44 at λ = 0.99, and 0.01 and 12.62 at λ = 1: the total error is lowest of the four values tried, 9.86, at 0.99 (the figure's exact minimum is near 0.993).
 
 ## What it does in training
 
 - **Steadier policy gradients.** Lower-variance advantages make each update more reliable, at the cost of some bias from the critic.
-- **Two knobs, two roles.** γ sets how far ahead rewards count at all; λ sets how much to trust the critic within that horizon.
+- **Two knobs, two roles.** γ sets how far ahead rewards count at all (and, below 1, adds a bias of its own); λ sets how much to trust the critic within that horizon.
 - **Part of PPO's standard recipe,** and of RLHF implementations that use PPO (<C id="rlhf" />).
 - **Needs a critic.** Methods that drop the value network, such as GRPO, replace GAE with advantages computed from a group of samples (<C id="grpo" />).
 
@@ -72,7 +72,7 @@ At λ = 0 the sum keeps only $\delta_t$, which has much lower variance but is un
 <details>
 <summary>Why is the one-step estimate (λ = 0) biased when the critic is wrong, while λ = 1 is not?</summary>
 
-At λ = 0 the estimate is $r_t + \gamma V(s_{t+1}) - V(s_t)$, which uses the critic's guess of the future; a wrong guess shifts it systematically. At λ = 1 the critic's terms cancel except $V(s_t)$, which acts as a baseline and does not change the expected advantage.
+At λ = 0 the estimate is $r_t + \gamma V(s_{t+1}) - V(s_t)$, which uses the critic's guess of the future; a wrong guess shifts it systematically. At λ = 1 the critic's terms cancel except $V(s_t)$, which acts as a baseline: it depends only on the state, so it does not change the expected policy gradient.
 </details>
 
 ## Minimal code

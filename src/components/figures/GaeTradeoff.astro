@@ -25,6 +25,6 @@ const at = (l: number) => gaeBiasVariance(l);
 ---
 
 <div>
-  <LineChart series={series} xLabel="λ" yLabel="error in the value estimate" xDomain={[0, 1]} yDomain={[0, 20]} xTicks={[0, 0.25, 0.5, 0.75, 0.9, 1]} yTicks={[0, 5, 10, 15, 20]} width={520} height={260} markers={[{ x: best.l, y: best.mse, color: '#3a3a3a' }]} />
-  <p class="fig-note">At λ = 0 the estimate leans entirely on the critic: squared bias {at(0).bias2.toFixed(1)}, variance {at(0).variance.toFixed(2)}. At λ = 1 it uses only the rewards: no bias, variance {at(1).variance.toFixed(1)}. The total error is smallest at λ = {best.l.toFixed(3)} ({best.mse.toFixed(1)}), close to the values Schulman et al. found best.</p>
+  <LineChart series={series} xLabel="λ_GAE" yLabel="error in the value estimate" xDomain={[0, 1]} yDomain={[0, 20]} xTicks={[0, 0.25, 0.5, 0.75, 0.9, 1]} yTicks={[0, 5, 10, 15, 20]} width={520} height={260} markers={[{ x: best.l, y: best.mse, color: '#3a3a3a' }]} />
+  <p class="fig-note">At λ = 0 the estimate leans on the critic for everything after the first reward: squared bias {at(0).bias2.toFixed(1)}, variance {at(0).variance.toFixed(2)}. At λ = 1 it uses only the rewards: no bias, variance {at(1).variance.toFixed(1)}. The total error is smallest at λ = {best.l.toFixed(3)} ({best.mse.toFixed(1)}), close to the values Schulman et al. found best.</p>
 </div>
