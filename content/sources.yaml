@@ -323,7 +323,7 @@
   authors: Jacob Devlin, Ming-Wei Chang, Kenton Lee, Kristina Toutanova
   year: 2019
   url: https://arxiv.org/abs/1810.04805
-  note: Uses WordPiece embeddings with a 30,000-token vocabulary; every sequence starts with a special [CLS] token, and sentence pairs are separated by [SEP].
+  note: Uses WordPiece embeddings with a 30,000-token vocabulary; every sequence starts with a special [CLS] token, and sentence pairs are separated by [SEP]. Section 3 - 15% of WordPiece tokens chosen for prediction, of which 80% become [MASK], 10% a random token and 10% stay unchanged, because [MASK] never appears in fine-tuning; next sentence prediction with the true next sentence half the time; sequences of at most 512 tokens with learned position embeddings (length 128 for 90% of steps); BERT-base 12 layers, width 768, 12 heads, about 110M parameters, BERT-large 24 layers, width 1,024, 16 heads, about 340M; bidirectional, unlike GPT's left-to-right attention; GLUE average 79.6 (base) and 82.1 (large) against 75.1 for OpenAI GPT.
 - id: hf-course-wordpiece
   title: WordPiece tokenization (Hugging Face LLM Course, chapter 6.6)
   authors: Hugging Face
@@ -963,13 +963,13 @@
   authors: Llama Team, AI @ Meta
   year: 2024
   url: https://arxiv.org/abs/2407.21783
-  note: 405B trained on 15.6T tokens in three stages (initial, long-context, annealing); AdamW peak LR 8e-5, 8,000 warmup steps, cosine to 8e-7; batch 4M → 8M → 16M tokens; annealing to 0 over the last 40M tokens on high-quality data. Table 3 — 8B/70B/405B have 32/80/126 layers, model dimension 4,096/8,192/16,384 and a 128,000-token vocabulary. Section 3.1 — deduplication at URL level, document level (global MinHash) and line level (lines seen more than 6 times in a bucket of 30M documents); heuristic filters (duplicated n-gram coverage, dirty-word counts, token-distribution KL divergence); model-based quality filters (a fastText classifier for text Wikipedia would cite, and RoBERTa-based classifiers trained on Llama 2 predictions); final mix about 50% general knowledge, 25% mathematical and reasoning, 17% code, 8% multilingual tokens. Section 3.2 — 128K tokenizer = 100K tokens from tiktoken plus 28K for non-English languages; English compression rose from 3.17 to 3.94 characters per token over Llama 2's. Section 4.3.1 — training the 405B on its own generated code was not helpful and could degrade performance; execution feedback (static analysis, generated unit tests, self-correction) produced about one million synthetic coding dialogues, over 2.7M synthetic code examples in all. Table 3 also lists FFN dimension 14,336 / 28,672 / 53,248, attention heads 32 / 64 / 128 with 8 key-value heads at every size, SwiGLU, and RoPE with θ = 500,000; grouped-query attention with 8 key-value heads is used to improve inference speed and shrink the key-value cache; the larger RoPE base better supports longer contexts. Section 3.4.1 — the batch starts at 4M tokens in sequences of 4,096, doubles to 8M tokens (sequences of 8,192) after 252M training tokens and to 16M after 2.87T; the recipe was very stable, with few loss spikes.
+  note: 405B trained on 15.6T tokens in three stages (initial, long-context, annealing); AdamW peak LR 8e-5, 8,000 warmup steps, cosine to 8e-7; batch 4M → 8M → 16M tokens; annealing to 0 over the last 40M tokens on high-quality data. Table 3 — 8B/70B/405B have 32/80/126 layers, model dimension 4,096/8,192/16,384 and a 128,000-token vocabulary. Section 3.1 — deduplication at URL level, document level (global MinHash) and line level (lines seen more than 6 times in a bucket of 30M documents); heuristic filters (duplicated n-gram coverage, dirty-word counts, token-distribution KL divergence); model-based quality filters (a fastText classifier for text Wikipedia would cite, and RoBERTa-based classifiers trained on Llama 2 predictions); final mix about 50% general knowledge, 25% mathematical and reasoning, 17% code, 8% multilingual tokens. Section 3.2 — 128K tokenizer = 100K tokens from tiktoken plus 28K for non-English languages; English compression rose from 3.17 to 3.94 characters per token over Llama 2's. Section 4.3.1 — training the 405B on its own generated code was not helpful and could degrade performance; execution feedback (static analysis, generated unit tests, self-correction) produced about one million synthetic coding dialogues, over 2.7M synthetic code examples in all. Table 3 also lists FFN dimension 14,336 / 28,672 / 53,248, attention heads 32 / 64 / 128 with 8 key-value heads at every size, SwiGLU, and RoPE with θ = 500,000; grouped-query attention with 8 key-value heads is used to improve inference speed and shrink the key-value cache; the larger RoPE base better supports longer contexts. Section 3.4.1 — the batch starts at 4M tokens in sequences of 4,096, doubles to 8M tokens (sequences of 8,192) after 252M training tokens and to 16M after 2.87T; the recipe was very stable, with few loss spikes. Section 3.4.2 - long-context pretraining raised the context from 8K to 128K in six stages over about 800B tokens, each stage continuing until short-context performance recovered and needle-in-a-haystack was solved at that length; long sequences come late because self-attention compute grows quadratically with length. Section 3.2 - RoPE base frequency raised to 500,000 to support longer contexts.
 - id: olmo-2024
   title: 2 OLMo 2 Furious
   authors: Team OLMo, Pete Walsh, et al.
   year: 2024
   url: https://arxiv.org/abs/2501.00656
-  note: Late-stage curriculum training with a specialized data mix (Dolmino Mix 1124) during the annealing phase of pretraining.
+  note: Late-stage curriculum training with a specialized data mix (Dolmino Mix 1124) during the annealing phase of pretraining. Section 2.1 - for stability, RMSNorm on the query and key projections before attention (QK-norm), to keep attention logits from growing too large, and normalization of the attention and MLP outputs instead of their inputs; RoPE θ raised to 500,000.
 - id: ibrahim-2024
   title: Simple and Scalable Strategies to Continually Pre-train Large Language Models
   authors: Adam Ibrahim, Benjamin Thérien, Kshitij Gupta, Mats L. Richter, Quentin Anthony, Timothée Lesort, Eugene Belilovsky, Irina Rish
@@ -1997,3 +1997,101 @@
   venue: PyTorch 2.16 documentation
   url: https://docs.pytorch.org/docs/2.16/generated/torch.nn.Dropout.html
   note: "p is the probability of an element being zeroed (default 0.5); during training the outputs are scaled by 1/(1 − p); during evaluation the module computes the identity."
+- id: chen-2023-pi
+  title: Extending Context Window of Large Language Models via Positional Interpolation
+  authors: Shouyuan Chen, Sherman Wong, Liangjian Chen, Yuandong Tian
+  year: 2023
+  venue: arXiv
+  url: https://arxiv.org/abs/2306.15595
+  note: "Position Interpolation extends RoPE models such as LLaMA (7B to 65B) to contexts of up to 32,768 tokens with at most 1,000 fine-tuning steps, by linearly down-scaling position indices to fit the original window instead of extrapolating past it, which can give extremely large attention scores; the interpolation bound is at least about 600 times smaller than the extrapolation bound."
+- id: peng-2023-yarn
+  title: "YaRN: Efficient Context Window Extension of Large Language Models"
+  authors: Bowen Peng, Jeffrey Quesnelle, Honglu Fan, Enrico Shippole
+  year: 2023
+  venue: arXiv
+  url: https://arxiv.org/abs/2309.00071
+  note: "Extends RoPE models' context with 10 times fewer tokens and 2.5 times fewer training steps than earlier methods. Reviews Position Interpolation (all dimensions stretched by s = L'/L; degraded beyond about s = 8), 'NTK-aware' interpolation (from a Reddit post by bloc97; changes the base to b' = b·s^(|D|/(|D|−2)), interpolating high frequencies less and low frequencies more) and 'NTK-by-parts' (per-dimension ramp on the ratio of context length to wavelength - dimensions with few rotations interpolated, dimensions with many left alone, suggested thresholds 1 and 32 for Llama). YaRN adds an attention temperature, scaling q and k by √(1/t) = 0.1 ln(s) + 1. Llama 2 7B and 13B extended to 128k (s = 16 for 400 steps to 64k, then s = 32 for 200 more); passkey retrieval 99.4% at 128k for 7B."
+- id: beltagy-2020-longformer
+  title: "Longformer: The Long-Document Transformer"
+  authors: Iz Beltagy, Matthew E. Peters, Arman Cohan
+  year: 2020
+  venue: arXiv
+  url: https://arxiv.org/abs/2004.05150
+  note: "An attention mechanism whose cost grows linearly with sequence length, combining local windowed attention with task-motivated global attention; a drop-in replacement for standard self-attention."
+- id: jiang-2023-mistral
+  title: Mistral 7B
+  authors: Albert Q. Jiang, Alexandre Sablayrolles, Arthur Mensch, et al.
+  year: 2023
+  venue: arXiv
+  url: https://arxiv.org/abs/2310.06825
+  note: "Sliding window attention with window W = 4,096 - the hidden state at position i of layer k attends to positions i − W to i of the previous layer, so information can travel up to W × k tokens, a theoretical span of about 131K tokens at the last of 32 layers. A rolling buffer cache of fixed size W (keys and values for step i stored at i mod W) cuts cache memory 8 times on 32k-token sequences without hurting quality. 32 attention heads, 8 key-value heads (grouped-query attention)."
+- id: gemma-2024-gemma2
+  title: "Gemma 2: Improving Open Language Models at a Practical Size"
+  authors: Gemma Team, Google DeepMind
+  year: 2024
+  venue: arXiv
+  url: https://arxiv.org/abs/2408.00118
+  note: "Alternates local sliding-window attention (window 4,096 tokens) and global attention (span 8,192 tokens) every other layer; soft-caps attention logits at 50 and final logits at 30 with a tanh."
+- id: katharopoulos-2020
+  title: "Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention"
+  authors: Angelos Katharopoulos, Apoorv Vyas, Nikolaos Pappas, François Fleuret
+  year: 2020
+  venue: ICML 2020
+  url: https://arxiv.org/abs/2006.16236
+  note: "Writes self-attention as a linear dot product of kernel feature maps, which lets the products be reordered and cuts the cost from O(N²) to O(N) in sequence length; the causal version can run as a recurrent network, with performance similar to standard transformers and up to 4,000 times faster autoregressive prediction on very long sequences."
+- id: gu-2022-s4
+  title: Efficiently Modeling Long Sequences with Structured State Spaces
+  authors: Albert Gu, Karan Goel, Christopher Ré
+  year: 2022
+  venue: ICLR 2022
+  url: https://arxiv.org/abs/2111.00396
+  note: "Builds on the state space model x'(t) = Ax(t) + Bu(t), y(t) = Cx(t) + Du(t) with a new parameterization that makes it efficient; RNNs, CNNs and transformers struggle beyond about 10,000 steps, while S4 is state of the art on every Long Range Arena task and solves Path-X (length 16k), which all prior work failed."
+- id: gu-dao-2023-mamba
+  title: "Mamba: Linear-Time Sequence Modeling with Selective State Spaces"
+  authors: Albert Gu, Tri Dao
+  year: 2023
+  venue: arXiv
+  url: https://arxiv.org/abs/2312.00752
+  note: "Makes the state space parameters depend on the input, so the model can selectively keep or forget information by token, addressing SSMs' weakness on discrete data such as text; since that rules out the convolutional form, it uses a hardware-aware parallel algorithm in recurrent mode. No attention or MLP blocks; about 5 times the inference throughput of transformers and linear scaling in sequence length; Mamba-3B matches transformers twice its size on language modeling."
+- id: lieber-2024-jamba
+  title: "Jamba: A Hybrid Transformer-Mamba Language Model"
+  authors: Opher Lieber, Barak Lenz, Hofit Bata, et al.
+  year: 2024
+  venue: arXiv
+  url: https://arxiv.org/abs/2403.19887
+  note: "Interleaves Transformer and Mamba layers with mixture-of-experts - blocks of 8 layers at an attention to Mamba ratio of 1 to 7, MoE every other layer (16 experts, top 2), 52B total and 12B active parameters, fits one 80GB GPU; strong results up to 256K tokens. KV cache at 256K tokens (16-bit) 4GB against 32GB for Mixtral and 128GB for Llama 2 70B. In 1.3B ablations pure Mamba lagged on some tasks (IMDB 48.8 against 84.1 for attention and 90.9 for the hybrid) and often ignored the answer format; the hybrid learned in context with one attention layer in eight."
+- id: dehghani-2023-vit22b
+  title: Scaling Vision Transformers to 22 Billion Parameters
+  authors: Mostafa Dehghani, Josip Djolonga, Basil Mustafa, et al.
+  year: 2023
+  venue: ICML 2023
+  url: https://arxiv.org/abs/2302.05442
+  note: "Section 2 - at about 8B parameters, training loss diverged after a few thousand steps because of extremely large attention logits giving almost one-hot attention weights (near-zero entropy); applying LayerNorm to queries and keys before the dot product prevents divergence from uncontrolled attention-logit growth. Also parallel attention and MLP blocks, and no biases in the QKV projections or LayerNorms."
+- id: henry-2020-qknorm
+  title: Query-Key Normalization for Transformers
+  authors: Alex Henry, Prudhvi Raj Dachapally, Shubham Pawar, Yuxuan Chen
+  year: 2020
+  venue: arXiv
+  url: https://arxiv.org/abs/2010.04245
+  note: "QKNorm L2-normalizes queries and keys along the head dimension before multiplying them and scales the result by a learnable parameter instead of dividing by the square root of the dimension, so the softmax is less prone to arbitrary saturation; average gain of 0.928 BLEU on five low-resource translation pairs."
+- id: deepseek-2024-v2
+  title: "DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model"
+  authors: DeepSeek-AI
+  year: 2024
+  venue: arXiv
+  url: https://arxiv.org/abs/2405.04434
+  note: "236B total and 21B active parameters, 128K context, 8.1T pretraining tokens. Multi-head Latent Attention (MLA) compresses keys and values into one latent vector per token, cutting the KV cache by 93.3% against DeepSeek 67B, with 42.5% lower training cost and up to 5.76 times the maximum generation throughput. Section 2.1 - the latent has dimension d_c and up-projections recover keys and values; only the latent is cached, and the key and value up-projections can be absorbed into the query and output projections. RoPE does not commute with the key up-projection, so a decoupled RoPE adds per-head query parts and one shared key part of dimension d_h^R. DeepSeek-V2 uses d_c = 512, d_h^R = 64, 128 heads of dimension 128; the cache per token per layer, d_c + d_h^R, is about that of GQA with 2.25 groups, with capability the paper reports as stronger than MHA."
+- id: hsieh-2024-ruler
+  title: "RULER: What's the Real Context Size of Your Long-Context Language Models?"
+  authors: Cheng-Ping Hsieh, Simeng Sun, Samuel Kriman, Shantanu Acharya, Dima Rekesh, Fei Jia, Yang Zhang, Boris Ginsburg
+  year: 2024
+  venue: arXiv
+  url: https://arxiv.org/abs/2404.06654
+  note: "Evaluates 17 long-context models on 13 tasks, adding varied needles, multi-hop tracing and aggregation to needle-in-a-haystack; nearly all score near perfectly on the basic needle test but degrade as context grows, and only about half of those claiming 32K tokens or more perform satisfactorily at 32K."
+- id: inan-2017-tying
+  title: "Tying Word Vectors and Word Classifiers: A Loss Framework for Language Modeling"
+  authors: Hakan Inan, Khashayar Khosravi, Richard Socher
+  year: 2017
+  venue: ICLR 2017
+  url: https://arxiv.org/abs/1611.01462
+  note: "A loss framework for language modeling that ties the input embedding and output projection matrices, greatly reducing the number of trainable variables, with state-of-the-art results on the Penn Treebank across several models."
