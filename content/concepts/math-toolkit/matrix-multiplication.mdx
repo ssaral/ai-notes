@@ -23,7 +23,7 @@ import MatmulSketch from '@/components/figures/MatmulSketch.astro';
 
 ## Why it exists
 
-A layer of a neural network takes many inputs and produces many outputs, each output a weighted sum of all the inputs. Written one sum at a time, that is thousands of dot products; written as one operation, it is a matrix times a vector. Do the same for a whole batch of inputs and it becomes a matrix times a matrix. Matrix multiplication is how all those weighted sums are expressed, and it is where nearly all of a model's computing time goes, which is why GPUs are built around it (<C id="gpu-memory-and-bandwidth" />).
+A layer of a neural network takes many inputs and produces many outputs, each output a weighted sum of all the inputs. Written one sum at a time, that is thousands of dot products; written as one operation, it is a matrix times a vector. Do the same for a whole batch of inputs and it becomes a matrix times a matrix. Matrix multiplication is how all those weighted sums are expressed, and it is where nearly all of a model's arithmetic goes, which is why modern accelerators devote most of their arithmetic units to it (<C id="gpu-memory-and-bandwidth" />).
 
 ## Plain-words intuition
 
@@ -48,15 +48,15 @@ Where the analogy breaks: in a network the "recipes" are learned. The weights ar
   ]}
 />
 
-Three facts follow from the formula (Goodfellow et al., 2016, chapter 2). The inner sizes must agree. Order matters: $AB$ and $BA$ are usually different, and often not even the same shape. And the cost is fixed by the shapes: each of the $m \times p$ entries needs $n$ multiplications and additions, so the product costs about $2mnp$ floating-point operations. The element-wise (Hadamard) product, which multiplies matching entries, is a different operation.
+Three facts follow from the formula. The inner sizes must agree (Goodfellow et al., 2016, chapter 2). Order matters: $AB$ and $BA$ are usually different, and often not even the same shape. And the cost is fixed by the shapes: each of the $m \times p$ entries needs $n$ multiplications and additions, so the product costs about $2mnp$ floating-point operations, counting a multiply and an add separately as Kaplan et al. (2020) do. The element-wise (Hadamard) product, which multiplies matching entries, is a different operation.
 
-**Worked example.** In the code below, a 3 × 2 matrix times a 2 × 3 matrix gives a 3 × 3 result whose entry (2, 0) is 5, the dot product of a row and a column; in the other order the result is only 2 × 2. Pushing 2,048 tokens through one 4,096 × 4,096 layer takes 68.7 billion floating-point operations, for a layer of 16.8 million parameters. Multiplying a whole batch at once gives exactly the same rows as applying the layer to each input in turn.
+**Worked example.** In the code below, a 3 × 2 matrix times a 2 × 3 matrix gives a 3 × 3 result whose entry in row 3, column 1 (C[2, 0] in zero-based code) is 5, the dot product of a row and a column; in the other order the result is only 2 × 2. Pushing 2,048 tokens through one 4,096 × 4,096 layer takes 68.7 billion floating-point operations, for a layer of 16.8 million parameters. Multiplying a whole batch at once gives exactly the same rows as applying the layer to each input in turn.
 
 ## What it does in training
 
 - **A layer is a matrix multiply.** A linear layer computes $XW$ for a batch $X$, one row per example or token; the activation function is applied afterwards (<C id="mlp" />).
-- **It dominates the compute.** About two operations per parameter per token in the forward pass, four more in the backward pass: the rule that training costs about $6N$ operations per token for $N$ parameters comes from counting matrix multiplies (<C id="parameter-count-flops" />).
-- **Attention is two of them.** Scores are $QK^{\top}$, and the output is the score matrix times $V$ (<C id="scaled-dot-product-attention" />).
+- **It dominates the compute.** About two operations per parameter per token in the forward pass, four more in the backward pass: the rule that training costs about $6N$ operations per token for $N$ non-embedding parameters, ignoring attention over the context, comes from counting matrix multiplies (<C id="parameter-count-flops" />).
+- **Attention is two of them.** Scores are $\mathbf{Q}\mathbf{K}^{\top}$; after scaling and a softmax, the resulting weight matrix multiplies $\mathbf{V}$ (<C id="scaled-dot-product-attention" />).
 - **Shape mismatches are the classic bug.** If the inner sizes do not agree, the code fails; if a transpose is missing on a square matrix, it silently computes the wrong thing.
 
 ## Check yourself

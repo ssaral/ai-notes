@@ -36,8 +36,8 @@ const arrows = [
     {arrows.map((a) => <line x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} stroke={a.color} stroke-width={a.w} stroke-dasharray={a.dash} marker-end="url(#eig-arrow)" />)}
     <text x="14" y="30" class="fig-tick">dashed circle: all unit vectors</text>
     <text x="14" y="48" class="fig-tick">blue ellipse: their images under A</text>
-    <text x="14" y="66" class="fig-tick">orange, red: eigenvectors × λ</text>
-    <text x="14" y="84" class="fig-tick">grey to green: other vectors turn</text>
+    <text x="14" y="66" class="fig-tick">orange, green: eigenvectors × λ</text>
+    <text x="14" y="84" class="fig-tick">grey to red: other vectors turn</text>
   </svg>
   <p class="fig-note">Eigenvalues {values.map((v) => v.toFixed(2)).join(' and ')}, along the directions ({vectors[0].map((v) => v.toFixed(2)).join(', ')}) and ({vectors[1].map((v) => v.toFixed(2)).join(', ')}).</p>
 </div>

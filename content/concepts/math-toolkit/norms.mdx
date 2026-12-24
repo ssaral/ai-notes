@@ -41,21 +41,21 @@ Where the analogy breaks: a trip has two or three directions; a model's vectors 
 
 <Eq
   tex="\tb{\|\mathbf{u}\|_p} = \Big(\sum_{i=1}^{n} |u_i|^p\Big)^{1/p}, \qquad \|\mathbf{u}\|_\infty = \max_i |u_i|"
-  read="raise the size of each entry to the power p, add them up, and take the p-th root; as p grows the largest entry dominates, giving the max norm."
+  read="for p ≥ 1, raise the size of each entry to the power p, add them up, and take the p-th root; as p grows the largest entry dominates, giving the max norm."
   terms={[
     { tex: '\\|\\mathbf{u}\\|_p', symbol: '‖·‖_p', meaning: 'the Lp norm; p = 1 adds absolute values, p = 2 is the usual Euclidean length' },
     { tex: '\\mathbf{u}', symbol: 'u_vec', meaning: 'the vector being measured' },
   ]}
 />
 
-Any norm is zero only for the zero vector, scales with the vector ($\|\alpha\mathbf{u}\| = |\alpha|\,\|\mathbf{u}\|$) and obeys the triangle inequality (Goodfellow et al., 2016, chapter 2). For matrices, the Frobenius norm $\|A\|_F$ is the L2 norm of all entries in one list; the spectral norm is the largest factor by which $A$ can stretch a unit vector, its largest singular value (<C id="svd" />).
+Any norm is zero only for the zero vector, scales with the vector ($\|\alpha\mathbf{u}\| = |\alpha|\,\|\mathbf{u}\|$) and obeys the triangle inequality (Goodfellow et al., 2016, chapter 2). For matrices, the Frobenius norm $\|A\|_F$ is the L2 norm of all entries in one list; the spectral norm is the largest factor by which $A$ can stretch a unit vector, its largest singular value (Deisenroth et al., 2020, section 4.6; <C id="svd" />).
 
 **Worked example.** In the code below, $(3, −4, 0, 1)$ has L1 norm 8, L2 norm 5.099 and L∞ norm 4. A 2 × 2 matrix has Frobenius norm 3.162 and spectral norm 2.236. Two gradient tensors together have a global L2 norm of 2.345, the number gradient clipping compares with its threshold. Starting from (1.0, 0.1) and removing 0.1 from either entry lowers the L1 norm by the same 0.10, but lowers the squared L2 norm by only 0.01 when the small entry is zeroed against 0.19 when the big one shrinks: L2 barely cares about small entries, L1 rewards zeroing them just as much.
 
 ## What it does in training
 
-- **Losses are norms of errors.** Mean squared error is a squared L2 norm, mean absolute error an L1 norm (<C id="mse-loss" />, <C id="mae-loss" />).
-- **Regularizers are norms of weights.** An L2 penalty (weight decay) keeps weights small and spread out; an L1 penalty pushes many of them to exactly zero (<C id="l2-regularization" />, <C id="l1-regularization" />, <C id="weight-decay" />).
+- **Losses are norms of errors.** Mean squared error is a squared L2 norm divided by the number of entries, mean absolute error an L1 norm divided by it (<C id="mse-loss" />, <C id="mae-loss" />).
+- **Regularizers are norms of weights.** An L2 penalty (the same as weight decay under plain SGD, but not under Adam) keeps weights small and spread out; an L1 penalty pushes many of them toward zero, and exactly to zero with optimizers that apply it as a soft threshold (<C id="l2-regularization" />, <C id="l1-regularization" />, <C id="weight-decay" />).
 - **Clipping uses the global L2 norm.** The gradient is rescaled when its length over all parameters exceeds a threshold (<C id="gradient-clipping" />).
 - **Normalization layers divide by a norm.** RMSNorm divides each token's vector by its root mean square, an L2 norm scaled by $1/\sqrt{d}$ (<C id="rmsnorm" />, <C id="layer-normalization" />).
 

@@ -23,13 +23,13 @@ import TensorShapes from '@/components/figures/TensorShapes.astro';
 
 ## Why it exists
 
-A model cannot work with words, pixels or sounds directly; it works with numbers. Everything it touches is stored as an array of numbers: an input is a list of features, a word becomes a list of a few thousand numbers, a layer's weights are a grid of them. Vectors and matrices are the names for those lists and grids, and the rules for combining them are the language every page on this site is written in.
+A model cannot work with words, pixels or sounds directly; it works with numbers. Everything it touches is stored as an array of numbers: an input is a list of features, a token (a word or a piece of one) becomes a list of hundreds to thousands of numbers, a layer's weights are a grid of them. Vectors and matrices are the names for those lists and grids, and the rules for combining them are the language every page on this site is written in.
 
 ## Plain-words intuition
 
 A vector is a row in a spreadsheet: a fixed number of columns, each holding one number, each column meaning the same thing for every row. A matrix is the whole sheet. A tensor is a stack of sheets, a whole workbook, and the number of axes says how many indices you need to point at one cell.
 
-Where the analogy breaks: spreadsheet columns have names; a model's features mostly do not. The 768 numbers that represent a word in GPT-2 small are not labelled "colour" or "tense", and what each one means, if anything, has to be discovered (<C id="superposition" />).
+Where the analogy breaks: spreadsheet columns have names; a model's features mostly do not. The 768 numbers that represent a token in GPT-2 small are not labelled "colour" or "tense", and what each one means, if anything, has to be discovered (<C id="superposition" />).
 
 ## Picture
 
@@ -48,7 +48,7 @@ Where the analogy breaks: spreadsheet columns have names; a model's features mos
   ]}
 />
 
-Shapes are the bookkeeping that keeps a model's code correct: two arrays can be added only if their shapes agree, and a matrix can multiply a vector only if its number of columns equals the vector's length (<C id="matrix-multiplication" />). The rule that relaxes the first condition is *broadcasting*: adding a vector of length $d$ to an array of shape $[B, T, d]$ adds it to every one of the $B \times T$ positions, which is how a bias is added to a whole batch at once (Goodfellow et al., 2016, chapter 2).
+Shapes are the bookkeeping that keeps a model's code correct: two arrays can be added only if their shapes agree, and a matrix can multiply a vector only if its number of columns equals the vector's length (<C id="matrix-multiplication" />). The rule that relaxes the first condition is *broadcasting*: adding a vector of length $d$ to an array of shape $[B, T, d]$ adds it to every one of the $B \times T$ positions, which is how a bias is added to a whole batch at once (Goodfellow et al., 2016, chapter 2). The general rule, as NumPy and PyTorch apply it: line the shapes up from the last axis, and each pair of sizes must be equal or one of them must be 1, which is then repeated to match.
 
 **Worked example.** In the code below, a batch of 4 sequences, each of 16 positions with 8 features, has shape (4, 16, 8); adding a bias of length 8 broadcasts it to every position. GPT-2 small's token-embedding table, one row of 768 numbers for each of its 50,257 tokens, holds 38,597,376 numbers: 147.2 MiB in 32-bit floats or 73.6 MiB in 16-bit.
 
@@ -56,7 +56,7 @@ Shapes are the bookkeeping that keeps a model's code correct: two arrays can be 
 
 - **Everything is a tensor.** Inputs, activations, weights, gradients and optimizer state are all arrays, and frameworks such as PyTorch call them tensors whatever their number of axes (<C id="tensors-and-batching" />).
 - **Batches add an axis.** A model written for one example runs on a batch by adding a leading axis; the same weights are applied to every row, which keeps the hardware busy.
-- **Shape errors are the most common bug.** Most mistakes in model code are an axis in the wrong place or a silently broadcast dimension; printing shapes at each step is the first debugging move.
+- **Shape errors are among the most common bugs:** an axis in the wrong place or a dimension silently broadcast; printing shapes at each step is the first debugging move.
 - **Memory is counting.** The memory an array needs is its number of entries times the bytes per entry (<C id="floating-point" />), which is how the memory of a model and its optimizer is estimated (<C id="gpu-memory-and-bandwidth" />).
 
 ## Check yourself

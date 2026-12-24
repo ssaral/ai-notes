@@ -23,7 +23,7 @@ import EigenEllipse from '@/components/figures/EigenEllipse.astro';
 
 ## Why it exists
 
-A matrix applied to a vector usually both turns and stretches it, which makes its effect hard to read off from a grid of numbers. But many matrices have special directions they only stretch, never turn. Find those directions and the stretch along each, and the matrix becomes simple: in that frame it just scales each axis. Those directions are eigenvectors and the stretch factors are eigenvalues. They explain why some loss surfaces are hard to optimize, why gradients through many layers vanish or explode, and which directions in data carry the most variance.
+A matrix applied to a vector usually both turns and stretches it, which makes its effect hard to read off from a grid of numbers. But many matrices have special directions they only stretch, never turn. Find those directions and the stretch along each, and the matrix becomes simple: in that frame it just scales each axis. Those directions are eigenvectors and the stretch factors are eigenvalues. They explain why some loss surfaces are hard to optimize, why gradients through many time steps vanish or explode, and which directions in data carry the most variance.
 
 ## Plain-words intuition
 
@@ -40,25 +40,26 @@ Where the analogy breaks: dough is always stretched or squashed. A matrix can al
 ## The equation, decoded
 
 <Eq
-  tex="\tb{A}\,\tc{\mathbf{q}} = \td{\lambda}\,\tc{\mathbf{q}}, \qquad \tb{A} = Q\,\mathrm{diag}(\td{\lambda_1}, \dots, \td{\lambda_n})\,Q^{\top}"
+  tex="\tb{A}\,\tc{\mathbf{q}} = \td{\lambda}\,\tc{\mathbf{q}}, \qquad \tb{A} = \te{Q}\,\mathrm{diag}(\td{\lambda_1}, \dots, \td{\lambda_n})\,\te{Q}^{\top}"
   read="an eigenvector is only scaled by the matrix, by its eigenvalue; a symmetric matrix can be rebuilt from its orthogonal eigenvectors (the columns of Q) and its eigenvalues."
   terms={[
     { tex: 'A', symbol: 'A_mat', meaning: 'a square matrix; the second form needs it to be real and symmetric' },
     { tex: '\\mathbf{q}', symbol: 'λ_eig, q_eig', meaning: 'an eigenvector: a nonzero direction A only stretches' },
     { tex: '\\lambda', symbol: 'λ_eig, q_eig', meaning: 'its eigenvalue, the stretch factor (negative means a flip)' },
+    { tex: 'Q', symbol: 'Q_eig', meaning: 'the orthogonal matrix whose columns are the eigenvectors' },
   ]}
 />
 
-Every real symmetric matrix has real eigenvalues and a full set of perpendicular eigenvectors, so it can be written as $Q\,\mathrm{diag}(\lambda)\,Q^{\top}$: rotate into the eigen-frame, scale each axis, rotate back (Goodfellow et al., 2016, chapter 2). If every eigenvalue is positive the matrix is positive definite, and $\mathbf{x}^{\top}A\mathbf{x} > 0$ for every nonzero $\mathbf{x}$. A matrix is singular, with no inverse, exactly when one eigenvalue is zero.
+Every real symmetric matrix has real eigenvalues and a full set of perpendicular eigenvectors, so it can be written as $Q\,\mathrm{diag}(\lambda)\,Q^{\top}$: rotate (or reflect) into the eigen-frame, scale each axis, turn back (Goodfellow et al., 2016, chapter 2). If every eigenvalue is positive the matrix is positive definite, and $\mathbf{u}^{\top}A\mathbf{u} > 0$ for every nonzero $\mathbf{u}$. A matrix is singular, with no inverse, exactly when at least one eigenvalue is zero.
 
-**Worked example.** In the code below, the matrix with rows (2, 1) and (1, 2) has eigenvalues 1 and 3, with eigenvectors along the diagonals; multiplying the eigenvector for 3 just triples it, and the matrix is rebuilt exactly from its eigen-parts. Multiplying any starting vector by the matrix 20 times leaves it pointing along the top eigenvector, growing by a factor of 3 each step. A Hessian with eigenvalues 100 and 1 has condition number 100, and gradient descent on it is stable only for step sizes below $2/\lambda_{\max} = 0.02$.
+**Worked example.** In the code below, the matrix with rows (2, 1) and (1, 2) has eigenvalues 1 and 3, with eigenvectors along the diagonals; multiplying the eigenvector for 3 just triples it, and the matrix is rebuilt exactly from its eigen-parts. Multiplying almost any starting vector (any with some component along the top eigenvector) by the matrix 20 times leaves it pointing along the top eigenvector, growing by a factor of 3 each step. A Hessian with eigenvalues 100 and 1 has condition number 100, and gradient descent on it is stable only for step sizes below $2/\lambda_{\max} = 0.02$.
 
 ## What it does in training
 
 - **Curvature lives in the Hessian's eigenvalues.** Along each eigenvector of the loss's Hessian, the loss curves by the eigenvalue. The largest one caps the stable learning rate, and the ratio of largest to smallest, the condition number, sets how slowly the flattest direction is learned (<C id="jacobian-hessian" />, <C id="conditioning" />).
-- **Repeated multiplication explodes or vanishes.** Applying the same matrix again and again amplifies the top eigen-direction by its eigenvalue each time. That is why gradients through many layers or time steps grow or shrink exponentially (<C id="vanishing-exploding-gradients" />, <C id="backprop-through-time" />).
+- **Repeated multiplication explodes or vanishes.** Applying the same matrix again and again amplifies the top eigen-direction by its eigenvalue each time. That is why gradients through many time steps, the same matrix at each step, grow or shrink exponentially; through many layers the same happens when the layers' Jacobians are consistently larger or smaller than 1 in size (<C id="vanishing-exploding-gradients" />, <C id="backprop-through-time" />).
 - **PCA is an eigendecomposition.** The directions of greatest variance in data are the top eigenvectors of its covariance matrix (<C id="pca" />).
-- **Minima, maxima and saddles.** At a point where the gradient is zero, all positive eigenvalues mean a minimum, all negative a maximum, mixed signs a saddle point (<C id="saddle-points-local-minima" />).
+- **Minima, maxima and saddles.** At a point where the gradient is zero, all positive eigenvalues mean a local minimum, all negative a local maximum, both signs a saddle point; zero eigenvalues leave it undecided (<C id="saddle-points-local-minima" />).
 
 ## Check yourself
 
@@ -69,9 +70,9 @@ Every real symmetric matrix has real eigenvalues and a full set of perpendicular
 </details>
 
 <details>
-<summary>A recurrent weight matrix has largest eigenvalue 0.9 in size. What happens to a signal passed through it 50 times?</summary>
+<summary>A symmetric recurrent weight matrix has largest eigenvalue 0.9 in size. What happens to a signal passed through it 50 times?</summary>
 
-Its component along the top eigenvector shrinks by 0.9 each time, to 0.9⁵⁰ ≈ 0.005 of its size (printed in the code below), and every other component shrinks at least as fast: the signal vanishes.
+Its component along the top eigenvector shrinks by 0.9 each time, to 0.9⁵⁰ ≈ 0.005 of its size (printed in the code below), and every other component shrinks at least as fast: the signal vanishes. For a non-symmetric matrix the eigenvalue only sets the long-run rate: in the code, one with eigenvalues 0.9 and 0.5 first grows a signal 7-fold and still leaves 0.064 of it after 50 steps. A guarantee at every step needs the largest singular value below 1.
 </details>
 
 ## Minimal code
@@ -98,6 +99,10 @@ print('after 20 multiplications, direction', (x / np.linalg.norm(x)).round(4), '
 H = np.diag([100.0, 1.0])
 print('condition number', np.linalg.cond(H), ' largest stable step size 2/lambda_max =', 2 / 100)
 print('check-yourself: 0.9 ** 50 =', round(0.9 ** 50, 4))
+W = np.array([[0.9, 5.0], [0.0, 0.5]])            # not symmetric; eigenvalues 0.9 and 0.5
+x = np.array([0.0, 1.0])
+sizes = [np.linalg.norm(np.linalg.matrix_power(W, k) @ x) for k in (2, 50)]
+print('non-symmetric: size after 2 steps', round(sizes[0], 2), ' after 50 steps', round(sizes[1], 3))
 # eigenvalues [1. 3.]  eigenvectors (columns)
 #  [[-0.707  0.707]
 #  [ 0.707  0.707]]
@@ -106,4 +111,5 @@ print('check-yourself: 0.9 ** 50 =', round(0.9 ** 50, 4))
 # after 20 multiplications, direction [0.7071 0.7071]  growth per step 3.0
 # condition number 100.0  largest stable step size 2/lambda_max = 0.02
 # check-yourself: 0.9 ** 50 = 0.0052
+# non-symmetric: size after 2 steps 7.0  after 50 steps 0.064
 ```

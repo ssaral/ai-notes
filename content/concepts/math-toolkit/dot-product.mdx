@@ -23,7 +23,7 @@ import RandomDotProducts from '@/components/figures/RandomDotProducts.astro';
 
 ## Why it exists
 
-Models constantly need to ask how well two things match: does this query fit that key, does this hidden state point toward this word, are these two embeddings about the same thing? The dot product answers with one number. It is the cheapest possible comparison between two vectors, and because it is also the building block of matrix multiplication, it is most of what a neural network computes (<C id="matrix-multiplication" />).
+Models constantly need to ask how well two things match: does this query fit that key, does this hidden state point toward this word, are these two embeddings about the same thing? The dot product answers with one number. It is one of the cheapest comparisons between two vectors, and because it is also the building block of matrix multiplication, it is most of what a neural network computes (<C id="matrix-multiplication" />).
 
 ## Plain-words intuition
 
@@ -33,7 +33,7 @@ Where the analogy breaks: the score also grows with sheer size. A candidate with
 
 ## Picture
 
-<Figure kind="computed" caption="The typical size of the cosine between two random directions, against the dimension (4,000 random pairs per dimension, seeded). It falls like 1/√d: in two dimensions random directions are often well aligned, in a thousand they are almost always nearly perpendicular. That is why a large cosine between two embeddings is meaningful.">
+<Figure kind="computed" caption="The typical size of the cosine between two random directions, against the dimension (4,000 random pairs per dimension, seeded). It falls like 1/√d: in two dimensions random directions are often well aligned, in a thousand they are almost always nearly perpendicular. A cosine far above 1/√d would be rare for random directions; learned embeddings are not random, though, so judge a cosine against that model's typical values.">
   <RandomDotProducts />
 </Figure>
 
@@ -52,13 +52,13 @@ Where the analogy breaks: the score also grows with sheer size. A candidate with
 
 The two forms say the same thing from two sides (Goodfellow et al., 2016, chapter 2): the sum is how it is computed, the cosine form is what it means. The dot product is positive when the vectors point roughly the same way, zero when they are perpendicular, negative when they point apart. In matrix notation it is $\mathbf{u}^{\top}\mathbf{v}$, a row times a column.
 
-**Worked example.** In the code below, $\mathbf{u} = (1, 2, 2)$ and $\mathbf{v} = (2, 0, 1)$ have a dot product of 4, lengths 3 and 2.236, and a cosine of 0.596, an angle of 53.4°. For random vectors whose entries have variance 1, the dot product's spread grows like $\sqrt{d}$: 3.94 at $d = 16$, 15.82 at 256 and 65.24 at 4,096 (against 4, 16 and 64), while the cosine's spread shrinks like $1/\sqrt{d}$: 0.247, 0.062 and 0.016.
+**Worked example.** In the code below, $\mathbf{u} = (1, 2, 2)$ and $\mathbf{v} = (2, 0, 1)$ have a dot product of 4, lengths 3 and 2.236, and a cosine of 0.596, an angle of 53.4°. For random vectors with independent, zero-mean entries of variance 1, the dot product's spread grows like $\sqrt{d}$: 3.94 at $d = 16$, 15.82 at 256 and 65.24 at 4,096 (against 4, 16 and 64), while the cosine's spread shrinks like $1/\sqrt{d}$: 0.247, 0.062 and 0.016.
 
 ## What it does in training
 
-- **Attention scores are dot products.** Each query is compared with every key by a dot product, and the scores are divided by $\sqrt{d_k}$ precisely because their spread grows like the square root of the width (<C id="scaled-dot-product-attention" />).
+- **Attention scores are dot products.** Each query is compared with every key by a dot product, and the scores are divided by $\sqrt{d_k}$ because their spread grows like the square root of the width, which Vaswani et al. (2017) suspected would push the softmax into regions with tiny gradients (<C id="scaled-dot-product-attention" />).
 - **Logits are dot products.** The output layer scores every word in the vocabulary by the dot product of the final hidden state with that word's row of the unembedding matrix (<C id="output-logits" />).
-- **Similarity search uses the cosine.** Embedding models are compared by cosine similarity, which ignores length, and contrastive training is built on it (<C id="contrastive-learning" />, <C id="word-embeddings" />).
+- **Similarity search uses the cosine.** Embeddings are compared by cosine similarity, which ignores length, and contrastive training is built on it (<C id="contrastive-learning" />, <C id="word-embeddings" />).
 - **A neuron is a dot product.** A unit's pre-activation is the dot product of its weights with its input, plus a bias (<C id="artificial-neuron" />).
 
 ## Check yourself
@@ -72,7 +72,7 @@ The two forms say the same thing from two sides (Goodfellow et al., 2016, chapte
 <details>
 <summary>Two embeddings have a cosine similarity of 0.3 in 1,024 dimensions. Is that a strong match?</summary>
 
-Far above chance: random directions in 1,024 dimensions typically have a cosine of about 0.03 (the figure's note), so 0.3 is about ten times that. What counts as high for a particular model depends on how it spreads its embeddings, so compare with typical values for that model.
+Far above what random directions give, about 0.03 in 1,024 dimensions (the figure's note), but that alone does not make it strong. Learned embeddings are usually not spread evenly in every direction, so unrelated items in a real model can have cosines well above 0.03; compare with that model's typical values.
 </details>
 
 ## Minimal code
