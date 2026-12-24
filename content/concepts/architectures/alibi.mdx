@@ -3,7 +3,7 @@ id: alibi
 title: ALiBi
 summary: Add a penalty to attention scores that grows linearly with distance, with no position embeddings at all.
 region: architectures
-status: draft
+status: stable
 requires: [relative-position]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import AlibiHeads from '@/components/figures/AlibiHeads.astro';
 
 ## Why it exists
 
-A model trained on 1,024-token inputs usually falls apart on longer ones: with sinusoidal or learned positions, it meets position encodings it never trained on (<C id="learned-positional-embeddings" />). **ALiBi** (Attention with Linear Biases) adds no position vectors at all. Instead, each attention score is lowered by a penalty proportional to how far back the key is, with a different fixed slope in each head (Press et al., 2022). The penalty is defined for any distance, so a longer input simply means larger penalties for far-away tokens. Press et al. trained a 1.3B model on 1,024 tokens that ran on 2,048 with the perplexity of a sinusoidal model trained on 2,048, while training 11% faster and with 11% less memory.
+A model trained on 1,024-token inputs usually falls apart on longer ones: with sinusoidal or learned positions, it meets position encodings it never trained on (<C id="learned-positional-embeddings" />). **ALiBi** (Attention with Linear Biases) adds no position vectors at all. Instead, each attention score is lowered by a penalty proportional to how far back the key is, with a different fixed slope in each head (Press et al., 2021). The penalty is defined for any distance, so a longer input simply means larger penalties for far-away tokens. Press et al. trained a 1.3B model on 1,024 tokens that ran on 2,048 with the perplexity of a sinusoidal model trained on 2,048, and because it could be trained on half the length, it trained 11% faster and used 11% less memory than that model.
 
 ## Plain-words intuition
 
@@ -33,30 +33,29 @@ Where the analogy breaks: the blur is not learned. The slopes are fixed before t
 
 ## Picture
 
-<Figure kind="computed" caption="ALiBi's eight heads, each subtracting its own slope times the distance from every attention score. If all 128 earlier tokens were equally relevant on content, the attention weights would fall off with distance like this (log scale): steeply in head 1, slope 1/2; hardly at all in head 8, slope 1/256.">
+<Figure kind="computed" caption="Four of ALiBi's eight heads (1, 3, 5 and 8), each subtracting its own slope times the distance from every attention score. If the query and its 127 predecessors were equally relevant on content, the attention weights would fall off with distance like this (log scale): steeply in head 1, slope 1/2; hardly at all in head 8, slope 1/256.">
   <AlibiHeads />
 </Figure>
 
 ## The equation, decoded
 
 <Eq
-  tex="\text{score}_{ij} = \frac{\mathbf{q}_i \cdot \mathbf{k}_j}{\sqrt{d_k}} \;-\; \ta{m_h}\,(\tb{i - j}), \qquad m_h = 2^{-8h/H}"
+  tex="\text{score}_{ij} = \frac{\mathbf{q}_i \cdot \mathbf{k}_j}{\sqrt{d_k}} \;-\; \ta{m_h}\,(i - j)"
   read="each attention score is the usual scaled dot product minus the head's slope times the distance back to the key; the slopes form a fixed geometric sequence across heads."
   terms={[
-    { tex: 'm_h', symbol: 'b_rel, m_h', meaning: 'the slope of head h, fixed before training: 2^(−8/H), 2^(−16/H), ..., 2^(−8) for H heads' },
-    { tex: 'i - j', symbol: 'b_rel, m_h', meaning: 'how many positions back key j is from query i (0 for the query itself; later positions are masked)' },
+    { tex: 'm_h', symbol: 'b_rel, m_h', meaning: 'the slope of this head, fixed before training; across the heads the slopes form a geometric sequence from 2^(−8/number of heads) down to 2^(−8); i − j is how many positions back key j is from query i' },
   ]}
 />
 
-With 8 heads the slopes are 1/2, 1/4, ..., 1/256. Applied to an equal-content row of 128 keys, half of each head's attention falls within the nearest 2, 3, 6, 12, 22, 37, 49 and 57 tokens respectively (the Minimal code): the heads together cover a range of scales. The penalty is part of the score before the softmax, so it multiplies the weight of a key $k$ positions back by $e^{-m_h k}$ relative to the query's own position.
+With 8 heads the slopes are 1/2, 1/4, ..., 1/256. Applied to an equal-content row of 128 keys, half of each head's attention falls within the nearest 2, 3, 6, 12, 22, 37, 49 and 57 tokens respectively (the Minimal code): the heads together cover a range of scales. The penalty is part of the score before the softmax, so it multiplies the weight of a key $\Delta$ positions back by $e^{-m_h \Delta}$ relative to the query's own position.
 
 **Why it extrapolates.** No vector or table depends on the training length: a distance of 10,000 simply gives a penalty of $-10{,}000 \, m_h$ ($-39.06$ for head 8 in the Minimal code). The model never sees an unfamiliar encoding, only larger penalties on tokens so far away that they barely matter for most heads.
 
 ## What it does in training
 
-- **Cheap.** A fixed bias added to the scores, with nothing learned and no extra memory for position vectors; Press et al. report faster training than the sinusoidal baseline.
-- **Graceful on longer inputs,** which was its purpose. It does not make far-away information *usable*: with strong recency penalties, tokens far back get little weight, so a longer input mostly adds context the model attends to weakly.
-- **An alternative to rotary embeddings,** which Llama and many later decoder models use instead (Touvron et al., 2023), extending them to longer contexts by rescaling (<C id="rope" />, <C id="context-extension" />).
+- **Cheap.** A fixed bias added to the scores, with nothing learned and no position vectors; at the same training length it runs within about 1% of the sinusoidal baseline's speed (Press et al., 2021). Its savings come from training on shorter inputs than it will be used on.
+- **Graceful on longer inputs,** which was its purpose. It does not make far-away information *usable*: with strong recency penalties, tokens far back get little weight, so a longer input mostly adds context the model attends to weakly (Press et al., 2021, Appendix B).
+- **An alternative to rotary embeddings,** which Llama uses instead (Touvron et al., 2023), extending them to longer contexts by rescaling (<C id="rope" />, <C id="context-extension" />).
 - **A fixed prior.** Like other relative schemes it encodes distance rather than absolute position (<C id="relative-position" />).
 
 ## Check yourself
