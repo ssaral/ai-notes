@@ -3,7 +3,7 @@ id: encoder-decoder-models
 title: Encoder-decoder models (T5)
 summary: Keep both halves of the original transformer and cast every task as text in, text out.
 region: architectures
-status: draft
+status: stable
 requires: [transformer-architecture]
 fixes: []
 same_idea_as: []
@@ -23,7 +23,7 @@ import SpanCorruption from '@/components/figures/SpanCorruption.astro';
 
 ## Why it exists
 
-Translation, summarization and question answering turn one text into another. The original transformer handled this with two stacks: an encoder that reads the whole input with attention in both directions, and a decoder that writes the output one token at a time, attending to its own earlier tokens and, through cross-attention, to the encoder's output (Vaswani et al., 2017; <C id="transformer-architecture" />). T5 (Raffel et al., 2020) kept this shape and cast every task as text in, text out, with a short prefix naming the task, such as translate English to German, so one model, one loss and one training setup cover them all. In their comparison of architectures, the encoder-decoder trained with a denoising objective did best on all tasks, ahead of decoder-only and prefix language models.
+Translation, summarization and question answering turn one text into another. The original transformer handled this with two stacks: an encoder that reads the whole input with attention in both directions, and a decoder that writes the output one token at a time, attending to its own earlier tokens and, through cross-attention, to the encoder's output (Vaswani et al., 2017; <C id="transformer-architecture" />). T5 (Raffel et al., 2020) kept this shape and cast every task as text in, text out, with a short prefix naming the task, such as translate English to German, so one model, one loss and one training setup cover them all. In their comparison of architectures at equal compute, the encoder-decoder trained with a denoising objective did best on all tasks, ahead of decoder-only and prefix language models; it had twice their parameters, and a version sharing weights between encoder and decoder did nearly as well.
 
 ## Plain-words intuition
 
@@ -33,7 +33,7 @@ Where the analogy breaks: the interpreter's notes are a few words; the encoder's
 
 ## Picture
 
-<Figure kind="computed" caption="T5's span corruption. Top: a sentence with two spans dropped; in the input each span becomes one sentinel, and the target lists each sentinel followed by the words it replaced. Bottom: input and target lengths for a 512-token text, against a causal language model, which predicts every token.">
+<Figure kind="computed" caption="T5's span corruption. Top: a sentence with two spans dropped; in the input each span becomes one sentinel, and the target lists each sentinel followed by the words it replaced, closed by one more sentinel. Bottom: input and target lengths for a 512-token text, against a causal language model, which predicts every token.">
   <SpanCorruption />
 </Figure>
 
@@ -48,9 +48,9 @@ Where the analogy breaks: the interpreter's notes are a few words; the encoder's
   ]}
 />
 
-The input is encoded once, with no mask, so every input token sees every other; the decoder is causal over the output (<C id="causal-masking" />). For pretraining, T5 uses **span corruption**: drop about 15% of the tokens in spans (mean length 3), replace each span with a unique sentinel, and train the model to output the sentinels followed by the dropped tokens (Raffel et al., 2020). T5 scaled this to 11 billion parameters, trained on C4, a cleaned Common Crawl corpus of about 745 GB.
+The input is encoded once, with no mask, so every input token sees every other; the decoder is causal over the output (<C id="causal-masking" />). For pretraining, T5 uses **span corruption**: drop about 15% of the tokens in spans (mean length 3), replace each span with a unique sentinel, and train the model to output each sentinel followed by the tokens it replaced, ending with one more sentinel (Raffel et al., 2020). T5 scaled this to 11 billion parameters, trained on C4, a cleaned Common Crawl corpus of about 745 GB.
 
-**Worked example.** In the Minimal code, dropping three spans of a 16-word sentence gives the input "the quick ⟨X0⟩ jumps over the lazy dog ⟨X1⟩ the cat sleeps ⟨X2⟩ the warm mat" and the target "⟨X0⟩ brown fox ⟨X1⟩ while ⟨X2⟩ on". At T5's settings a 512-token text has 77 tokens dropped in 26 spans, leaving an input of 461 tokens and a target of 103.
+**Worked example.** In the Minimal code, dropping three spans of a 17-word sentence gives the input "the quick ⟨X0⟩ jumps over the lazy dog ⟨X1⟩ the cat sleeps ⟨X2⟩ the warm mat" and the target "⟨X0⟩ brown fox ⟨X1⟩ while ⟨X2⟩ on ⟨X3⟩". At T5's settings a 512-token text has 77 tokens dropped in 26 spans, leaving an input of 461 tokens and a target of 104.
 
 ## What it does in training
 
@@ -64,7 +64,7 @@ The input is encoded once, with no mask, so every input token sees every other; 
 <details>
 <summary>A 1,000-token text is span-corrupted at 15% with mean span length 3. Roughly how long are the input and the target?</summary>
 
-150 tokens are dropped in 150 / 3 = 50 spans. The input keeps 850 tokens plus 50 sentinels, 900; the target has 50 sentinels plus 150 tokens, 200.
+150 tokens are dropped in 150 / 3 = 50 spans. The input keeps 850 tokens plus 50 sentinels, 900; the target has 50 sentinels plus 150 tokens plus the closing sentinel, 201.
 </details>
 
 <details>
@@ -87,6 +87,8 @@ for i, (a, b) in enumerate(drop):
     tgt += [f"<X{i}>"] + words[a:b]                   # the target lists sentinel, then dropped words
     s = b
 inp += words[s:]
+tgt += [f"<X{len(drop)}>"]                          # a closing sentinel ends the target
+print(len(words), "words")
 print("input :", " ".join(inp))
 print("target:", " ".join(tgt))
 
@@ -94,16 +96,17 @@ print("target:", " ".join(tgt))
 n = 512
 noise = round(0.15 * n)
 spans = round(noise / 3)
-print(f"{n} tokens -> input {n - noise + spans}, target {noise + spans} "
+print(f"{n} tokens -> input {n - noise + spans}, target {noise + spans + 1} "
       f"({noise} dropped tokens in {spans} spans)")
 
 # Text-to-text: every task is a string in and a string out.
 for x, y in [("translate English to German: That is good.", "Das ist gut."),
              ("sst2 sentence: a gorgeous, witty film", "positive")]:
     print(f"{x!r} -> {y!r}")
+# 17 words
 # input : the quick <X0> jumps over the lazy dog <X1> the cat sleeps <X2> the warm mat
-# target: <X0> brown fox <X1> while <X2> on
-# 512 tokens -> input 461, target 103 (77 dropped tokens in 26 spans)
+# target: <X0> brown fox <X1> while <X2> on <X3>
+# 512 tokens -> input 461, target 104 (77 dropped tokens in 26 spans)
 # 'translate English to German: That is good.' -> 'Das ist gut.'
 # 'sst2 sentence: a gorgeous, witty film' -> 'positive'
 ```
