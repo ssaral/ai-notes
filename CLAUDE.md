@@ -104,7 +104,9 @@ which memoizes them for the figures and widget props; never import it from a wid
 Widgets go in a section the Intuition depth shows (usually "What it does in training"), never in
 "The equation, decoded", which that depth hides; the build fails if one is placed there.
 Every number quoted in a page's text is computed by code (the page's own
-Minimal code, a figure, or a script), never by hand.
+Minimal code, a figure, or a script), never by hand. Three kinds are exempt: published numbers
+quoted from a cited source, sizes chosen to set up an example (a 768-wide layer), and Check
+yourself answers whose arithmetic is written out in full in the answer.
 
 ## Rules that are easy to break
 
@@ -133,6 +135,9 @@ Minimal code, a figure, or a script), never by hand.
    In RL, V(s) and Q(s, a) always carry their arguments, the advantage is always Â_t, the
    TD error is δ_t (bare δ is backprop's error signal), GAE's mixing weight is λ_GAE and
    PPO's clip range is ε_clip (bare ε is the optimizer's tiny constant).
+   On the math-toolkit pages only, generic objects use their textbook letters under their own
+   registry ids: f and g are functions (f_fn, g_fn; elsewhere g is the gradient), h is a small
+   step (h_step; elsewhere h is the head count), A and B are matrices, X and Y random variables.
    The softmax temperature is τ (T is the sequence length); GRPO's group size is bare G (a
    return is always G_t); √KL as a distance is d_KL (bare d is the model width); preference
    pairs are (x, y_w, y_l); Bradley–Terry scores are ξᵢ.
@@ -214,8 +219,11 @@ rate and batch size, clipping, loss curves, hyperparameter search, epochs, grokk
 Huber, focal, label smoothing, z-loss, contrastive) and the road to the transformer (n-grams, word
 embeddings, BPTT, LSTM/GRU, seq2seq, teacher forcing, the 2017 transformer): 12 `stable`, 9
 `evolving`. Their figures compute from `src/lib/dynamics.ts`; a new track, Before the transformer,
-walks the last group and is `evolving`. Still to
-do: the remaining stub concepts (112), then the site redesign. The site redesign comes last and is mostly the landing page; the
+walks the last group and is `evolving`. Still on 2026-12-24, the 26 math-toolkit stubs (linear
+algebra, calculus, probability, information theory, softmax, log-sum-exp, floating point) were written
+and reviewed, all `stable`, with figures from `src/lib/mathkit.ts`, in two `stable` tracks: The math
+toolkit, part 1 (14 concepts) and part 2 (12). Still to
+do: the remaining stub concepts (86), then the site redesign. The site redesign comes last and is mostly the landing page; the
 user will list the changes then. Image generation and classic ML beyond the
 basics are deferred, to be added later.
 
@@ -231,5 +239,5 @@ Close each one when it is fixed.
 - **Truncated BPTT has no source** (`backprop-through-time`). Standard practice, stated without a
   citation; add one (for example Williams and Peng, 1990) once opened.
 - **Prerequisites that are still stubs.** Several written pages link to basics not yet written
-  (softmax, dot product, maximum likelihood, vanishing and exploding gradients); the Before the
-  transformer track stays `evolving` until they are.
+  (maximum likelihood, vanishing and exploding gradients, and others in the learning-from-data and
+  neural-networks regions); the Before the transformer track stays `evolving` until they are.
