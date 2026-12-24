@@ -957,3 +957,68 @@
   meaning: on the eigendecomposition page, the orthogonal matrix whose columns are a symmetric matrix's eigenvectors (plain Q elsewhere is the action value Q(s, a), always with its arguments)
   shape: matrix, [n, n]
   introduced_in: eigendecomposition
+- symbol: tanh(·)
+  latex: \tanh
+  meaning: the hyperbolic tangent, (e^z − e^(−z)) / (e^z + e^(−z)), an S-shaped activation running from −1 to 1; always written with its argument
+  shape: same as its input, applied to each entry
+  introduced_in: sigmoid-tanh
+- symbol: ReLU(·)
+  latex: \mathrm{ReLU}
+  meaning: the rectified linear unit, max(0, z), applied to each entry
+  shape: same as its input
+  introduced_in: relu
+- symbol: n_in, n_out
+  latex: n_{\text{in}}, n_{\text{out}}
+  meaning: a layer's fan-in and fan-out, the number of inputs each of its units receives and the number of units it has
+  shape: integers
+  introduced_in: weight-initialization
+- symbol: μ_B, σ_B²
+  latex: \mu_B, \sigma_B^2
+  meaning: the mean and variance of one unit's weighted sum over the examples of a mini-batch, as used by batch normalization
+  shape: scalars, one pair per unit
+  introduced_in: batch-normalization
+- symbol: ẑ
+  latex: \hat{z}
+  meaning: a weighted sum after batch normalization has subtracted the batch mean and divided by the batch standard deviation
+  shape: same as z
+  introduced_in: batch-normalization
+- symbol: w_bn, b_bn
+  latex: w_{\text{bn}}, b_{\text{bn}}
+  meaning: batch normalization's learned per-unit scale and shift (γ and β in Ioffe and Szegedy's paper; renamed because bare β is the KL strength here)
+  shape: vectors, one entry per unit
+  introduced_in: batch-normalization
+- symbol: f_ℓ(·)
+  latex: f_\ell
+  meaning: the residual branch of block ℓ, the layers whose output is added to the block's input
+  shape: maps a vector to one of the same size
+  introduced_in: residual-connections
+- symbol: v_i, v̇_i, v̄_i
+  latex: v_i, \dot{v}_i, \bar{v}_i
+  meaning: in automatic differentiation, the intermediate values of a computation in the order they are computed, their tangents (forward mode, the derivative of v_i along one chosen input direction) and their adjoints (reverse mode, ∂L/∂v_i)
+  shape: scalars (or arrays, one adjoint per value)
+  introduced_in: automatic-differentiation
+- symbol: X_batch
+  latex: X
+  meaning: a batch of inputs stacked as rows, one example per row (on the tensors-and-batching and training pages)
+  shape: matrix, [B, d_in]
+  introduced_in: tensors-and-batching
+- symbol: mask_i
+  latex: \mathrm{mask}_i
+  meaning: dropout's random keep-or-drop decision for unit i, 1 with probability 1 − p_drop and 0 otherwise, drawn afresh for every example and step
+  shape: 0 or 1, one per unit
+  introduced_in: dropout
+- symbol: n_pat
+  latex: n_{\text{pat}}
+  meaning: early stopping's patience, how many evaluations without a new best validation loss are tolerated before training stops
+  shape: integer
+  introduced_in: early-stopping
+- symbol: f*, n_hid, ε_apx
+  latex: f^*, n_{\text{hid}}, \varepsilon_{\text{apx}}
+  meaning: in universal approximation, the target function to be approximated, the number of hidden units, and the allowed approximation error
+  shape: a function; an integer; a scalar > 0
+  introduced_in: universal-approximation
+- symbol: w_j, k_w
+  latex: w_j, k_w
+  meaning: on the convolution page, the j-th weight of a convolution kernel (the same weights are used at every position), and the kernel's size
+  shape: scalars; integer
+  introduced_in: convolutional-networks
