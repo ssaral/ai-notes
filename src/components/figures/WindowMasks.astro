@@ -1,0 +1,27 @@
+---
+// Attention masks for 12 tokens: full causal attention (each query sees every
+// earlier token) and sliding-window attention with a window of 4 (each query
+// sees only the 4 most recent tokens, itself included). Filled squares are
+// allowed (query row, key column). Computed at build time (src/lib/arch.ts).
+import { causalMask } from '../../lib/arch';
+
+const n = 12;
+const w = 4;
+const full = causalMask(n);
+const win = causalMask(n, w);
+const c = 15;
+const count = (m: boolean[][]) => m.flat().filter(Boolean).length;
+const grid = (m: boolean[][], x0: number) =>
+  m.flatMap((row, i) => row.map((on, j) => ({ x: x0 + j * c, y: 30 + i * c, on })));
+---
+
+<div class="chart-fig">
+  <svg viewBox="0 0 640 245" width="100%" role="img" aria-label={`Two 12 by 12 attention masks: full causal with ${count(full)} allowed pairs and a sliding window of 4 with ${count(win)}`}>
+    <text x="40" y="20" class="fig-label">full causal: {count(full)} query-key pairs</text>
+    <text x="360" y="20" class="fig-label">sliding window of {w}: {count(win)} pairs</text>
+    {grid(full, 40).map((q) => <rect x={q.x} y={q.y} width={c - 2} height={c - 2} rx="2" fill={q.on ? '#4e79a7' : '#eceae4'} />)}
+    {grid(win, 360).map((q) => <rect x={q.x} y={q.y} width={c - 2} height={c - 2} rx="2" fill={q.on ? '#f28e2b' : '#eceae4'} />)}
+    <text x="40" y="225" class="fig-tick">rows: queries; columns: keys (earliest on the left)</text>
+    <text x="360" y="225" class="fig-tick">at most {w} per row, however long the text</text>
+  </svg>
+</div>

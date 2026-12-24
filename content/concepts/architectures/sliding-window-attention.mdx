@@ -3,7 +3,7 @@ id: sliding-window-attention
 title: Sliding-window and sparse attention
 summary: Let each token attend only to a local window or a fixed pattern of others.
 region: architectures
-status: stub
+status: draft
 requires: [attention-cost]
 fixes:
 - node: self-attention
@@ -14,5 +14,98 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [beltagy-2020-longformer, jiang-2023-mistral, gemma-2024-gemma2]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import WindowMasks from '@/components/figures/WindowMasks.astro';
+
+## Why it exists
+
+In full causal attention every token compares itself with every earlier token, so the work and the key-value cache grow with the whole length of the text (<C id="attention-cost" />). Most of what a token needs is often nearby. **Sliding-window attention** lets each token attend only to the most recent $n_{\text{win}}$ tokens, so the cost per token is fixed however long the input grows. Longformer combined such local windows with a few global tokens to process long documents at a cost linear in length (Beltagy et al., 2020). Mistral 7B used a window of 4,096 in every layer and noted that information still travels further through depth: stacking 32 layers gives a theoretical span of about 131K tokens (Jiang et al., 2023). Gemma 2 alternates sliding-window layers (window 4,096) with global ones (Gemma Team, 2024).
+
+## Plain-words intuition
+
+A relay of messengers: each one only talks to the few people standing nearest, but a message passed down the line still travels far, one hop per layer. Each layer sees a short stretch directly; information from further back arrives indirectly, already summarized by the layers below.
+
+Where the analogy breaks: what reaches a token from far back has been compressed through many hops and may have lost the detail the token needs. A sliding window is a hard limit on direct lookup, which is why models usually keep some global layers.
+
+## Picture
+
+<Figure kind="sketch" caption="Attention masks for 12 tokens (rows: queries, columns: keys). Full causal attention (left) fills the whole lower triangle; a sliding window of 4 (right) keeps only a band along the diagonal, so each row has at most 4 entries however long the text.">
+  <WindowMasks />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{query } i \text{ may attend to key } j \iff \tb{i - n_{\text{win}}} < j \le i"
+  read="each query sees itself and the window's worth of tokens just before it, nothing earlier and nothing later."
+  terms={[
+    { tex: 'i - n_{\\text{win}}', symbol: 'n_win', meaning: 'the start of the window: the oldest key a query can still see is n_win − 1 positions back' },
+  ]}
+/>
+
+Everything else is ordinary attention with this mask (<C id="causal-masking" />). Pairs computed for a text of $n$ tokens: about $n^2/2$ with full attention, about $n \cdot n_{\text{win}}$ with the window. In the Minimal code, at a window of 4,096: equal at 4,096 tokens, 4.3 times fewer at 32,768 and 16.3 times fewer at 131,072.
+
+**Reach through depth.** A token at layer $k$ sees $n_{\text{win}}$ positions of layer $k - 1$, each of which saw $n_{\text{win}}$ positions of the layer below, so information can come from up to $n_{\text{win}} \times k$ positions back: $4{,}096 \times 32 = 131{,}072$ for Mistral 7B (Jiang et al., 2023).
+
+**A fixed-size cache.** Keys and values older than the window are never needed again, so they can be overwritten: Mistral 7B keeps a rolling buffer of $n_{\text{win}}$ slots, storing token $t$ at slot $t \bmod n_{\text{win}}$, which on 32K-token sequences cut cache memory 8 times without hurting quality (Jiang et al., 2023; <C id="kv-cache" />).
+
+## What it does in training
+
+- **Linear cost in length,** in compute and cache, for the windowed layers.
+- **Loses direct long-range lookup.** Facts beyond the window must be carried up through the layers, so tasks that need exact recall of distant text suffer; mixing in global attention layers, as Gemma 2 does, or global tokens, as Longformer does, restores it where it matters.
+- **Compatible with everything else:** RoPE, grouped-query attention and FlashAttention all work with the windowed mask (<C id="rope" />, <C id="grouped-query-attention" />, <C id="flash-attention" />).
+
+## Check yourself
+
+<details>
+<summary>With a window of 4,096 and 32 layers, can information from 200,000 tokens back reach the last token?</summary>
+
+Not through attention alone: the maximum reach is 4,096 × 32 = 131,072 positions, so anything further back has already slid out of every window on every path.
+</details>
+
+<details>
+<summary>The rolling buffer has 4,096 slots. In which slot are token 4,096's key and value stored, and what do they overwrite?</summary>
+
+Slot 4,096 mod 4,096 = 0, overwriting token 0's, which no query can see any more: the newest query, at position 4,096, sees positions 1 to 4,096.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+def mask(n, window=None):
+    i, j = np.arange(n)[:, None], np.arange(n)[None, :]
+    m = j <= i                                        # causal
+    if window is not None:
+        m &= (i - j) < window                         # only the most recent `window` tokens
+    return m
+
+print(mask(12).sum(), mask(12, 4).sum())              # query-key pairs computed
+
+# Pairs computed for n tokens: about n^2 / 2 for full attention, about n x W with a window.
+W = 4_096
+for n in [4_096, 32_768, 131_072]:
+    full = n * (n + 1) // 2
+    windowed = W * (W + 1) // 2 + (n - W) * W           # the first W rows are not yet full
+    print(n, full, windowed, round(full / windowed, 1))
+
+# Information still travels further through depth: W per layer, stacked.
+layers = 32                                           # Mistral 7B: W = 4,096, 32 layers
+print(W * layers)
+
+# A rolling cache of W slots: token t's key and value go in slot t mod W.
+print([t % W for t in [0, 1, 4_095, 4_096, 4_097]])
+# 78 42
+# 4096 8390656 8390656 1.0
+# 32768 536887296 125831168 4.3
+# 131072 8590000128 528484352 16.3
+# 131072
+# [0, 1, 4095, 0, 1]
+```
