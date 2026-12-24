@@ -1,0 +1,43 @@
+---
+// Classical against Nesterov momentum on the narrow valley (curvatures 1 and
+// 25, rotated), same step 0.03 and momentum 0.9, from the same start. Left:
+// the paths. Right: the loss per step, log scale. The update rules are those
+// of src/lib/optimizers.ts, shared with the optimizer playground.
+import ContourRuns from './ContourRuns.astro';
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { runOptimizer } from '../../lib/optimizers';
+import { SURFACES } from '../../lib/surfaces';
+
+const S = SURFACES.valley;
+const start: [number, number] = [-2.66, -0.91];
+const opts = { lr: 0.03, beta1: 0.9, steps: 120, start, grad: S.grad };
+const cm = runOptimizer({ optimizer: 'momentum', ...opts }).points.map(([x, y]) => S.f(x, y));
+const nag = runOptimizer({ optimizer: 'nesterov', ...opts }).points.map(([x, y]) => S.f(x, y));
+const right = [
+  { label: 'classical momentum', color: RUN_COLORS[2], points: cm.map((v, t) => [t, Math.max(v, 1e-12)] as [number, number]) },
+  { label: 'Nesterov momentum', color: RUN_COLORS[0], points: nag.map((v, t) => [t, Math.max(v, 1e-12)] as [number, number]) },
+];
+const first = (fs: number[]) => fs.findIndex((v) => v < 1e-4);
+---
+
+<div>
+  <div class="fig-grid-2">
+    <div>
+      <ContourRuns
+        surface="valley"
+        start={start}
+        title="Paths, η = 0.03, μ = 0.9"
+        runs={[
+          { label: 'classical momentum', optimizer: 'momentum', lr: 0.03, beta1: 0.9, steps: 40, color: RUN_COLORS[2] },
+          { label: 'Nesterov momentum', optimizer: 'nesterov', lr: 0.03, beta1: 0.9, steps: 40, color: RUN_COLORS[0] },
+        ]}
+      />
+    </div>
+    <div>
+      <p class="fig-panel-title">Loss per step</p>
+      <LineChart series={right} xLabel="step" yLabel="loss (log scale)" yLog xDomain={[0, 120]} yDomain={[1e-10, 100]} xTicks={[0, 40, 80, 120]} yTicks={[1e-10, 1e-6, 1e-2, 100]} yTickLabels={['1e−10', '1e−6', '0.01', '100']} width={300} height={230} />
+    </div>
+  </div>
+  <p class="fig-note">The first 40 steps are drawn on the left. Classical momentum swings across the valley several times before settling; Nesterov's look-ahead gradient brakes earlier. Loss below 10⁻⁴: step {first(cm)} for classical momentum, step {first(nag)} for Nesterov.</p>
+</div>
