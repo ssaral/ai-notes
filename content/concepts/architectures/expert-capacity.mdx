@@ -3,7 +3,7 @@ id: expert-capacity
 title: Expert capacity and dropped tokens
 summary: Each expert can take only so many tokens per batch; the overflow is dropped or rerouted.
 region: architectures
-status: draft
+status: evolving
 requires: [moe-routing]
 fixes: []
 same_idea_as: []
@@ -33,7 +33,7 @@ Where the analogy breaks: a passenger left behind does not wait for the next fer
 
 ## Picture
 
-<Figure kind="computed" caption="The share of tokens over capacity when 64 experts each receive, on average, 16, 64, 256 or 1,024 tokens from a router that picks uniformly at random. Even a perfectly fair router overflows some experts in every batch; larger batches per expert and larger capacity factors both shrink the overflow.">
+<Figure kind="computed" caption="The share of tokens over capacity when 64 experts each receive, on average, 16, 64, 256 or 1,024 tokens from a router that picks uniformly at random. At a capacity factor of 1, even a perfectly fair router overflows some experts in almost every batch; larger batches per expert and larger capacity factors both shrink the overflow.">
   <CapacityNoise />
 </Figure>
 
@@ -49,7 +49,7 @@ Where the analogy breaks: a passenger left behind does not wait for the next fer
   ]}
 />
 
-Fedus et al. (2021) report that capacity factors of 1.0 to 1.25 work well for Switch. The factor trades two kinds of waste: too low and tokens are dropped, too high and slots sit empty but are computed and communicated anyway. The figure shows why a factor of exactly 1 drops tokens even with perfect balance: the loads fluctuate around their mean, and any expert above it overflows.
+This is Switch's capacity with the factor $k_{\text{act}}$ added for routing to several experts: GShard, with two experts per token, sets each expert's capacity to twice the tokens per expert of its group (Lepikhin et al., 2020). Fedus et al. (2021) report that capacity factors of 1.0 to 1.25 work well for Switch. The factor trades two kinds of waste: too low and tokens are dropped, too high and slots sit empty but are computed and communicated anyway. The figure shows why a factor of exactly 1 drops tokens even with perfect balance: the loads fluctuate around their mean, and any expert above it overflows.
 
 **Worked example.** With 4,096 tokens, 64 experts and one expert per token, the fair share is 64 tokens; a factor of 1.25 gives 80 slots per expert and a factor of 2 gives 128. In the Minimal code a perfectly fair random router with 16 tokens per expert on average drops 9.8% of tokens at a factor of 1.0, 2.2% at 1.25 and 0.3% at 1.5.
 
