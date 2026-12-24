@@ -1,0 +1,22 @@
+---
+// Tokens dropped by a capacity limit even when routing is perfectly fair:
+// 64 experts, each token sent to one expert uniformly at random, so each
+// expert's load is binomial around its mean. The share of routed tokens over
+// capacity, against the capacity factor, for four average loads per expert.
+// src/lib/experts.ts randomDropShare (exact binomial sums); computed at
+// build time.
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { randomDropShare } from '../../lib/experts';
+
+const ms = [16, 64, 256, 1024];
+const cs = Array.from({ length: 41 }, (_, i) => 1 + i * 0.0125);
+const series = ms.map((m, i) => ({ label: `${m} tokens per expert`, color: RUN_COLORS[i], points: cs.map((c) => [c, randomDropShare(m, c)] as [number, number]) }));
+const at1 = ms.map((m) => (100 * randomDropShare(m, 1)).toFixed(1));
+const at125 = (100 * randomDropShare(16, 1.25)).toFixed(1);
+---
+
+<div>
+  <LineChart series={series} xLabel="capacity factor c_cap" yLabel="share of tokens dropped" xDomain={[1, 1.5]} yDomain={[0, 0.1]} xTicks={[1, 1.1, 1.2, 1.3, 1.4, 1.5]} yTicks={[0, 0.025, 0.05, 0.075, 0.1]} yTickLabels={['0%', '2.5%', '5%', '7.5%', '10%']} width={520} height={250} />
+  <p class="fig-note">At a capacity factor of 1, chance alone drops {at1[0]}%, {at1[1]}%, {at1[2]}% and {at1[3]}% of tokens for average loads of {ms.join(', ')} per expert: a fair router is fair only on average, and some experts always get more than their share in a given batch. At 1.25 the drop falls to {at125}% even for 16 tokens per expert. Capacity is a whole number of slots, so at 16 tokens per expert the curve falls in steps. A router that favours some experts drops far more.</p>
+</div>

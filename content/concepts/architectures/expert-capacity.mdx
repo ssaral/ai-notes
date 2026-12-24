@@ -3,7 +3,7 @@ id: expert-capacity
 title: Expert capacity and dropped tokens
 summary: Each expert can take only so many tokens per batch; the overflow is dropped or rerouted.
 region: architectures
-status: stub
+status: draft
 requires: [moe-routing]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,97 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [fedus-2021-switch, lepikhin-2020-gshard, deepseek-2024-v3]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import CapacityNoise from '@/components/figures/CapacityNoise.astro';
+
+## Why it exists
+
+Accelerators like fixed-shape arrays, and in Switch every tensor shape is fixed at compilation time while the routing changes with every batch (Fedus et al., 2021). So each expert is given a fixed number of slots per batch, its **capacity**: its fair share of the batch's tokens times a capacity factor. If more tokens choose an expert than it has slots, the extra ones are dropped from that layer; they skip it through the residual connection and arrive at the next layer unchanged. If fewer arrive, the empty slots are padding that still costs compute and memory.
+
+## Plain-words intuition
+
+A ferry with a fixed number of seats on each crossing. Booking more seats than the average demand (a capacity factor above 1) means fewer passengers left on the dock, at the price of running half-empty boats on quiet days.
+
+Where the analogy breaks: a passenger left behind does not wait for the next ferry. A dropped token simply skips this expert layer and carries on to the next one, so it loses one layer's processing rather than its whole journey.
+
+## Picture
+
+<Figure kind="computed" caption="The share of tokens over capacity when 64 experts each receive, on average, 16, 64, 256 or 1,024 tokens from a router that picks uniformly at random. Even a perfectly fair router overflows some experts in every batch; larger batches per expert and larger capacity factors both shrink the overflow.">
+  <CapacityNoise />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\text{capacity} = \ta{c_{\text{cap}}} \cdot \frac{\tb{B} \cdot \tc{k_{\text{act}}}}{\tc{n_{\text{exp}}}}"
+  read="each expert gets a fixed number of slots: the batch's token-to-expert assignments divided evenly among the experts, times a safety factor."
+  terms={[
+    { tex: 'c_{\\text{cap}}', symbol: 'c_cap', meaning: 'the capacity factor; 1 means exactly the fair share, above 1 leaves headroom' },
+    { tex: 'B', symbol: 'B', meaning: 'the number of tokens in the batch (per device, in practice)' },
+    { tex: 'k_{\\text{act}}, n_{\\text{exp}}', symbol: 'n_exp, k_act', meaning: 'experts per token and number of experts, so B · k_act / n_exp is the average load' },
+  ]}
+/>
+
+Fedus et al. (2021) report that capacity factors of 1.0 to 1.25 work well for Switch. The factor trades two kinds of waste: too low and tokens are dropped, too high and slots sit empty but are computed and communicated anyway. The figure shows why a factor of exactly 1 drops tokens even with perfect balance: the loads fluctuate around their mean, and any expert above it overflows.
+
+**Worked example.** With 4,096 tokens, 64 experts and one expert per token, the fair share is 64 tokens; a factor of 1.25 gives 80 slots per expert and a factor of 2 gives 128. In the Minimal code a perfectly fair random router with 16 tokens per expert on average drops 9.8% of tokens at a factor of 1.0, 2.2% at 1.25 and 0.3% at 1.5.
+
+## What it does in training
+
+- **A cap on imbalance.** Capacity stops one popular expert from receiving a huge share of the batch, which would stall every device waiting on it; the cost is that some tokens lose one layer of processing.
+- **Dropped tokens are a quality cost.** That is one reason balancing matters (<C id="load-balancing-loss" />): the more even the routing, the fewer tokens hit the cap.
+- **Not universal.** DeepSeek-V3 drops no tokens in training or inference, relying on its balancing to keep loads close enough (DeepSeek-AI, 2024).
+- **A batch effect at inference.** When tokens can be dropped, whether one token is processed by its expert depends on which other tokens share its batch, so the same input can give slightly different outputs in different batches.
+
+## Check yourself
+
+<details>
+<summary>4,096 tokens, 64 experts, two experts per token, capacity factor 1.25. How many slots does each expert have?</summary>
+
+1.25 × 4,096 × 2 / 64 = 1.25 × 128 = 160.
+</details>
+
+<details>
+<summary>Why does a capacity factor of exactly 1 drop tokens even if the router is perfectly fair on average?</summary>
+
+Each batch is a random draw, so some experts get more than their average and some less. The ones above average overflow, and the empty slots of the others cannot be lent to them.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(2)
+n_exp, k_act = 64, 1
+
+def dropped_share(tokens, c_cap, trials=200):
+    capacity = int(c_cap * tokens * k_act / n_exp)   # each expert's slots
+    dropped = 0
+    for _ in range(trials):
+        choice = rng.integers(n_exp, size=tokens)     # a perfectly fair, random router
+        load = np.bincount(choice, minlength=n_exp)
+        dropped += np.maximum(load - capacity, 0).sum()
+    return dropped / (trials * tokens)
+
+for per_expert in [16, 64, 256]:
+    tokens = per_expert * n_exp
+    row = [f"{dropped_share(tokens, c):.3f}" for c in (1.0, 1.25, 1.5)]
+    print(f"{per_expert:4d} tokens per expert on average: dropped at c_cap 1.0 / 1.25 / 1.5 = {' / '.join(row)}")
+
+# Capacity in slots for a batch of 4,096 tokens, 64 experts, top-1.
+for c in (1.0, 1.25, 2.0):
+    print(f"c_cap = {c}: {int(c * 4096 * k_act / n_exp)} slots per expert")
+#   16 tokens per expert on average: dropped at c_cap 1.0 / 1.25 / 1.5 = 0.098 / 0.022 / 0.003
+#   64 tokens per expert on average: dropped at c_cap 1.0 / 1.25 / 1.5 = 0.049 / 0.001 / 0.000
+#  256 tokens per expert on average: dropped at c_cap 1.0 / 1.25 / 1.5 = 0.025 / 0.000 / 0.000
+# c_cap = 1.0: 64 slots per expert
+# c_cap = 1.25: 80 slots per expert
+# c_cap = 2.0: 128 slots per expert
+```
