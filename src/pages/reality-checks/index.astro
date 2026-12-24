@@ -1,0 +1,24 @@
+---
+import Base from '../../layouts/Base.astro';
+import { graph, href } from '../../lib/graph';
+
+type Check = { id: string; title: string; claim: string; summary: string; status: string };
+const checks = (graph.realityChecks as Check[]).slice().sort((a, b) => a.title.localeCompare(b.title));
+---
+
+<Base title="Reality checks" description="Common beliefs about training models, set beside the evidence.">
+  <h1>Reality checks</h1>
+  <p class="lead">
+    Each reality check takes a belief that is widely repeated about training models, sets it beside the evidence, and
+    says where it holds and where it breaks.
+  </p>
+  <ul class="concept-list">
+    {checks.map((c) => (
+      <li>
+        <a href={href(`/reality-checks/${c.id}/`)}>{c.title}</a>
+        {c.status === 'stub' && <span class="badge stub-badge">stub</span>}
+        <span class="summary">The belief: “{c.claim}”</span>
+      </li>
+    ))}
+  </ul>
+</Base>

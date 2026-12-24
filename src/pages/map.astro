@@ -1,6 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
-import { graph } from '../lib/graph';
+import { graph, href } from '../lib/graph';
 import { regionColor } from '../lib/regions';
 
 type Region = { id: string; number: number; title: string };
@@ -41,7 +41,7 @@ const regions = graph.regions as Region[];
       </li>
     ))}
   </ul>
-  <noscript><p class="notice">The map needs JavaScript. The Contents page lists every concept by region.</p></noscript>
+  <noscript><p class="notice">The map needs JavaScript. The <a href={href('/contents/')}>Contents page</a> lists every concept by region.</p></noscript>
 </Base>
 
 <script>
