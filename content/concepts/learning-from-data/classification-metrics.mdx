@@ -3,7 +3,7 @@ id: classification-metrics
 title: Accuracy, precision and recall
 summary: How to score a classifier, and why accuracy alone misleads when classes are imbalanced.
 region: learning-from-data
-status: stub
+status: draft
 requires: [logistic-regression]
 fixes: []
 same_idea_as: []
@@ -12,5 +12,94 @@ alternative_to: []
 tension: []
 threads: []
 aliases: []
-sources: []
+sources: [goodfellow-2016]
+last_reviewed: 2026-12-24
 ---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import PrecisionRecall from '@/components/figures/PrecisionRecall.astro';
+
+## Why it exists
+
+The obvious score for a classifier is accuracy, the share of examples it labels correctly. It fails badly when one class is rare. Goodfellow et al. (2016) give the example of a disease that one person in a million has: a "detector" that always answers no is 99.9999 percent accurate and useless. **Precision** and **recall** separate the two ways a detector can be wrong. Precision asks: of the cases it flagged, how many were real? Recall asks: of the real cases, how many did it flag? Together, and with the confusion matrix behind them, they show what accuracy hides.
+
+## Plain-words intuition
+
+A spam filter. Low precision means good mail lands in the spam folder; low recall means spam reaches the inbox. You can get perfect recall by marking everything as spam, and usually high precision by marking only the one most obvious message. The useful filters lie in between, and which mistake hurts more decides where.
+
+Where the analogy breaks: spam is common enough that accuracy is still informative. The metrics matter most when the positive class is rare, as in fraud or disease, where the "always no" answer looks excellent on accuracy and catches nothing.
+
+## Picture
+
+<Figure kind="computed" caption="A detector scoring 5,000 examples of which 1% are positive (positives' scores centred at 2.5, negatives' at 0). Moving the threshold trades recall (orange) against precision (blue); F1 (green) peaks in between. Accuracy (black) stays near 0.99 over much of the range, what answering no every time would score (dashed).">
+  <PrecisionRecall />
+</Figure>
+
+## The equation, decoded
+
+Count the four outcomes on a labelled test set, the confusion matrix:
+
+<Eq
+  tex="\text{precision} = \frac{\ta{\mathrm{TP}}}{\mathrm{TP} + \tb{\mathrm{FP}}}, \qquad \text{recall} = \frac{\mathrm{TP}}{\mathrm{TP} + \tc{\mathrm{FN}}}, \qquad F_1 = \frac{2 \cdot \text{precision} \cdot \text{recall}}{\text{precision} + \text{recall}}"
+  read="precision is the share of flagged cases that are real; recall is the share of real cases that were flagged; F1 combines the two and is high only if both are."
+  terms={[
+    { tex: '\\mathrm{TP}', symbol: 'TP, FP, FN, TN', meaning: 'true positives: real cases the model flagged' },
+    { tex: '\\mathrm{FP}', symbol: 'TP, FP, FN, TN', meaning: 'false positives: flagged, but not real' },
+    { tex: '\\mathrm{FN}', symbol: 'TP, FP, FN, TN', meaning: 'false negatives: real, but missed' },
+  ]}
+/>
+
+Accuracy is (TP + TN) over everything, so when the true negatives (TN) dominate it barely moves. F1 is the harmonic mean of precision and recall (Goodfellow et al., 2016), which punishes a lopsided pair: precision 1 with recall 0.1 gives F1 = 2 × 0.1 / 1.1 ≈ 0.18, not the plain average 0.55.
+
+**Worked example (the Minimal code: 50 positives among 5,000).** Always answering no is 99% accurate with recall 0. At threshold 1.0 the detector finds 47 of the 50 positives (recall 0.94) but flags 813 negatives too: precision 0.05, accuracy 0.8368. At threshold 3.0 it flags only 28 examples, 18 of them real: precision 0.64, recall 0.36, F1 0.46, accuracy 0.9916. Which threshold is right depends on the cost of each mistake, not on accuracy.
+
+## What it does in training
+
+- **Classifiers output scores; the threshold is a separate choice,** made after training on validation data to suit the application. Sweeping it traces the precision-recall curve, and the area under it summarizes a classifier across thresholds (Goodfellow et al., 2016).
+- **Training losses do not optimize these directly.** Cross-entropy trains well-ranked scores (<C id="cross-entropy-loss" />); precision and recall are then read off at a threshold. For rare classes, losses that reweight examples help the scores for the rare class (<C id="focal-loss" />).
+- **For more than two classes,** precision and recall are computed per class and averaged, either over classes equally (macro) or over examples (micro).
+- **A probability is a different promise.** Precision says how often flagged cases are real at one threshold; whether a score of 0.8 means right 80% of the time is calibration (<C id="calibration" />).
+
+## Check yourself
+
+<details>
+<summary>A test flags 100 people; 90 really have the condition. Another 30 who have it were not flagged. What are its precision and recall?</summary>
+
+Precision $90/100 = 0.9$. Recall $90/(90 + 30) = 0.75$.
+</details>
+
+<details>
+<summary>Why can raising the threshold lower recall but never raise it?</summary>
+
+A higher threshold flags a subset of what a lower one flagged, so the true positives can only stay the same or drop, while the number of real cases stays fixed. Precision usually rises, but need not: the cases dropped could be mostly real ones.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+rng = np.random.default_rng(6)
+
+n_pos, n_neg = 50, 4950                              # 1% positives
+scores = np.r_[rng.normal(2.5, 1, n_pos), rng.normal(0, 1, n_neg)]
+label = np.r_[np.ones(n_pos), np.zeros(n_neg)]
+
+def metrics(threshold):
+    pred = scores > threshold
+    tp = np.sum(pred & (label == 1)); fp = np.sum(pred & (label == 0))
+    fn = np.sum(~pred & (label == 1)); tn = np.sum(~pred & (label == 0))
+    precision = tp / (tp + fp) if tp + fp else 1.0
+    recall = tp / (tp + fn)
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return int(tp), int(fp), int(fn), int(tn), round(float(precision), 2), round(float(recall), 2), round(float(f1), 2), round(float((tp + tn) / len(label)), 4)
+
+print(round(float(np.mean(label == 0)), 4))                           # accuracy of always answering "no"
+for t in [1.0, 2.0, 3.0]:
+    print(t, metrics(t))
+# 0.99
+# 1.0 (47, 813, 3, 4137, 0.05, 0.94, 0.1, 0.8368)
+# 2.0 (37, 120, 13, 4830, 0.24, 0.74, 0.36, 0.9734)
+# 3.0 (18, 10, 32, 4940, 0.64, 0.36, 0.46, 0.9916)
+```

@@ -1,0 +1,27 @@
+---
+// Scoring a detector on an imbalanced problem: 50 positives among 5,000
+// examples (1%), positives' scores drawn from N(2.5, 1) and negatives' from
+// N(0, 1). For each threshold, the rule "score > threshold" gives a
+// precision, recall, F1 and accuracy (src/lib/classic.ts prCurve).
+import LineChart from './LineChart.astro';
+import { RUN_COLORS } from '../../lib/palette';
+import { prCurve } from '../../lib/classic';
+
+const ts = Array.from({ length: 101 }, (_, i) => -1 + i * 0.05);
+const rows = prCurve(50, 4950, 2.5, ts);
+const series = [
+  { label: 'precision', color: RUN_COLORS[0], points: rows.map((r) => [r.t, r.precision] as [number, number]) },
+  { label: 'recall', color: RUN_COLORS[1], points: rows.map((r) => [r.t, r.recall] as [number, number]) },
+  { label: 'F1', color: RUN_COLORS[3], points: rows.map((r) => [r.t, r.f1] as [number, number]) },
+  { label: 'accuracy', color: '#222', points: rows.map((r) => [r.t, r.accuracy] as [number, number]) },
+  { label: 'accuracy of always answering no', color: '#8a867d', dashed: true, points: [[-1, 0.99], [4, 0.99]] as [number, number][] },
+];
+const bestF = rows.reduce((b, r) => (r.f1 > b.f1 ? r : b), rows[0]);
+const at = (t: number) => rows.reduce((b, r) => (Math.abs(r.t - t) < Math.abs(b.t - t) ? r : b), rows[0]);
+const lo = at(1);
+---
+
+<div>
+  <LineChart series={series} xLabel="decision threshold on the score" yLabel="score" xDomain={[-1, 4]} yDomain={[0, 1]} xTicks={[-1, 0, 1, 2, 3, 4]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={560} height={280} />
+  <p class="fig-note">At threshold {lo.t.toFixed(1)}: recall {lo.recall.toFixed(2)} but precision {lo.precision.toFixed(2)} ({lo.tp} true detections among {lo.tp + lo.fp} flagged). Best F1, {bestF.f1.toFixed(2)}, at threshold {bestF.t.toFixed(2)} (precision {bestF.precision.toFixed(2)}, recall {bestF.recall.toFixed(2)}). Accuracy stays near 0.99 above threshold 2, the same as never detecting anything.</p>
+</div>
