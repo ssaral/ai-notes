@@ -1,0 +1,117 @@
+---
+id: gradient-boosting
+title: Gradient boosting
+summary: "Build a model as a sum of small trees, each one fitted to the errors (the negative gradient of the loss) left by the sum so far."
+region: learning-from-data
+status: draft
+requires: [decision-trees, gradient-descent]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: [random-forests]
+tension: []
+threads: []
+aliases: [gbm, xgboost, boosted-trees, adaboost]
+sources: [friedman-2001-gbm, chen-2016-xgboost, schapire-2003-boosting, grinsztajn-2022-tabular]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import BoostingRounds from '@/components/figures/BoostingRounds.astro';
+
+## Why it exists
+
+<C id="bagging" /> and <C id="random-forests" /> average strong, independent trees to cut variance. Boosting goes the other way: it starts from a weak model and adds small trees one at a time, each correcting what the sum so far still gets wrong. The idea began with AdaBoost, which reweights the training examples so that each new weak rule focuses on the examples the earlier ones misclassified (Schapire, 2003). **Gradient boosting** (Friedman, 2001) recast it as <C id="gradient-descent" /> in the space of functions: each new tree is fitted to the negative gradient of the loss, which for squared error is just the current residuals. Implementations such as XGBoost made it the default winner of tabular competitions: 17 of the 29 winning solutions described on Kaggle's blog in 2015 used it (Chen and Guestrin, 2016).
+
+## Plain-words intuition
+
+A team of sculptors working on one statue in turns. The first roughs out the shape. Each next one looks only at where the statue still differs from the model and chips away a little of that difference. No single sculptor could finish it, but the sum of many small corrections converges on the shape.
+
+Where the analogy breaks: the corrections are fitted to the training data, noise included. Keep adding sculptors with big chisels and they start carving the noise into the statue; small cuts (a low learning rate) and stopping in time are what keep the result faithful.
+
+## Picture
+
+<Figure kind="computed" caption="Gradient boosting with depth-2 trees on 150 noisy points of a sine wave. Left: the fitted function after 1, 10 and 100 rounds with learning rate 0.1. Right: test error per round for learning rates 1 and 0.1; dots mark the best round.">
+  <BoostingRounds />
+</Figure>
+
+## The equation, decoded
+
+Start from a constant, $F_0(x)$, the mean of the targets for squared error. At each stage $m$, compute each example's pseudo-residual, fit a small tree $h_m$ to them, and add a shrunken copy:
+
+<Eq
+  tex="\tc{r_{im}} = -\frac{\partial L\big(y_i, F(x_i)\big)}{\partial F(x_i)}\bigg|_{F = F_{m-1}}, \qquad \ta{F_m(x)} = F_{m-1}(x) + \td{\nu_{\text{boost}}}\,\tb{h_m(x)}"
+  read="each example's residual is the negative gradient of the loss at the current prediction; the new tree is fitted to those residuals, and a fraction of it is added to the model."
+  terms={[
+    { tex: 'F_m(x)', symbol: 'F_m', meaning: 'the model after m stages: a constant plus a sum of m small trees' },
+    { tex: 'h_m(x)', symbol: 'h_m', meaning: 'the small tree fitted at stage m to the pseudo-residuals' },
+    { tex: 'r_{im}', symbol: 'r_im', meaning: 'the pseudo-residual of example i at stage m; for squared error (1/2)(y − F)² it is y_i − F_{m−1}(x_i)' },
+    { tex: '\\nu_{\\text{boost}}', symbol: 'ν_boost', meaning: 'the shrinkage factor, or learning rate, between 0 and 1' },
+  ]}
+/>
+
+Any differentiable loss works, which is what makes the recipe general: for classification with <C id="cross-entropy-loss" /> the pseudo-residuals are the differences between labels and predicted probabilities. XGBoost adds a penalty on the number of leaves and the size of the leaf values to the objective and uses second derivatives of the loss to fit each tree (Chen and Guestrin, 2016).
+
+**Worked example.** In the Minimal code, boosting single-split stumps with learning rate 1 reaches its best test error, 0.157, after 32 rounds, and drifts up to 0.163 by round 300. With learning rate 0.1, the error is still improving at round 298, where it reaches 0.150: smaller steps need more rounds and end up better.
+
+## What it does in training
+
+- **Learning rate and rounds trade off.** A small $\nu_{\text{boost}}$ needs more rounds but usually generalizes better; in practice the number of rounds is chosen by early stopping on a validation set, just as with a neural network's training steps.
+- **Shallow trees.** Boosting uses small trees, often 2 to 8 levels deep, because each only has to capture a little of what remains; their depth sets how many features can interact in one term.
+- **Reduces bias, not just variance.** Unlike bagging, each stage targets the errors of the previous ones, so boosting can turn a very biased base model into an accurate one, and can overfit if run too long.
+- **Sequential.** Each tree depends on the previous ones, so the rounds cannot be parallelized, though the work inside each tree (finding splits) can.
+- **Still a default for tables.** Boosted trees and random forests remain state of the art on medium-sized tabular datasets (Grinsztajn et al., 2022).
+
+## Check yourself
+
+<details>
+<summary>For squared error (1/2)(y − F)², why is the pseudo-residual just y − F?</summary>
+
+The derivative of (1/2)(y − F)² with respect to F is −(y − F), so its negative is y − F: the ordinary residual.
+</details>
+
+<details>
+<summary>The current model predicts 3.0 for an example whose target is 5.0. With learning rate 0.1 and a new tree that fits this residual exactly, what is the new prediction?</summary>
+
+The residual is 2.0; the tree adds 0.1 × 2.0 = 0.2, so the prediction becomes 3.2. The remaining gap is left for later rounds.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(3)
+x = rng.uniform(-3, 3, 150)
+y = np.sin(2 * x) + 0.35 * rng.normal(size=150)
+xt = rng.uniform(-3, 3, 2000)
+yt = np.sin(2 * xt) + 0.35 * rng.normal(size=2000)
+
+def stump(x, r):
+    """The best single split of x for predicting r (squared error)."""
+    order = np.argsort(x)
+    xs, rs = x[order], r[order]
+    best = (np.inf, 0.0, 0.0, 0.0)
+    for k in range(1, len(xs)):
+        a, b = rs[:k].mean(), rs[k:].mean()
+        sse = ((rs[:k] - a) ** 2).sum() + ((rs[k:] - b) ** 2).sum()
+        if sse < best[0]:
+            best = (sse, (xs[k - 1] + xs[k]) / 2, a, b)
+    _, t, a, b = best
+    return lambda q: np.where(q <= t, a, b)
+
+for lr in (1.0, 0.1):
+    F, Ft = np.full(150, y.mean()), np.full(2000, y.mean())
+    errs = []
+    for m in range(300):
+        h = stump(x, y - F)                     # fit the residuals: the negative gradient of squared error
+        F += lr * h(x)
+        Ft += lr * h(xt)
+        errs.append(np.mean((Ft - yt) ** 2))
+    best = int(np.argmin(errs))
+    print(f"learning rate {lr}: best test MSE {errs[best]:.3f} at round {best + 1}, {errs[-1]:.3f} at round 300")
+# learning rate 1.0: best test MSE 0.157 at round 32, 0.163 at round 300
+# learning rate 0.1: best test MSE 0.150 at round 298, 0.150 at round 300
+```
