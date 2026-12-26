@@ -1,0 +1,106 @@
+---
+id: support-vector-machines
+title: Support vector machines
+summary: "Separate two classes with the line or plane that leaves the widest margin, allowing a penalized number of points inside it."
+region: learning-from-data
+status: draft
+requires: [logistic-regression, l2-regularization, convexity]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: [logistic-regression]
+tension: []
+threads: []
+aliases: [svm, svms, support-vector-machine, soft-margin]
+sources: [cortes-vapnik-1995]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import SvmMargins from '@/components/figures/SvmMargins.astro';
+
+## Why it exists
+
+When two classes can be separated by a line, many lines do it. <C id="logistic-regression" /> picks one by maximizing likelihood, which keeps pulling on every point. A **support vector machine** (SVM) picks the line that stays as far as possible from the closest points of both classes: the widest margin. Only those closest points, the support vectors, decide where the line goes. Real data overlap, so the soft-margin SVM of Cortes and Vapnik (1995) lets some points sit inside the margin or on the wrong side, at a price set by a penalty $C_{\text{svm}}$. Combined with kernels (<C id="kernel-trick" />), they became a standard tool for classification.
+
+## Plain-words intuition
+
+Laying a road between two villages so that it keeps the greatest possible distance from the nearest house on either side. Most houses do not matter at all; only the few closest to the road decide where it can run. If a house or two sits awkwardly in the way, you can choose to run the road past them and pay a fine for each, rather than squeezing the road into a narrow gap.
+
+Where the analogy breaks: the "distance" that matters is measured in the model's own scale, which the penalty term fixes; and in practice the road is usually drawn in a transformed space where a straight road corresponds to a curved boundary in the original one.
+
+## Picture
+
+<Figure kind="computed" caption="Linear soft-margin SVMs on 60 points from two overlapping clouds, with a small and a large penalty C. Solid line: the decision boundary; dashed lines: the edges of the margin; ringed points: the support vectors.">
+  <SvmMargins />
+</Figure>
+
+## The equation, decoded
+
+Labels are $y_i = \pm 1$ and the classifier is the sign of $w \cdot x + b$. The margin's half-width is $1/\|w\|$, so maximizing the margin means making $\|w\|$ small, while the hinge loss charges every point that is inside the margin or misclassified:
+
+<Eq
+  tex="\min_{w,\,b}\; \frac{1}{2}\|\ta{w}\|^2 + \tc{C_{\text{svm}}} \sum_i \max\big(0,\; 1 - y_i(w \cdot x_i + \tb{b})\big)"
+  read="keep the weights small, which widens the margin, while paying C for each unit by which a point falls short of being one margin's width on its correct side."
+  terms={[
+    { tex: 'w', symbol: 'w', meaning: 'the weight vector: the direction perpendicular to the boundary; the margin is 2/|w| wide' },
+    { tex: 'b', symbol: 'b', meaning: 'the bias, which shifts the boundary' },
+    { tex: 'C_{\\text{svm}}', symbol: 'C_svm', meaning: 'how much each margin violation costs relative to a wider margin' },
+  ]}
+/>
+
+The objective is convex (<C id="convexity" />), so any local optimum is a global one. The first term is an <C id="l2-regularization" /> penalty, and the hinge loss is a cousin of the logistic loss that is exactly zero for points safely on the right side, which is why only the support vectors affect the solution. Solving the problem's dual form gives a weight $\alpha_i$ for each training point that is non-zero only for support vectors, and the data enter it only through dot products $x_i \cdot x_j$, which is what lets kernels in.
+
+**Worked example.** In the Minimal code, with $C_{\text{svm}} = 0.01$ the margin is 3.28 wide and 70 of the 100 points sit inside it (5 misclassified). With $C_{\text{svm}} = 1$ the margin narrows to 0.97, only 15 points remain inside and 3 are misclassified.
+
+## What it does in training
+
+- **C is the regularization dial.** Small $C_{\text{svm}}$ favours a wide margin and tolerates violations (more bias, less variance); large $C_{\text{svm}}$ fits the training points more tightly. It is chosen by <C id="cross-validation" />.
+- **Sparse solution.** Only support vectors matter; the other points could be deleted without changing the classifier.
+- **No probabilities.** An SVM outputs a signed distance, not a probability; calibrated probabilities need an extra fitting step.
+- **Scaling with data.** Training with kernels costs at least quadratic time in the number of examples, which is one reason SVMs gave way to neural networks on very large datasets.
+
+## Check yourself
+
+<details>
+<summary>A point lies on the correct side with y(w·x + b) = 1.5. What does it contribute to the hinge loss, and is it a support vector?</summary>
+
+max(0, 1 − 1.5) = 0: nothing. It is outside the margin, so it is not a support vector and moving it slightly changes nothing.
+</details>
+
+<details>
+<summary>If |w| = 0.5, how wide is the margin?</summary>
+
+2/|w| = 2/0.5 = 4.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(4)
+n = 100
+y = np.where(np.arange(n) % 2 == 0, 1.0, -1.0)
+X = np.c_[1.1 * y, 0.66 * y] + 0.75 * rng.normal(size=(n, 2))
+
+def train(C, steps=20000):
+    """Minimize 1/2 |w|^2 + C * sum(hinge loss) by subgradient descent."""
+    w, b = np.zeros(2), 0.0
+    for t in range(1, steps + 1):
+        lr = 1.0 / (t + 100)
+        margin = y * (X @ w + b)
+        viol = margin < 1                              # points inside the margin or misclassified
+        w -= lr * (w - C * (y[viol, None] * X[viol]).sum(axis=0))
+        b -= lr * (-C * y[viol].sum())
+    return w, b
+
+for C in (0.01, 1.0):
+    w, b = train(C)
+    m = y * (X @ w + b)
+    print(f"C = {C}: margin width {2 / np.linalg.norm(w):.2f}, inside the margin {np.sum(m < 1)}, misclassified {np.sum(m < 0)}")
+# C = 0.01: margin width 3.28, inside the margin 70, misclassified 5
+# C = 1.0: margin width 0.97, inside the margin 15, misclassified 3
+```
