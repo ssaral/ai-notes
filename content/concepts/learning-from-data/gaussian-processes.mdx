@@ -1,0 +1,101 @@
+---
+id: gaussian-processes
+title: Gaussian processes
+summary: "A prior over whole functions, set by a kernel, that updates to an exact posterior with a mean prediction and an error bar everywhere."
+region: learning-from-data
+status: draft
+requires: [kernel-trick, common-distributions, conditional-probability-bayes]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: [gp, gaussian-process, gp-regression]
+sources: [rasmussen-2006-gpml, lee-2018-nngp]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import GpPosterior from '@/components/figures/GpPosterior.astro';
+
+## Why it exists
+
+Most regression methods give one prediction per input. Often you also need to know how far to trust it: when deciding where to measure next, which hyperparameters to try (<C id="hyperparameter-search" />), or whether a prediction is a guess far from any data. A **Gaussian process** (GP) gives both. It treats the unknown function itself as random: any finite set of its values is jointly Gaussian, with a covariance between two inputs given by a kernel (Rasmussen and Williams, 2006). Conditioning on the observed points gives, in closed form, a predictive mean and a variance at every input.
+
+## Plain-words intuition
+
+Before seeing data you only believe the function is smooth: nearby inputs have similar outputs. Each observation then pins the function down near itself, like a rope held at a few points: close to a held point the rope cannot move much, far from all of them it can swing widely. How far the influence of a held point reaches is set by the kernel's length-scale.
+
+Where the analogy breaks: a rope has one shape; a GP keeps a whole distribution of shapes, and the band in the figure is a statement of probability, which is only as good as the kernel chosen to describe the function.
+
+## Picture
+
+<Figure kind="computed" caption="Gaussian-process regression on six noisy observations (red) with a squared-exponential kernel at two length-scales: the posterior mean (line) and a band of two posterior standard deviations either side.">
+  <GpPosterior />
+</Figure>
+
+## The equation, decoded
+
+With training inputs $X$, targets $y$, noise standard deviation $\sigma_n$ and a new input $x_*$, the prediction is Gaussian with
+
+<Eq
+  tex="\tc{\mu_*} = \tb{k_*}^{\top} (\ta{K_{XX}} + \sigma_n^2 I)^{-1} y, \qquad \td{s^2_*} = \kappa(x_*, x_*) - k_*^{\top} (K_{XX} + \sigma_n^2 I)^{-1} k_*"
+  read="the mean is a weighted combination of the observed targets, weighted through the kernel; the variance starts from the prior variance and subtracts what the nearby observations explain."
+  terms={[
+    { tex: 'K_{XX}', symbol: 'K_XX', meaning: 'the kernel matrix: the kernel between every pair of training inputs' },
+    { tex: 'k_*', symbol: 'k_*', meaning: 'the kernel between the new input and each training input' },
+    { tex: '\\mu_*', symbol: 'μ_*', meaning: 'the predictive mean at the new input' },
+    { tex: 's^2_*', symbol: 's²_*', meaning: 'the predictive variance at the new input; it does not depend on the observed targets, only on where they were taken' },
+  ]}
+/>
+
+These are equations 2.25 and 2.26 of Rasmussen and Williams (2006), computed with a Cholesky factorization rather than an explicit inverse. A common kernel is the squared exponential, $\kappa(x, x') = \sigma_f^2 \exp(-(x - x')^2 / 2\ell^2)$, whose length-scale $\ell$ says how far apart two inputs can be and still be strongly correlated; it and the noise level are usually fitted by maximizing the marginal likelihood of the data.
+
+**Worked example.** In the Minimal code, with length-scale 0.3, the prediction at x = −0.2, between observations at −0.9 and 0.4, is +0.02 ± 1.98 (two standard deviations): essentially the prior, because the nearest observations are more than two length-scales away. With length-scale 1.5 it is −0.25 ± 0.21. At x = 3.0, beyond all the data, the short length-scale gives back the prior, ± 2.00.
+
+## What it does in training
+
+- **Cubic cost.** Solving with the $n \times n$ kernel matrix costs $O(n^3)$ time, so exact GPs suit hundreds to a few thousand points; larger problems need approximations.
+- **Bayesian optimization.** A GP's mean and error bar together can decide where to evaluate next, trading a promising mean against a large error bar; this is the idea behind Bayesian optimization of hyperparameters.
+- **Wide networks are GPs.** A neural network with random weights becomes a GP as its layers grow infinitely wide, with a kernel set by the architecture (Lee et al., 2018).
+- **Uncertainty is model-dependent.** The error bars are exact under the assumed kernel; with the wrong length-scale they are confidently wrong, as the two panels of the figure show.
+
+## Check yourself
+
+<details>
+<summary>Far from all training points, what do the GP's mean and variance return to (with a zero-mean prior)?</summary>
+
+k_* becomes nearly zero, so the mean returns to the prior mean 0 and the variance to the prior variance κ(x_*, x_*).
+</details>
+
+<details>
+<summary>Doubling the number of training points multiplies the cost of the exact solve by roughly how much?</summary>
+
+The cost grows as n³, so by about 2³ = 8.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+xs = np.array([-2.6, -1.7, -0.9, 0.4, 1.1, 2.2])
+ys = 0.9 * np.sin(2 * xs) + 0.1 * xs
+k = lambda a, b, ell: np.exp(-((a[:, None] - b[None]) ** 2) / (2 * ell ** 2))   # squared exponential, sf = 1
+
+for ell in (0.3, 1.5):
+    K = k(xs, xs, ell) + 0.1 ** 2 * np.eye(len(xs))       # kernel matrix plus noise variance
+    L = np.linalg.cholesky(K)
+    alpha = np.linalg.solve(L.T, np.linalg.solve(L, ys))
+    q = np.array([-0.2, 0.4, 3.0])
+    ks = k(xs, q, ell)
+    mean = ks.T @ alpha
+    v = np.linalg.solve(L, ks)
+    sd = np.sqrt(1 - (v ** 2).sum(0))                    # prior variance 1 minus what the data explain
+    print(f"ell = {ell}: " + ", ".join(f"x={a:+.1f}: {m:+.2f} ± {2 * s:.2f}" for a, m, s in zip(q, mean, sd)))
+# ell = 0.3: x=-0.2: +0.02 ± 1.98, x=+0.4: +0.68 ± 0.20, x=+3.0: -0.02 ± 2.00
+# ell = 1.5: x=-0.2: -0.25 ± 0.21, x=+0.4: +0.56 ± 0.17, x=+3.0: -1.49 ± 0.71
+```
