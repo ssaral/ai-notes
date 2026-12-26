@@ -5,7 +5,7 @@
 // between two trees' test predictions. mtry = 10 is plain bagging.
 // src/lib/classic.ts forestSweep.
 import LineChart from './LineChart.astro';
-import { forestSweep } from '../../lib/classic';
+import { forestSweep } from '../../lib/classicml';
 
 const s = forestSweep();
 const best = s.reduce((a, c) => (c.test < a.test ? c : a));

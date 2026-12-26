@@ -4,7 +4,7 @@
 // bootstrap sample; and test error as trees are added (1,000 test points).
 // src/lib/classic.ts baggingCurve.
 import LineChart from './LineChart.astro';
-import { baggingCurve } from '../../lib/classic';
+import { baggingCurve } from '../../lib/classicml';
 
 const b = baggingCurve();
 const truth = b.fits.xs.map((x) => [x, Math.sin(2 * x)] as [number, number]);

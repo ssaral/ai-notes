@@ -4,7 +4,7 @@
 // the margin, where y·f(x) = 1; ringed points are support vectors.
 // Trained with simplified SMO. src/lib/classic.ts svmMargins.
 import Plane2D from './Plane2D.astro';
-import { svmMargins } from '../../lib/classic';
+import { svmMargins } from '../../lib/classicml';
 
 const s = svmMargins();
 const dom: [number, number, number, number] = [-3.6, 3.6, -3, 3];

@@ -4,7 +4,7 @@
 // first two principal components. Right: t-SNE (perplexity 30, 750
 // iterations). src/lib/classic.ts clusterData, pca2, tsne, spread.
 import Plane2D from './Plane2D.astro';
-import { clusterData, pca2, tsne, spread } from '../../lib/classic';
+import { clusterData, pca2, tsne, spread } from '../../lib/classicml';
 
 const D = clusterData();
 const P = pca2(D.X);

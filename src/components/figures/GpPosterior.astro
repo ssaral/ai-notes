@@ -4,7 +4,7 @@
 // posterior mean and a band of ±2 posterior standard deviations.
 // src/lib/classic.ts gpPosterior.
 import Plane2D from './Plane2D.astro';
-import { gpPosterior, GP_POINTS } from '../../lib/classic';
+import { gpPosterior, GP_POINTS } from '../../lib/classicml';
 
 const grid = Array.from({ length: 121 }, (_, i) => -3.2 + (6.4 * i) / 120);
 const panels = [0.3, 1.5].map((ell) => {

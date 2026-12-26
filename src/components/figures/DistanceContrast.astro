@@ -4,7 +4,7 @@
 // averaged over 20 queries, against the dimension. src/lib/classic.ts
 // distanceContrast.
 import LineChart from './LineChart.astro';
-import { distanceContrast } from '../../lib/classic';
+import { distanceContrast } from '../../lib/classicml';
 
 const s = distanceContrast([2, 5, 10, 20, 50, 100, 300, 1000]);
 const at = (d: number) => s.find((r) => r.d === d)!;
