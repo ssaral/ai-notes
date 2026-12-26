@@ -59,7 +59,7 @@ Any differentiable loss works, which is what makes the recipe general: for class
 ## What it does in training
 
 - **Learning rate and rounds trade off.** A small $\nu_{\text{boost}}$ needs more rounds but usually generalizes better; in practice the number of rounds is chosen by early stopping on a validation set, just as with a neural network's training steps.
-- **Shallow trees.** Boosting uses small trees, often 2 to 8 levels deep, because each only has to capture a little of what remains; their depth sets how many features can interact in one term.
+- **Shallow trees.** Boosting usually uses small trees, because each only has to capture a little of what remains; their depth sets how many features can interact in one term.
 - **Reduces bias, not just variance.** Unlike bagging, each stage targets the errors of the previous ones, so boosting can turn a very biased base model into an accurate one, and can overfit if run too long.
 - **Sequential.** Each tree depends on the previous ones, so the rounds cannot be parallelized, though the work inside each tree (finding splits) can.
 - **Still a default for tables.** Boosted trees and random forests remain state of the art on medium-sized tabular datasets (Grinsztajn et al., 2022).

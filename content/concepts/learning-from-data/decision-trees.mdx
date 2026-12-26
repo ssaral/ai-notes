@@ -39,7 +39,7 @@ Where the analogy breaks: in twenty questions the answers are exact, but data ar
 
 ## The equation, decoded
 
-Growing a tree means choosing, at each node, a feature and a threshold. CART, the most used algorithm (Breiman et al., 1984), scores a candidate split by how much it reduces the node's impurity. For classification the impurity is usually the Gini index:
+Growing a tree means choosing, at each node, a feature and a threshold. CART (Breiman et al., 1984) scores a candidate split by how much it reduces the node's impurity. For classification the impurity is usually the Gini index:
 
 <Eq
   tex="\ta{\operatorname{Gini}(S)} = 1 - \sum_c \tb{p_c}^2, \qquad \Delta = \operatorname{Gini}(S) - \frac{|\tc{S_L}|}{|S|}\operatorname{Gini}(S_L) - \frac{|\tc{S_R}|}{|S|}\operatorname{Gini}(S_R)"

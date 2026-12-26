@@ -59,7 +59,7 @@ The second term vanishes as $n_{\text{trees}}$ grows; the first does not. The on
 
 ## What it does in training
 
-- **The one real dial is $m_{\text{try}}$.** In the figure, trying 3 of 10 features per split beats plain bagging; trying 1 makes each tree too weak. Common defaults are about the square root of the number of features for classification. When only a few features matter, smaller $m_{\text{try}}$ can hurt, because many splits see no useful feature.
+- **The one real dial is $m_{\text{try}}$.** In the figure, trying 3 of 10 features per split beats plain bagging; trying 1 makes each tree too weak. A common default for classification is about the square root of the number of features. When only a few features matter, smaller $m_{\text{try}}$ can hurt, because many splits see no useful feature.
 - **More trees never hurt accuracy.** As trees are added, the forest's error converges to a limit rather than rising, so the number of trees is set by compute, not by fear of overfitting (Breiman, 2001, Theorem 1.2).
 - **Free validation.** Each tree never sees about a third of the examples; predicting each example with only the trees that did not train on it gives the out-of-bag error, an estimate of test error without a held-out set (Breiman, 2001, Section 3.1). In the figure it tracks the test error closely.
 - **Still strong on tables.** Random forests and boosted trees remain state of the art on medium-sized tabular datasets, where neural networks struggle with uninformative features and irregular target functions (Grinsztajn et al., 2022).
