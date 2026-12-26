@@ -1,0 +1,102 @@
+---
+id: random-forests
+title: Random forests
+summary: "Bag many decision trees and, at every split, let each tree consider only a random subset of the features, so the trees disagree more and their average is better."
+region: learning-from-data
+status: draft
+requires: [bagging, decision-trees]
+fixes:
+  - node: bagging
+    problem: Bagged trees are highly correlated because they all split on the same strong features, so averaging more of them stops helping early.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: [random-forest]
+sources: [breiman-2001-rf, grinsztajn-2022-tabular]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import ForestSweep from '@/components/figures/ForestSweep.astro';
+
+## Why it exists
+
+<C id="bagging" /> averages trees grown on bootstrap samples, but the samples overlap so much that the trees come out similar: if one feature is a strong predictor, every tree splits on it first. Averaging similar trees removes little error. A **random forest** (Breiman, 2001) adds a second source of randomness: at every node, the tree may only choose among a small random subset of the features. The trees become less alike, and their average becomes more accurate, even though each tree on its own is a little worse.
+
+## Plain-words intuition
+
+A panel of experts who all read the same newspaper will make the same mistakes. Give each expert a different random subset of the sources, and their individual answers get a little worse, but their mistakes stop lining up, and the panel's majority view gets better.
+
+Where the analogy breaks: the experts here are not people with different views; they are the same algorithm, and the randomness is all that separates them. Restrict them too much (one feature per split) and every tree is too weak for the average to rescue.
+
+## Picture
+
+<Figure kind="computed" caption="Random forests of 60 trees on a regression problem in which all 10 features contribute a little. Left: test error and the out-of-bag estimate against the number of features tried at each split (10 means plain bagging). Right: the average correlation between two trees' predictions.">
+  <ForestSweep />
+</Figure>
+
+## The equation, decoded
+
+Why lower correlation helps: if each tree's prediction has variance $\sigma^2_{\text{tree}}$ and any two trees are correlated by $\rho_{\text{tree}}$, the average of $n_{\text{trees}}$ of them has variance
+
+<Eq
+  tex="\ta{\operatorname{Var}\!\big[f_{\text{bag}}(x)\big]} = \tb{\rho_{\text{tree}}}\,\tc{\sigma^2_{\text{tree}}} + \frac{1 - \rho_{\text{tree}}}{n_{\text{trees}}}\,\sigma^2_{\text{tree}}"
+  read="averaging removes only the part of the variance that the trees do not share; the shared part, correlation times variance, stays however many trees you add."
+  terms={[
+    { tex: '\\operatorname{Var}[f_{\\text{bag}}(x)]', symbol: 'f_bag', meaning: 'how much the forest prediction at x would vary across training sets' },
+    { tex: '\\rho_{\\text{tree}}', symbol: 'ρ_tree', meaning: 'the correlation between two trees’ predictions' },
+    { tex: '\\sigma^2_{\\text{tree}}', symbol: 'σ²_tree', meaning: 'the variance of one tree’s prediction' },
+  ]}
+/>
+
+The second term vanishes as $n_{\text{trees}}$ grows; the first does not. The only way to shrink it is to make the trees less correlated, and trying only $m_{\text{try}}$ random features per split does that. Breiman's bound on a forest's error has the same shape: it grows with the trees' correlation and shrinks with their individual strength (Breiman, 2001, Theorem 2.3).
+
+**Worked example.** In the Minimal code, with correlation 0.75 the variance of the average levels off at 0.750 of a single tree's: 0.775 with 10 trees, 0.752 with 100. With correlation 0.25 it falls to 0.325 with 10 trees and 0.258 with 100, and a simulation of 100 correlated predictors gives 0.256.
+
+## What it does in training
+
+- **The one real dial is $m_{\text{try}}$.** In the figure, trying 3 of 10 features per split beats plain bagging; trying 1 makes each tree too weak. Common defaults are about the square root of the number of features for classification. When only a few features matter, smaller $m_{\text{try}}$ can hurt, because many splits see no useful feature.
+- **More trees never hurt accuracy.** As trees are added, the forest's error converges to a limit rather than rising, so the number of trees is set by compute, not by fear of overfitting (Breiman, 2001, Theorem 1.2).
+- **Free validation.** Each tree never sees about a third of the examples; predicting each example with only the trees that did not train on it gives the out-of-bag error, an estimate of test error without a held-out set (Breiman, 2001, Section 3.1). In the figure it tracks the test error closely.
+- **Still strong on tables.** Random forests and boosted trees remain state of the art on medium-sized tabular datasets, where neural networks struggle with uninformative features and irregular target functions (Grinsztajn et al., 2022).
+
+## Check yourself
+
+<details>
+<summary>With tree correlation 0.5 and single-tree variance 1, what variance does an infinitely large forest have?</summary>
+
+The second term goes to zero, leaving ρσ² = 0.5 × 1 = 0.5. No number of trees can get below half the variance of one tree.
+</details>
+
+<details>
+<summary>Why does a random forest with m_try equal to the total number of features reduce to bagging?</summary>
+
+Then every split may choose among all features, exactly as in a normal tree, so the only randomness left is the bootstrap sample.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+# Averaging B predictors with variance s2 and pairwise correlation rho
+# leaves variance rho*s2 + (1 - rho)*s2/B: more trees remove only the second term.
+s2 = 1.0
+for rho in (0.75, 0.25):
+    print(f"rho = {rho}: " + ", ".join(f"B={B}: {rho * s2 + (1 - rho) * s2 / B:.3f}" for B in (1, 10, 100, 1000)))
+
+# Check by simulation: B correlated "trees" share a common error component.
+rng = np.random.default_rng(2)
+B, rho = 100, 0.25
+common = rng.normal(size=20000)
+own = rng.normal(size=(B, 20000))
+trees = np.sqrt(rho) * common + np.sqrt(1 - rho) * own      # each has variance 1, correlation rho
+print(f"simulated variance of the average of {B}: {trees.mean(axis=0).var():.3f}")
+# rho = 0.75: B=1: 1.000, B=10: 0.775, B=100: 0.752, B=1000: 0.750
+# rho = 0.25: B=1: 1.000, B=10: 0.325, B=100: 0.258, B=1000: 0.251
+# simulated variance of the average of 100: 0.256
+```
