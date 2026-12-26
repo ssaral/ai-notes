@@ -1282,10 +1282,15 @@
   meaning: in a soft-margin SVM, the penalty on each unit of margin violation; large values push for fewer violations at the cost of a narrower margin
   shape: scalar
   introduced_in: support-vector-machines
-- symbol: κ(x, x′), φ(x), α_i
-  latex: \kappa(x, x'), \varphi(x), \alpha_i
-  meaning: a kernel, the similarity of two inputs computed as a dot product of feature maps; the (possibly very high-dimensional) feature map; and the weight a kernel method gives training example i
-  shape: scalar; vector; scalar
+- symbol: K(x,x′)
+  latex: K(x, x')
+  meaning: a kernel, the similarity of two inputs computed as a dot product of their feature maps; on the Gaussian-process page, also the covariance between the function's values at x and x′
+  shape: scalar
+  introduced_in: kernel-trick
+- symbol: φ(x), α_i
+  latex: \varphi(x), \alpha_i
+  meaning: in kernel methods, the (possibly very high-dimensional) feature map a kernel implicitly uses, and the weight given to training example i
+  shape: vector; scalar
   introduced_in: kernel-trick
 - symbol: N_k(x), k_nn
   latex: N_k(x), k_{\text{nn}}

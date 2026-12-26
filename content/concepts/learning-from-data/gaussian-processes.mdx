@@ -42,7 +42,7 @@ Where the analogy breaks: a rope has one shape; a GP keeps a whole distribution 
 With training inputs $X$, targets $y$, noise standard deviation $\sigma_n$ and a new input $x_*$, the prediction is Gaussian with
 
 <Eq
-  tex="\tc{\mu_*} = \tb{k_*}^{\top} (\ta{K_{XX}} + \sigma_n^2 I)^{-1} y, \qquad \td{s^2_*} = \kappa(x_*, x_*) - k_*^{\top} (K_{XX} + \sigma_n^2 I)^{-1} k_*"
+  tex="\tc{\mu_*} = \tb{k_*}^{\top} (\ta{K_{XX}} + \sigma_n^2 I)^{-1} y, \qquad \td{s^2_*} = K(x_*, x_*) - k_*^{\top} (K_{XX} + \sigma_n^2 I)^{-1} k_*"
   read="the mean is a weighted combination of the observed targets, weighted through the kernel; the variance starts from the prior variance and subtracts what the nearby observations explain."
   terms={[
     { tex: 'K_{XX}', symbol: 'K_XX', meaning: 'the kernel matrix: the kernel between every pair of training inputs' },
@@ -52,7 +52,7 @@ With training inputs $X$, targets $y$, noise standard deviation $\sigma_n$ and a
   ]}
 />
 
-These are equations 2.25 and 2.26 of Rasmussen and Williams (2006), computed with a Cholesky factorization rather than an explicit inverse. A common kernel is the squared exponential, $\kappa(x, x') = \sigma_f^2 \exp(-(x - x')^2 / 2\ell^2)$, whose length-scale $\ell$ says how far apart two inputs can be and still be strongly correlated; it and the noise level are usually fitted by maximizing the marginal likelihood of the data.
+These are equations 2.25 and 2.26 of Rasmussen and Williams (2006), computed with a Cholesky factorization rather than an explicit inverse. A common kernel is the squared exponential, $K(x, x') = \sigma_f^2 \exp(-(x - x')^2 / 2\ell^2)$, whose length-scale $\ell$ says how far apart two inputs can be and still be strongly correlated; it and the noise level are usually fitted by maximizing the marginal likelihood of the data.
 
 **Worked example.** In the Minimal code, with length-scale 0.3, the prediction at x = −0.2, between observations at −0.9 and 0.4, is +0.02 ± 1.98 (two standard deviations): essentially the prior, because the nearest observations are more than two length-scales away. With length-scale 1.5 it is −0.25 ± 0.21. At x = 3.0, beyond all the data, the short length-scale gives back the prior, ± 2.00.
 
@@ -68,7 +68,7 @@ These are equations 2.25 and 2.26 of Rasmussen and Williams (2006), computed wit
 <details>
 <summary>Far from all training points, what do the GP's mean and variance return to (with a zero-mean prior)?</summary>
 
-k_* becomes nearly zero, so the mean returns to the prior mean 0 and the variance to the prior variance κ(x_*, x_*).
+k_* becomes nearly zero, so the mean returns to the prior mean 0 and the variance to the prior variance K(x_*, x_*).
 </details>
 
 <details>
