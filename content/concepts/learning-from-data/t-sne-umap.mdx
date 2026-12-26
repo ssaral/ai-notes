@@ -1,0 +1,117 @@
+---
+id: t-sne-umap
+title: t-SNE and UMAP
+summary: "Draw high-dimensional data as a 2D map that keeps each point’s neighbours close, at the cost of distorting sizes and distances between clusters."
+region: learning-from-data
+status: draft
+requires: [pca, kl-divergence]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: [pca]
+tension: []
+threads: []
+aliases: [tsne, t-sne, umap, stochastic-neighbor-embedding]
+sources: [vandermaaten-2008-tsne, wattenberg-2016-tsne, mcinnes-2018-umap]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import TsneVsPca from '@/components/figures/TsneVsPca.astro';
+
+## Why it exists
+
+Embeddings, activations and gene measurements live in hundreds of dimensions, and people want to look at them. <C id="pca" /> projects onto the directions of largest variance, which keeps large-scale structure but often piles clusters on top of each other. **t-SNE** (van der Maaten and Hinton, 2008) instead tries to keep each point's neighbours as its neighbours in a 2D map, which pulls clusters apart into clean islands. **UMAP** (McInnes et al., 2018) pursues the same goal from a different theory, runs faster, and its authors argue it keeps more global structure. Both produce the striking cluster pictures common in papers on embeddings, and both are easy to over-read.
+
+## Plain-words intuition
+
+Seating people at a dinner so that everyone sits next to the people they know best. Friends end up at the same table, so the groups are clear. But the room has fixed tables, so a large crowd of acquaintances and a tight family both get one table each, and which table stands near which says little about how the groups relate.
+
+Where the analogy breaks: t-SNE has no fixed tables; the sizes and gaps arise from how it balances attraction and repulsion, and they change with its main setting, the perplexity, and between runs.
+
+## Picture
+
+<Figure kind="computed" caption="Three clusters of 50 points in 10 dimensions: tight (blue), wide (red) and far away (green). Left: the first two principal components. Right: t-SNE with perplexity 30.">
+  <TsneVsPca />
+</Figure>
+
+## The equation, decoded
+
+t-SNE turns distances into similarities in both spaces and moves the map points $u_i$ to make the two sets of similarities match:
+
+<Eq
+  tex="\tb{q_{ij}} = \frac{(1 + \|\tc{u_i} - u_j\|^2)^{-1}}{\sum_{k \ne l} (1 + \|u_k - u_l\|^2)^{-1}}, \qquad \text{cost} = \mathrm{KL}(P \,\|\, Q) = \sum_{i \ne j} \ta{p_{ij}} \log \frac{p_{ij}}{q_{ij}}"
+  read="similarity in the map falls off like a heavy-tailed Student t; the map is optimized so that these similarities match the original ones, in the sense of KL divergence."
+  terms={[
+    { tex: 'p_{ij}', symbol: 'p_ij', meaning: 'the similarity of points i and j in the original space: a Gaussian of their distance, with a bandwidth per point set by the perplexity' },
+    { tex: 'q_{ij}', symbol: 'q_ij', meaning: 'their similarity in the map' },
+    { tex: 'u_i', symbol: 'u_i', meaning: 'the 2D position of point i in the map, the thing being optimized' },
+  ]}
+/>
+
+The <C id="kl-divergence" /> charges heavily when close neighbours ($p_{ij}$ large) are placed far apart, and little for the reverse, so t-SNE keeps neighbourhoods and lets large distances go. The heavy tail of the Student t in the map is t-SNE's fix for the crowding problem: in two dimensions there is not enough room to place all moderately distant points at their true distances, and the heavy tail lets them sit farther apart (van der Maaten and Hinton, 2008). The perplexity, typically between 5 and 50, sets roughly how many neighbours each point considers.
+
+**Worked example.** In the Minimal code, two clusters in 10 dimensions differ ninefold in spread (9.8 times); in the t-SNE map they come out the same size (1.0 times), because each point's bandwidth adapts to its own neighbourhood.
+
+## What it does in training
+
+- **Read neighbourhoods, not geometry.** Cluster sizes in a t-SNE plot mean nothing, distances between clusters may mean nothing, and random noise can look like clusters at low perplexity (Wattenberg et al., 2016).
+- **Run it more than once.** Change the perplexity and the random start; structure that survives is more likely to be real.
+- **Not for features.** The map is not a function you can apply to new points and its axes have no meaning, so it is for looking, not for downstream models; UMAP can embed into more dimensions and is sometimes used that way (McInnes et al., 2018).
+- **Use PCA too.** PCA keeps relative sizes and large distances, as the figure shows, and can be run first to reduce the data before t-SNE, which also makes t-SNE faster.
+
+## Check yourself
+
+<details>
+<summary>In a t-SNE plot, cluster A looks twice as wide as cluster B. What can you conclude about their spread in the original space?</summary>
+
+Almost nothing: t-SNE adapts its bandwidth to each region's density, so it tends to even out cluster sizes. Check the spreads in the original space, or in PCA.
+</details>
+
+<details>
+<summary>Why does the KL cost keep near neighbours together but let far points drift?</summary>
+
+Placing a true neighbour (large p) far away makes q small and p·log(p/q) large; placing a far point (tiny p) near costs at most a little because its terms are weighted by p.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(9)
+# Two clusters in 10D: tight (sd 0.3) and wide (sd 3).
+X = np.r_[0.3 * rng.normal(size=(40, 10)), [10] + np.zeros(10) + 3 * rng.normal(size=(40, 10))]
+lab = np.r_[np.zeros(40), np.ones(40)].astype(int)
+n = len(X)
+D = ((X[:, None] - X[None]) ** 2).sum(-1)
+
+# Gaussian affinities with each point's bandwidth set so the perplexity is 20.
+P = np.zeros((n, n))
+for i in range(n):
+    lo, hi = 1e-6, 1e3
+    for _ in range(60):
+        beta = np.sqrt(lo * hi)
+        p = np.exp(-beta * D[i]); p[i] = 0; p /= p.sum()
+        H = -(p[p > 0] * np.log(p[p > 0])).sum()
+        lo, hi = (beta, hi) if H > np.log(20) else (lo, beta)
+    P[i] = p
+P = np.maximum((P + P.T) / (2 * n), 1e-12)
+
+Y = 1e-4 * rng.normal(size=(n, 2))
+V = np.zeros_like(Y)
+for it in range(600):
+    num = 1 / (1 + ((Y[:, None] - Y[None]) ** 2).sum(-1)); np.fill_diagonal(num, 0)
+    Q = num / num.sum()                                       # Student-t affinities in 2D
+    G = 4 * (((4 if it < 100 else 1) * P - Q) * num)[:, :, None] * (Y[:, None] - Y[None])
+    V = (0.5 if it < 250 else 0.8) * V - 100 * G.sum(1)
+    Y += V
+
+spread = lambda A: np.sqrt(((A - A.mean(0)) ** 2).sum(1).mean())
+print(f"wide / tight spread in 10D: {spread(X[lab == 1]) / spread(X[lab == 0]):.1f}")
+print(f"wide / tight spread in the t-SNE map: {spread(Y[lab == 1]) / spread(Y[lab == 0]):.1f}")
+# wide / tight spread in 10D: 9.8
+# wide / tight spread in the t-SNE map: 1.0
+```
