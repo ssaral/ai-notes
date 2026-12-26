@@ -1,0 +1,112 @@
+---
+id: matrix-factorization
+title: Matrix factorization
+summary: "Fill in a sparse table of ratings by writing it as the product of two thin matrices: a vector of hidden factors for each user and for each item."
+region: learning-from-data
+status: draft
+requires: [low-rank-approximation, l2-regularization, gradient-descent]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: [collaborative-filtering, recommender-systems, als]
+sources: [koren-2009-mf]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import MfRank from '@/components/figures/MfRank.astro';
+
+## Why it exists
+
+A recommender system has a table with a row per user and a column per item, holding ratings or clicks, and almost all of it is empty: each user has seen a tiny share of the catalogue. The task is to predict the missing entries. If tastes are driven by a few hidden factors (how much someone likes comedy, how much a film is a comedy), the full table is close to low rank (<C id="low-rank-approximation" />), and the known entries are enough to find it. **Matrix factorization** learns a short vector for each user and each item so that their dot product predicts the rating. Drawing on their Netflix Prize work, Koren, Bell and Volinsky (2009) report that such models beat classic nearest-neighbour recommenders.
+
+## Plain-words intuition
+
+Describing every film by a few dials (comedy, action, how mainstream) and every viewer by how much they care about each dial. A viewer's predicted rating for a film is how well the two settings line up. Nobody names the dials; they are whatever settings best explain the ratings already known.
+
+Where the analogy breaks: the learned factors are rarely clean, nameable dials like "comedy"; they are directions that only together explain the ratings, and any rotation of them explains the data equally well.
+
+## Picture
+
+<Figure kind="computed" caption="Matrix factorization by alternating least squares on a 60 × 40 ratings table of true rank 3 with noise, a quarter of it observed: error on the hidden entries against the rank of the factors, with a tiny and a moderate ridge penalty.">
+  <MfRank />
+</Figure>
+
+## The equation, decoded
+
+With the set of observed (user, item) pairs, fit the vectors by minimizing regularized squared error on the known ratings only:
+
+<Eq
+  tex="\min_{p,\,q} \sum_{(u,i)\ \text{observed}} \big(\ta{r_{ui}} - \tc{q_i}^{\top} \tb{p_u}\big)^2 + \td{\lambda_{\text{mf}}} \big(\|p_u\|^2 + \|q_i\|^2\big)"
+  read="make each known rating close to the dot product of its user’s and item’s vectors, while keeping the vectors small."
+  terms={[
+    { tex: 'r_{ui}', symbol: 'r_ui', meaning: 'the known rating of item i by user u' },
+    { tex: 'p_u', symbol: 'p_u', meaning: 'user u’s vector of hidden factors' },
+    { tex: 'q_i', symbol: 'q_i', meaning: 'item i’s vector of hidden factors' },
+    { tex: '\\lambda_{\\text{mf}}', symbol: 'λ_mf', meaning: 'the ridge penalty on the vectors’ size, which stops them fitting the few known ratings exactly' },
+  ]}
+/>
+
+The sum runs only over observed entries, so the problem is not a plain <C id="svd" />, which needs a complete matrix. It is usually solved by stochastic <C id="gradient-descent" /> over the ratings, or by alternating least squares: fix the item vectors and each user's vector is a small ridge regression, then swap (Koren et al., 2009). Practical systems add a global mean and a bias per user and per item.
+
+**Worked example.** In the Minimal code, with a penalty of 1.0 the error on hidden entries is 1.464 at rank 1, 0.626 at the true rank 3 and 0.854 at rank 8. With a penalty of 0.01 the factors fit the known entries closely (training error 0.020 at rank 8) and the hidden-entry error is 1.754, 4.004 and 2.087: without regularization, a quarter of the table is not enough.
+
+## What it does in training
+
+- **Regularization does the work.** Each user has only a few ratings, so without the penalty the vectors fit them exactly and predict the rest badly, as the figure shows (<C id="l2-regularization" />).
+- **Rank is a capacity dial.** Too low a rank misses real structure; too high a rank fits noise unless the penalty holds it back.
+- **The ancestor of embeddings.** The learned item vectors are embeddings: items with similar vectors are liked by similar people, the same idea as <C id="word-embeddings" />, and a two-tower recommender is a matrix factorization with neural networks computing the vectors.
+- **Low rank elsewhere.** The same factorization of an update into two thin matrices is how <C id="lora" /> fine-tunes large models cheaply.
+
+## Check yourself
+
+<details>
+<summary>A user's vector is (1, 0, 2) and an item's is (3, 1, 0.5). What rating does the model predict?</summary>
+
+The dot product: 1×3 + 0×1 + 2×0.5 = 3 + 0 + 1 = 4.
+</details>
+
+<details>
+<summary>A table has 1,000 users and 500 items. How many numbers does a rank-10 factorization store, compared with the full table?</summary>
+
+(1,000 + 500) × 10 = 15,000, against 1,000 × 500 = 500,000 entries.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(10)
+U, I, true_rank = 60, 40, 3
+R = rng.normal(size=(U, true_rank)) @ rng.normal(size=(true_rank, I)) + 0.3 * rng.normal(size=(U, I))
+seen = rng.random((U, I)) < 0.25                           # a quarter of the ratings are observed
+
+def als(rank, lam, iters=30):
+    P, Q = 0.1 * rng.normal(size=(U, rank)), 0.1 * rng.normal(size=(I, rank))
+    for _ in range(iters):
+        for u in range(U):                                  # solve each user's vector with items fixed
+            Qu = Q[seen[u]]
+            P[u] = np.linalg.solve(Qu.T @ Qu + lam * np.eye(rank), Qu.T @ R[u, seen[u]])
+        for i in range(I):                                  # then each item's vector with users fixed
+            Pi = P[seen[:, i]]
+            Q[i] = np.linalg.solve(Pi.T @ Pi + lam * np.eye(rank), Pi.T @ R[seen[:, i], i])
+    E = P @ Q.T - R
+    return np.sqrt((E[seen] ** 2).mean()), np.sqrt((E[~seen] ** 2).mean())
+
+for lam in (0.01, 1.0):
+    for rank in (1, 3, 8):
+        tr, te = als(rank, lam)
+        print(f"lambda {lam}, rank {rank}: train RMSE {tr:.3f}, held-out RMSE {te:.3f}")
+# lambda 0.01, rank 1: train RMSE 1.030, held-out RMSE 1.754
+# lambda 0.01, rank 3: train RMSE 0.452, held-out RMSE 4.004
+# lambda 0.01, rank 8: train RMSE 0.020, held-out RMSE 2.087
+# lambda 1.0, rank 1: train RMSE 1.044, held-out RMSE 1.464
+# lambda 1.0, rank 3: train RMSE 0.293, held-out RMSE 0.626
+# lambda 1.0, rank 8: train RMSE 0.212, held-out RMSE 0.854
+```
