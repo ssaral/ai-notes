@@ -13,7 +13,7 @@
   number: 1
   title: Learning from data
   short: Learning from data
-  summary: Regression, classification, MLE and MAP, bias and variance, generalization, data splits.
+  summary: Regression, classification, MLE and MAP, bias and variance, generalization, data splits; trees and ensembles, SVMs and kernels, nearest neighbours, naive Bayes, mixtures, t-SNE, Gaussian processes and matrix factorization.
 - id: losses
   number: 2
   title: Losses

@@ -1257,3 +1257,63 @@
   meaning: exact match, the share of answers that are entirely right
   shape: scalar
   introduced_in: emergent-abilities
+- symbol: Gini(S), p_c, S_L, S_R
+  latex: \operatorname{Gini}(S), p_c, S_L, S_R
+  meaning: in a decision tree, the Gini impurity of a set of examples S, the share of S in class c, and the two subsets a split sends left and right
+  shape: scalar; scalar; sets
+  introduced_in: decision-trees
+- symbol: f_bag, f_b, n_trees
+  latex: f_{\text{bag}}, f_b, n_{\text{trees}}
+  meaning: the bagged predictor, the predictor trained on bootstrap sample b, and the number of predictors averaged
+  shape: functions; integer
+  introduced_in: bagging
+- symbol: ρ_tree, σ²_tree, m_try
+  latex: \rho_{\text{tree}}, \sigma^2_{\text{tree}}, m_{\text{try}}
+  meaning: in a random forest, the correlation between two trees' predictions, the variance of one tree's prediction, and the number of features tried at each split
+  shape: scalars; integer
+  introduced_in: random-forests
+- symbol: F_m, h_m, r_im, ν_boost
+  latex: F_m, h_m, r_{im}, \nu_{\text{boost}}
+  meaning: in gradient boosting, the model after m stages, the base learner added at stage m, the pseudo-residual of example i at stage m (the negative gradient of the loss), and the shrinkage factor (learning rate)
+  shape: functions; scalars
+  introduced_in: gradient-boosting
+- symbol: C_svm
+  latex: C_{\text{svm}}
+  meaning: in a soft-margin SVM, the penalty on each unit of margin violation; large values push for fewer violations at the cost of a narrower margin
+  shape: scalar
+  introduced_in: support-vector-machines
+- symbol: κ(x, x′), φ(x), α_i
+  latex: \kappa(x, x'), \varphi(x), \alpha_i
+  meaning: a kernel, the similarity of two inputs computed as a dot product of feature maps; the (possibly very high-dimensional) feature map; and the weight a kernel method gives training example i
+  shape: scalar; vector; scalar
+  introduced_in: kernel-trick
+- symbol: N_k(x), k_nn
+  latex: N_k(x), k_{\text{nn}}
+  meaning: in k-nearest neighbours, the set of the k_nn training points closest to x, and the number of neighbours that vote
+  shape: set; integer
+  introduced_in: k-nearest-neighbours
+- symbol: P(c), P(x_j | c), P(c | x)
+  latex: P(c), P(x_j \mid c), P(c \mid x)
+  meaning: in naive Bayes, the prior probability of class c, the probability of feature j's value given the class, and the probability of the class given all the features
+  shape: scalars
+  introduced_in: naive-bayes
+- symbol: π_k, μ_k, Σ_k, γ_ik
+  latex: \pi_k, \mu_k, \Sigma_k, \gamma_{ik}
+  meaning: in a Gaussian mixture, the weight, mean and covariance of component k, and the responsibility of component k for point i (the probability that the point came from it)
+  shape: scalar; vector; matrix; scalar
+  introduced_in: gaussian-mixtures-em
+- symbol: p_ij, q_ij, u_i
+  latex: p_{ij}, q_{ij}, u_i
+  meaning: in t-SNE, the similarity of points i and j in the original space and in the map, and the map position of point i
+  shape: scalars; 2D vector
+  introduced_in: t-sne-umap
+- symbol: K_XX, k_*, σ_n, μ_*, s²_*
+  latex: K_{XX}, k_*, \sigma_n, \mu_*, s^2_*
+  meaning: in a Gaussian process, the kernel matrix between training inputs, the vector of kernel values between a new input and the training inputs, the noise standard deviation, and the predictive mean and variance at the new input
+  shape: "[n, n]; [n]; scalars"
+  introduced_in: gaussian-processes
+- symbol: r_ui, p_u, q_i, λ_mf
+  latex: r_{ui}, p_u, q_i, \lambda_{\text{mf}}
+  meaning: in matrix factorization, user u's rating of item i, the user's and the item's vectors of latent factors, and the ridge penalty on their size
+  shape: scalar; vectors of the chosen rank; scalar
+  introduced_in: matrix-factorization

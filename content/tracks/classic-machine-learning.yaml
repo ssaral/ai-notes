@@ -1,0 +1,20 @@
+# A track is an ordered walk through the graph. This file is the single source of
+# truth for which concepts belong to the track and in what order.
+id: classic-machine-learning
+title: Classic machine learning
+goal: By the end you can explain the methods that came before deep learning and are still used every day on tabular data, small data and as baselines - trees and their ensembles, margins and kernels, neighbours, probabilistic classifiers and mixtures, maps of high-dimensional data, Gaussian processes and matrix factorization - and what each one assumes.
+entry: [regression-to-transformer]
+status: draft
+concepts:
+- decision-trees
+- bagging
+- random-forests
+- gradient-boosting
+- k-nearest-neighbours
+- naive-bayes
+- support-vector-machines
+- kernel-trick
+- gaussian-processes
+- gaussian-mixtures-em
+- t-sne-umap
+- matrix-factorization

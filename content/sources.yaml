@@ -1036,6 +1036,137 @@
   year: 2024
   url: https://arxiv.org/abs/2404.10830
   note: Concatenating documents and splitting them into equal-length sequences cuts many documents into pieces; Best-fit Packing packs whole documents by length-aware optimization, removing needless truncations at the same training efficiency, with gains over concatenation in reading comprehension (about +4.7%), context following (+16.8%) and program synthesis (+9.2%), and up to 58.3% less closed-domain hallucination.
+- id: breiman-1984-cart
+  title: Classification and Regression Trees
+  authors: Leo Breiman, Jerome Friedman, Richard Olshen, Charles Stone
+  year: 1984
+  venue: Wadsworth (book)
+  url: https://doi.org/10.1201/9781315139470
+  note: CART. Binary trees grown top-down by choosing, at each node, the split that most reduces an impurity measure (the Gini index for classification, squared error for regression), then pruned back by cost-complexity pruning chosen by cross-validation.
+- id: quinlan-1986-id3
+  title: Induction of decision trees
+  authors: J. R. Quinlan
+  year: 1986
+  venue: Machine Learning 1, 81-106
+  url: https://doi.org/10.1007/BF00116251
+  note: Describes ID3, which builds a decision tree top-down, choosing at each node the attribute with the highest information gain (the largest reduction in entropy), with extensions for noisy and incomplete data.
+- id: breiman-1996-bagging
+  title: Bagging predictors
+  authors: Leo Breiman
+  year: 1996
+  venue: Machine Learning 24, 123-140 (technical report 421, UC Berkeley, 1994)
+  url: https://www.stat.berkeley.edu/~breiman/bagging.pdf
+  note: Bagging (bootstrap aggregating) trains a predictor on bootstrap replicates of the learning set and averages the predictions (regression) or takes a plurality vote (classification). The vital element is the instability of the prediction method. Bagged classification trees cut test misclassification by roughly 20% to 47% across seven datasets (Table 1), bagged regression trees cut test mean squared error by roughly 22% to 46% (Table 3); bagging can slightly degrade stable procedures, and left k-nearest-neighbour error rates unchanged (Section 6.3).
+- id: breiman-2001-rf
+  title: Random forests
+  authors: Leo Breiman
+  year: 2001
+  venue: Machine Learning 45, 5-32
+  url: https://www.stat.berkeley.edu/~breiman/randomforest2001.pdf
+  note: A random forest is a collection of tree classifiers that vote; each tree is grown on a bootstrap sample with a small random group of input variables tried at each node. As trees are added the generalization error converges, which explains why forests do not overfit as more trees are added (Theorem 1.2). The error is bounded by the trees' correlation and strength, ρ(1 − s²)/s² (Theorem 2.3). About one-third of cases are left out of each bootstrap sample and give out-of-bag error estimates (Section 3.1). Error rates compare favourably with AdaBoost, and forests are more robust to label noise.
+- id: friedman-2001-gbm
+  title: "Greedy function approximation: a gradient boosting machine"
+  authors: Jerome H. Friedman
+  year: 2001
+  venue: Annals of Statistics 29(5), 1189-1232
+  url: https://doi.org/10.1214/aos/1013203451
+  note: Gradient boosting. The model is built stagewise as a sum of base learners; each stage fits a base learner, typically a regression tree, to the negative gradient of the loss at the current model (the pseudo-residuals, which for squared error are the ordinary residuals) and adds it, scaled by a shrinkage factor (learning rate); smaller shrinkage needs more stages and tends to generalize better.
+- id: chen-2016-xgboost
+  title: "XGBoost: A Scalable Tree Boosting System"
+  authors: Tianqi Chen, Carlos Guestrin
+  year: 2016
+  venue: KDD 2016
+  url: https://arxiv.org/abs/1603.02754
+  note: Introduction - 17 of the 29 challenge-winning solutions published on Kaggle's blog in 2015 used XGBoost, and every team in the top 10 of KDD Cup 2015 used it. Section 2 - a regularized objective with a per-tree penalty γT + ½λ|w|² on the number of leaves and leaf weights, optimized with a second-order approximation of the loss, and a closed-form gain for each split (Eq. 7).
+- id: schapire-2003-boosting
+  title: "The boosting approach to machine learning: an overview"
+  authors: Robert E. Schapire
+  year: 2003
+  venue: Nonlinear Estimation and Classification, Springer
+  url: https://www.cs.princeton.edu/courses/archive/spring07/cos424/papers/boosting-survey.pdf
+  note: AdaBoost (Freund and Schapire, 1997) calls a weak learner repeatedly on reweighted training data, putting the most weight on the examples the earlier weak rules misclassified, and combines the rules by a weighted majority vote; if each weak rule is slightly better than random, the training error falls exponentially with the number of rounds.
+- id: grinsztajn-2022-tabular
+  title: Why do tree-based models still outperform deep learning on tabular data?
+  authors: Léo Grinsztajn, Edouard Oyallon, Gaël Varoquaux
+  year: 2022
+  url: https://arxiv.org/abs/2207.08815
+  note: On a benchmark of 45 tabular datasets, tree-based models such as XGBoost and random forests remain state of the art on medium-sized data (about 10K samples), even without counting their speed. Neural networks struggle with uninformative features, with preserving the orientation of the data, and with learning irregular functions.
+- id: cortes-vapnik-1995
+  title: Support-vector networks
+  authors: Corinna Cortes, Vladimir Vapnik
+  year: 1995
+  venue: Machine Learning 20, 273-297
+  url: https://doi.org/10.1007/BF00994018
+  note: The support-vector network maps inputs nonlinearly into a very high-dimensional feature space and builds a linear decision surface there whose special properties give high generalization. It extends the earlier method for perfectly separable data to non-separable data (the soft margin), and is compared with classical methods on an optical character recognition benchmark.
+- id: rahimi-recht-2007
+  title: Random features for large-scale kernel machines
+  authors: Ali Rahimi, Benjamin Recht
+  year: 2007
+  venue: NeurIPS 2007
+  url: https://people.eecs.berkeley.edu/~brecht/papers/07.rah.rec.nips.pdf
+  note: Kernel methods that use the Gram matrix scale poorly with the size of the training set. Random Fourier features z(x) = √2 cos(ω·x + b), with ω drawn from the kernel's Fourier transform (a probability distribution by Bochner's theorem) and b uniform on [0, 2π], satisfy E[z(x)z(y)] = k(x, y) for shift-invariant kernels, so fast linear methods on z approximate the kernel machine.
+- id: cover-hart-1967
+  title: Nearest neighbor pattern classification
+  authors: Thomas M. Cover, Peter E. Hart
+  year: 1967
+  venue: IEEE Transactions on Information Theory 13(1), 21-27
+  url: https://doi.org/10.1109/TIT.1967.1053964
+  note: As the number of samples grows without bound, the error probability of the nearest-neighbour rule is at least the Bayes error R* and, for any number of classes, at most twice R*; for two classes, at most 2R*(1 − R*). In this sense half the classification information in an infinite sample is in the nearest neighbour.
+- id: domingos-pazzani-1997
+  title: On the optimality of the simple Bayesian classifier under zero-one loss
+  authors: Pedro Domingos, Michael Pazzani
+  year: 1997
+  venue: Machine Learning 29, 103-130
+  url: https://doi.org/10.1023/A:1007413511361
+  note: The naive Bayes classifier is optimal when attributes are independent given the class, but it can also be optimal under zero-one loss (misclassification rate) when the assumption is violated by a wide margin, even though its probability estimates are then poor; for example it is optimal for learning conjunctions and disjunctions.
+- id: dempster-1977-em
+  title: Maximum likelihood from incomplete data via the EM algorithm
+  authors: A. P. Dempster, N. M. Laird, D. B. Rubin
+  year: 1977
+  venue: Journal of the Royal Statistical Society, Series B 39(1), 1-38
+  url: https://doi.org/10.1111/j.2517-6161.1977.tb01600.x
+  note: Names and generalizes the EM algorithm for maximum-likelihood estimation with incomplete data or latent variables; each iteration is an expectation step followed by a maximization step, and each iteration does not decrease the likelihood.
+- id: vandermaaten-2008-tsne
+  title: Visualizing data using t-SNE
+  authors: Laurens van der Maaten, Geoffrey Hinton
+  year: 2008
+  venue: JMLR 9
+  url: https://www.jmlr.org/papers/volume9/vandermaaten08a/vandermaaten08a.pdf
+  note: SNE turns high-dimensional distances into Gaussian conditional probabilities with each point's bandwidth set by binary search to a user-chosen perplexity (typically between 5 and 50). In 2D there is too little room for moderately distant points (the crowding problem); t-SNE uses a Student t-distribution with one degree of freedom in the map, whose heavy tails let them sit farther apart, and minimizes a single KL(P‖Q) over joint probabilities, with gradient 4 Σ_j (p_ij − q_ij)(y_i − y_j)(1 + |y_i − y_j|²)⁻¹ (Eq. 5).
+- id: wattenberg-2016-tsne
+  title: How to use t-SNE effectively
+  authors: Martin Wattenberg, Fernanda Viégas, Ian Johnson
+  year: 2016
+  venue: Distill
+  url: https://distill.pub/2016/misread-tsne/
+  note: Perplexity changes the picture a lot and runs must reach a stable configuration; cluster sizes in a t-SNE plot mean nothing because t-SNE evens out density; distances between clusters may mean nothing; random noise can look like clusters at low perplexity; topology may need several plots.
+- id: mcinnes-2018-umap
+  title: "UMAP: Uniform Manifold Approximation and Projection for Dimension Reduction"
+  authors: Leland McInnes, John Healy, James Melville
+  year: 2018
+  url: https://arxiv.org/abs/1802.03426
+  note: A manifold-learning method for dimension reduction grounded in Riemannian geometry and algebraic topology; visualization quality competitive with t-SNE, arguably preserving more global structure, faster run time, and no computational restriction on the embedding dimension.
+- id: rasmussen-2006-gpml
+  title: Gaussian Processes for Machine Learning
+  authors: Carl Edward Rasmussen, Christopher K. I. Williams
+  year: 2006
+  venue: MIT Press (book)
+  url: https://gaussianprocess.org/gpml/chapters/RW2.pdf
+  note: Chapter 2 - a Gaussian process is a collection of random variables any finite number of which have a joint Gaussian distribution, specified by a mean and a covariance function. With noisy observations the predictive mean is k*ᵀ(K + σn²I)⁻¹y and the variance k(x*, x*) − k*ᵀ(K + σn²I)⁻¹k* (eqs. 2.25-2.26); the variance does not depend on the observed targets. Algorithm 2.1 uses a Cholesky factorization; the cost scales as O(n³). Squared-exponential covariance with length-scale ℓ (eqs. 2.16, 2.31).
+- id: lee-2018-nngp
+  title: Deep neural networks as Gaussian processes
+  authors: Jaehoon Lee, Yasaman Bahri, Roman Novak, Samuel S. Schoenholz, Jeffrey Pennington, Jascha Sohl-Dickstein
+  year: 2018
+  venue: ICLR 2018
+  url: https://arxiv.org/abs/1711.00165
+  note: It has long been known that a single-layer fully connected network with an i.i.d. prior over its parameters is equivalent to a Gaussian process in the limit of infinite width; the paper derives the exact equivalence for infinitely wide deep networks and uses these GPs for Bayesian inference on MNIST and CIFAR-10, finding that test performance increases as finite-width networks are made wider and more GP-like.
+- id: koren-2009-mf
+  title: Matrix factorization techniques for recommender systems
+  authors: Yehuda Koren, Robert Bell, Chris Volinsky
+  year: 2009
+  venue: IEEE Computer 42(8), 30-37
+  url: https://doi.org/10.1109/MC.2009.263
+  note: Each item gets a vector q_i and each user a vector p_u, and the predicted rating is q_iᵀp_u (Eq. 1), fitted by minimizing regularized squared error over the known ratings (Eq. 2) with stochastic gradient descent or alternating least squares; biases for the global mean, the item and the user are added (Eq. 4). The Netflix Prize data had more than 100 million ratings from about 500,000 customers on more than 17,000 movies; the authors write that matrix factorization models are superior to classic nearest-neighbour techniques for producing product recommendations.
 - id: gururangan-2020
   title: "Don't Stop Pretraining: Adapt Language Models to Domains and Tasks"
   authors: Suchin Gururangan, Ana Marasović, Swabha Swayamdipta, Kyle Lo, Iz Beltagy, Doug Downey, Noah A. Smith
