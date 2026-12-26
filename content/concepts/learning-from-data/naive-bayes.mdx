@@ -1,0 +1,103 @@
+---
+id: naive-bayes
+title: Naive Bayes
+summary: "Classify with Bayes’ rule while assuming the features are independent given the class, which makes the model trivial to fit and often accurate."
+region: learning-from-data
+status: draft
+requires: [conditional-probability-bayes, maximum-likelihood]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: [logistic-regression]
+tension: []
+threads: []
+aliases: [naive-bayes-classifier]
+sources: [domingos-pazzani-1997]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import NaiveBayesCopies from '@/components/figures/NaiveBayesCopies.astro';
+
+## Why it exists
+
+Bayes' rule says how to classify: pick the class $c$ with the highest $P(c \mid x)$, which is proportional to $P(c)\,P(x \mid c)$ (<C id="conditional-probability-bayes" />). The hard part is $P(x \mid c)$: with thousands of features, such as the words of an email, there are far too many combinations to estimate their joint probability from data. **Naive Bayes** assumes the features are independent once the class is known, so the joint probability becomes a product of one-feature probabilities, each estimated by counting. The assumption is almost always false, yet the classifier often works well, and it was long a standard for text, spam filtering in particular.
+
+## Plain-words intuition
+
+A doctor who treats every symptom as separate evidence: a fever makes flu twice as likely, a cough makes it three times as likely, so together they make it six times as likely. That is quick and often points to the right diagnosis.
+
+Where the analogy breaks: if the cough is caused by the fever's illness, counting both overstates the evidence. The doctor still ranks the diagnoses correctly in many cases, but becomes far too sure of the one at the top.
+
+## Picture
+
+<Figure kind="computed" caption="Naive Bayes on synthetic documents with 20 binary word features. Copying every feature several times breaks the independence assumption: accuracy stays the same while the classifier's confidence in its predictions rises far above its accuracy.">
+  <NaiveBayesCopies />
+</Figure>
+
+## The equation, decoded
+
+Under the independence assumption the posterior factorizes, and in practice the product is computed as a sum of logarithms to avoid underflow:
+
+<Eq
+  tex="\ta{P(c \mid x)} \;\propto\; \tb{P(c)} \prod_{j} \tc{P(x_j \mid c)}"
+  read="the probability of a class given the features is proportional to its prior times the probability of each feature value under that class, multiplied together as if they were independent."
+  terms={[
+    { tex: 'P(c \\mid x)', symbol: 'P(c | x)', meaning: 'the probability of class c given all the features x' },
+    { tex: 'P(c)', symbol: 'P(c)', meaning: 'the prior: how common class c is in the training data' },
+    { tex: 'P(x_j \\mid c)', symbol: 'P(x_j | c)', meaning: 'how likely feature j’s value is among examples of class c, estimated by counting' },
+  ]}
+/>
+
+Each one-feature probability is a <C id="maximum-likelihood" /> estimate from counts, usually with add-one (Laplace) smoothing so that a word never seen with a class does not force its probability to zero.
+
+**Worked example.** In the Minimal code, 20 binary features each carry a little evidence. Naive Bayes reaches 80.0% accuracy with an average confidence of 81.8%: well calibrated. Copying each feature four times leaves the accuracy at 80.0% but raises the confidence to 95.0%, because every piece of evidence is now counted four times.
+
+## What it does in training
+
+- **Accurate rankings, poor probabilities.** Domingos and Pazzani (1997) showed that naive Bayes can be optimal for zero-one loss (getting the class right) even when the independence assumption is badly violated, while its probability estimates are then poor. Use its predictions, not its confidence, unless it is recalibrated (<C id="calibration" />).
+- **Fast and data-efficient.** Fitting is one pass of counting, and it needs little data per feature, which is why it is a strong baseline for text with very many features and few examples.
+- **A generative model.** It models how features arise from the class; <C id="logistic-regression" /> models the class given the features directly. With plenty of data the direct model usually wins; with little, naive Bayes often does.
+
+## Check yourself
+
+<details>
+<summary>A class has prior 0.5. Two independent words each make the evidence 3 times as likely under it as under the other class (also prior 0.5). What posterior does naive Bayes give?</summary>
+
+The odds become 1 × 3 × 3 = 9 to 1, so the posterior is 9/10 = 0.9.
+</details>
+
+<details>
+<summary>Why add one to every count before estimating P(x_j | c)?</summary>
+
+A word that never appeared with a class in training would otherwise get probability zero, and a single occurrence in a new document would make the whole product zero, ruling the class out however strong the other evidence.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(7)
+def docs(n):
+    c = np.arange(n) % 2
+    p = np.where(np.arange(20) % 2 == 1, 0.6, 0.4)          # word j's chance in class 1
+    P = np.where(c[:, None] == 1, p, 1 - p)
+    return (rng.random((n, 20)) < P).astype(int), c
+
+X, y = docs(400)
+Xt, yt = docs(4000)
+
+def fit_predict(X, y, Xt):
+    theta = np.array([(X[y == c].sum(0) + 1) / ((y == c).sum() + 2) for c in (0, 1)])   # Laplace smoothing
+    logp = Xt @ np.log(theta).T + (1 - Xt) @ np.log(1 - theta).T                       # sum over words of log P(word | class)
+    return 1 / (1 + np.exp(logp[:, 0] - logp[:, 1]))                                     # P(class 1 | words), equal priors
+
+for copies in (1, 4):
+    p = fit_predict(np.repeat(X, copies, axis=1), y, np.repeat(Xt, copies, axis=1))
+    print(f"each word x{copies}: accuracy {np.mean((p > 0.5) == yt):.1%}, average confidence {np.mean(np.maximum(p, 1 - p)):.1%}")
+# each word x1: accuracy 80.0%, average confidence 81.8%
+# each word x4: accuracy 80.0%, average confidence 95.0%
+```
