@@ -15,5 +15,5 @@ const at = (d: number) => s.find((r) => r.d === d)!;
     series={[{ label: '(farthest − nearest) / nearest', color: '#e15759', points: s.map((r) => [r.d, r.contrast] as [number, number]) }]}
     xLabel="dimension (log scale)" yLabel="relative contrast (log scale)" xLog yLog xDomain={[2, 1000]} yDomain={[0.05, 100]} xTicks={[2, 10, 100, 1000]} yTicks={[0.1, 1, 10, 100]} width={520} height={230}
   />
-  <p class="fig-note">In 2 dimensions the farthest point is {at(2).contrast.toFixed(0)} times farther than the nearest, relative to the nearest distance; in 100 dimensions it is only {(100 * at(100).contrast).toFixed(0)}% farther, and in 1,000 dimensions {(100 * at(1000).contrast).toFixed(0)}%. When every point is about equally far, "nearest" carries little information.</p>
+  <p class="fig-note">In 2 dimensions the farthest point is on average {(at(2).contrast + 1).toFixed(0)} times as far away as the nearest; in 100 dimensions it is only {(100 * at(100).contrast).toFixed(0)}% farther, and in 1,000 dimensions {(100 * at(1000).contrast).toFixed(0)}%. When every point is about equally far, "nearest" carries little information.</p>
 </div>
