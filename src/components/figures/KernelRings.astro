@@ -1,0 +1,36 @@
+---
+// Left: an SVM with the RBF kernel exp(−2|x − x'|²), C = 10, on 160 points
+// from two rings, with its decision regions and support vectors (ringed).
+// Right: random Fourier features approximating the same kernel: mean
+// absolute error of z(x)·z(y) over pairs of points, against the number of
+// features D. src/lib/classic.ts kernelRings, randomFeatureError.
+import Plane2D from './Plane2D.astro';
+import LineChart from './LineChart.astro';
+import { kernelRings, randomFeatureError, grid2d } from '../../lib/classic';
+
+const k = kernelRings();
+const dom: [number, number, number, number] = [-1.4, 1.4, -1.4, 1.4];
+const grid = grid2d((x) => (k.rbf.predict(x) > 0 ? 1 : 0), dom[0], dom[1], dom[2], dom[3], 64, 64);
+const sv = new Set(k.rbf.sv);
+const rf = randomFeatureError();
+---
+
+<div class="fig-grid-2">
+  <Plane2D
+    domain={dom}
+    width={280}
+    height={280}
+    title={`RBF-kernel SVM: ${k.nSv} support vectors`}
+    regions={{ grid, c0: '#4e79a7', c1: '#e15759' }}
+    points={k.train.X.map((x, i) => ({ x: x[0], y: x[1], c: k.ys[i] > 0 ? '#e15759' : '#4e79a7', ring: sv.has(i), r: 2.4 }))}
+    aria="RBF-kernel SVM separating two rings"
+  />
+  <div>
+    <p class="fig-panel-title">Random features approximating the kernel</p>
+    <LineChart
+      series={[{ label: 'mean |z(x)·z(y) − k(x, y)|', color: '#4e79a7', points: rf.map((r) => [r.D, r.err] as [number, number]) }]}
+      xLabel="number of random features D (log scale)" yLabel="error (log scale)" xLog yLog xDomain={[5, 1000]} yDomain={[0.01, 0.5]} xTicks={[5, 10, 100, 1000]} yTicks={[0.01, 0.1, 0.5]} width={320} height={260}
+    />
+  </div>
+  <p class="fig-note">On fresh test points the RBF-kernel SVM is {(100 * k.accRbf).toFixed(1)}% accurate; a linear SVM, which can only draw a straight line, gets {(100 * k.accLin).toFixed(1)}%, chance level. Random features: the error falls from {rf[0].err.toFixed(3)} with {rf[0].D} features to {rf[rf.length - 1].err.toFixed(3)} with {rf[rf.length - 1].D}.</p>
+</div>

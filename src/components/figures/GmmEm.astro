@@ -1,0 +1,28 @@
+---
+// EM for a mixture of three 2D Gaussians on 300 points drawn from three
+// Gaussians of different shapes. Left: the components' 2-standard-deviation
+// ellipses at the start (dotted grey), after 3 iterations (dashed) and after
+// 60 (solid). Right: the log-likelihood after each iteration.
+// src/lib/classic.ts gmmEM, ellipse.
+import Plane2D from './Plane2D.astro';
+import LineChart from './LineChart.astro';
+import { gmmEM, ellipse } from '../../lib/classic';
+
+const g = gmmEM();
+const cols = ['#4e79a7', '#e15759', '#59a14f'];
+const lines = [
+  ...g.shots[0].map((c) => ({ pts: ellipse(c) as [number, number][], color: '#8a867d', dash: true, width: 1 })),
+  ...g.shots[3].map((c, k) => ({ pts: ellipse(c) as [number, number][], color: cols[k], dash: true, width: 1.2 })),
+  ...g.shots[60].map((c, k) => ({ pts: ellipse(c) as [number, number][], color: cols[k], width: 2 })),
+];
+const ll = g.ll;
+---
+
+<div class="fig-grid-2">
+  <Plane2D domain={[-5.5, 5, -4.5, 4]} width={300} height={260} title="Components at iterations 0, 3 and 60" lines={lines} points={g.data.X.map((x) => ({ x: x[0], y: x[1], c: '#9a968c', r: 1.8 }))} aria="Gaussian mixture ellipses during EM" />
+  <div>
+    <p class="fig-panel-title">Log-likelihood after each iteration</p>
+    <LineChart series={[{ label: 'log-likelihood', color: '#4e79a7', points: ll.map((v, i) => [i + 1, v] as [number, number]) }]} xLabel="iteration" yLabel="log-likelihood" xDomain={[1, 60]} yDomain={[-1050, -700]} xTicks={[1, 15, 30, 45, 60]} yTicks={[-1050, -950, -850, -750]} width={320} height={240} />
+  </div>
+  <p class="fig-note">The log-likelihood rises from {ll[0].toFixed(0)} after the first iteration to {ll[ll.length - 1].toFixed(0)} after 60 and never decreases, as EM guarantees. The final weights are {g.shots[60].map((c) => c.pi.toFixed(2)).join(', ')}, matching the equal thirds the data were drawn with.</p>
+</div>

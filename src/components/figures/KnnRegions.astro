@@ -1,0 +1,30 @@
+---
+// k-nearest neighbours on 200 noisy two-moons points: decision regions for
+// k = 1 and k = 15, and test error against k (1,000 test points).
+// src/lib/classic.ts knnCurve, knnPredict.
+import Plane2D from './Plane2D.astro';
+import LineChart from './LineChart.astro';
+import { knnCurve, knnPredict, grid2d } from '../../lib/classic';
+
+const c = knnCurve();
+const dom: [number, number, number, number] = [-1.6, 2.6, -1.3, 1.8];
+const panels = [1, 15].map((k) => ({ k, grid: grid2d((x) => knnPredict(c.train.X, c.train.y, k, x), dom[0], dom[1], dom[2], dom[3], 70, 50) }));
+const pts = c.train.X.map((x, i) => ({ x: x[0], y: x[1], c: c.train.y[i] ? '#e15759' : '#4e79a7', r: 2.2 }));
+const best = c.curve.reduce((a, r) => (r.test < a.test ? r : a));
+const first = c.curve[0], last = c.curve[c.curve.length - 1];
+---
+
+<div>
+  <div class="fig-grid-2">
+    {panels.map((p) => <Plane2D domain={dom} regions={{ grid: p.grid, c0: '#4e79a7', c1: '#e15759' }} points={pts} title={`k = ${p.k}`} aria={`k-nearest-neighbour regions with k = ${p.k}`} />)}
+  </div>
+  <LineChart
+    series={[
+      { label: 'test error', color: '#4e79a7', points: c.curve.map((r) => [r.k, 100 * r.test] as [number, number]) },
+      { label: 'training error', color: '#9c755f', dashed: true, points: c.curve.map((r) => [r.k, 100 * r.train] as [number, number]) },
+    ]}
+    xLabel="k (log scale)" yLabel="error (%)" xLog xDomain={[1, 151]} yDomain={[0, 30]} xTicks={[1, 3, 10, 30, 100, 151]} yTicks={[0, 10, 20, 30]} width={520} height={220}
+    markers={[{ x: best.k, y: 100 * best.test, color: '#4e79a7' }]}
+  />
+  <p class="fig-note">With k = 1 every training point is classified correctly but the test error is {(100 * first.test).toFixed(1)}%: each noisy point carves out its own island. The test error is lowest, {(100 * best.test).toFixed(1)}%, at k = {best.k}; at k = {last.k}, three-quarters of the training set votes on every point and the error climbs to {(100 * last.test).toFixed(1)}%.</p>
+</div>

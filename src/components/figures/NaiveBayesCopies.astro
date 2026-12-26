@@ -1,0 +1,24 @@
+---
+// Bernoulli naive Bayes on synthetic documents with 20 independent binary
+// features (present with probability 0.6 in one class and 0.4 in the other),
+// trained on 400 and tested on 4,000. Copying every feature r times breaks
+// the independence assumption. Bars: accuracy and average confidence (the
+// probability given to the predicted class); text: expected calibration error
+// over 10 bins. src/lib/classic.ts naiveBayesCopies.
+import HBars from './HBars.astro';
+import { naiveBayesCopies } from '../../lib/classic';
+
+const s = naiveBayesCopies();
+const rows = s.map((r) => ({
+  name: r.copies === 1 ? 'no copies' : `each feature ×${r.copies}`,
+  bars: [
+    { v: 100 * r.accuracy, color: '#4e79a7', text: `accuracy ${(100 * r.accuracy).toFixed(1)}%` },
+    { v: 100 * r.confidence, color: '#e15759', text: `confidence ${(100 * r.confidence).toFixed(1)}%` },
+  ],
+}));
+---
+
+<div>
+  <HBars rows={rows} max={100} left={130} width={560} ticks={[0, 25, 50, 75, 100]} tickText={(v: number) => `${v}%`} label="percent" ariaLabel="Naive Bayes accuracy and confidence as features are duplicated" />
+  <p class="fig-note">Accuracy stays at {(100 * s[0].accuracy).toFixed(1)}% however often the features are copied: the ranking of the two classes never changes. The confidence climbs from {(100 * s[0].confidence).toFixed(1)}% to {(100 * s[s.length - 1].confidence).toFixed(1)}%, and the calibration error from {s[0].ece.toFixed(3)} to {s[s.length - 1].ece.toFixed(3)}: naive Bayes counts the same evidence again for each copy.</p>
+</div>

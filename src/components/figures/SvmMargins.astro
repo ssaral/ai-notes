@@ -1,0 +1,37 @@
+---
+// Linear soft-margin SVMs on 60 points from two overlapping blobs, with a
+// small and a large penalty C. Solid line: the decision boundary; dashed:
+// the margin, where y·f(x) = 1; ringed points are support vectors.
+// Trained with simplified SMO. src/lib/classic.ts svmMargins.
+import Plane2D from './Plane2D.astro';
+import { svmMargins } from '../../lib/classic';
+
+const s = svmMargins();
+const dom: [number, number, number, number] = [-3.6, 3.6, -3, 3];
+const lineAt = (w: number[], b: number, level: number): [number, number][] => {
+  // w0 x + w1 y + b = level  →  y = (level − b − w0 x) / w1
+  return [dom[0], dom[1]].map((x) => [x, (level - b - w[0] * x) / w[1]] as [number, number]);
+};
+---
+
+<div>
+  <div class="fig-grid-2">
+    {s.fits.map((f) => {
+      const sv = new Set(f.sv);
+      return (
+        <Plane2D
+          domain={dom}
+          title={`C = ${f.C}: ${f.sv.length} support vectors, margin width ${f.margin.toFixed(2)}`}
+          lines={[
+            { pts: lineAt(f.w, f.b, 0), color: '#222', width: 1.8 },
+            { pts: lineAt(f.w, f.b, 1), color: '#222', dash: true, width: 1.1 },
+            { pts: lineAt(f.w, f.b, -1), color: '#222', dash: true, width: 1.1 },
+          ]}
+          points={s.data.X.map((x, i) => ({ x: x[0], y: x[1], c: s.data.y[i] > 0 ? '#e15759' : '#4e79a7', ring: sv.has(i), r: 3 }))}
+          aria={`Linear SVM with C = ${f.C}`}
+        />
+      );
+    })}
+  </div>
+  <p class="fig-note">A small C ({s.fits[0].C}) buys a wide margin and lets {s.fits[0].inside} points sit inside it ({s.fits[0].wrong} misclassified); every one of them is a support vector. A large C ({s.fits[1].C}) narrows the margin to {s.fits[1].margin.toFixed(2)} to push points out: {s.fits[1].inside} remain inside and {s.fits[1].wrong} are misclassified, and only {s.fits[1].sv.length} points define the boundary.</p>
+</div>

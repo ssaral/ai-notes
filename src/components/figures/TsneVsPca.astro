@@ -1,0 +1,32 @@
+---
+// Three clusters of 50 points in 10 dimensions: A tight (sd 0.3), B wide
+// (sd 3) and 10 away from A, C (sd 1) about 50 away from both. Left: the
+// first two principal components. Right: t-SNE (perplexity 30, 750
+// iterations). src/lib/classic.ts clusterData, pca2, tsne, spread.
+import Plane2D from './Plane2D.astro';
+import { clusterData, pca2, tsne, spread } from '../../lib/classic';
+
+const D = clusterData();
+const P = pca2(D.X);
+const T = tsne(D.X);
+const cols = ['#4e79a7', '#e15759', '#59a14f'];
+const by = (A: number[][], k: number) => A.filter((_, i) => D.y[i] === k);
+const box = (A: number[][]): [number, number, number, number] => {
+  const xs = A.map((p) => p[0]), ys = A.map((p) => p[1]);
+  const pad = 0.08;
+  const [a, b, c, d] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const w = Math.max(b - a, d - c) * (1 + 2 * pad);
+  return [(a + b) / 2 - w / 2, (a + b) / 2 + w / 2, (c + d) / 2 - w / 2, (c + d) / 2 + w / 2];
+};
+const ratio = (A: number[][]) => spread(by(A, 1)) / spread(by(A, 0));
+const centre = (A: number[][]) => A[0].map((_, j) => A.reduce((s, p) => s + p[j], 0) / A.length);
+const dist = (a: number[], b: number[]) => Math.sqrt(a.reduce((s, v, j) => s + (v - b[j]) ** 2, 0));
+const far = (A: number[][]) => dist(centre(by(A, 0)), centre(by(A, 2))) / dist(centre(by(A, 0)), centre(by(A, 1)));
+const pts = (A: number[][]) => A.map((p, i) => ({ x: p[0], y: p[1], c: cols[D.y[i]], r: 2.4 }));
+---
+
+<div class="fig-grid-2">
+  <Plane2D domain={box(P)} width={280} height={280} title="PCA" points={pts(P)} aria="PCA projection of three clusters" />
+  <Plane2D domain={box(T)} width={280} height={280} title="t-SNE" points={pts(T)} aria="t-SNE map of three clusters" />
+  <p class="fig-note">In 10 dimensions the wide cluster (red) is {ratio(D.X).toFixed(1)} times as spread out as the tight one (blue). PCA keeps that: {ratio(P).toFixed(1)} times. t-SNE shrinks it to {ratio(T).toFixed(1)} times. The green cluster is {far(D.X).toFixed(1)} times as far from blue as red is in 10 dimensions, {far(P).toFixed(1)} times in the PCA view and {far(T).toFixed(1)} times in the t-SNE map. The clusters are cleanly separated in both, but sizes and gaps in the t-SNE map are not to scale.</p>
+</div>

@@ -1,0 +1,36 @@
+---
+// Random forests of 60 trees on a 10-feature regression problem (200
+// training points, every feature contributes), trying mtry features at each
+// split. Left: test and out-of-bag error. Right: the average correlation
+// between two trees' test predictions. mtry = 10 is plain bagging.
+// src/lib/classic.ts forestSweep.
+import LineChart from './LineChart.astro';
+import { forestSweep } from '../../lib/classic';
+
+const s = forestSweep();
+const best = s.reduce((a, c) => (c.test < a.test ? c : a));
+const bag = s[s.length - 1];
+const xs = s.map((r) => r.mtry);
+---
+
+<div class="fig-grid-2">
+  <div>
+    <p class="fig-panel-title">Error against features tried per split</p>
+    <LineChart
+      series={[
+        { label: 'test error', color: '#4e79a7', points: s.map((r) => [r.mtry, r.test] as [number, number]) },
+        { label: 'out-of-bag estimate', color: '#f28e2b', dashed: true, points: s.map((r) => [r.mtry, r.oob] as [number, number]) },
+      ]}
+      xLabel="mtry" yLabel="MSE" xDomain={[1, 10]} yDomain={[1.8, 2.5]} xTicks={xs} yTicks={[1.8, 2, 2.2, 2.4]} width={320} height={230}
+      markers={[{ x: best.mtry, y: best.test, color: '#4e79a7' }]}
+    />
+  </div>
+  <div>
+    <p class="fig-panel-title">Correlation between trees</p>
+    <LineChart
+      series={[{ label: 'average correlation of two trees', color: '#e15759', points: s.map((r) => [r.mtry, r.corr] as [number, number]) }]}
+      xLabel="mtry" yLabel="correlation" xDomain={[1, 10]} yDomain={[0, 0.3]} xTicks={xs} yTicks={[0, 0.1, 0.2, 0.3]} width={320} height={230}
+    />
+  </div>
+  <p class="fig-note">Trying {best.mtry} of 10 features per split gives test MSE {best.test.toFixed(2)}, against {bag.test.toFixed(2)} for plain bagging (all 10): the trees' correlation falls from {bag.corr.toFixed(2)} to {best.corr.toFixed(2)}. With only 1 feature per split the trees get too weak ({s[0].test.toFixed(2)}). The out-of-bag estimate tracks the test error without a test set.</p>
+</div>

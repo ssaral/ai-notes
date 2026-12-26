@@ -1,0 +1,39 @@
+---
+// Bagging regression trees on 80 noisy points of sin(2x) (noise sd 0.35):
+// one fully grown tree against the average of 100 trees, each grown on a
+// bootstrap sample; and test error as trees are added (1,000 test points).
+// src/lib/classic.ts baggingCurve.
+import LineChart from './LineChart.astro';
+import { baggingCurve } from '../../lib/classic';
+
+const b = baggingCurve();
+const truth = b.fits.xs.map((x) => [x, Math.sin(2 * x)] as [number, number]);
+const at = (B: number) => b.curve[B - 1];
+---
+
+<div class="fig-grid-2">
+  <div>
+    <p class="fig-panel-title">One deep tree vs the bagged average</p>
+    <LineChart
+      series={[
+        { label: 'true function', color: '#8a867d', dashed: true, points: truth },
+        { label: 'one tree', color: '#f28e2b', points: b.fits.xs.map((x, i) => [x, b.fits.single[i]] as [number, number]) },
+        { label: 'bagged, 100 trees', color: '#4e79a7', points: b.fits.xs.map((x, i) => [x, b.fits.bagged[i]] as [number, number]) },
+      ]}
+      xLabel="x" yLabel="y" xDomain={[-3, 3]} yDomain={[-2, 2]} xTicks={[-3, -1.5, 0, 1.5, 3]} yTicks={[-2, -1, 0, 1, 2]} width={320} height={240}
+      markers={b.train.X.map((x, i) => ({ x: x[0], y: b.train.y[i], color: '#bbb' }))}
+    />
+  </div>
+  <div>
+    <p class="fig-panel-title">Test error as trees are added</p>
+    <LineChart
+      series={[
+        { label: 'bagged trees', color: '#4e79a7', points: b.curve.map((c) => [c.B, c.test] as [number, number]) },
+        { label: 'one tree', color: '#f28e2b', dashed: true, points: [[1, b.singleTest], [100, b.singleTest]] },
+        { label: 'noise floor', color: '#8a867d', dashed: true, points: [[1, b.noiseVar], [100, b.noiseVar]] },
+      ]}
+      xLabel="number of trees (log scale)" yLabel="test MSE" xLog xDomain={[1, 100]} yDomain={[0.1, 0.25]} xTicks={[1, 10, 100]} yTicks={[0.1, 0.15, 0.2, 0.25]} width={320} height={240}
+    />
+  </div>
+  <p class="fig-note">One deep tree: test MSE {b.singleTest.toFixed(3)}. Bagging 10 trees: {at(10).test.toFixed(3)}; 100 trees: {at(100).test.toFixed(3)}, against a floor of {b.noiseVar.toFixed(4)} set by the noise. The gain comes almost entirely in the first ten trees.</p>
+</div>
