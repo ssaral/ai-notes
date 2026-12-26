@@ -1,0 +1,115 @@
+---
+id: k-nearest-neighbours
+title: k-nearest neighbours
+summary: "Predict for a new point from the labels of the k training points closest to it, with no training step at all."
+region: learning-from-data
+status: draft
+requires: [supervised-learning, norms]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: [knn, k-nn, nearest-neighbour, nearest-neighbor]
+sources: [cover-hart-1967, breiman-1996-bagging, lewis-2020-rag]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import KnnRegions from '@/components/figures/KnnRegions.astro';
+import DistanceContrast from '@/components/figures/DistanceContrast.astro';
+
+## Why it exists
+
+The simplest way to predict something about a new example is to find the most similar examples you have already seen and copy their answer. **k-nearest neighbours** (k-NN) does exactly that: store the training set, and for a new point, find the $k$ closest training points under some distance and take a majority vote of their labels (or the average of their values, for regression). There is no training step and no model to fit; all the work happens at prediction time. Cover and Hart (1967) showed that this naive rule is surprisingly good: with enough data, the error of the 1-nearest-neighbour rule is at most twice the lowest error any classifier could achieve.
+
+## Plain-words intuition
+
+Guessing a house's price by looking at the prices of the few most similar houses nearby. Look at only one neighbour and an odd sale can throw you off; look at the whole city and you just get the city's average. A handful of neighbours balances the two.
+
+Where the analogy breaks: "nearby" for a house has an obvious meaning. For data with hundreds of features, distance is dominated by whichever features have the largest scale, and in high dimensions every point ends up about equally far from every other, so nearness stops meaning similarity.
+
+## Picture
+
+<Figure kind="computed" caption="k-nearest neighbours on 200 noisy points from two half-moons. Top: the regions assigned to each class with k = 1 and k = 15. Bottom: training and test error against k.">
+  <KnnRegions />
+</Figure>
+
+## The equation, decoded
+
+For classification, the prediction is the most common label among the neighbours:
+
+<Eq
+  tex="\ta{\hat{y}(x)} = \arg\max_c \sum_{i \in \tb{N_k(x)}} \mathbf{1}[y_i = c]"
+  read="count, for each class, how many of the k nearest training points have it, and predict the class with the most votes."
+  terms={[
+    { tex: '\\hat{y}(x)', symbol: 'y', meaning: 'the predicted label for the new input x' },
+    { tex: 'N_k(x)', symbol: 'N_k(x)', meaning: 'the k_nn training points closest to x under the chosen distance' },
+  ]}
+/>
+
+The distance is usually Euclidean, on features scaled to comparable ranges (<C id="norms" />, <C id="feature-scaling" />). $k_{\text{nn}}$ sets the bias-variance trade-off: small values follow every noisy point, large ones blur the boundary (<C id="bias-variance-tradeoff" />).
+
+**Worked example.** In the Minimal code, on noisy half-moons, k = 1 gives a test error of 13.3%, k = 15 gives 10.8%, and k = 151, three-quarters of the training set, gives 24.1%.
+
+## What it does in training
+
+- **No training, slow prediction.** Fitting is just storing the data; predicting compares the new point with every stored one, unless an index (a tree or an approximate nearest-neighbour structure) narrows the search.
+- **Stable.** Removing a few training points barely changes most predictions, which is why bagging k-NN leaves its error unchanged (Breiman, 1996).
+- **The curse of dimensionality.** In high dimensions the nearest and farthest points become almost equally far, as the figure below shows, so neighbours must be found in a space where distance means something.
+- **It lives on in embeddings.** Modern systems compute distances not on raw features but on learned embeddings, where nearness does reflect meaning. Retrieval for <C id="retrieval-augmented-generation" /> is a nearest-neighbour search over text embeddings (Lewis et al., 2020).
+
+<Figure kind="computed" caption="The curse of dimensionality: from a random query to 500 points spread uniformly in a cube, how much farther the farthest point is than the nearest, relative to the nearest, against the number of dimensions.">
+  <DistanceContrast />
+</Figure>
+
+## Check yourself
+
+<details>
+<summary>Why is the training error of 1-nearest neighbour always zero (when no two training points coincide)?</summary>
+
+Each training point's nearest neighbour in the training set is itself, so it is always given its own label.
+</details>
+
+<details>
+<summary>One feature is measured in metres (values around 1) and another in grams (values around 1,000). What happens to k-NN if you do not rescale them?</summary>
+
+Distances are dominated by the grams feature, so neighbours are chosen almost entirely by it and the metres feature is effectively ignored.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(6)
+def moons(n, noise=0.35):
+    c = np.arange(n) % 2
+    t = np.pi * rng.random(n)
+    x = np.where(c == 0, np.cos(t), 1 - np.cos(t))
+    y = np.where(c == 0, np.sin(t), 0.5 - np.sin(t))
+    return np.c_[x, y] + noise * rng.normal(size=(n, 2)), c
+
+X, y = moons(200)
+Xt, yt = moons(2000)
+d2 = ((Xt[:, None, :] - X[None, :, :]) ** 2).sum(-1)         # squared distances, test x train
+order = np.argsort(d2, axis=1)
+for k in (1, 15, 151):
+    vote = y[order[:, :k]].mean(axis=1) > 0.5                 # majority of the k nearest labels
+    print(f"k = {k:>3}: test error {np.mean(vote != yt):.1%}")
+
+# Distance concentration: in high dimensions all points are nearly equally far.
+for d in (2, 100, 1000):
+    P, q = rng.random((500, d)), rng.random(d)
+    dist = np.linalg.norm(P - q, axis=1)
+    print(f"d = {d:>4}: (farthest - nearest) / nearest = {(dist.max() - dist.min()) / dist.min():.2f}")
+# k =   1: test error 13.3%
+# k =  15: test error 10.8%
+# k = 151: test error 24.1%
+# d =    2: (farthest - nearest) / nearest = 38.78
+# d =  100: (farthest - nearest) / nearest = 0.39
+# d = 1000: (farthest - nearest) / nearest = 0.14
+```
