@@ -1,0 +1,116 @@
+---
+id: bagging
+title: Bagging
+summary: "Train the same unstable model on many bootstrap resamples of the data and average their predictions to cut variance."
+region: learning-from-data
+status: draft
+requires: [decision-trees, averaging-reduces-variance, bias-variance-tradeoff]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: [bootstrap-aggregating]
+sources: [breiman-1996-bagging]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import BaggingCurve from '@/components/figures/BaggingCurve.astro';
+
+## Why it exists
+
+A fully grown decision tree (<C id="decision-trees" />) has low bias but high variance: train it on a slightly different sample and you get a noticeably different tree. Averaging independent noisy estimates reduces their variance (<C id="averaging-reduces-variance" />), but there is only one training set. **Bagging**, short for bootstrap aggregating (Breiman, 1996), makes many training sets out of one by resampling it with replacement, trains a model on each, and averages their predictions (or takes a majority vote for classes).
+
+## Plain-words intuition
+
+Asking several friends to estimate the height of a building, each from a slightly different spot. Each guess is off, partly in a different direction, so the average is closer than a typical single guess. Bagging creates the different spots artificially: every model sees a reshuffled version of the same data.
+
+Where the analogy breaks: the resampled datasets overlap heavily, so the models' errors are correlated, not independent like truly separate friends. Averaging removes only the part of the error that differs between models, which is why the gain levels off.
+
+## Picture
+
+<Figure kind="computed" caption="Bagging regression trees on 80 noisy points of a sine wave. Left: one fully grown tree (orange) against the average of 100 trees, each grown on a bootstrap sample (blue); grey dots are the training points. Right: test error as trees are added.">
+  <BaggingCurve />
+</Figure>
+
+## The equation, decoded
+
+Draw $n_{\text{trees}}$ bootstrap samples, each $n$ examples drawn with replacement from the $n$ training examples, fit the same model to each, and average:
+
+<Eq
+  tex="\ta{f_{\text{bag}}(x)} = \frac{1}{\tc{n_{\text{trees}}}} \sum_{b=1}^{n_{\text{trees}}} \tb{f_b(x)}"
+  read="the bagged prediction is the plain average of the predictions of models trained on different bootstrap samples."
+  terms={[
+    { tex: 'f_{\\text{bag}}(x)', symbol: 'f_bag', meaning: 'the bagged prediction at input x' },
+    { tex: 'f_b(x)', symbol: 'f_b', meaning: 'the prediction of the model trained on bootstrap sample b' },
+    { tex: 'n_{\\text{trees}}', symbol: 'n_trees', meaning: 'the number of bootstrap samples and models' },
+  ]}
+/>
+
+A bootstrap sample contains each example with probability $1 - (1 - 1/n)^n$, which approaches $1 - 1/e \approx 63.2\%$ for large $n$; the rest are duplicates. The roughly one-third left out of each sample are free test data for that model, which <C id="random-forests" /> use as the out-of-bag estimate.
+
+**Worked example.** In the Minimal code one bootstrap sample of 80 examples contains 66% distinct examples, against an expected 63.4%. A fully grown tree (here a step function through every training point) has test error 0.253; averaging 10 bagged trees brings it to 0.216 and 100 trees to 0.197, against a floor of 0.1225 set by the noise in the test targets.
+
+## What it does in training
+
+- **Helps unstable models.** Breiman found that bagging cut the test error of classification trees by about 20% to 47% across seven datasets, and named the instability of the base model as the vital element: for a stable method such as k-nearest neighbours it changed nothing (Breiman, 1996).
+- **Does not reduce bias.** Every model in the bag makes the same systematic errors, so bagging deep, low-bias trees works and bagging shallow, biased ones does little (<C id="bias-variance-tradeoff" />).
+- **Diminishing returns.** Most of the gain arrives with the first ten or so models, as in the figure, because the models are correlated. Making them less alike is exactly what random forests add.
+- **Embarrassingly parallel.** The models are trained independently, so bagging scales across machines trivially, unlike <C id="gradient-boosting" />, whose models are built one after another.
+
+## Check yourself
+
+<details>
+<summary>With 10 training examples, what is the chance that a given example is missing from a bootstrap sample?</summary>
+
+Each of the 10 draws misses it with probability 9/10, so (9/10)¹⁰ ≈ 0.35: about 35%.
+</details>
+
+<details>
+<summary>Why does bagging help a deep tree much more than a linear regression?</summary>
+
+Linear regression is stable: bootstrap samples give nearly the same line, so averaging them changes little. A deep tree changes a lot from sample to sample, so it has variance for averaging to remove.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(1)
+n = 80
+x = rng.uniform(-3, 3, n)
+y = np.sin(2 * x) + 0.35 * rng.normal(size=n)
+xt = rng.uniform(-3, 3, 2000)
+yt = np.sin(2 * xt) + 0.35 * rng.normal(size=2000)
+
+# A bootstrap sample draws n examples with replacement: about 63% are distinct.
+idx = rng.integers(0, n, size=n)
+print(f"distinct examples in one bootstrap sample: {len(set(idx)) / n:.0%} (expected {1 - (1 - 1 / n) ** n:.1%})")
+
+def deep_tree(x, y):
+    """A fully grown 1D regression tree is a step function through the training points."""
+    order = np.argsort(x)
+    xs, ys = x[order], y[order]
+    cuts = (xs[1:] + xs[:-1]) / 2
+    return lambda q: ys[np.searchsorted(cuts, q)]
+
+single = deep_tree(x, y)
+print(f"one deep tree: test MSE {np.mean((single(xt) - yt) ** 2):.3f}")
+preds = []
+for b in range(100):
+    i = rng.integers(0, n, size=n)                       # bootstrap sample
+    preds.append(deep_tree(x[i], y[i])(xt))
+    if b + 1 in (10, 100):
+        print(f"bagged, {b + 1} trees: test MSE {np.mean((np.mean(preds, axis=0) - yt) ** 2):.3f}")
+print(f"noise floor: {0.35 ** 2:.4f}")
+# distinct examples in one bootstrap sample: 66% (expected 63.4%)
+# one deep tree: test MSE 0.253
+# bagged, 10 trees: test MSE 0.216
+# bagged, 100 trees: test MSE 0.197
+# noise floor: 0.1225
+```
