@@ -255,7 +255,12 @@ region tiles linking to `/map/#region:<id>`, start-here routes, a reality check 
 reviewed pages chosen by the reader's date, figure cards, capstones). The by-region list moved to
 `/contents/`; `/reality-checks/` lists the checks; the top bar has a search dialog (button, Cmd/Ctrl-K,
 /) fed by the static `/search-index.json` and scored by `src/lib/search.ts`. Keyboard, focus, dark
-mode, phone and no-JavaScript behaviour were checked with Playwright. Next, in order: Phase 7, classic ML beyond the basics (about 10-12 concepts in
+mode, phone and no-JavaScript behaviour were checked with Playwright. Phase 7 pages are written as
+drafts (2026-12-24): twelve classic-ML concepts in learning-from-data (decision trees, bagging, random
+forests, gradient boosting, k-NN, naive Bayes, SVMs, the kernel trick, Gaussian processes, mixtures and
+EM, t-SNE and UMAP, matrix factorization) and a draft Classic machine learning track, with figures from
+`src/lib/classicml.ts` (`src/lib/classic.ts` is the older regression toolkit; do not overwrite it) and
+the generic `Plane2D.astro`; they still need independent review. Planned order after that: Phase 7, classic ML beyond the basics (about 10-12 concepts in
 learning-from-data plus a Classic machine learning track); Phase 8, image generation (a new region
 14, about 15-18 concepts and a track); Phase 9, reader tools from the parking lot (notebooks or
 Colab links, Anki export, PDF export of a track, a compare-two-concepts view).
