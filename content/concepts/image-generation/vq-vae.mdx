@@ -1,0 +1,108 @@
+---
+id: vq-vae
+title: VQ-VAE and image tokenizers
+summary: "An autoencoder whose code is a grid of entries from a learned codebook, turning an image into discrete tokens that a sequence model can generate."
+region: image-generation
+status: draft
+requires: [autoencoders, variational-autoencoders, k-means]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: [vqvae, vector-quantization, image-tokenizer]
+sources: [vandenoord-2017-vqvae, ramesh-2021-dalle]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import CodebookBits from '@/components/figures/CodebookBits.astro';
+
+## Why it exists
+
+Language models generate text one discrete token at a time, and that recipe scales remarkably well. To use it for images, an image has to become a sequence of tokens. The **VQ-VAE** (van den Oord et al., 2017) is an autoencoder whose code is discrete: the encoder produces a grid of vectors, and each vector is replaced by the nearest entry in a learned **codebook**. The image becomes a grid of codebook indices, one token per position, and a separate model learns the distribution over those token grids. DALL-E, for example, compressed each 256 × 256 image into a 32 × 32 grid of tokens from a vocabulary of 8,192 (Ramesh et al., 2021).
+
+## Plain-words intuition
+
+A paint-by-numbers kit. Instead of describing every colour exactly, you agree on a palette of numbered paints and describe the picture as which number goes in which region. Here the palette is learned, and each "paint" is not a colour but a small pattern, such as a patch of fur or the edge of a window, so a few hundred or thousand of them can describe a wide range of images.
+
+Where the analogy breaks: the palette is learned jointly with the encoder and decoder, so the meaning of each code is whatever helps reconstruction, and codes can go unused if training does not keep them near the data.
+
+## Picture
+
+<Figure kind="computed" caption="Vector quantization of 2,000 points in 2D (a ring and two blobs) with k-means codebooks of K vectors. Left: mean squared quantization error against the bits each code carries, log₂ K. Right: the codebook with 16 vectors.">
+  <CodebookBits />
+</Figure>
+
+## The equation, decoded
+
+The encoder output at a position, z_e, is replaced by its nearest codebook vector, and training uses three terms:
+
+<Eq
+  tex="\ta{z_{\text{vq}}} = \tb{e_j}, \; j = \arg\min_k \| z_e - e_k \|, \qquad L = \| x - f_{\text{dec}}(z_{\text{vq}}) \|^2 + \big\| \tc{\operatorname{sg}}[z_e] - e_j \big\|^2 + \td{\beta_{\text{vq}}} \, \big\| z_e - \operatorname{sg}[e_j] \big\|^2"
+  read="snap each encoder output to its nearest codebook vector; train to reconstruct, to move the codebook vector toward the encoder output, and, with a smaller weight, to keep the encoder output close to its codebook vector."
+  terms={[
+    { tex: 'z_{\\text{vq}}', symbol: 'z_vq', meaning: 'the quantized vector the decoder sees' },
+    { tex: 'e_j', symbol: 'e_j', meaning: 'the codebook vector nearest to the encoder output; its index j is the token' },
+    { tex: '\\operatorname{sg}', symbol: 'sg[·]', meaning: 'stop-gradient: passes values forward, blocks gradients backward' },
+    { tex: '\\beta_{\\text{vq}}', symbol: 'β_vq', meaning: 'the weight of the commitment loss' },
+  ]}
+/>
+
+Choosing the nearest vector has no useful gradient, so the encoder is trained with the **straight-through estimator**: the forward pass uses z_vq, and the backward pass copies the decoder's gradient straight to z_e as if quantization were the identity. The second term moves codebook vectors toward the encoder outputs assigned to them, which is a gradient version of the update in <C id="k-means" />; many implementations replace it with a moving average of the assigned outputs.
+
+**Worked example.** In the Minimal code, encoder outputs come from two blobs in 2D. A 4-vector codebook (2 bits per token) quantizes them with error 0.0523, 16 vectors (4 bits) give 0.0137, and 64 vectors (6 bits) give 0.0028, with every code in use: each extra bit per token buys a smaller error, at the cost of a larger vocabulary for the model that generates the tokens.
+
+## What it does in training
+
+- **Turns image generation into sequence modelling.** Once images are token grids, a transformer can model them exactly like text (<C id="autoregressive-image-generation" />), and text and image tokens can share one sequence.
+- **The codebook size is a trade-off.** A larger codebook or a finer grid reconstructs better, but gives the generator more and longer sequences to model.
+- **Codebook collapse.** Codes that never win the nearest-neighbour contest get no updates and stay unused. Common fixes reset dead codes to recent encoder outputs, or use lower-dimensional or normalized codes.
+- **Sharp reconstructions need more than squared error.** Like other autoencoders for images, practical tokenizers add perceptual and adversarial losses (<C id="gans" />).
+
+## Check yourself
+
+<details>
+<summary>A tokenizer maps 256 × 256 images to a 16 × 16 grid with an 8,192-entry codebook. How many tokens per image, and how many bits?</summary>
+
+16 × 16 = 256 tokens, each one of 8,192 = 2¹³ values, so 256 × 13 = 3,328 bits per image, compared with 256 × 256 × 3 × 8 = 1,572,864 bits of raw pixels.
+</details>
+
+<details>
+<summary>Why is the commitment loss needed?</summary>
+
+Without it the encoder's outputs can drift far from every codebook vector, since nothing in the reconstruction gradient (copied straight through) keeps them close; the commitment term ties the encoder's outputs to the codes they are snapped to.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(2)
+z = np.r_[rng.normal(0, 0.2, size=(500, 2)), rng.normal([2, 1.5], 0.3, size=(500, 2))]   # encoder outputs
+
+def quantize(z, codebook):
+    d = ((z[:, None] - codebook[None]) ** 2).sum(-1)
+    idx = d.argmin(1)                                   # each vector becomes the index of its nearest code
+    return idx, codebook[idx]
+
+for K in (4, 16, 64):
+    C = z[rng.choice(len(z), K, replace=False)]
+    for _ in range(20):                                 # k-means updates of the codebook
+        idx, _ = quantize(z, C)
+        C = np.array([z[idx == j].mean(0) if np.any(idx == j) else C[j] for j in range(K)])
+    idx, zq = quantize(z, C)
+    used = len(np.unique(idx))
+    print(f"K = {K:>2} ({np.log2(K):.0f} bits per token): error {np.mean((z - zq) ** 2):.4f}, codes in use {used}")
+
+# Straight-through estimator: the forward pass uses zq, the backward pass copies gradients to z.
+print("forward: z + stop_gradient(zq - z) equals zq; its gradient with respect to z is the identity")
+# K =  4 (2 bits per token): error 0.0523, codes in use 4
+# K = 16 (4 bits per token): error 0.0137, codes in use 16
+# K = 64 (6 bits per token): error 0.0028, codes in use 64
+# forward: z + stop_gradient(zq - z) equals zq; its gradient with respect to z is the identity
+```

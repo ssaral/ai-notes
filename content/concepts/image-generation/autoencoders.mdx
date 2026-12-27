@@ -1,0 +1,106 @@
+---
+id: autoencoders
+title: Autoencoders
+summary: "A network trained to reproduce its input through a narrow bottleneck, so the bottleneck learns a compact code for the data."
+region: image-generation
+status: draft
+requires: [mlp, pca, mse-loss, unsupervised-learning]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: [autoencoder, encoder-decoder-bottleneck]
+sources: [goodfellow-2016, rombach-2022-ldm]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import AutoencoderPca from '@/components/figures/AutoencoderPca.astro';
+
+## Why it exists
+
+Images, sounds and sensor readings have far more numbers than they have real degrees of freedom: a 256 × 256 photo is 196,608 numbers, but most settings of those numbers look like static, and the images we care about occupy a thin region of that space. An **autoencoder** learns a short description of that region without labels. It has two halves: an **encoder** that squeezes the input into a small vector, the **code** (or latent), and a **decoder** that rebuilds the input from the code. Training only asks that the output match the input. Because the code is too small to copy everything, the network has to keep what matters most.
+
+Autoencoders are the first step of most modern image generators: latent diffusion (<C id="latent-diffusion" />) runs in the code space of a pretrained autoencoder, and image tokenizers for autoregressive generation are autoencoders with a discrete code (<C id="vq-vae" />).
+
+## Plain-words intuition
+
+Describing a face to a sketch artist over the phone with a limited number of words. You learn to spend words on what varies between faces, like the shape of the nose or the hairline, and not on what every face has, like two eyes. The artist, for their part, learns to fill in everything you did not say with what faces usually look like.
+
+Where the analogy breaks: the phone description is in words both people already understand. An autoencoder invents its own code, and nothing forces that code to be meaningful or evenly spread out, which is why a plain autoencoder is not, by itself, a way to generate new images.
+
+## Picture
+
+<Figure kind="computed" caption="Reconstruction error of 400 points in 10 dimensions that lie near a 3-dimensional subspace, for PCA with k components and for a linear autoencoder with a k-wide bottleneck trained by gradient descent from a random start.">
+  <AutoencoderPca />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\ta{\hat{x}_{\text{rec}}} = \tb{f_{\text{dec}}}\big(\tc{f_{\text{enc}}}(x)\big), \qquad L = \frac{1}{N}\sum_{n=1}^{N} \big\| x_n - \hat{x}_{\text{rec}, n} \big\|^2"
+  read="encode the input to a short code, decode it back, and train both halves to make the reconstruction match the input in squared error."
+  terms={[
+    { tex: '\\hat{x}_{\\text{rec}}', symbol: 'x̂_rec', meaning: 'the reconstruction of the input' },
+    { tex: 'f_{\\text{dec}}', symbol: 'f_dec(·)', meaning: 'the decoder, mapping a code back to input space' },
+    { tex: 'f_{\\text{enc}}', symbol: 'f_enc(·)', meaning: 'the encoder, mapping an input to a code much shorter than the input' },
+  ]}
+/>
+
+The loss is plain mean squared error (<C id="mse-loss" />) with the input as its own target, so no labels are needed. With a linear encoder and decoder, the best possible k-wide code spans the same subspace as the top k principal components (<C id="pca" />): a linear autoencoder rediscovers PCA. Nonlinear encoders and decoders, usually deep convolutional networks for images, can follow curved regions of the data that no subspace fits.
+
+**Worked example.** In the Minimal code, 400 points in 10 dimensions lie near a 3-dimensional subspace. With a 1-number code, PCA leaves an error of 2.5100 per coordinate and the trained linear autoencoder reaches the same 2.5100. With a 3-number code both reach 0.0635, little more than the noise that was added. With 5 numbers PCA reaches 0.0427 and the autoencoder 0.0452: its extra directions hold only noise and have not finished training after 3,000 steps.
+
+## What it does in training
+
+- **The bottleneck is the regularizer.** If the code were as large as the input, the network could learn the identity and the code would be useless. Making the code small, or adding a sparsity penalty (<C id="sparse-autoencoders" />) or input noise (a denoising autoencoder), forces it to capture structure.
+- **Reconstructions are blurry under squared error.** When several sharp details are equally plausible, the average minimizes squared error, so a plain autoencoder smears fine texture. The autoencoders used by latent diffusion add perceptual and adversarial losses (<C id="gans" />) so their decoders produce sharp detail (Rombach et al., 2022).
+- **The code space has holes.** Nothing makes the codes of training images fill a simple region, so a random code usually decodes to garbage. <C id="variational-autoencoders" /> fix this by making the code a distribution pulled toward a standard Gaussian.
+
+## Check yourself
+
+<details>
+<summary>An autoencoder on 28 × 28 images has a 784-number code. What will it probably learn?</summary>
+
+Something close to the identity: the code has as many numbers as the input, so it can simply copy it, and nothing forces it to find structure. The code must be smaller than the input, or constrained some other way, to be useful.
+</details>
+
+<details>
+<summary>Why does a linear autoencoder with a k-wide code not beat PCA with k components?</summary>
+
+Both can only reconstruct inputs from a k-dimensional linear subspace, and PCA already picks the subspace with the least squared reconstruction error. The best a linear autoencoder can do is find that same subspace.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+B = rng.normal(size=(3, 10))                                  # data near a 3D subspace of 10D
+X = (rng.normal(size=(400, 3)) * [3, 2, 1]) @ B + 0.3 * rng.normal(size=(400, 10))
+X -= X.mean(0)
+
+def train_linear_ae(k, steps=3000, lr=0.004):
+    E, D = 0.1 * rng.normal(size=(10, k)), 0.1 * rng.normal(size=(k, 10))
+    for _ in range(steps):
+        Z = X @ E                                             # encode
+        R = Z @ D - X                                         # decode and compare
+        gD = 2 * Z.T @ R / len(X)
+        gE = 2 * X.T @ (R @ D.T) / len(X)
+        D -= lr * gD
+        E -= lr * gE
+    return np.mean((X @ E @ D - X) ** 2)
+
+eig = np.sort(np.linalg.eigvalsh(np.cov(X.T, bias=True)))[::-1]
+for k in (1, 3, 5):
+    pca = eig[k:].sum() / 10                                  # error = variance in the dropped directions
+    print(f"k = {k}: PCA error {pca:.4f}, linear autoencoder error {train_linear_ae(k):.4f}")
+# k = 1: PCA error 2.5100, linear autoencoder error 2.5100
+# k = 3: PCA error 0.0635, linear autoencoder error 0.0635
+# k = 5: PCA error 0.0427, linear autoencoder error 0.0452
+```
