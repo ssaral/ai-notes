@@ -1,0 +1,22 @@
+---
+// FID between two samples of N feature vectors (16 dimensions) drawn from the
+// same standard Gaussian, and from Gaussians whose means differ by 0.1 in
+// every coordinate (true Fréchet distance 0.16). src/lib/imagegen.ts fidBias.
+import LineChart from './LineChart.astro';
+import { fidBias } from '../../lib/imagegen';
+
+const s = fidBias();
+const at = (n: number) => s.find((r) => r.N === n)!;
+---
+
+<div>
+  <LineChart
+    series={[
+      { label: 'same distribution (true FID 0)', color: '#e15759', points: s.map((r) => [r.N, r.same] as [number, number]) },
+      { label: 'shifted distribution', color: '#4e79a7', points: s.map((r) => [r.N, r.shifted] as [number, number]) },
+      { label: 'true FID of the shift', color: '#8a867d', dashed: true, points: [[50, s[0].trueShifted], [5000, s[0].trueShifted]] },
+    ]}
+    xLabel="samples per set N (log scale)" yLabel="FID (log scale)" xLog yLog xDomain={[50, 5000]} yDomain={[0.02, 5]} xTicks={[50, 100, 500, 1000, 5000]} yTicks={[0.05, 0.1, 0.5, 1, 5]} width={520} height={240}
+  />
+  <p class="fig-note">Two samples of the same distribution score {at(50).same.toFixed(2)} with 50 vectors each and {at(5000).same.toFixed(3)} with 5,000: small samples inflate FID. The real shift, worth 0.16, cannot be told apart from that bias at N = 200 ({at(200).shifted.toFixed(2)} against {at(200).same.toFixed(2)}); only with thousands of samples does the measurement settle near it.</p>
+</div>

@@ -1,0 +1,25 @@
+---
+// Flow matching with straight-line interpolation and independent pairing:
+// noise N(0, I) to four narrow modes at (±2, ±2), using the exact marginal
+// velocity. Left: 40 paths integrated with 200 Euler steps. Right: distance
+// between an N-step endpoint and the 1,000-step endpoint from the same start.
+// src/lib/imagegen.ts fmPath, fmStepError.
+import Plane2D from './Plane2D.astro';
+import LineChart from './LineChart.astro';
+import { fmPath, fmStepError } from '../../lib/imagegen';
+import { mulberry32, gaussian } from '../../lib/datapipe';
+
+const r = mulberry32(7);
+const paths = Array.from({ length: 40 }, () => fmPath([gaussian(r), gaussian(r)], 200));
+const err = fmStepError();
+const at = (n: number) => err.find((e) => e.steps === n)!;
+---
+
+<div class="fig-grid-2">
+  <Plane2D domain={[-3, 3, -3, 3]} width={280} height={280} title="Paths from noise to data" lines={paths.map((p) => ({ pts: p as [number, number][], color: '#4e79a7', width: 1, opacity: 0.6 }))} points={paths.flatMap((p) => [{ x: p[0][0], y: p[0][1], c: '#8a867d', r: 2 }, { x: p[p.length - 1][0], y: p[p.length - 1][1], c: '#e15759', r: 2.4 }])} aria="Flow-matching paths from Gaussian noise to four modes" />
+  <div>
+    <p class="fig-panel-title">Error against Euler steps</p>
+    <LineChart series={[{ label: 'mean endpoint error', color: '#4e79a7', points: err.map((e) => [e.steps, e.err] as [number, number]) }]} xLabel="steps (log scale)" yLabel="error (log scale)" xLog yLog xDomain={[1, 64]} yDomain={[0.005, 5]} xTicks={[1, 2, 4, 8, 16, 32, 64]} yTicks={[0.01, 0.1, 1]} width={320} height={260} />
+  </div>
+  <p class="fig-note">Each sample travels nearly straight once it has committed to a mode, but early on, while it could still go to any of the four, the paths bend. One Euler step lands {at(1).err.toFixed(2)} away from the exact endpoint, 4 steps {at(4).err.toFixed(2)}, 64 steps {at(64).err.toFixed(3)}. Rectified flow straightens the paths further so that very few steps suffice.</p>
+</div>

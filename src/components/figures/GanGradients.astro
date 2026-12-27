@@ -1,0 +1,24 @@
+---
+// Data N(0, 0.3²) and a generator N(θ, 0.3²) in 1D with the best possible
+// discriminator. Left: the Jensen-Shannon divergence between them. Right: the
+// size of the generator's gradient under the original minimax loss and the
+// non-saturating loss, against the distance θ between the two.
+// src/lib/imagegen.ts ganGradients.
+import LineChart from './LineChart.astro';
+import { ganGradients } from '../../lib/imagegen';
+
+const g = ganGradients();
+const near = g[0], far = g[g.length - 1];
+---
+
+<div class="fig-grid-2">
+  <div>
+    <p class="fig-panel-title">Jensen-Shannon divergence</p>
+    <LineChart series={[{ label: 'JS(data, generator)', color: '#4e79a7', points: g.map((r) => [r.theta, r.js] as [number, number]) }, { label: 'log 2', color: '#8a867d', dashed: true, points: [[0.1, Math.LN2], [far.theta, Math.LN2]] }]} xLabel="distance θ (log scale)" yLabel="nats" xLog xDomain={[0.1, far.theta]} yDomain={[0, 0.8]} xTicks={[0.1, 0.3, 1, 3]} yTicks={[0, 0.2, 0.4, 0.6, 0.8]} width={320} height={240} />
+  </div>
+  <div>
+    <p class="fig-panel-title">Generator's gradient</p>
+    <LineChart series={[{ label: 'minimax loss', color: '#e15759', points: g.map((r) => [r.theta, Math.max(r.minimax, 1e-8)] as [number, number]) }, { label: 'non-saturating loss', color: '#59a14f', points: g.map((r) => [r.theta, r.nonSat] as [number, number]) }]} xLabel="distance θ (log scale)" yLabel="|gradient| (log scale)" xLog yLog xDomain={[0.1, far.theta]} yDomain={[1e-8, 100]} xTicks={[0.1, 0.3, 1, 3]} yTicks={[1e-8, 1e-4, 1, 100]} yTickLabels={['10⁻⁸', '10⁻⁴', '1', '100']} width={320} height={240} />
+  </div>
+  <p class="fig-note">Once the two distributions barely overlap, the divergence is stuck near log 2 = {Math.LN2.toFixed(3)} and the minimax gradient vanishes: {near.minimax.toFixed(2)} at θ = {near.theta.toFixed(1)}, {far.minimax.toExponential(1)} at θ = {far.theta.toFixed(1)}. The non-saturating loss still gives the generator a strong push ({far.nonSat.toFixed(0)}) when it is far off.</p>
+</div>

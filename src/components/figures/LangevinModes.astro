@@ -1,0 +1,26 @@
+---
+// Sampling the same two-bump distribution (true weights 0.3 at −1 and 0.7
+// at +1) with Langevin dynamics and exact scores, 3,000 samples started from
+// N(0, 1): one small noise level, against annealed Langevin through ten noise
+// levels from 1 to 0.01. src/lib/imagegen.ts langevin, histogram,
+// noisedDensity, w1ToMix.
+import LineChart from './LineChart.astro';
+import { langevin, histogram, noisedDensity, w1ToMix } from '../../lib/imagegen';
+
+const plain = langevin(false);
+const ann = langevin(true);
+const xs = Array.from({ length: 241 }, (_, i) => -2 + (4 * i) / 240);
+const share = (v: number[]) => v.filter((x) => x > 0).length / v.length;
+---
+
+<div>
+  <LineChart
+    series={[
+      { label: 'true density', color: '#8a867d', dashed: true, points: xs.map((x) => [x, noisedDensity(x, 1)] as [number, number]) },
+      { label: 'plain Langevin', color: '#e15759', points: histogram(plain, -2, 2, 80) },
+      { label: 'annealed Langevin', color: '#4e79a7', points: histogram(ann, -2, 2, 80) },
+    ]}
+    xLabel="x" yLabel="density" xDomain={[-2, 2]} yDomain={[0, 3.5]} xTicks={[-2, -1, 0, 1, 2]} yTicks={[0, 1, 2, 3]} width={520} height={240}
+  />
+  <p class="fig-note">Both find the two bumps, but plain Langevin puts {(100 * share(plain)).toFixed(0)}% of its samples in the right-hand one, where the data have 70%: a sample that starts on the left almost never crosses the empty gap, so the weights simply copy the starting split. Annealing, which starts from heavy noise where the gap is filled in, gives {(100 * share(ann)).toFixed(0)}%. Wasserstein distance to the data: {w1ToMix(plain).toFixed(3)} against {w1ToMix(ann).toFixed(3)}.</p>
+</div>

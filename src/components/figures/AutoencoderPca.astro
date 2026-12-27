@@ -1,0 +1,22 @@
+---
+// Reconstruction error of 400 points in 10 dimensions that lie near a
+// 3-dimensional subspace: PCA with k components against a linear autoencoder
+// with a k-dimensional bottleneck, trained by gradient descent from a random
+// start (3,000 full-batch steps). src/lib/imagegen.ts autoencoderSweep.
+import LineChart from './LineChart.astro';
+import { autoencoderSweep } from '../../lib/imagegen';
+
+const s = autoencoderSweep();
+const at = (k: number) => s.find((r) => r.k === k)!;
+---
+
+<div>
+  <LineChart
+    series={[
+      { label: 'PCA, k components', color: '#4e79a7', points: s.map((r) => [r.k, r.pca] as [number, number]) },
+      { label: 'linear autoencoder, k-wide bottleneck', color: '#e15759', dashed: true, points: s.map((r) => [r.k, r.ae] as [number, number]) },
+    ]}
+    xLabel="size of the code k" yLabel="reconstruction error (log scale)" yLog xDomain={[1, 6]} yDomain={[0.02, 5]} xTicks={s.map((r) => r.k)} yTicks={[0.05, 0.1, 0.5, 1, 5]} width={520} height={240}
+  />
+  <p class="fig-note">With a 1-number code the error is {at(1).pca.toFixed(2)}; with 3, the true dimension of the data, it falls to {at(3).pca.toFixed(3)}, little more than the noise, and extra code dimensions add little. The trained linear autoencoder matches PCA exactly up to k = 3 ({at(3).ae.toFixed(3)}); beyond that its last directions, which carry only noise, are still converging after 3,000 steps.</p>
+</div>

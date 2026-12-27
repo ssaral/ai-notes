@@ -1,0 +1,22 @@
+---
+// Estimating d/dμ E[f(z)] for z ~ N(μ, 1) with f(z) = z² (true value 2μ)
+// from one sample: the score-function estimator f(z)(z − μ) against the
+// reparameterized estimator f′(μ + ε). Per-sample variance over 20,000
+// samples. src/lib/imagegen.ts gradientVariance.
+import LineChart from './LineChart.astro';
+import { gradientVariance } from '../../lib/imagegen';
+
+const g = gradientVariance();
+const at = (m: number) => g.find((r) => r.mu === m)!;
+---
+
+<div>
+  <LineChart
+    series={[
+      { label: 'score-function estimator', color: '#e15759', points: g.map((r) => [r.mu, r.scoreVar] as [number, number]) },
+      { label: 'reparameterized estimator', color: '#4e79a7', points: g.map((r) => [r.mu, r.reparamVar] as [number, number]) },
+    ]}
+    xLabel="μ" yLabel="variance of one-sample estimate (log scale)" yLog xDomain={[-3, 3]} yDomain={[1, 500]} xTicks={[-3, -2, -1, 0, 1, 2, 3]} yTicks={[1, 10, 100, 500]} width={520} height={240}
+  />
+  <p class="fig-note">Both estimators are unbiased: at μ = 1 their averages are {at(1).scoreMean.toFixed(2)} and {at(1).reparamMean.toFixed(2)}, against the true 2. But one score-function sample has variance {at(1).scoreVar.toFixed(0)} there, against {at(1).reparamVar.toFixed(1)} for the reparameterized one, and {at(3).scoreVar.toFixed(0)} against {at(3).reparamVar.toFixed(1)} at μ = 3.</p>
+</div>

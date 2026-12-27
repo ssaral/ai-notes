@@ -1,0 +1,24 @@
+---
+// Positions a model must process for one 512 × 512 image, in pixel space
+// (f = 1) and in the latent space of an autoencoder that downsamples by f,
+// and the number of position pairs full self-attention would compare.
+// src/lib/imagegen.ts latentSizes.
+import HBars from './HBars.astro';
+import { latentSizes } from '../../lib/imagegen';
+
+const s = latentSizes();
+const fmt = (v: number) => (v >= 1e9 ? `${(v / 1e9).toFixed(1)} billion` : v >= 1e6 ? `${(v / 1e6).toFixed(1)} million` : v.toLocaleString('en-US'));
+const rows = s.map((r) => ({
+  name: r.f === 1 ? 'pixels' : `latent, f = ${r.f}`,
+  bars: [
+    { v: r.positions, color: '#4e79a7', text: `${fmt(r.positions)} positions` },
+    { v: r.pairs, color: '#e15759', text: `${fmt(r.pairs)} pairs` },
+  ],
+}));
+const f8 = s.find((r) => r.f === 8)!;
+---
+
+<div>
+  <HBars rows={rows} log max={1e11} left={110} width={600} ticks={[1e2, 1e4, 1e6, 1e8, 1e10]} tickText={(v: number) => `10^${Math.round(Math.log10(v))}`} label="count (log scale)" ariaLabel="Positions and attention pairs per image at different downsampling factors" />
+  <p class="fig-note">Downsampling by 8 in each direction leaves {f8.positions.toLocaleString('en-US')} positions instead of {s[0].positions.toLocaleString('en-US')}, 64 times fewer, and {(s[0].pairs / f8.pairs).toLocaleString('en-US')} times fewer pairs for attention to compare.</p>
+</div>

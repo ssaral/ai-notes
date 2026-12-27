@@ -1,0 +1,25 @@
+---
+// Classifier-free guidance on two overlapping 1D classes, N(∓0.6, 0.5²),
+// sampling class +0.6 with exact conditional and unconditional denoisers and
+// 50 DDIM steps: ε̃ = (1 + w) ε_cond − w ε_uncond. Left: sample densities for
+// three guidance weights. Right: share of samples on the class's side, and
+// their spread. src/lib/imagegen.ts cfgSweep, histogram.
+import LineChart from './LineChart.astro';
+import { cfgSweep, histogram } from '../../lib/imagegen';
+import { RUN_COLORS } from '../../lib/palette';
+
+const s = cfgSweep();
+const show = [0, 2, 8];
+---
+
+<div class="fig-grid-2">
+  <div>
+    <p class="fig-panel-title">Samples for guidance weight w</p>
+    <LineChart series={show.map((w, k) => ({ label: `w = ${w}`, color: RUN_COLORS[k], points: histogram(s.find((r) => r.w === w)!.xs, -1.5, 3.5, 50) }))} xLabel="x" yLabel="density" xDomain={[-1.5, 3.5]} yDomain={[0, 2]} xTicks={[-1, 0, 0.6, 1.5, 2.5, 3.5]} yTicks={[0, 0.5, 1, 1.5, 2]} width={320} height={240} />
+  </div>
+  <div>
+    <p class="fig-panel-title">On-class share and spread</p>
+    <LineChart series={[{ label: 'share with x > 0', color: '#59a14f', points: s.map((r) => [r.w, r.share] as [number, number]) }, { label: 'standard deviation', color: '#e15759', points: s.map((r) => [r.w, r.sd] as [number, number]) }]} xLabel="guidance weight w" yLabel="" xDomain={[0, 8]} yDomain={[0, 1]} xTicks={[0, 1, 2, 4, 8]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={320} height={240} />
+  </div>
+  <p class="fig-note">Without guidance (w = 0) the samples match the class: mean {s[0].mean.toFixed(2)}, spread {s[0].sd.toFixed(2)}, and {(100 * s[0].share).toFixed(0)}% on its side of zero. With w = 2 all of them are on its side, the spread shrinks to {s.find((r) => r.w === 2)!.sd.toFixed(2)} and the mean moves out to {s.find((r) => r.w === 2)!.mean.toFixed(2)}; at w = 8 the mean is {s[s.length - 1].mean.toFixed(2)}, beyond almost every real example: more typical, less varied, and eventually exaggerated.</p>
+</div>

@@ -1,0 +1,24 @@
+---
+// A U-Net on a 256 × 256 image: 64 channels at the top, doubling at each of
+// four downsampling steps, two 3 × 3 convolutions per level. For each
+// resolution: activations stored per image and convolution weights.
+// src/lib/imagegen.ts unetLevels.
+import HBars from './HBars.astro';
+import { unetLevels } from '../../lib/imagegen';
+
+const s = unetLevels();
+const fmt = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : `${(v / 1e3).toFixed(0)}K`);
+const rows = s.map((r) => ({
+  name: `${r.side} × ${r.side}, ${r.channels} ch`,
+  bars: [
+    { v: r.activations, color: '#4e79a7', text: `${fmt(r.activations)} activations` },
+    { v: r.weights, color: '#e15759', text: `${fmt(r.weights)} weights` },
+  ],
+}));
+const top = s[0], bottom = s[s.length - 1];
+---
+
+<div>
+  <HBars rows={rows} log max={2e7} left={150} width={600} ticks={[1e4, 1e5, 1e6, 1e7]} tickText={(v: number) => `10^${Math.round(Math.log10(v))}`} label="count per image (log scale)" ariaLabel="Activations and weights at each U-Net resolution" />
+  <p class="fig-note">The top level holds {fmt(top.activations)} activations but only {fmt(top.weights)} weights; the bottom level, at {bottom.side} × {bottom.side}, holds {fmt(bottom.activations)} activations and {fmt(bottom.weights)} weights. Memory is spent at high resolution and parameters at low resolution, which is why skip connections carry the fine detail across.</p>
+</div>

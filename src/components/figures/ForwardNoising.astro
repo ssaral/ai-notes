@@ -1,0 +1,27 @@
+---
+// The forward process of a diffusion model on a 1D data distribution (two
+// narrow bumps, weights 0.3 and 0.7, at ∓1) with DDPM's linear schedule over
+// 1,000 steps. Left: the density of x_t at five steps. Right: ᾱ_t, the share
+// of the signal's variance left. src/lib/imagegen.ts linearSchedule,
+// noisedDensity.
+import LineChart from './LineChart.astro';
+import { linearSchedule, noisedDensity } from '../../lib/imagegen';
+import { RUN_COLORS } from '../../lib/palette';
+
+const { abar } = linearSchedule();
+const xs = Array.from({ length: 241 }, (_, i) => -3 + (6 * i) / 240);
+const steps = [1, 100, 250, 500, 1000];
+const series = steps.map((t, k) => ({ label: `t = ${t}`, color: RUN_COLORS[k], points: xs.map((x) => [x, noisedDensity(x, abar[t - 1])] as [number, number]) }));
+---
+
+<div class="fig-grid-2">
+  <div>
+    <p class="fig-panel-title">Density of x_t</p>
+    <LineChart series={series} xLabel="x" yLabel="density" xDomain={[-3, 3]} yDomain={[0, 3]} xTicks={[-3, -2, -1, 0, 1, 2, 3]} yTicks={[0, 1, 2, 3]} width={320} height={240} />
+  </div>
+  <div>
+    <p class="fig-panel-title">Signal left: ᾱ_t</p>
+    <LineChart series={[{ label: 'ᾱ_t', color: '#4e79a7', points: abar.filter((_, i) => i % 5 === 0).map((a, i) => [i * 5 + 1, a] as [number, number]) }]} xLabel="step t" yLabel="ᾱ_t" xDomain={[1, 1000]} yDomain={[0, 1]} xTicks={[1, 250, 500, 750, 1000]} yTicks={[0, 0.25, 0.5, 0.75, 1]} width={320} height={240} />
+  </div>
+  <p class="fig-note">After 100 steps ᾱ is {abar[99].toFixed(3)} and the two bumps are still separate; after 250 it is {abar[249].toFixed(3)} and they have merged into one lopsided hump; by step 1,000 it is {abar[999].toExponential(1)}: what is left is a standard Gaussian, and the data's shape is gone.</p>
+</div>
