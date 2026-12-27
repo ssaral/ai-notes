@@ -19,6 +19,6 @@ const top = s[0], bottom = s[s.length - 1];
 ---
 
 <div>
-  <HBars rows={rows} log max={2e7} left={150} width={600} ticks={[1e4, 1e5, 1e6, 1e7]} tickText={(v: number) => `10^${Math.round(Math.log10(v))}`} label="count per image (log scale)" ariaLabel="Activations and weights at each U-Net resolution" />
+  <HBars rows={rows} log={[1e4, 2e7]} max={2e7} left={150} width={600} ticks={[1e4, 1e5, 1e6, 1e7]} tickText={(v: number) => `10${String(Math.round(Math.log10(v))).replace(/\d/g, (c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c])}`} label="count per image (log scale)" ariaLabel="Activations and weights at each U-Net resolution" />
   <p class="fig-note">The top level holds {fmt(top.activations)} activations but only {fmt(top.weights)} weights; the bottom level, at {bottom.side} × {bottom.side}, holds {fmt(bottom.activations)} activations and {fmt(bottom.weights)} weights. Memory is spent at high resolution and parameters at low resolution, which is why skip connections carry the fine detail across.</p>
 </div>

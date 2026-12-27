@@ -456,7 +456,6 @@ export function sequentialSteps() {
     { name: 'pixel by pixel, 256 × 256 × 3', steps: 256 * 256 * 3 },
     { name: 'tokens, 32 × 32 grid', steps: 32 * 32 },
     { name: 'tokens, 16 × 16 grid', steps: 16 * 16 },
-    { name: 'diffusion, 50 steps with guidance', steps: 50 * 2 },
     { name: 'diffusion, 50 steps', steps: 50 },
     { name: 'distilled or rectified flow, 4 steps', steps: 4 },
   ];

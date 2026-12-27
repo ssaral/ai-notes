@@ -8,12 +8,12 @@ import { ditPatches } from '../../lib/imagegen';
 
 const s = ditPatches();
 const rows = s.map((r) => ({
-  name: `patch ${r.p} × ${r.p}`,
-  bars: [{ v: r.flops / 1e9, color: '#4e79a7', text: `${r.tokens} tokens, ${(r.flops / 1e9).toFixed(2)} GFLOPs per layer` }],
+  name: `patch ${r.p} × ${r.p}, ${r.tokens} tokens`,
+  bars: [{ v: r.flops / 1e9, color: '#4e79a7', text: `${(r.flops / 1e9).toFixed(2)} GFLOPs` }],
 }));
 ---
 
 <div>
-  <HBars rows={rows} max={4} left={110} width={600} ticks={[0, 1, 2, 3, 4]} tickText={(v: number) => `${v}`} label="GFLOPs per layer" ariaLabel="Tokens and compute per layer for three patch sizes" />
+  <HBars rows={rows} max={4} left={180} width={600} ticks={[0, 1, 2, 3, 4]} tickText={(v: number) => `${v}`} label="GFLOPs per layer" ariaLabel="Tokens and compute per layer for three patch sizes" />
   <p class="fig-note">Halving the patch size quadruples the tokens, from {s[2].tokens} to {s[1].tokens} to {s[0].tokens}, and the compute per layer grows by {(s[1].flops / s[2].flops).toFixed(1)} and then {(s[0].flops / s[1].flops).toFixed(1)} times, with the same number of parameters.</p>
 </div>

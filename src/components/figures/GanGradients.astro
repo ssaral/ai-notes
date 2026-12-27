@@ -9,8 +9,11 @@ import { ganGradients } from '../../lib/imagegen';
 
 const g = ganGradients();
 const near = g[0], far = g[g.length - 1];
+const sup = (n: number) => String(n).replace(/-/g, '⁻').replace(/\d/g, (c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]);
+const sci = (v: number) => { const e = Math.floor(Math.log10(v)); return `${(v / 10 ** e).toFixed(1)} × 10${sup(e)}`; };
 ---
 
+<div>
 <div class="fig-grid-2">
   <div>
     <p class="fig-panel-title">Jensen-Shannon divergence</p>
@@ -20,5 +23,6 @@ const near = g[0], far = g[g.length - 1];
     <p class="fig-panel-title">Generator's gradient</p>
     <LineChart series={[{ label: 'minimax loss', color: '#e15759', points: g.map((r) => [r.theta, Math.max(r.minimax, 1e-8)] as [number, number]) }, { label: 'non-saturating loss', color: '#59a14f', points: g.map((r) => [r.theta, r.nonSat] as [number, number]) }]} xLabel="distance θ (log scale)" yLabel="|gradient| (log scale)" xLog yLog xDomain={[0.1, far.theta]} yDomain={[1e-8, 100]} xTicks={[0.1, 0.3, 1, 3]} yTicks={[1e-8, 1e-4, 1, 100]} yTickLabels={['10⁻⁸', '10⁻⁴', '1', '100']} width={320} height={240} />
   </div>
-  <p class="fig-note">Once the two distributions barely overlap, the divergence is stuck near log 2 = {Math.LN2.toFixed(3)} and the minimax gradient vanishes: {near.minimax.toFixed(2)} at θ = {near.theta.toFixed(1)}, {far.minimax.toExponential(1)} at θ = {far.theta.toFixed(1)}. The non-saturating loss still gives the generator a strong push ({far.nonSat.toFixed(0)}) when it is far off.</p>
+</div>
+  <p class="fig-note">Once the two distributions barely overlap, the divergence is stuck near log 2 = {Math.LN2.toFixed(3)} and the minimax gradient vanishes: {near.minimax.toFixed(2)} at θ = {near.theta.toFixed(1)}, {sci(far.minimax)} at θ = {far.theta.toFixed(1)}. The non-saturating loss still gives the generator a strong push ({far.nonSat.toFixed(0)}) when it is far off.</p>
 </div>

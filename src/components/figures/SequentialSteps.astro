@@ -9,6 +9,6 @@ const rows = s.map((r) => ({ name: r.name, bars: [{ v: r.steps, color: '#4e79a7'
 ---
 
 <div>
-  <HBars rows={rows} log max={1e6} left={240} width={620} ticks={[1, 10, 100, 1e3, 1e4, 1e5, 1e6]} tickText={(v: number) => (v >= 1000 ? `10^${Math.round(Math.log10(v))}` : `${v}`)} label="sequential steps (log scale)" ariaLabel="Sequential network evaluations per image for several generation schemes" />
+  <HBars rows={rows} log={[1, 1e6]} max={1e6} left={240} width={620} ticks={[1, 10, 100, 1e3, 1e4, 1e5, 1e6]} tickText={(v: number) => ['1', '10', '100', '1K', '10K', '100K', '1M'][Math.round(Math.log10(v))]} label="sequential steps (log scale)" ariaLabel="Sequential network evaluations per image for several generation schemes" />
   <p class="fig-note">Generating pixel by pixel takes {s[0].steps.toLocaleString('en-US')} steps for one small image; a 32 × 32 grid of tokens takes {s[1].steps.toLocaleString('en-US')}. Each autoregressive step is a cheap pass over one new position with a cache; each diffusion step processes the whole image.</p>
 </div>

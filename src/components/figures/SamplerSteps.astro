@@ -18,5 +18,5 @@ const at = (n: number) => s.find((r) => r.steps === n)!;
     ]}
     xLabel="sampling steps (log scale)" yLabel="distance to the data (log scale)" xLog yLog xDomain={[2, 1000]} yDomain={[0.004, 1]} xTicks={[2, 10, 50, 250, 1000]} yTicks={[0.01, 0.1, 1]} width={520} height={240}
   />
-  <p class="fig-note">With 10 steps DDIM's error is {at(10).ddim.toFixed(3)} against DDPM's {at(10).ddpm.toFixed(3)}, and with 20 steps {at(20).ddim.toFixed(3)} against {at(20).ddpm.toFixed(3)}. With all 1,000 steps the stochastic sampler ends closer ({at(1000).ddpm.toFixed(3)} against {at(1000).ddim.toFixed(3)}): in this toy, the deterministic path does not quite reproduce the narrow bumps' width.</p>
+  <p class="fig-note">With 10 steps DDIM's error is {at(10).ddim.toFixed(3)} against DDPM's {at(10).ddpm.toFixed(3)}, and with 20 steps {at(20).ddim.toFixed(3)} against {at(20).ddpm.toFixed(3)}. Below about 50 steps the deterministic sampler is ahead; with many steps both come close to the data ({at(1000).ddpm.toFixed(3)} and {at(1000).ddim.toFixed(3)} with all 1,000).</p>
 </div>

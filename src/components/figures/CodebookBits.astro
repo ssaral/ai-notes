@@ -13,11 +13,13 @@ const cb16 = s.find((r) => r.K === 16)!;
 const ratio = s[s.length - 2].mse / s[s.length - 1].mse;
 ---
 
+<div>
 <div class="fig-grid-2">
   <div>
     <p class="fig-panel-title">Error against bits per code</p>
     <LineChart series={[{ label: 'quantization error', color: '#4e79a7', points: s.map((r) => [r.bits, r.mse] as [number, number]) }]} xLabel="bits per code, log₂ K" yLabel="error (log scale)" yLog xDomain={[1, 8]} yDomain={[0.001, 0.5]} xTicks={[1, 2, 3, 4, 5, 6, 7, 8]} yTicks={[0.001, 0.01, 0.1, 0.5]} width={320} height={240} />
   </div>
-  <Plane2D domain={[-1.6, 3.2, -1.6, 3]} width={300} height={280} title="The 16-vector codebook" points={[...X.filter((_, i) => i % 4 === 0).map((x) => ({ x: x[0], y: x[1], c: '#b9b4a8', r: 1.4 })), ...cb16.codebook.map((c) => ({ x: c[0], y: c[1], c: '#e15759', r: 4, ring: true }))]} aria="A 16-vector codebook placed over the data" />
+  <Plane2D domain={[-1.6, 3.2, -1.6, 3]} width={300} height={280} title="The 16-vector codebook" points={[...X.filter((_, i) => i % 3 === 0).map((x) => ({ x: x[0], y: x[1], c: '#b9b4a8', r: 1.4 })), ...cb16.codebook.map((c) => ({ x: c[0], y: c[1], c: '#e15759', r: 4, ring: true }))]} aria="A 16-vector codebook placed over the data" />
+</div>
   <p class="fig-note">Each extra bit (doubling the codebook) roughly halves the error: from {s[0].mse.toFixed(3)} with 2 codes to {s[s.length - 1].mse.toFixed(4)} with 256, and by {ratio.toFixed(1)} times for the last doubling. A code is one token: an image encoded as a grid of such tokens can be modelled like text.</p>
 </div>
