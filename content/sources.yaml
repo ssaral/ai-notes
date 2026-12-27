@@ -1167,6 +1167,132 @@
   venue: IEEE Computer 42(8), 30-37
   url: https://doi.org/10.1109/MC.2009.263
   note: Each item gets a vector q_i and each user a vector p_u, and the predicted rating is q_iᵀp_u (Eq. 1), fitted by minimizing regularized squared error over the known ratings (Eq. 2) with stochastic gradient descent or alternating least squares; biases for the global mean, the item and the user are added (Eq. 4). The Netflix Prize data had more than 100 million ratings from about 500,000 customers on more than 17,000 movies; the authors write that matrix factorization models are superior to classic nearest-neighbour techniques for producing product recommendations.
+- id: kingma-2013-vae
+  title: Auto-encoding variational Bayes
+  authors: Diederik P. Kingma, Max Welling
+  year: 2013
+  venue: ICLR 2014; arXiv:1312.6114
+  url: https://arxiv.org/abs/1312.6114
+  note: Introduces the variational autoencoder. A reparameterization of the variational lower bound gives a low-variance estimator that can be optimized with standard stochastic gradient methods, and an approximate inference model (the recognition model, or encoder) is fitted to the intractable posterior with that estimator.
+- id: vandenoord-2017-vqvae
+  title: Neural discrete representation learning
+  authors: Aaron van den Oord, Oriol Vinyals, Koray Kavukcuoglu
+  year: 2017
+  venue: NeurIPS 2017; arXiv:1711.00937
+  url: https://arxiv.org/abs/1711.00937
+  note: VQ-VAE. The encoder outputs discrete codes by vector quantization against a learned codebook, and the prior over codes is learned (for example with an autoregressive model) rather than fixed. Using discrete latents avoids the posterior collapse seen when a VAE has a powerful autoregressive decoder.
+- id: goodfellow-2014-gan
+  title: Generative adversarial nets
+  authors: Ian J. Goodfellow, Jean Pouget-Abadie, Mehdi Mirza, Bing Xu, David Warde-Farley, Sherjil Ozair, Aaron Courville, Yoshua Bengio
+  year: 2014
+  venue: NeurIPS 2014; arXiv:1406.2661
+  url: https://arxiv.org/abs/1406.2661
+  note: A generator G and a discriminator D play a minimax game; the unique solution has G recover the data distribution and D equal to 1/2 everywhere. With the optimal discriminator the generator's criterion is −log 4 plus twice the Jensen-Shannon divergence between data and model (Section 4.1). Early in learning log(1 − D(G(z))) saturates, so G is trained to maximize log D(G(z)) instead, which gives much stronger gradients (Section 3).
+- id: sohl-dickstein-2015
+  title: Deep unsupervised learning using nonequilibrium thermodynamics
+  authors: Jascha Sohl-Dickstein, Eric A. Weiss, Niru Maheswaranathan, Surya Ganguli
+  year: 2015
+  venue: ICML 2015; arXiv:1503.03585
+  url: https://arxiv.org/abs/1503.03585
+  note: The origin of diffusion models. An iterative forward diffusion process slowly destroys structure in the data distribution, and a learned reverse diffusion process restores it, giving a flexible and tractable generative model.
+- id: song-ermon-2019
+  title: Generative modeling by estimating gradients of the data distribution
+  authors: Yang Song, Stefano Ermon
+  year: 2019
+  venue: NeurIPS 2019; arXiv:1907.05600
+  url: https://arxiv.org/abs/1907.05600
+  note: Learns the score (gradient of the log density) with score matching and samples with Langevin dynamics. Because the score is ill-defined and hard to estimate where data are scarce, the data are perturbed with Gaussian noise at several levels and sampling anneals from the largest to the smallest (annealed Langevin dynamics). Inception score 8.87 on CIFAR-10.
+- id: ho-2020-ddpm
+  title: Denoising diffusion probabilistic models
+  authors: Jonathan Ho, Ajay Jain, Pieter Abbeel
+  year: 2020
+  venue: NeurIPS 2020; arXiv:2006.11239
+  url: https://arxiv.org/abs/2006.11239
+  note: DDPM. Trains on a weighted variational bound tied to denoising score matching; in practice a simplified loss, the squared error between the added noise and the network's prediction of it at a uniformly drawn step (Eq. 14). T = 1000 steps with forward variances rising linearly from 1e-4 to 0.02 (Section 4); a U-Net backbone similar to an unmasked PixelCNN++. Unconditional CIFAR-10 Inception score 9.46 and FID 3.17. The sampling step resembles Langevin dynamics with the network as a learned gradient of the data density.
+- id: song-2020-ddim
+  title: Denoising diffusion implicit models
+  authors: Jiaming Song, Chenlin Meng, Stefano Ermon
+  year: 2020
+  venue: ICLR 2021; arXiv:2010.02502
+  url: https://arxiv.org/abs/2010.02502
+  note: DDIM. Generalizes DDPM to non-Markovian forward processes that share the same training objective, so a trained DDPM can be sampled deterministically and with far fewer steps; produces samples 10 to 50 times faster in wall-clock time than DDPM.
+- id: ho-salimans-2022-cfg
+  title: Classifier-free diffusion guidance
+  authors: Jonathan Ho, Tim Salimans
+  year: 2022
+  venue: NeurIPS 2021 Workshop on Deep Generative Models; arXiv:2207.12598
+  url: https://arxiv.org/abs/2207.12598
+  note: Trains one model as both a conditional and an unconditional diffusion model (by dropping the condition at random) and combines the two noise predictions at sampling time. This reaches a trade-off between sample quality and diversity similar to classifier guidance, without a separate classifier.
+- id: rombach-2022-ldm
+  title: High-resolution image synthesis with latent diffusion models
+  authors: Robin Rombach, Andreas Blattmann, Dominik Lorenz, Patrick Esser, Björn Ommer
+  year: 2022
+  venue: CVPR 2022; arXiv:2112.10752
+  url: https://arxiv.org/abs/2112.10752
+  note: Latent diffusion (the basis of Stable Diffusion). Runs diffusion in the latent space of a pretrained autoencoder, cutting compute while keeping detail. Compares downsampling factors 1 to 32 and finds 4 to 16 a good balance between efficiency and perceptually faithful results. Conditions on text through cross-attention layers in the U-Net, with queries from the image features and keys and values from a text encoder.
+- id: ronneberger-2015-unet
+  title: "U-Net: convolutional networks for biomedical image segmentation"
+  authors: Olaf Ronneberger, Philipp Fischer, Thomas Brox
+  year: 2015
+  venue: MICCAI 2015; arXiv:1505.04597
+  url: https://arxiv.org/abs/1505.04597
+  note: A contracting path that captures context and a symmetric expanding path that enables precise localization, trained end to end from very few images; segmenting a 512 × 512 image takes less than a second on a GPU.
+- id: peebles-xie-2023-dit
+  title: Scalable diffusion models with transformers
+  authors: William Peebles, Saining Xie
+  year: 2023
+  venue: ICCV 2023; arXiv:2212.09748
+  url: https://arxiv.org/abs/2212.09748
+  note: DiT. Replaces the U-Net of a latent diffusion model with a transformer operating on latent patches. Forward-pass complexity in Gflops, raised by more depth and width or by more input tokens (smaller patches), consistently lowers FID; DiT-XL/2 reaches FID 2.27 on class-conditional ImageNet 256 × 256.
+- id: lipman-2022-flow-matching
+  title: Flow matching for generative modeling
+  authors: Yaron Lipman, Ricky T. Q. Chen, Heli Ben-Hamu, Maximilian Nickel, Matt Le
+  year: 2022
+  venue: ICLR 2023; arXiv:2210.02747
+  url: https://arxiv.org/abs/2210.02747
+  note: Flow matching trains continuous normalizing flows without simulation by regressing vector fields of fixed conditional probability paths. Diffusion paths are one instance; optimal-transport (straight-line) paths train faster, sample faster and generalize better.
+- id: liu-2022-rectified-flow
+  title: "Flow straight and fast: learning to generate and transfer data with rectified flow"
+  authors: Xingchao Liu, Chengyue Gong, Qiang Liu
+  year: 2022
+  venue: ICLR 2023; arXiv:2209.03003
+  url: https://arxiv.org/abs/2209.03003
+  note: Rectified flow learns an ODE that follows straight paths between noise and data samples as closely as possible, trained by least squares. Repeating the procedure (reflow) straightens the paths further, so good samples come even from a single Euler step.
+- id: esser-2024-sd3
+  title: Scaling rectified flow transformers for high-resolution image synthesis
+  authors: Patrick Esser, Sumith Kulal, Andreas Blattmann, et al.
+  year: 2024
+  venue: ICML 2024; arXiv:2403.03206
+  url: https://arxiv.org/abs/2403.03206
+  note: Stable Diffusion 3. Uses rectified flow, which connects data and noise in a straight line, with noise sampling biased toward perceptually relevant scales, and a transformer with separate weights for the text and image streams (MM-DiT); uses an autoencoder with 16 latent channels, more than earlier Stable Diffusion models, to reconstruct more detail; reports predictable scaling trends with model size.
+- id: saharia-2022-imagen
+  title: Photorealistic text-to-image diffusion models with deep language understanding
+  authors: Chitwan Saharia, William Chan, Saurabh Saxena, et al.
+  year: 2022
+  venue: NeurIPS 2022; arXiv:2205.11487
+  url: https://arxiv.org/abs/2205.11487
+  note: Imagen. Conditions diffusion on a large frozen text-only language model (T5). Increasing the size of the language model improves sample fidelity and image-text alignment much more than increasing the size of the image diffusion model. Zero-shot FID 7.27 on COCO; samples with classifier-free guidance, using dynamic thresholding so that large guidance weights do not saturate pixels.
+- id: ramesh-2021-dalle
+  title: Zero-shot text-to-image generation
+  authors: Aditya Ramesh, Mikhail Pavlov, Gabriel Goh, Scott Gray, Chelsea Voss, Alec Radford, Mark Chen, Ilya Sutskever
+  year: 2021
+  venue: ICML 2021; arXiv:2102.12092
+  url: https://arxiv.org/abs/2102.12092
+  note: DALL-E. A discrete VAE compresses each 256 × 256 image into a 32 × 32 grid of tokens from a vocabulary of 8,192; up to 256 BPE text tokens and the 1,024 image tokens are modelled autoregressively as a single stream by a 12-billion-parameter sparse transformer.
+- id: heusel-2017-fid
+  title: GANs trained by a two time-scale update rule converge to a local Nash equilibrium
+  authors: Martin Heusel, Hubert Ramsauer, Thomas Unterthiner, Bernhard Nessler, Sepp Hochreiter
+  year: 2017
+  venue: NeurIPS 2017; arXiv:1706.08500
+  url: https://arxiv.org/abs/1706.08500
+  note: Introduces the Fréchet Inception Distance (FID), which compares the mean and covariance of Inception-network features of generated and real images, and argues it captures the similarity of generated images to real ones better than the Inception score. Features are taken from the last pooling layer of a pretrained Inception-v3 network; the paper computes the model statistics from 50,000 generated images.
+- id: hessel-2021-clipscore
+  title: "CLIPScore: a reference-free evaluation metric for image captioning"
+  authors: Jack Hessel, Ari Holtzman, Maxwell Forbes, Ronan Le Bras, Yejin Choi
+  year: 2021
+  venue: EMNLP 2021; arXiv:2104.08718
+  url: https://arxiv.org/abs/2104.08718
+  note: Uses CLIP to score how well a caption matches an image without reference captions, as CLIP-S(c, v) = w · max(cos(c, v), 0) with w = 2.5 for the CLIP embeddings of a caption c and an image v; correlates with human judgments better than reference-based metrics. Widely reused to measure prompt alignment of generated images.
 - id: gururangan-2020
   title: "Don't Stop Pretraining: Adapt Language Models to Domains and Tasks"
   authors: Suchin Gururangan, Ana Marasović, Swabha Swayamdipta, Kyle Lo, Iz Beltagy, Doug Downey, Noah A. Smith
