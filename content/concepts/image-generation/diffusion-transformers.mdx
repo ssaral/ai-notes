@@ -1,0 +1,90 @@
+---
+id: diffusion-transformers
+title: Diffusion transformers
+summary: "Replace the U-Net of a latent diffusion model with a plain transformer over latent patches, which scales predictably with compute."
+region: image-generation
+status: draft
+requires: [latent-diffusion, vision-transformer, u-net]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: [u-net]
+tension: []
+threads: []
+aliases: [dit, diffusion-transformer, mmdit]
+sources: [peebles-xie-2023-dit, esser-2024-sd3]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import DitPatches from '@/components/figures/DitPatches.astro';
+
+## Why it exists
+
+Language models showed that plain transformers improve predictably as they are scaled, and gave a large toolbox for training them at scale. Diffusion models used U-Nets (<C id="u-net" />), with convolution-specific design choices at every level. The **diffusion transformer** (DiT; Peebles and Xie, 2023) asks whether those are needed. It cuts the latent of <C id="latent-diffusion" /> into patches, exactly as a <C id="vision-transformer" /> does, and runs a standard transformer on the patch tokens. They found that sample quality tracked the network's forward compute closely, whether that compute came from more layers, more width or more tokens (smaller patches); their largest model, DiT-XL/2, reached FID 2.27 on class-conditional ImageNet at 256 × 256. Stable Diffusion 3 also uses a transformer backbone (Esser et al., 2024), as do many later image and video generators.
+
+## Plain-words intuition
+
+Cut the latent image into a grid of tiles, turn each tile into a token, and let every tile attend to every other tile, the same way words in a sentence attend to each other. Smaller tiles mean more tokens: a more detailed conversation between more tiles, and more compute.
+
+Where the analogy breaks: unlike words, tiles have a fixed 2D arrangement that the model must be told about (positional embeddings), and the model must also be told the noise level and the condition at every layer, which DiT does by having them set the scale and shift of each layer norm.
+
+## Picture
+
+<Figure kind="computed" caption="A diffusion transformer on the 32 × 32 × 4 latent of a 256 × 256 image, cut into p × p patches: tokens per image and forward FLOPs per layer, 24Td² for the dense layers plus 4T²d for attention, at width 768.">
+  <DitPatches />
+</Figure>
+
+## The equation, decoded
+
+With the latent of side H_img / f_down cut into patches of side P_patch, the number of tokens and the forward compute per layer are:
+
+<Eq
+  tex="\ta{T} = \Big(\frac{H_{\text{img}}}{f_{\text{down}} \cdot \tc{P_{\text{patch}}}}\Big)^{2}, \qquad \text{FLOPs per layer} \approx 24\, T\, \tb{d}^2 + 4\, T^2 d"
+  read="the token count is the latent's side divided by the patch side, squared; each layer costs about 24 T d² for its dense layers and 4 T² d for attention."
+  terms={[
+    { tex: 'T', symbol: 'T', meaning: 'the number of patch tokens per image' },
+    { tex: 'd', symbol: 'd', meaning: 'the transformer width' },
+    { tex: 'P_{\\text{patch}}', symbol: 'P_patch', meaning: 'the side of a square patch, here in latent positions' },
+  ]}
+/>
+
+The first term counts the matrix multiplications of the attention projections and the MLP, as in <C id="parameter-count-flops" />; the second counts the attention scores and weighted sums, which grow with the square of the tokens. Halving the patch side quadruples T at the same parameter count. DiT conditions each block through adaptive layer norm: the noise level and class embedding produce the scale and shift of every normalization layer. Text-conditioned descendants either cross-attend to the text or, as in Stable Diffusion 3, concatenate text and image tokens in one sequence with separate weights for each modality (Esser et al., 2024).
+
+**Worked example.** In the Minimal code, a 12-layer, 768-wide transformer on a 32 × 32 latent has 16 tokens with 8 × 8 patches and costs 2.73 GFLOPs per forward pass; with 4 × 4 patches, 64 tokens and 11.02 GFLOPs; with 2 × 2 patches, 256 tokens and 45.90 GFLOPs. Attention is only 5.3% of the compute even at 256 tokens: at this size the dense layers dominate.
+
+## What it does in training
+
+- **Scales like a language model.** More compute per image, from any of depth, width or token count, gave better FID in DiT's experiments, so model size can be chosen from a compute budget.
+- **Reuses the transformer toolbox.** The same parallelism, mixed precision and attention kernels used for language models apply directly (<C id="flash-attention" />).
+- **Patch size is a cost dial.** Small patches give the best images but the token count, and the attention cost with it, grows fast with resolution, which matters most for video.
+
+## Check yourself
+
+<details>
+<summary>A 512 × 512 image goes through an f = 8 autoencoder and 2 × 2 patches. How many tokens?</summary>
+
+512 / 8 = 64 latent positions per side, 64 / 2 = 32 patches per side, so 32² = 1,024 tokens.
+</details>
+
+<details>
+<summary>Doubling the patch side: what happens to parameters and to compute?</summary>
+
+Parameters barely change (only the patch embedding and output projection grow), but the token count drops by 4, so dense-layer compute drops by about 4 and attention compute by about 16.
+</details>
+
+## Minimal code
+
+```python
+latent, d, layers = 32, 768, 12                           # a 256x256 image after 8x downsampling; an example width and depth
+for p in (8, 4, 2):
+    T = (latent // p) ** 2
+    dense = 24 * T * d * d                                # QKV, output and MLP projections
+    attn = 4 * T * T * d                                  # scores and weighted values
+    print(f"patch {p}: {T:>3} tokens, {layers * (dense + attn) / 1e9:6.2f} GFLOPs per forward pass, attention {attn / (dense + attn):.1%} of it")
+# patch 8:  16 tokens,   2.73 GFLOPs per forward pass, attention 0.3% of it
+# patch 4:  64 tokens,  11.02 GFLOPs per forward pass, attention 1.4% of it
+# patch 2: 256 tokens,  45.90 GFLOPs per forward pass, attention 5.3% of it
+```

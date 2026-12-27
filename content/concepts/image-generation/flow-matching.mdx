@@ -1,0 +1,109 @@
+---
+id: flow-matching
+title: Flow matching and rectified flow
+summary: "Train a network to predict the velocity along a straight path between noise and data, then generate by integrating that velocity in a few steps."
+region: image-generation
+status: draft
+requires: [diffusion-models, score-matching, diffusion-samplers]
+fixes: []
+same_idea_as: []
+generalizes: [diffusion-models]
+alternative_to: []
+tension: []
+threads: []
+aliases: [rectified-flow, flow-matching-generative, reflow]
+sources: [lipman-2022-flow-matching, liu-2022-rectified-flow, esser-2024-sd3]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import FlowPaths from '@/components/figures/FlowPaths.astro';
+
+## Why it exists
+
+Diffusion models (<C id="diffusion-models" />) move samples from noise to data along curved paths fixed by their noise schedule, and curved paths need many small steps to follow accurately (<C id="diffusion-samplers" />). **Flow matching** (Lipman et al., 2022) and **rectified flow** (Liu et al., 2022) start from a simpler choice: connect each data sample to a noise sample by a straight line, and train a network to predict the velocity along it. Training is a plain regression, as in diffusion, but the learned flow is closer to straight, so it can be integrated in fewer steps. Stable Diffusion 3 is trained with rectified flow (Esser et al., 2024).
+
+## Plain-words intuition
+
+Diffusion tells every particle of ink how to drift back into shape following a winding schedule. Flow matching instead says: here is where the particle is now, here is where it is heading; move in a straight line. Each training example teaches the network the straight-line velocity between one noise sample and one image.
+
+Where the analogy breaks: the network never knows which image a given noise sample is heading to, because many lines pass through the same point. It learns the average velocity of all lines through each point, and that average field is not exactly straight, especially early on, when a sample could still end at any of several images.
+
+## Picture
+
+<Figure kind="computed" caption="Flow matching from Gaussian noise to four narrow modes at (±2, ±2), using the exact learned velocity for straight-line paths with independently paired noise and data. Left: 40 paths integrated with 200 Euler steps. Right: distance between the endpoint reached with N Euler steps and the endpoint reached with 1,000.">
+  <FlowPaths />
+</Figure>
+
+## The equation, decoded
+
+This site follows the diffusion pages and Esser et al. (2024): data at t = 0 and noise at t = 1 (Lipman et al. use the opposite direction).
+
+<Eq
+  tex="\ta{x_t} = (1 - t)\, x_0 + t\, \tb{\epsilon_t}, \qquad L = \mathbb{E}_{x_0,\, \epsilon_t,\, t}\, \big\| \tc{v_\theta}(x_t, t) - (\epsilon_t - x_0) \big\|^2"
+  read="a point on the straight line from a data sample to a noise sample; train the network to predict the constant velocity along that line, from noise minus data."
+  terms={[
+    { tex: 'x_t', symbol: 'x_t', meaning: 'the point a fraction t of the way from the data sample x_0 to the noise' },
+    { tex: '\\epsilon_t', symbol: 'ε_t', meaning: 'standard Gaussian noise, the far end of the line' },
+    { tex: 'v_\\theta', symbol: 'v_θ', meaning: 'the network’s predicted velocity at that point and time' },
+  ]}
+/>
+
+At the optimum, v_θ is the average of ε_t − x_0 over all lines through a point, and integrating dx/dt = v_θ from t = 1 down to 0 carries the noise distribution exactly onto the data distribution. The straight line is one choice of path: the diffusion paths are another, so flow matching contains diffusion as a special case, and Lipman et al. found the straight (optimal-transport) paths trained and sampled more efficiently. **Reflow** (Liu et al., 2022) goes further: sample noise, generate data with the trained flow, and train a new flow on those matched pairs; the new paths cross less and are straighter, so even one Euler step can give good samples.
+
+**Worked example.** In the Minimal code, data are four narrow modes at (±2, ±2). With the exact velocity, one Euler step lands 2.833 away from the endpoint of a fine integration, 4 steps land 0.088 away and 16 steps 0.028 away; with fine integration every sample ends within 0.5 of a mode. The first step is the costly one, because at the start every mode is still possible and the average velocity points toward the middle.
+
+## What it does in training
+
+- **A simpler loss to tune.** One regression target, no noise schedule to design; Esser et al. found that biasing which times t are sampled toward the middle of the path improved results.
+- **Fewer sampling steps.** Straighter paths are integrated accurately with fewer steps, and reflow or distillation push toward one to a few.
+- **Same networks.** The velocity network is the same kind of U-Net or transformer used for diffusion (<C id="diffusion-transformers" />); only the target and the path change.
+
+## Check yourself
+
+<details>
+<summary>On a straight path, what is the velocity target, and does it depend on t?</summary>
+
+ε_t − x_0, the difference between the two endpoints; it is the same at every t along that line. The network's prediction does depend on t, because many different lines pass through the same point at different times.
+</details>
+
+<details>
+<summary>Why are the learned paths not perfectly straight even though every training path is?</summary>
+
+Noise and data are paired at random, so lines toward different images cross. At each point the network can only predict the average velocity of the lines through it, and following an average of crossing lines gives a curved path.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(8)
+modes, s = np.array([[2, 2], [-2, 2], [-2, -2], [2, -2]], float), 0.1
+
+def velocity(x, t):
+    """E[x1 - x0 | x_t = x] for x_t = (1 - t) x0 + t x1, x0 ~ N(0, I), x1 from the four modes."""
+    v = (1 - t) ** 2 + t ** 2 * s ** 2
+    d = x[:, None, :] - t * modes
+    p = np.exp(-(d ** 2).sum(-1) / (2 * v))
+    e1 = modes + t * s ** 2 / v * d
+    e0 = (1 - t) / v * d
+    return (p[..., None] * (e1 - e0)).sum(1) / p.sum(1, keepdims=True)
+
+def integrate(x, steps):
+    for i in range(steps):
+        x = x + velocity(x, i / steps) / steps           # Euler steps along the flow
+    return x
+
+x0 = rng.normal(size=(500, 2))
+exact = integrate(x0, 1000)
+for steps in (1, 4, 16):
+    print(f"{steps:>2} steps: mean endpoint error {np.linalg.norm(integrate(x0, steps) - exact, axis=1).mean():.3f}")
+print(f"share ending within 0.5 of a mode (1,000 steps): {np.mean(np.min(np.linalg.norm(exact[:, None] - modes, axis=-1), 1) < 0.5):.2f}")
+#  1 steps: mean endpoint error 2.833
+#  4 steps: mean endpoint error 0.088
+# 16 steps: mean endpoint error 0.028
+# share ending within 0.5 of a mode (1,000 steps): 1.00
+```

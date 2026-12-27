@@ -1,0 +1,92 @@
+---
+id: latent-diffusion
+title: Latent diffusion
+summary: "Run diffusion in the small latent space of a pretrained image autoencoder instead of on pixels, cutting the cost of every denoising step."
+region: image-generation
+status: draft
+requires: [diffusion-models, autoencoders, u-net]
+fixes:
+  - node: diffusion-models
+    problem: Running the denoising network at full pixel resolution at every sampling step is very expensive at high resolution.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: [ldm, stable-diffusion]
+sources: [rombach-2022-ldm]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import LatentSizes from '@/components/figures/LatentSizes.astro';
+
+## Why it exists
+
+A diffusion model in pixel space (<C id="diffusion-models" />) spends most of its capacity and compute on details the eye barely notices, and runs a large network at full resolution at every sampling step. **Latent diffusion** (Rombach et al., 2022, the basis of Stable Diffusion) splits the job in two. First an autoencoder (<C id="autoencoders" />) is trained once to compress images into a much smaller latent grid and decode them back with sharp detail. Then the diffusion model is trained on those latents. Generation runs the whole sampling chain in the small latent space and calls the decoder once at the end.
+
+## Plain-words intuition
+
+An architect drafts and revises a building on a small sketch, many times, and only at the end hands it to a draughtsman who knows how to turn the sketch into full blueprints with every bolt drawn in. The expensive revisions happen on the sketch; the detail is added once.
+
+Where the analogy breaks: the "sketch" is not a lower-quality picture but a learned code, with several channels per position, and it holds enough that the decoder can restore texture faithfully; if it is compressed too far, the decoder has to invent details that were never there.
+
+## Picture
+
+<Figure kind="computed" caption="Positions a model must process for one 512 × 512 image, in pixel space and in the latent space of an autoencoder that shrinks height and width by f, and the number of position pairs full self-attention would compare.">
+  <LatentSizes />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="z = \ta{f_{\text{enc}}}(x) \in \mathbb{R}^{\frac{H_{\text{img}}}{\tb{f_{\text{down}}}} \times \frac{W_{\text{img}}}{f_{\text{down}}} \times \tc{c_{\text{lat}}}}, \qquad \text{diffuse and sample } z, \qquad x = \td{f_{\text{dec}}}(z)"
+  read="encode the image to a latent grid that is f times smaller in each direction with a few channels, run the whole diffusion process on that grid, and decode once."
+  terms={[
+    { tex: 'f_{\\text{enc}}', symbol: 'f_enc(·)', meaning: 'the pretrained encoder, frozen during diffusion training' },
+    { tex: 'f_{\\text{down}}', symbol: 'f_down', meaning: 'the downsampling factor in each direction' },
+    { tex: 'c_{\\text{lat}}', symbol: 'c_lat', meaning: 'the number of latent channels' },
+    { tex: 'f_{\\text{dec}}', symbol: 'f_dec(·)', meaning: 'the decoder, applied once to the final latent' },
+  ]}
+/>
+
+The autoencoder is trained with a reconstruction loss plus a perceptual loss and a patch-based adversarial loss (<C id="gans" />), so decoded images are sharp, and a slight regularizer (a small KL penalty as in <C id="variational-autoencoders" />, or vector quantization as in <C id="vq-vae" />) keeps the latent well behaved. Rombach et al. compared factors from 1 to 32 and found that 4 to 16 struck a good balance between efficiency and perceptually faithful results. The diffusion network is a <C id="u-net" /> in their work and a transformer in later systems (<C id="diffusion-transformers" />); text enters through cross-attention (<C id="text-to-image" />).
+
+**Worked example.** In the Minimal code, a 512 × 512 × 3 image has 786,432 numbers. An autoencoder with f = 8 and 4 channels gives a 64 × 64 × 4 latent: 16,384 numbers, 48 times fewer, and 4,096 positions, so full attention compares 4,096 times fewer pairs. With f = 16 and 16 channels the latent has the same 16,384 numbers but only 1,024 positions.
+
+## What it does in training
+
+- **Two-stage training.** The autoencoder is trained once and frozen; many diffusion models can then be trained on its latents.
+- **Each step is cheaper.** Fewer positions make every denoising step faster, and the network can be larger for the same budget; this is what made high-resolution generation affordable.
+- **The autoencoder is a ceiling.** Generated images can be no sharper than the decoder's reconstructions; small text and faces suffer first. Later systems raised the number of latent channels to reconstruct more detail (Esser et al., 2024).
+
+## Check yourself
+
+<details>
+<summary>An autoencoder maps 1,024 × 1,024 × 3 images to latents with f = 8 and 16 channels. How many latent numbers, and how many positions?</summary>
+
+1,024 / 8 = 128, so 128 × 128 = 16,384 positions, each with 16 channels: 262,144 numbers, against 3,145,728 pixel values.
+</details>
+
+<details>
+<summary>Why not compress with f = 64 to make diffusion even cheaper?</summary>
+
+At that factor each latent position stands for a 64 × 64 pixel patch, and the decoder cannot reconstruct that much detail from a few channels; it would invent textures and blur fine structure, capping image quality no matter how good the diffusion model is.
+</details>
+
+## Minimal code
+
+```python
+side, channels = 512, 3
+pixels = side * side * channels
+for f, c in ((4, 3), (8, 4), (16, 16)):
+    latent = (side // f) ** 2 * c
+    positions = (side // f) ** 2
+    print(f"downsample {f:>2}x to {side // f}x{side // f}x{c}: {latent:,} numbers ({pixels / latent:.0f}x fewer), "
+          f"{positions:,} positions, {(side * side / positions) ** 2:,.0f}x fewer attention pairs")
+# downsample  4x to 128x128x3: 49,152 numbers (16x fewer), 16,384 positions, 256x fewer attention pairs
+# downsample  8x to 64x64x4: 16,384 numbers (48x fewer), 4,096 positions, 4,096x fewer attention pairs
+# downsample 16x to 32x32x16: 16,384 numbers (48x fewer), 1,024 positions, 65,536x fewer attention pairs
+```

@@ -1,0 +1,96 @@
+---
+id: u-net
+title: U-Net
+summary: "A convolutional encoder-decoder that downsamples to capture context, upsamples to restore resolution, and passes fine detail across through skip connections."
+region: image-generation
+status: draft
+requires: [convolutional-networks, residual-connections]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: [unet, u-net-architecture]
+sources: [ronneberger-2015-unet, ho-2020-ddpm, rombach-2022-ldm]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import UnetLevels from '@/components/figures/UnetLevels.astro';
+
+## Why it exists
+
+A denoiser must output an image the same size as its input, and every output pixel depends both on its immediate neighbourhood (is this an edge?) and on the whole image (is this a face, and where is the other eye?). A stack of <C id="convolutional-networks" /> at full resolution sees only a small neighbourhood unless it is very deep, and is expensive. The **U-Net** (Ronneberger et al., 2015, originally for segmenting medical images) solves both: a contracting path halves the resolution step by step, so deep layers see the whole image cheaply, and an expanding path doubles it back. At each resolution, **skip connections** hand the expanding path the feature map saved on the way down, so fine detail does not have to survive the trip through the bottleneck. Ho et al. (2020) used a U-Net for DDPM, and latent diffusion kept it (Rombach et al., 2022).
+
+## Plain-words intuition
+
+Editing a photo by first looking at a thumbnail to decide what is in it, then zooming back in to retouch, keeping the original sharp version open beside you at each zoom level. The thumbnail gives the big picture; the open originals give the exact pixels.
+
+Where the analogy breaks: you would look at the thumbnail once. A U-Net mixes the two views at every level, and in diffusion it also receives the noise level and the text prompt at many levels, so what it "decides" at the bottom is constantly refined on the way up.
+
+## Picture
+
+<Figure kind="computed" caption="A U-Net on a 256 × 256 image with 64 channels at the top, doubling at each of four downsampling steps, and two 3 × 3 convolutions per level: activations stored per image and convolution weights, at each resolution.">
+  <UnetLevels />
+</Figure>
+
+## The equation, decoded
+
+At each level ℓ on the way up, the upsampled features from the level below are concatenated with the features saved at the same resolution on the way down:
+
+<Eq
+  tex="\tb{h_{\text{up}}}^{(\ell)} = \operatorname{Conv}\Big(\big[\, \operatorname{Up}\big(h_{\text{up}}^{(\ell+1)}\big) \;;\; \ta{h_{\text{down}}}^{(\ell)} \,\big]\Big)"
+  read="the features on the way up at one resolution are a convolution of two things side by side: the coarser features, upsampled, and the saved features from the way down at the same resolution."
+  terms={[
+    { tex: 'h_{\\text{down}}', symbol: 'h_down', meaning: 'the feature map saved at this resolution on the way down (the skip connection)' },
+    { tex: 'h_{\\text{up}}', symbol: 'h_up', meaning: 'the feature map at this resolution on the way up' },
+  ]}
+/>
+
+Downsampling is a strided convolution or pooling, upsampling a transposed convolution or interpolation followed by convolution. Diffusion U-Nets add residual blocks (<C id="residual-connections" />), group normalization, an embedding of the noise level added into every block, and self-attention at the lower resolutions, where it is affordable; text conditioning enters through cross-attention layers (<C id="text-to-image" />).
+
+**Worked example.** In the Minimal code, a U-Net encoder on a 256 × 256 image starts with 64 channels and doubles them at each of four downsamplings. The top level stores 8.39M activations per image but has only 0.04M weights; the bottom level, at 16 × 16 with 1,024 channels, stores 0.52M activations and has 14.16M weights. The encoder's weights total 18.8M, most of them at the coarsest levels.
+
+## What it does in training
+
+- **Memory at the top, parameters at the bottom.** High-resolution levels dominate activation memory, low-resolution levels dominate the parameter count; this is why attention is used only at the lower resolutions.
+- **Skips carry the detail.** Without them, every pixel-level detail would have to be squeezed through the coarsest level and decoded back, and outputs would blur.
+- **An inductive bias for images.** Convolutions assume locality and translation invariance, which helps at modest scale; at large scale, plain transformers on patches have overtaken U-Nets for diffusion (<C id="diffusion-transformers" />).
+
+## Check yourself
+
+<details>
+<summary>A U-Net downsamples a 256 × 256 input four times by a factor of 2. What resolution is the bottleneck, and how far apart are two pixels it can relate with a 3 × 3 convolution there?</summary>
+
+256 / 2⁴ = 16, so 16 × 16. One bottleneck cell covers 16 × 16 input pixels, so a 3 × 3 convolution there spans 48 input pixels in each direction.
+</details>
+
+<details>
+<summary>What would go wrong if the skip connections were removed?</summary>
+
+All information would have to pass through the 16 × 16 bottleneck, so the output could not reproduce exact edges and textures; a denoiser would produce blurry images.
+</details>
+
+## Minimal code
+
+```python
+side, c = 256, 64
+total_w = 0
+for level in range(5):
+    s, ch = side // 2 ** level, c * 2 ** level
+    cin = 3 if level == 0 else ch // 2
+    weights = 9 * cin * ch + 9 * ch * ch                 # two 3x3 convolutions at this level
+    acts = 2 * s * s * ch                                # their outputs, kept for the skip and for backprop
+    total_w += weights
+    print(f"level {level}: {s:>3}x{s:<3} {ch:>4} channels, {acts / 1e6:5.2f}M activations, {weights / 1e6:5.2f}M weights")
+print(f"encoder weights in total: {total_w / 1e6:.1f}M")
+# level 0: 256x256   64 channels,  8.39M activations,  0.04M weights
+# level 1: 128x128  128 channels,  4.19M activations,  0.22M weights
+# level 2:  64x64   256 channels,  2.10M activations,  0.88M weights
+# level 3:  32x32   512 channels,  1.05M activations,  3.54M weights
+# level 4:  16x16  1024 channels,  0.52M activations, 14.16M weights
+# encoder weights in total: 18.8M
+```
