@@ -1,4 +1,4 @@
-# The 14 regions of the map. A region groups concepts for the map and for colour;
+# The 15 regions of the map (numbered 0 to 14). A region groups concepts for the map and for colour;
 # it never sets reading order (edges and tracks do that).
 # `short` is the label used on the map.
 # A concept's `region` must be one of these ids, and its file must live in

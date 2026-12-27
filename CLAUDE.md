@@ -46,7 +46,7 @@ Run `npm test` and `npm run build` before every commit. Both must pass.
   and have three or more `##` sections. The page (`src/pages/capstones/[id].astro`) shows a
   mini-map (`CapstoneMap.astro`) that lights each concept as the reader scrolls past the
   section linking it. `check:code` runs every Python block in a capstone.
-- `content/regions.yaml`, `content/notation.yaml`, `content/sources.yaml`: the 14 regions, the symbol registry, the bibliography.
+- `content/regions.yaml`, `content/notation.yaml`, `content/sources.yaml`: the 15 regions, the symbol registry, the bibliography.
 - `content/reviews/<page id>.md`: one record per independent technical review (findings and
   resolutions). A page may be `stable`, `evolving` or `frontier` only with a record; the
   process is in `docs/review-protocol.md`.
@@ -260,10 +260,15 @@ drafts (2026-12-24): twelve classic-ML concepts in learning-from-data (decision 
 forests, gradient boosting, k-NN, naive Bayes, SVMs, the kernel trick, Gaussian processes, mixtures and
 EM, t-SNE and UMAP, matrix factorization) and a draft Classic machine learning track, with figures from
 `src/lib/classicml.ts` (`src/lib/classic.ts` is the older regression toolkit; do not overwrite it) and
-the generic `Plane2D.astro`; they still need independent review. Planned order after that: Phase 7, classic ML beyond the basics (about 10-12 concepts in
-learning-from-data plus a Classic machine learning track); Phase 8, image generation (a new region
-14, about 15-18 concepts and a track); Phase 9, reader tools from the parking lot (notebooks or
-Colab links, Anki export, PDF export of a track, a compare-two-concepts view).
+the generic `Plane2D.astro`; they still need independent review. Phase 8 pages are written as drafts
+(2026-12-24): region 14, image-generation, with fifteen concepts (autoencoders, VAEs, VQ-VAE, GANs,
+diffusion, score matching and Langevin, DDPM and DDIM samplers, classifier-free guidance, U-Net,
+latent diffusion, diffusion transformers, flow matching, text-to-image, autoregressive image
+generation, FID and CLIP score) and a draft Image generation track. Figures come from
+`src/lib/imagegen.ts`, which computes exact toy versions (exact denoisers and scores for 1D mixtures,
+exact flow-matching velocities, closed-form FID); they also still need independent review. Next:
+Phase 9, reader tools from the parking lot (notebooks or Colab links, Anki export, PDF export of a
+track, a compare-two-concepts view).
 
 ## Known gaps to revisit
 
