@@ -1,0 +1,98 @@
+---
+id: text-to-image
+title: Text-to-image generation
+summary: "Condition an image generator on a prompt by encoding the text with a pretrained language or CLIP encoder and letting the image features cross-attend to it."
+region: image-generation
+status: draft
+requires: [latent-diffusion, classifier-free-guidance, clip, encoder-decoder-models]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: [text-conditioning, cross-attention-conditioning, text-to-image-diffusion]
+sources: [rombach-2022-ldm, saharia-2022-imagen, radford-2021-clip, esser-2024-sd3]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import CrossAttnCost from '@/components/figures/CrossAttnCost.astro';
+
+## Why it exists
+
+A class label says "dog"; a prompt says "a corgi in a raincoat reading a newspaper on a park bench, watercolour". To follow such prompts a generator needs two things it cannot learn from images alone: an understanding of language, and a way for every part of the image to consult the part of the prompt that concerns it. Text-to-image systems get the first from a **pretrained text encoder**, the text half of <C id="clip" /> or a large language model, and the second from **cross-attention** between image features and the encoded prompt (Rombach et al., 2022), plus <C id="classifier-free-guidance" /> at sampling time to make the prompt count.
+
+## Plain-words intuition
+
+A painter with a written commission pinned to the easel. While working on each region of the canvas, the painter glances at the commission and rereads the words that matter for that region: "raincoat" when painting the body, "newspaper" when painting the paws. Cross-attention is that glance: each image position decides which prompt tokens are relevant to it and mixes in their meaning.
+
+Where the analogy breaks: the painter reads the words once with full understanding. The model only understands what its text encoder captured, so prompts that need counting, spelling or precise spatial relations often fail when the encoder does not represent them well; Imagen found that scaling the text encoder improved image-text alignment much more than scaling the image model (Saharia et al., 2022).
+
+## Picture
+
+<Figure kind="computed" caption="Query-key pairs per layer when a latent image of side s attends to a 77-token prompt (cross-attention) and to itself (self-attention), for latents of 128- to 1,024-pixel images after 8 times downsampling.">
+  <CrossAttnCost />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\operatorname{softmax}\Big(\frac{\ta{\mathbf{Q}}\, \tb{\mathbf{K}}^{\top}}{\sqrt{d}}\Big)\, \tc{\mathbf{V}}, \qquad \mathbf{Q} = h\, W_Q, \quad \mathbf{K} = \td{c_{\text{cond}}}\, W_K, \quad \mathbf{V} = c_{\text{cond}}\, W_V"
+  read="each image position forms a query, compares it with keys made from the prompt's tokens, and adds the matching tokens' values to its features."
+  terms={[
+    { tex: '\\mathbf{Q}', symbol: '𝐐', meaning: 'queries, one per image position, from the image features h' },
+    { tex: '\\mathbf{K}', symbol: '𝐊', meaning: 'keys, one per prompt token' },
+    { tex: '\\mathbf{V}', symbol: '𝐕', meaning: 'values, one per prompt token' },
+    { tex: 'c_{\\text{cond}}', symbol: 'c_cond', meaning: 'the encoded prompt, one vector per text token from the text encoder' },
+  ]}
+/>
+
+This is the cross-attention of <C id="encoder-decoder-models" />, with the image playing the decoder and the prompt the encoder output. Its attention matrix has one row per image position and one column per text token, so it is cheap next to self-attention over the image. Latent diffusion inserts cross-attention layers into its U-Net (Rombach et al., 2022). Stable Diffusion 3 instead concatenates text and image tokens into one sequence and runs joint attention, with separate weights for each modality (Esser et al., 2024). During training the prompt is dropped for a fraction of examples so that guidance can be applied at sampling time.
+
+**Worked example.** In the Minimal code, a 32 × 32 latent (1,024 positions) cross-attends to 12 text tokens: the attention matrix is 1,024 × 12, each row a probability distribution over the tokens, and it compares 12,288 query-key pairs, against 1,048,576 for the latent's self-attention.
+
+## What it does in training
+
+- **Pretrained encoders bring the language.** Imagen keeps a large text-only encoder (T5) frozen, so its understanding of language comes from far more text than the captions alone (Saharia et al., 2022); the original latent diffusion model instead trained its text transformer jointly with the U-Net (Rombach et al., 2022).
+- **Captions are the bottleneck.** The model learns only the relations the training captions describe; web alt-text is short and noisy, so some systems recaption their training images with a vision-language model (<C id="synthetic-data" />).
+- **Guidance makes prompts stick.** Without <C id="classifier-free-guidance" />, samples follow prompts loosely; with it they follow closely at some cost in variety.
+
+## Check yourself
+
+<details>
+<summary>A latent of 64 × 64 cross-attends to 77 text tokens. What is the shape of the attention matrix?</summary>
+
+One row per image position and one column per token: 4,096 × 77.
+</details>
+
+<details>
+<summary>Why freeze a pretrained text encoder rather than train one from the captions?</summary>
+
+The captions are a small and noisy sample of language. A text encoder pretrained on far more text or image-text pairs already represents meanings, word order and rare words that the captions alone could not teach.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(9)
+H = W = 32                                       # a 32x32 latent: 1,024 image positions
+L, d = 12, 64                                    # 12 text tokens from the text encoder
+img = rng.normal(size=(H * W, d))
+txt = rng.normal(size=(L, d))
+Wq, Wk, Wv = (rng.normal(size=(d, d)) / np.sqrt(d) for _ in range(3))
+
+q, k, v = img @ Wq, txt @ Wk, txt @ Wv           # queries from the image, keys and values from the text
+scores = q @ k.T / np.sqrt(d)
+attn = np.exp(scores - scores.max(1, keepdims=True))
+attn /= attn.sum(1, keepdims=True)
+out = img + attn @ v                             # each image position adds a mix of text features
+print(f"cross-attention weights: {attn.shape} (image positions x text tokens), rows sum to {attn.sum(1).mean():.1f}")
+print(f"cost: {H * W * L:,} query-key pairs, against {(H * W) ** 2:,} for self-attention over the image")
+# cross-attention weights: (1024, 12) (image positions x text tokens), rows sum to 1.0
+# cost: 12,288 query-key pairs, against 1,048,576 for self-attention over the image
+```
