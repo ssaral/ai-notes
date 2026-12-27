@@ -1322,3 +1322,68 @@
   meaning: in matrix factorization, user u's rating of item i, the user's and the item's vectors of latent factors, and the ridge penalty on their size
   shape: scalar; vectors of the chosen rank; scalar
   introduced_in: matrix-factorization
+- symbol: f_enc(·), f_dec(·), x̂_rec
+  latex: f_{\text{enc}}(\cdot), f_{\text{dec}}(\cdot), \hat{x}_{\text{rec}}
+  meaning: an autoencoder's encoder, which maps an input to a short code, its decoder, which maps the code back, and the reconstruction f_dec(f_enc(x))
+  shape: functions; vector like x
+  introduced_in: autoencoders
+- symbol: z_lat, μ_enc, σ_enc, ε_rp
+  latex: z_{\text{lat}}, \mu_{\text{enc}}, \sigma_{\text{enc}}, \epsilon_{\text{rp}}
+  meaning: a latent vector, the code a decoder or generator turns into an image; in a VAE, the mean and standard deviation the encoder outputs for it, and the standard Gaussian noise used to sample it as μ_enc + σ_enc ⊙ ε_rp
+  shape: vectors of the latent size
+  introduced_in: variational-autoencoders
+- symbol: q_φ(z_lat | x), p_θ(x | z_lat), ELBO
+  latex: q_\phi(z_{\text{lat}} \mid x), p_\theta(x \mid z_{\text{lat}}), \mathrm{ELBO}
+  meaning: a VAE's encoder distribution over latents given an input, its decoder distribution over inputs given a latent, and the evidence lower bound on log p(x) that training maximizes (φ here names the encoder's parameters, not an activation)
+  shape: distributions; scalar
+  introduced_in: variational-autoencoders
+- symbol: z_e, e_j, z_vq, sg[·], β_vq
+  latex: z_e, e_j, z_{\text{vq}}, \operatorname{sg}[\cdot], \beta_{\text{vq}}
+  meaning: in VQ-VAE, the encoder's continuous output at one position, codebook vector j, the nearest codebook vector that replaces z_e, the stop-gradient operator (identity forward, zero gradient backward), and the weight of the commitment loss
+  shape: vectors of the code size; scalar
+  introduced_in: vq-vae
+- symbol: D_φ(·), G_θ(·), p_data, p_g
+  latex: D_\phi(\cdot), G_\theta(\cdot), p_{\text{data}}, p_g
+  meaning: a GAN's discriminator, which outputs the probability that its input is real, its generator, which maps a latent z_lat to a sample, the data distribution, and the distribution of generated samples
+  shape: functions; distributions
+  introduced_in: gans
+- symbol: x_t, β_t, ᾱ_t, ε_t, ε_θ
+  latex: x_t, \beta_t, \bar{\alpha}_t, \epsilon_t, \epsilon_\theta
+  meaning: in diffusion, the noisy sample at noise step t (x_0 is the clean data, x_T almost pure noise), the variance of the noise added at step t, the share of the data's variance left after t steps, the standard Gaussian noise mixed into x_t, and the network's prediction of that noise
+  shape: like x; scalars; like x
+  introduced_in: diffusion-models
+- symbol: ∇ₓ log p(x), s_θ, σ_i, η_lgv
+  latex: \nabla_x \log p(x), s_\theta, \sigma_i, \eta_{\text{lgv}}
+  meaning: the score, the direction in which the log density rises fastest; a network trained to estimate it; noise level i of an annealing schedule; and the step size of Langevin dynamics
+  shape: like x; like x; scalars
+  introduced_in: score-matching
+- symbol: w_cfg, c_cond, ∅_c
+  latex: w_{\text{cfg}}, c_{\text{cond}}, \varnothing_c
+  meaning: the classifier-free guidance weight, the conditioning signal (a class label or an encoded text prompt), and the empty condition used for the unconditional prediction
+  shape: scalar; vector or sequence of vectors; token
+  introduced_in: classifier-free-guidance
+- symbol: v_θ
+  latex: v_\theta
+  meaning: in flow matching, the network's velocity field, the direction and speed at which a sample at time t moves along the path between data (t = 0) and noise (t = 1)
+  shape: like x
+  introduced_in: flow-matching
+- symbol: f_down, c_lat
+  latex: f_{\text{down}}, c_{\text{lat}}
+  meaning: the factor by which an image autoencoder shrinks height and width, and the number of channels of its latent
+  shape: integers
+  introduced_in: latent-diffusion
+- symbol: h_down, h_up
+  latex: h_{\text{down}}, h_{\text{up}}
+  meaning: a U-Net's feature map at one resolution on the way down, saved for the skip connection, and the feature map at the same resolution on the way up
+  shape: "[height, width, channels]"
+  introduced_in: u-net
+- symbol: x_i, x_<i
+  latex: x_i, x_{<i}
+  meaning: in autoregressive image generation, image token i in raster order and all tokens before it
+  shape: integer token; sequence
+  introduced_in: autoregressive-image-generation
+- symbol: μ_r, Σ_r, μ_g, Σ_g, CLIP-S
+  latex: \mu_r, \Sigma_r, \mu_g, \Sigma_g, \text{CLIP-S}
+  meaning: the mean and covariance of feature vectors of real images and of generated images, used by FID, and CLIPScore, the scaled CLIP similarity between an image and a text
+  shape: vector [d]; matrix [d × d]; scalar
+  introduced_in: image-generation-metrics
