@@ -74,3 +74,8 @@
   title: Frontier
   short: Frontier
   summary: The newest techniques, each dated and reviewed on a short cycle.
+- id: image-generation
+  number: 14
+  title: Image generation
+  short: Image generation
+  summary: Autoencoders, VAEs and VQ-VAEs, GANs, diffusion and score matching, samplers and guidance, latent diffusion, U-Nets and diffusion transformers, flow matching, text-to-image and how generated images are measured.

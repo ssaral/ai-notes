@@ -16,6 +16,7 @@ export const REGION_COLORS: Record<string, string> = {
   inference: '#17becf',
   evaluation: '#a6a61e',
   frontier: '#d37295',
+  'image-generation': '#b85c1a',
 };
 
 export const regionColor = (id: string) => REGION_COLORS[id] ?? '#888888';
