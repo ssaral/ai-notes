@@ -1,0 +1,119 @@
+---
+id: diffusion-samplers
+title: "Diffusion samplers: DDPM and DDIM"
+summary: "The procedure that turns a trained denoiser into images; deterministic samplers such as DDIM reach good samples in tens of steps instead of a thousand."
+region: image-generation
+status: draft
+requires: [diffusion-models]
+fixes:
+  - node: diffusion-models
+    problem: The original sampler needs one network evaluation for each of 1,000 steps, which makes generation slow.
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: [ddim, ddpm-sampler, diffusion-sampling]
+sources: [ho-2020-ddpm, song-2020-ddim]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import SamplerSteps from '@/components/figures/SamplerSteps.astro';
+
+## Why it exists
+
+A diffusion model (<C id="diffusion-models" />) is trained to predict noise; it is the **sampler** that turns those predictions into an image, and the sampler sets the cost of generation, because the network runs once per step. The original DDPM sampler walks back through all 1,000 training steps, adding fresh noise at each one (Ho et al., 2020). **DDIM** (Song, Meng and Ermon, 2020) showed that the same trained network can be sampled with a deterministic update that skips most steps; they reported samples 10 to 50 times faster in wall-clock time. Later samplers, and distillation into few-step students, cut the count further.
+
+## Plain-words intuition
+
+Descending a mountain in fog with a guide who, at any point, can tell you roughly where the bottom is. DDPM takes a thousand small steps and stumbles randomly at each one; the stumbles average out, but the walk is long. DDIM trusts the guide: at each stop it estimates where the bottom is and jumps a good part of the way there, without stumbling, so twenty or fifty stops suffice.
+
+Where the analogy breaks: the guide's estimate of the bottom is a blurry average of all possible destinations, especially early on, so jumping all the way at once lands somewhere implausible; the jumps must be partial, and their size is set by the noise schedule.
+
+## Picture
+
+<Figure kind="computed" caption="Sampling the two-bump distribution with its exact denoiser, using N steps out of the 1,000-step schedule: DDPM's stochastic sampler against DDIM's deterministic one. Error is the Wasserstein-1 distance from 2,000 samples to the data.">
+  <SamplerSteps />
+</Figure>
+
+## The equation, decoded
+
+Both samplers first use the predicted noise to estimate the clean image, x̂_0 = (x_t − √(1 − ᾱ_t) ε_θ)/√ᾱ_t, then move to an earlier step t′. DDIM re-noises that estimate with the same predicted noise:
+
+<Eq
+  tex="x_{t'} = \sqrt{\tb{\bar{\alpha}_{t'}}}\; \hat{x}_0 + \sqrt{1 - \bar{\alpha}_{t'}}\; \tc{\epsilon_\theta}(\ta{x_t}, t)"
+  read="jump to an earlier noise level by mixing the predicted clean image and the predicted noise in the proportions that level calls for."
+  terms={[
+    { tex: 'x_t', symbol: 'x_t', meaning: 'the current sample at noise step t; t′ is the earlier step being jumped to' },
+    { tex: '\\bar{\\alpha}_{t\'}', symbol: 'ᾱ_t', meaning: 'the share of signal at the target step' },
+    { tex: '\\epsilon_\\theta', symbol: 'ε_θ', meaning: 'the network’s predicted noise' },
+  ]}
+/>
+
+DDPM instead samples x_t′ from the Gaussian posterior of the forward process given x_t and x̂_0, which adds fresh noise. The two are ends of one family: DDIM's paper parametrizes the amount of fresh noise, with zero giving the deterministic sampler and the maximum recovering DDPM. A deterministic sampler is a discretization of an ordinary differential equation, so standard ODE ideas apply: higher-order solvers take larger steps for the same error, and the same noise always maps to the same image, which allows interpolating between images by interpolating their noise.
+
+**Worked example.** In the Minimal code, with the exact denoiser for two bumps, DDPM with 10 steps lands at distance 0.141 from the data and DDIM at 0.081. With 50 steps the two are 0.034 and 0.027, and with all 1,000 steps 0.023 and 0.017: the deterministic sampler's advantage is largest when steps are few.
+
+## What it does in training
+
+- **Nothing: it is a sampling choice.** DDIM uses the network trained with the ordinary DDPM loss; samplers can be swapped after training.
+- **Steps are the cost.** A sample costs one network evaluation per step (two with <C id="classifier-free-guidance" />), so going from 1,000 steps to 50 is a 20-fold saving at the same quality.
+- **Few-step generation needs more.** Below roughly ten steps, ODE samplers degrade; distillation (training a student to match several teacher steps in one), adversarial losses (<C id="gans" />) and straighter paths (<C id="flow-matching" />) push toward one to four steps.
+
+## Check yourself
+
+<details>
+<summary>Same trained network, same starting noise, sampled twice with DDIM. Same image?</summary>
+
+Yes. With zero added noise every step is a deterministic function of the current sample, so the same starting noise always gives the same image. With DDPM the fresh noise at every step gives a different image each time.
+</details>
+
+<details>
+<summary>A model generates with 50 steps and classifier-free guidance. How many network evaluations per image?</summary>
+
+Guidance needs a conditional and an unconditional prediction at each step, so 2 × 50 = 100 evaluations (often run as one batch of two).
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(5)
+abar_all = np.cumprod(1 - np.linspace(1e-4, 0.02, 1000))
+w, m, s = np.array([0.3, 0.7]), np.array([-1.0, 1.0]), 0.1
+
+def eps_hat(x, a):
+    """The exact noise prediction for the two-bump data: what a perfect network would output."""
+    v = a * s ** 2 + 1 - a
+    lik = w * np.exp(-0.5 * (x[:, None] - np.sqrt(a) * m) ** 2 / v)
+    post = m + np.sqrt(a) * s ** 2 / v * (x[:, None] - np.sqrt(a) * m)
+    x0 = (lik * post).sum(1) / lik.sum(1)
+    return (x - np.sqrt(a) * x0) / np.sqrt(1 - a)
+
+def sample(steps, deterministic, n=4000):
+    ts = np.linspace(999, 0, steps).round().astype(int)
+    x = rng.normal(size=n)
+    for i, t in enumerate(ts):
+        a, a_prev = abar_all[t], (abar_all[ts[i + 1]] if i + 1 < steps else 1.0)
+        e = eps_hat(x, a)
+        x0 = (x - np.sqrt(1 - a) * e) / np.sqrt(a)
+        if deterministic or a_prev == 1.0:               # DDIM: move along the predicted direction
+            x = np.sqrt(a_prev) * x0 + np.sqrt(1 - a_prev) * e
+        else:                                            # DDPM: sample the posterior step, adding fresh noise
+            b = 1 - a / a_prev
+            mean = np.sqrt(a_prev) * b / (1 - a) * x0 + np.sqrt(a / a_prev) * (1 - a_prev) / (1 - a) * x
+            x = mean + np.sqrt((1 - a_prev) / (1 - a) * b) * rng.normal(size=n)
+    return x
+
+ref = np.sort(np.where(rng.random(40000) < 0.3, -1.0, 1.0) + s * rng.normal(size=40000))
+w1 = lambda x: np.mean(np.abs(np.sort(x) - ref[(np.arange(len(x)) * len(ref)) // len(x)]))
+for steps in (10, 50, 1000):
+    print(f"{steps:>4} steps: DDPM distance {w1(sample(steps, False)):.3f}, DDIM distance {w1(sample(steps, True)):.3f}")
+#   10 steps: DDPM distance 0.141, DDIM distance 0.081
+#   50 steps: DDPM distance 0.034, DDIM distance 0.027
+# 1000 steps: DDPM distance 0.023, DDIM distance 0.017
+```

@@ -1,0 +1,106 @@
+---
+id: score-matching
+title: Score matching and Langevin sampling
+summary: "Learn the gradient of the log density at every noise level, then sample by following it uphill with injected noise."
+region: image-generation
+status: draft
+requires: [diffusion-models, gradient]
+fixes: []
+same_idea_as: [diffusion-models]
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: [score-based-models, langevin-dynamics, denoising-score-matching]
+sources: [song-ermon-2019, ho-2020-ddpm]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import LangevinModes from '@/components/figures/LangevinModes.astro';
+
+## Why it exists
+
+A density model must make its probabilities sum to one, and that normalizing constant is what makes many models hard to train. The **score**, the gradient of the log density with respect to the input, does not depend on that constant: it only says which way probability increases. If a network can estimate the score, samples can be drawn without ever computing a probability, by **Langevin dynamics**: take small steps uphill along the score, adding a little noise each time. Song and Ermon (2019) showed that this works for images if the score is learned at many noise levels and sampling anneals from heavy noise to light. That view and the denoising view of <C id="diffusion-models" /> turned out to be the same model.
+
+## Plain-words intuition
+
+Walking in fog toward where people gather, with only a sense of which direction the crowd gets denser. Following that sense, plus a little random wandering so you do not all end up at the single densest spot, spreads walkers out in proportion to how crowded each place is.
+
+Where the analogy breaks: in thin fog between two crowds there is no signal at all, so walkers stay with whichever crowd they started near. That is why the noise has to start large, which blurs the crowds together so the direction is meaningful everywhere, and shrink gradually.
+
+## Picture
+
+<Figure kind="computed" caption="Sampling a two-bump distribution (weights 0.3 at −1 and 0.7 at +1) with Langevin dynamics and the exact score, 3,000 samples started from N(0, 1). Plain Langevin at one small noise level against annealed Langevin through ten noise levels from 1 to 0.01.">
+  <LangevinModes />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="x \leftarrow x + \tc{\eta_{\text{lgv}}}\, \tb{s_\theta}(x, \sigma_i) + \sqrt{2\eta_{\text{lgv}}}\; \td{\epsilon_t}, \qquad s_\theta(x, \sigma_i) \approx \ta{\nabla_x \log p(x)}\ \text{(blurred by noise } \sigma_i), \qquad \epsilon_\theta = -\sqrt{1 - \bar{\alpha}_t}\; s_\theta"
+  read="move a small step along the estimated score and add a little fresh noise; the network that predicts noise is the score scaled by minus the noise level."
+  terms={[
+    { tex: '\\nabla_x \\log p(x)', symbol: '∇ₓ log p(x)', meaning: 'the score: the direction in which log density rises fastest' },
+    { tex: 's_\\theta', symbol: 's_θ', meaning: 'a network estimating the score of the data blurred by noise level σ_i' },
+    { tex: '\\eta_{\\text{lgv}}', symbol: 'η_lgv', meaning: 'the Langevin step size' },
+    { tex: '\\epsilon_t', symbol: 'ε_t', meaning: 'fresh standard Gaussian noise at each step' },
+  ]}
+/>
+
+Training does not need the true score. **Denoising score matching** adds noise of size σ to a data point and regresses the network onto the score of that noise, −(noise)/σ, which averages out to the score of the blurred data distribution. Up to a scale this is exactly the noise-prediction loss of a diffusion model, which is why ε_θ and s_θ are the same network read two ways. Ho et al. (2020) noted that their sampling step resembles Langevin dynamics with the network as a learned gradient of the data density.
+
+Why several noise levels: where data are scarce, the score is poorly estimated, and between separated modes Langevin dynamics mixes very slowly. Large noise fills in the gaps; small noise restores detail. Annealing through decreasing levels gets the best of both (Song and Ermon, 2019).
+
+**Worked example.** In the Minimal code, with the exact score, plain Langevin at noise 0.05 puts 0.50 of its samples in the right-hand bump, which holds 0.70 of the data: samples stay on whichever side they started. Annealing through ten levels from 1 down to 0.01 gives 0.68.
+
+## What it does in training
+
+- **No normalizing constant.** Any network that outputs a vector the size of the input can be a score model; this freedom is what lets diffusion use large U-Nets and transformers.
+- **Noise levels are a design choice.** The largest level must be large enough to mix the modes, the smallest small enough to resolve detail; the continuous-time view treats this as a choice of noise schedule.
+- **Unifies the families.** Denoising diffusion, score-based models and later <C id="flow-matching" /> all learn a vector field from noisy data and differ mostly in the path from noise to data and in the sampler.
+
+## Check yourself
+
+<details>
+<summary>For a standard Gaussian, what is the score at x = 2?</summary>
+
+log p(x) = −x²/2 + constant, so the score is −x = −2: it points back toward the mean, and it does not depend on the normalizing constant.
+</details>
+
+<details>
+<summary>Why does plain Langevin get the mode weights wrong in the figure?</summary>
+
+Between the bumps the density is almost zero, so the score gives no consistent push and crossing is extremely rare. Each sample stays in the basin it started in, so the share in each bump reflects the starting distribution, not the data.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(4)
+w, m, s = np.array([0.3, 0.7]), np.array([-1.0, 1.0]), 0.1
+
+def score(x, sigma):
+    """d/dx log p_sigma(x) for the two-bump mixture blurred by N(0, sigma^2)."""
+    v = s ** 2 + sigma ** 2
+    p = w * np.exp(-0.5 * (x[:, None] - m) ** 2 / v)
+    return (p * (-(x[:, None] - m) / v)).sum(1) / p.sum(1)
+
+x = rng.normal(size=3000)
+for _ in range(3000):                                    # plain Langevin at one small noise level
+    x = x + 0.001 * score(x, 0.05) + np.sqrt(0.002) * rng.normal(size=x.shape)
+print(f"plain Langevin: share in the right bump {np.mean(x > 0):.2f} (true 0.70)")
+
+x = rng.normal(size=3000)
+for sigma in np.geomspace(1, 0.01, 10):                  # annealed: large noise first
+    eta = 2e-5 * (sigma / 0.01) ** 2
+    for _ in range(100):
+        x = x + eta * score(x, sigma) + np.sqrt(2 * eta) * rng.normal(size=x.shape)
+print(f"annealed Langevin: share in the right bump {np.mean(x > 0):.2f}")
+# plain Langevin: share in the right bump 0.50 (true 0.70)
+# annealed Langevin: share in the right bump 0.68
+```

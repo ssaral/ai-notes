@@ -1,0 +1,109 @@
+---
+id: diffusion-models
+title: Diffusion models
+summary: "Generate data by learning to undo a gradual noising process: train a network to predict the noise in a noised example, then denoise pure noise step by step."
+region: image-generation
+status: draft
+requires: [variational-autoencoders, common-distributions, mse-loss]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: [gans]
+tension: []
+threads: []
+aliases: [ddpm, denoising-diffusion, diffusion]
+sources: [sohl-dickstein-2015, ho-2020-ddpm]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import ForwardNoising from '@/components/figures/ForwardNoising.astro';
+
+## Why it exists
+
+GANs (<C id="gans" />) make sharp images but train unstably and can drop whole parts of the data; VAEs (<C id="variational-autoencoders" />) train stably but blur. **Diffusion models** get both stability and quality by breaking generation into many small, easy steps. A fixed **forward process** adds a little Gaussian noise to an image, over and over, until nothing but noise is left. A network learns the **reverse process**: given a noisy image and how noisy it is, predict the noise, so a bit of it can be removed. To generate, start from pure noise and apply the learned denoising step many times (Sohl-Dickstein et al., 2015; Ho et al., 2020). Most of today's leading image, video and audio generators are diffusion models or their close relative, <C id="flow-matching" />.
+
+## Plain-words intuition
+
+A drop of ink in water spreads until the glass is uniformly tinted; the pattern is gone. Running that film backwards would be magic, but each single frame of the reverse film is only a small change from the next: a slightly sharper ink cloud. A diffusion model learns that small change, and chaining a few hundred of them turns uniform noise into a picture.
+
+Where the analogy breaks: real ink cannot be unmixed, because the information is lost. In a diffusion model it is also lost, which is why the reverse process does not recover a particular image: it generates a new, plausible one, choosing among the possibilities at every step.
+
+## Picture
+
+<Figure kind="computed" caption="The forward process on a one-dimensional data distribution, two narrow bumps with weights 0.3 and 0.7 at −1 and +1, using the linear noise schedule of Ho et al. over 1,000 steps. Left: the density of the noisy sample at five steps. Right: the share of the data's variance left, ᾱ_t.">
+  <ForwardNoising />
+</Figure>
+
+## The equation, decoded
+
+Each forward step mixes in Gaussian noise with variance β_t. Because a sum of Gaussians is Gaussian, any step can be reached from the clean data x_0 in one jump, and the network is trained to predict the noise that was added:
+
+<Eq
+  tex="\ta{x_t} = \sqrt{\tb{\bar{\alpha}_t}}\, x_0 + \sqrt{1 - \bar{\alpha}_t}\, \tc{\epsilon_t}, \qquad \bar{\alpha}_t = \prod_{s=1}^{t} (1 - \te{\beta_t}), \qquad L = \mathbb{E}_{x_0, t, \epsilon_t} \big\| \epsilon_t - \td{\epsilon_\theta}(x_t, t) \big\|^2"
+  read="a noisy sample is the clean data scaled down plus noise scaled up; train the network to recover the noise from the noisy sample and the step number."
+  terms={[
+    { tex: 'x_t', symbol: 'x_t', meaning: 'the noisy sample after t steps; x_0 is the clean data' },
+    { tex: '\\bar{\\alpha}_t', symbol: 'ᾱ_t', meaning: 'the share of the data’s variance left after t steps, falling from about 1 to about 0' },
+    { tex: '\\epsilon_t', symbol: 'ε_t', meaning: 'standard Gaussian noise, drawn fresh for each training example' },
+    { tex: '\\epsilon_\\theta', symbol: 'ε_θ', meaning: 'the network’s prediction of that noise' },
+    { tex: '\\beta_t', symbol: 'β_t', meaning: 'the variance of the noise added at step t, set by a fixed schedule (here written for step s inside the product)' },
+  ]}
+/>
+
+Training is simple: pick a training image, a random step t and random noise, form x_t in one line, and regress the noise with squared error (<C id="mse-loss" />). Ho et al. (2020) derived this loss from a variational bound, the same ELBO that trains a VAE, with the forward process as a fixed encoder, and found that this simplified unweighted version gave better samples. They used T = 1,000 steps with β_t rising linearly from 10⁻⁴ to 0.02, and a U-Net (<C id="u-net" />) as the network.
+
+Predicting the noise is equivalent to predicting the clean image, since x_0 = (x_t − √(1 − ᾱ_t) ε_t)/√ᾱ_t, and also to estimating the score of the noisy data distribution (<C id="score-matching" />). Sampling runs the chain backwards, using the network at every step (<C id="diffusion-samplers" />).
+
+**Worked example.** In the Minimal code, with the linear schedule ᾱ is 0.8970 after 100 steps (signal-to-noise ratio 8.71), 0.5241 after 250 (ratio 1.1), 0.0786 after 500 and 4.04 × 10⁻⁵ after 1,000. Data from two bumps at −1 and +1 have mean +0.290 and variance 0.918 at step 250; at step 1,000 their mean is +0.005 and variance 1.007, indistinguishable from a standard Gaussian.
+
+## What it does in training
+
+- **One stable regression loss.** There is no adversary and no collapse; the loss is a squared error at a random noise level, which is why diffusion models scale reliably.
+- **Every noise level is a different task.** At high noise the network decides the coarse layout; at low noise, fine texture. How training time is spread across noise levels (the schedule and the loss weighting) matters for quality, and later work tuned it heavily (<C id="flow-matching" />).
+- **Generation is slow.** The network runs once per step, and the original sampler used all 1,000 steps. Faster samplers and distillation cut this to tens of steps or fewer (<C id="diffusion-samplers" />).
+- **Pixels are expensive.** Running the network at full image resolution at every step is costly, which is why most large systems diffuse in the compressed latent space of an autoencoder (<C id="latent-diffusion" />).
+
+## Check yourself
+
+<details>
+<summary>ᾱ_t = 0.25. What are the coefficients on the clean image and on the noise in x_t?</summary>
+
+√0.25 = 0.5 on the clean image and √(1 − 0.25) = √0.75 ≈ 0.87 on the noise. The two squared coefficients add to 1, so data with unit variance keep unit variance at every step.
+</details>
+
+<details>
+<summary>Why can training skip the step-by-step forward chain?</summary>
+
+Adding independent Gaussian noise repeatedly gives Gaussian noise with the summed variance, so x_t given x_0 is a single Gaussian with known mean and variance; it can be sampled directly for any t.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(3)
+beta = np.linspace(1e-4, 0.02, 1000)                     # DDPM's linear schedule
+abar = np.cumprod(1 - beta)
+for t in (1, 100, 250, 500, 1000):
+    print(f"t = {t:>4}: abar = {abar[t - 1]:.4f}, signal-to-noise ratio {abar[t - 1] / (1 - abar[t - 1]):.3g}")
+
+# Jumping straight to step t: x_t = sqrt(abar) x0 + sqrt(1 - abar) eps
+x0 = np.where(rng.random(100_000) < 0.3, -1.0, 1.0) + 0.1 * rng.normal(size=100_000)
+for t in (250, 1000):
+    eps = rng.normal(size=x0.shape)
+    xt = np.sqrt(abar[t - 1]) * x0 + np.sqrt(1 - abar[t - 1]) * eps
+    print(f"x_{t}: mean {xt.mean():+.3f}, variance {xt.var():.3f}")
+
+# The training target: predict eps from x_t. The loss for one example is |eps - eps_hat(x_t, t)|^2.
+# t =    1: abar = 0.9999, signal-to-noise ratio 1e+04
+# t =  100: abar = 0.8970, signal-to-noise ratio 8.71
+# t =  250: abar = 0.5241, signal-to-noise ratio 1.1
+# t =  500: abar = 0.0786, signal-to-noise ratio 0.0853
+# t = 1000: abar = 0.0000, signal-to-noise ratio 4.04e-05
+# x_250: mean +0.290, variance 0.918
+# x_1000: mean +0.005, variance 1.007
+```

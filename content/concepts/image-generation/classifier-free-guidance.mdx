@@ -1,0 +1,114 @@
+---
+id: classifier-free-guidance
+title: Classifier-free guidance
+summary: "Sharpen a conditional diffusion model by pushing its noise prediction away from the unconditional prediction, trading diversity for fidelity to the prompt."
+region: image-generation
+status: draft
+requires: [diffusion-samplers, conditional-probability-bayes]
+fixes: []
+same_idea_as: []
+generalizes: []
+alternative_to: []
+tension: []
+threads: []
+aliases: [cfg, guidance-scale, classifier-guidance]
+sources: [ho-salimans-2022-cfg, saharia-2022-imagen]
+last_reviewed: 2026-12-24
+---
+
+import Eq from '@/components/Eq.astro';
+import C from '@/components/C.astro';
+import Figure from '@/components/Figure.astro';
+import GuidanceSweep from '@/components/figures/GuidanceSweep.astro';
+
+## Why it exists
+
+A diffusion model conditioned on a class or a caption learns p(image | condition), and sampling that distribution faithfully gives images that often follow the prompt only loosely: the conditional distribution is broad. Practitioners want samples that are unmistakably what was asked for, even at some cost in variety. **Classifier-free guidance** (Ho and Salimans, 2022) does this with one model trained both with and without the condition: at each sampling step it extrapolates from the unconditional prediction toward, and past, the conditional one. It became a standard part of text-to-image systems (<C id="text-to-image" />); Imagen, for example, relies on it (Saharia et al., 2022).
+
+## Plain-words intuition
+
+Ask a portrait painter for "a cat" and also ask what they would paint with no instructions at all. The difference between the two answers is what "cat" specifically adds. Guidance exaggerates that difference: paint what you would for "cat", plus a few more times the "cat-specific" part. The result is more definitely a cat, and less varied.
+
+Where the analogy breaks: exaggeration has no natural stopping point. Push the difference too hard and the image overshoots into an over-saturated caricature, which is why the guidance weight is tuned, typically to a moderate value.
+
+## Picture
+
+<Figure kind="computed" caption="Classifier-free guidance on two overlapping one-dimensional classes, N(−0.6, 0.5²) and N(0.6, 0.5²), sampling the class at +0.6 with exact conditional and unconditional denoisers and 50 DDIM steps. Left: sample densities for three guidance weights. Right: the share of samples on the class's side of zero, and their spread.">
+  <GuidanceSweep />
+</Figure>
+
+## The equation, decoded
+
+<Eq
+  tex="\tilde{\epsilon} = (1 + \tb{w_{\text{cfg}}})\; \ta{\epsilon_\theta}(x_t, \tc{c_{\text{cond}}}) - w_{\text{cfg}}\; \epsilon_\theta(x_t, \td{\varnothing_c})"
+  read="the guided noise prediction is the conditional prediction pushed further away from the unconditional one, by the guidance weight."
+  terms={[
+    { tex: '\\epsilon_\\theta', symbol: 'ε_θ', meaning: 'the same network’s noise prediction, with or without the condition' },
+    { tex: 'w_{\\text{cfg}}', symbol: 'w_cfg', meaning: 'the guidance weight; 0 is plain conditional sampling' },
+    { tex: 'c_{\\text{cond}}', symbol: 'c_cond', meaning: 'the condition: a class or an encoded prompt' },
+    { tex: '\\varnothing_c', symbol: '∅_c', meaning: 'the empty condition, which gives the unconditional prediction' },
+  ]}
+/>
+
+Training needs no extra model: during training the condition is replaced by the empty one for a random fraction of examples, so one network learns both predictions. Many libraries write the same rule with a scale s = 1 + w, so a "guidance scale" of 7.5 means w = 6.5.
+
+Why it works: the noise prediction is a scaled score (<C id="score-matching" />), and by Bayes' rule (<C id="conditional-probability-bayes" />) the conditional score is the unconditional score plus the gradient of log p(condition | image). Guidance multiplies that second part by 1 + w, as if sampling from a distribution tilted toward images an implicit classifier is very sure about. The earlier classifier guidance needed a separately trained classifier on noisy images; this version gets the implicit classifier for free and reaches a similar trade-off between quality and diversity (Ho and Salimans, 2022).
+
+**Worked example.** In the Minimal code, two classes overlap: N(−0.6, 0.5²) and N(0.6, 0.5²). Sampling the second without guidance gives mean 0.61 and spread 0.47, with 0.900 of samples above zero, a faithful copy of the class. With w = 2, all samples are above zero, the spread shrinks to 0.29 and the mean moves out to 1.11. With w = 8 the mean is 1.79 and the spread 0.23: samples now sit where real examples of the class are rare.
+
+## What it does in training
+
+- **Condition dropout.** The only training change is dropping the condition at random, so the model learns the unconditional prediction alongside the conditional one.
+- **Doubles the sampling cost.** Each step needs two predictions, usually batched together.
+- **A quality-diversity dial.** Higher weights improve prompt adherence and perceived quality up to a point, then over-saturate and lose variety; FID, which rewards matching the whole distribution, typically gets worse at high weights while alignment scores rise (<C id="image-generation-metrics" />).
+- **Negative prompts.** Replacing the empty condition with an unwanted prompt steers samples away from it, the same mechanism with a different reference.
+
+## Check yourself
+
+<details>
+<summary>What does w = −1 give?</summary>
+
+(1 − 1) times the conditional prediction plus 1 times the unconditional: purely unconditional sampling. w = 0 gives plain conditional sampling, and w above 0 extrapolates beyond it.
+</details>
+
+<details>
+<summary>Why does strong guidance reduce diversity?</summary>
+
+It samples from a sharpened distribution that weights images by how confidently they match the condition, raised to a power. Images typical of the condition get more weight and borderline ones almost none, so the samples cluster around the most typical cases.
+</details>
+
+## Minimal code
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(6)
+abar_all = np.cumprod(1 - np.linspace(1e-4, 0.02, 1000))
+
+def eps_hat(x, a, means, s=0.5):
+    """Exact noise prediction for an equal mixture of N(m, s^2) over the given means."""
+    v = a * s ** 2 + 1 - a
+    lik = np.exp(-0.5 * (x[:, None] - np.sqrt(a) * means) ** 2 / v)
+    post = means + np.sqrt(a) * s ** 2 / v * (x[:, None] - np.sqrt(a) * means)
+    x0 = (lik * post).sum(1) / lik.sum(1)
+    return (x - np.sqrt(a) * x0) / np.sqrt(1 - a)
+
+def sample(w, steps=50, n=4000):
+    ts = np.linspace(999, 0, steps).round().astype(int)
+    x = rng.normal(size=n)
+    for i, t in enumerate(ts):
+        a, a_prev = abar_all[t], (abar_all[ts[i + 1]] if i + 1 < steps else 1.0)
+        cond = eps_hat(x, a, np.array([0.6]))           # the class we ask for
+        uncond = eps_hat(x, a, np.array([-0.6, 0.6]))   # both classes
+        e = (1 + w) * cond - w * uncond                  # classifier-free guidance
+        x0 = (x - np.sqrt(1 - a) * e) / np.sqrt(a)
+        x = np.sqrt(a_prev) * x0 + np.sqrt(1 - a_prev) * e
+    return x
+
+for w in (0, 2, 8):
+    x = sample(w)
+    print(f"w = {w}: mean {x.mean():.2f}, sd {x.std():.2f}, share on the class's side {np.mean(x > 0):.3f}")
+# w = 0: mean 0.61, sd 0.47, share on the class's side 0.900
+# w = 2: mean 1.11, sd 0.29, share on the class's side 1.000
+# w = 8: mean 1.79, sd 0.23, share on the class's side 1.000
+```
