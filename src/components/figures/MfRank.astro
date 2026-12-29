@@ -2,7 +2,7 @@
 // Matrix factorization by alternating least squares on a 60 × 40 ratings
 // matrix of true rank 3 plus noise (sd 0.3), with 25% of entries observed:
 // error on the hidden 75% against the rank of the factors, with a tiny and
-// a moderate ridge penalty λ. src/lib/classic.ts mfSweep.
+// a moderate ridge penalty λ. src/lib/classicml.ts mfSweep.
 import LineChart from './LineChart.astro';
 import { mfSweep } from '../../lib/classicml';
 
@@ -17,10 +17,11 @@ const ranks = ridge.rows.map((r) => r.rank);
     series={[
       { label: `held-out RMSE, λ = ${weak.lambda}`, color: '#e15759', points: weak.rows.map((r) => [r.rank, r.test] as [number, number]) },
       { label: `held-out RMSE, λ = ${ridge.lambda}`, color: '#4e79a7', points: ridge.rows.map((r) => [r.rank, r.test] as [number, number]) },
+      { label: `training RMSE, λ = ${weak.lambda}`, color: '#e15759', dashed: true, points: weak.rows.map((r) => [r.rank, r.train] as [number, number]) },
       { label: `training RMSE, λ = ${ridge.lambda}`, color: '#4e79a7', dashed: true, points: ridge.rows.map((r) => [r.rank, r.train] as [number, number]) },
     ]}
     xLabel="rank of the factorization" yLabel="RMSE" xDomain={[1, 12]} yDomain={[0, 3.6]} xTicks={ranks} yTicks={[0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]} width={520} height={250}
     markers={[{ x: best.rank, y: best.test, color: '#4e79a7' }]}
   />
-  <p class="fig-note">With λ = {ridge.lambda}, the held-out error is lowest, {best.test.toFixed(3)}, at rank {best.rank}, the true rank, against a noise level of 0.3. With λ = {weak.lambda} the factors fit the observed quarter of the matrix almost exactly and the held-out error is between {Math.min(...weak.rows.map((r) => r.test)).toFixed(2)} and {Math.max(...weak.rows.map((r) => r.test)).toFixed(2)} at every rank.</p>
+  <p class="fig-note">With λ = {ridge.lambda}, the held-out error is lowest, {best.test.toFixed(3)}, at rank {best.rank}, the true rank, against a noise level of 0.3. With λ = {weak.lambda} the held-out error is between {Math.min(...weak.rows.map((r) => r.test)).toFixed(2)} and {Math.max(...weak.rows.map((r) => r.test)).toFixed(2)} at every rank, while the training error keeps falling, to {weak.rows[weak.rows.length - 1].train.toFixed(3)} at rank {weak.rows[weak.rows.length - 1].rank}: with almost no penalty, the higher ranks fit the observed quarter closely and the rest badly.</p>
 </div>

@@ -4,7 +4,7 @@
 // trained on 400 and tested on 4,000. Copying every feature r times breaks
 // the independence assumption. Bars: accuracy and average confidence (the
 // probability given to the predicted class); text: expected calibration error
-// over 10 bins. src/lib/classic.ts naiveBayesCopies.
+// over 10 bins. src/lib/classicml.ts naiveBayesCopies.
 import HBars from './HBars.astro';
 import { naiveBayesCopies } from '../../lib/classicml';
 
@@ -20,5 +20,5 @@ const rows = s.map((r) => ({
 
 <div>
   <HBars rows={rows} max={100} left={130} width={560} ticks={[0, 25, 50, 75, 100]} tickText={(v: number) => `${v}%`} label="percent" ariaLabel="Naive Bayes accuracy and confidence as features are duplicated" />
-  <p class="fig-note">Accuracy stays at {(100 * s[0].accuracy).toFixed(1)}% however often the features are copied: the ranking of the two classes never changes. The confidence climbs from {(100 * s[0].confidence).toFixed(1)}% to {(100 * s[s.length - 1].confidence).toFixed(1)}%, and the calibration error from {s[0].ece.toFixed(3)} to {s[s.length - 1].ece.toFixed(3)}: naive Bayes counts the same evidence again for each copy.</p>
+  <p class="fig-note">Accuracy stays at {(100 * s[0].accuracy).toFixed(1)}% however often the features are copied (the two classes are equally likely a priori): the ranking of the two classes never changes. The confidence climbs from {(100 * s[0].confidence).toFixed(1)}% to {(100 * s[s.length - 1].confidence).toFixed(1)}%, and the calibration error from {s[0].ece.toFixed(3)} to {s[s.length - 1].ece.toFixed(3)}: naive Bayes counts the same evidence again for each copy.</p>
 </div>

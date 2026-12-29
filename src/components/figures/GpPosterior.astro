@@ -1,8 +1,9 @@
 ---
-// Gaussian-process regression on six noisy observations with a squared-
-// exponential kernel (σf = 1, noise σn = 0.1) at two length-scales: the
-// posterior mean and a band of ±2 posterior standard deviations.
-// src/lib/classic.ts gpPosterior.
+// Gaussian-process regression on six exact observations of 0.9 sin(2x) + 0.1x,
+// modelled with a squared-exponential kernel (σf = 1) and noise σn = 0.1, at
+// two length-scales: the posterior mean, a band of ±2 posterior standard
+// deviations, and the true function (dashed).
+// src/lib/classicml.ts gpPosterior.
 import Plane2D from './Plane2D.astro';
 import { gpPosterior, GP_POINTS } from '../../lib/classicml';
 
@@ -12,10 +13,13 @@ const panels = [0.3, 1.5].map((ell) => {
   const up = p.map((q) => [q.x, q.mean + 2 * q.sd] as [number, number]);
   const lo = p.map((q) => [q.x, q.mean - 2 * q.sd] as [number, number]).reverse();
   const at0 = gpPosterior(GP_POINTS.x, GP_POINTS.y, [-0.2], ell)[0];
-  return { ell, mean: p.map((q) => [q.x, q.mean] as [number, number]), band: [...up, ...lo], at0 };
+  const truth = (x: number) => Math.sin(2 * x) * 0.9 + 0.1 * x;
+  const missed = p.filter((q) => Math.abs(truth(q.x) - q.mean) > 2 * q.sd).length;
+  return { ell, mean: p.map((q) => [q.x, q.mean] as [number, number]), band: [...up, ...lo], at0, missed, truth: grid.map((x) => [x, truth(x)] as [number, number]) };
 });
 ---
 
+<div>
 <div class="fig-grid-2">
   {panels.map((p) => (
     <Plane2D
@@ -24,12 +28,13 @@ const panels = [0.3, 1.5].map((ell) => {
       height={240}
       title={`Length-scale ℓ = ${p.ell}`}
       polys={[{ pts: p.band, color: '#4e79a7', opacity: 0.18 }]}
-      lines={[{ pts: p.mean, color: '#4e79a7', width: 2 }]}
+      lines={[{ pts: p.truth, color: '#8a867d', dash: true, width: 1.3 }, { pts: p.mean, color: '#4e79a7', width: 2 }]}
       points={GP_POINTS.x.map((x, i) => ({ x, y: GP_POINTS.y[i], c: '#e15759', r: 3.4 }))}
       xTicks={[-3, -1.5, 0, 1.5, 3]}
       yTicks={[-2, 0, 2]}
       aria={`Gaussian process posterior with length-scale ${p.ell}`}
     />
   ))}
-  <p class="fig-note">Between the observations at −0.9 and 0.4, at x = −0.2, the posterior standard deviation is {panels[0].at0.sd.toFixed(2)} with ℓ = {panels[0].ell}, almost the prior's 1: with a short length-scale, points that far apart say little about each other. With ℓ = {panels[1].ell} it is {panels[1].at0.sd.toFixed(2)}. The band is the model's own statement of how unsure it is.</p>
+</div>
+  <p class="fig-note">Between the observations at −0.9 and 0.4, at x = −0.2, the posterior standard deviation is {panels[0].at0.sd.toFixed(2)} with ℓ = {panels[0].ell}, almost the prior's 1: with a short length-scale, points that far apart say little about each other. With ℓ = {panels[1].ell} it is {panels[1].at0.sd.toFixed(2)}. The band is the model's own statement of how unsure it is, and only as good as the kernel: the short length-scale's band contains the true function at {121 - panels[0].missed} of 121 grid points but says little between observations; the long one is narrow and misses the truth at {panels[1].missed} of 121.</p>
 </div>

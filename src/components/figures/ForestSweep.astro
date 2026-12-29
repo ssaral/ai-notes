@@ -1,9 +1,10 @@
 ---
-// Random forests of 60 trees on a 10-feature regression problem (200
+// Random forests of 200 trees on a 10-feature regression problem (200
 // training points, every feature contributes), trying mtry features at each
-// split. Left: test and out-of-bag error. Right: the average correlation
-// between two trees' test predictions. mtry = 10 is plain bagging.
-// src/lib/classic.ts forestSweep.
+// split. Left: test and out-of-bag error. Right: Breiman's correlation of the
+// trees' residuals, against the forest's error as a share of one tree's.
+// mtry = 10 is plain bagging.
+// src/lib/classicml.ts forestSweep.
 import LineChart from './LineChart.astro';
 import { forestSweep } from '../../lib/classicml';
 
@@ -11,8 +12,10 @@ const s = forestSweep();
 const best = s.reduce((a, c) => (c.test < a.test ? c : a));
 const bag = s[s.length - 1];
 const xs = s.map((r) => r.mtry);
+const oobGap = Math.max(...s.map((r) => (r.oob - r.test) / r.test));
 ---
 
+<div>
 <div class="fig-grid-2">
   <div>
     <p class="fig-panel-title">Error against features tried per split</p>
@@ -26,11 +29,15 @@ const xs = s.map((r) => r.mtry);
     />
   </div>
   <div>
-    <p class="fig-panel-title">Correlation between trees</p>
+    <p class="fig-panel-title">Correlation and what it predicts</p>
     <LineChart
-      series={[{ label: 'average correlation of two trees', color: '#e15759', points: s.map((r) => [r.mtry, r.corr] as [number, number]) }]}
-      xLabel="mtry" yLabel="correlation" xDomain={[1, 10]} yDomain={[0, 0.3]} xTicks={xs} yTicks={[0, 0.1, 0.2, 0.3]} width={320} height={230}
+      series={[
+        { label: 'correlation of two trees’ residuals', color: '#e15759', points: s.map((r) => [r.mtry, r.corr] as [number, number]) },
+        { label: 'forest error ÷ one tree’s error', color: '#59a14f', dashed: true, points: s.map((r) => [r.mtry, r.test / r.singleTree] as [number, number]) },
+      ]}
+      xLabel="mtry" yLabel="" xDomain={[1, 10]} yDomain={[0.35, 0.5]} xTicks={xs} yTicks={[0.35, 0.4, 0.45, 0.5]} width={320} height={230}
     />
   </div>
-  <p class="fig-note">Trying {best.mtry} of 10 features per split gives test MSE {best.test.toFixed(2)}, against {bag.test.toFixed(2)} for plain bagging (all 10): the trees' correlation falls from {bag.corr.toFixed(2)} to {best.corr.toFixed(2)}. With only 1 feature per split the trees get too weak ({s[0].test.toFixed(2)}). The out-of-bag estimate tracks the test error without a test set.</p>
+</div>
+  <p class="fig-note">Trying {best.mtry} of 10 features per split gives test MSE {best.test.toFixed(2)}, against {bag.test.toFixed(2)} for plain bagging (all 10), and the correlation of the trees' residuals falls from {bag.corr.toFixed(2)} to {best.corr.toFixed(2)}. The forest's error as a share of one tree's stays close to that correlation ({(bag.test / bag.singleTree).toFixed(2)} and {(best.test / best.singleTree).toFixed(2)}), as Breiman's bound says it should. Even 1 feature per split beats bagging here ({s[0].test.toFixed(2)}). The out-of-bag estimate needs no test set but runs above the test error, by up to {(100 * oobGap).toFixed(0)}%, because each of its predictions uses only the third of the trees that did not see that example.</p>
 </div>

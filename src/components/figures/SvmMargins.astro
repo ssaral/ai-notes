@@ -2,7 +2,7 @@
 // Linear soft-margin SVMs on 60 points from two overlapping blobs, with a
 // small and a large penalty C. Solid line: the decision boundary; dashed:
 // the margin, where y·f(x) = 1; ringed points are support vectors.
-// Trained with simplified SMO. src/lib/classic.ts svmMargins.
+// Trained with SMO to the exact optimum. src/lib/classicml.ts svmMargins.
 import Plane2D from './Plane2D.astro';
 import { svmMargins } from '../../lib/classicml';
 

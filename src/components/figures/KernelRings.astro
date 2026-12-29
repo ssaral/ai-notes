@@ -3,7 +3,7 @@
 // from two rings, with its decision regions and support vectors (ringed).
 // Right: random Fourier features approximating the same kernel: mean
 // absolute error of z(x)·z(y) over pairs of points, against the number of
-// features D. src/lib/classic.ts kernelRings, randomFeatureError.
+// features D. src/lib/classicml.ts kernelRings, randomFeatureError.
 import Plane2D from './Plane2D.astro';
 import LineChart from './LineChart.astro';
 import { kernelRings, randomFeatureError, grid2d } from '../../lib/classicml';
@@ -15,6 +15,7 @@ const sv = new Set(k.rbf.sv);
 const rf = randomFeatureError();
 ---
 
+<div>
 <div class="fig-grid-2">
   <Plane2D
     domain={dom}
@@ -32,5 +33,6 @@ const rf = randomFeatureError();
       xLabel="number of random features D (log scale)" yLabel="error (log scale)" xLog yLog xDomain={[5, 1000]} yDomain={[0.01, 0.5]} xTicks={[5, 10, 100, 1000]} yTicks={[0.01, 0.1, 0.5]} width={320} height={260}
     />
   </div>
+</div>
   <p class="fig-note">On fresh test points the RBF-kernel SVM is {(100 * k.accRbf).toFixed(1)}% accurate; a linear SVM, which can only draw a straight line, gets {(100 * k.accLin).toFixed(1)}%, chance level. Random features: the error falls from {rf[0].err.toFixed(3)} with {rf[0].D} features to {rf[rf.length - 1].err.toFixed(3)} with {rf[rf.length - 1].D}.</p>
 </div>

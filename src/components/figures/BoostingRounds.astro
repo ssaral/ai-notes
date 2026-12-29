@@ -2,7 +2,7 @@
 // Gradient boosting with depth-2 regression trees on 150 noisy points of
 // sin(2x). Left: the fit after 1, 10 and 100 rounds with learning rate 0.1.
 // Right: test error per round for learning rates 1 and 0.1 (1,000 test
-// points). src/lib/classic.ts boostingRun.
+// points). src/lib/classicml.ts boostingRun.
 import LineChart from './LineChart.astro';
 import { boostingRun } from '../../lib/classicml';
 
@@ -13,6 +13,7 @@ const bs = best(slow.curve), bf = best(fast.curve);
 const pts = (xs: number[], ys: number[]) => xs.map((x, i) => [x, ys[i]] as [number, number]);
 ---
 
+<div>
 <div class="fig-grid-2">
   <div>
     <p class="fig-panel-title">The fit after 1, 10 and 100 rounds</p>
@@ -37,5 +38,6 @@ const pts = (xs: number[], ys: number[]) => xs.map((x, i) => [x, ys[i]] as [numb
       markers={[{ x: bf.m, y: bf.test, color: '#e15759' }, { x: bs.m, y: bs.test, color: '#4e79a7' }]}
     />
   </div>
+</div>
   <p class="fig-note">With learning rate 1 the best test MSE, {bf.test.toFixed(3)}, comes after {bf.m} rounds, and by round 300 it has risen to {fast.curve[299].test.toFixed(3)}. With 0.1 the best is lower, {bs.test.toFixed(3)} after {bs.m} rounds, and the rise afterwards is slower ({slow.curve[299].test.toFixed(3)} at round 300).</p>
 </div>
