@@ -188,3 +188,13 @@ test('a capstone link to an unknown concept or track is an error', () => {
   assert.match(out, /links unknown concept "nope"/);
   assert.match(out, /unknown track "missing"/);
 });
+
+test('notation: a symbol defined in two entries is caught even inside a comma list', async () => {
+  const { symbolPieces } = await import('./lib/checks.mjs');
+  assert.deepEqual(symbolPieces('Var(·), Cov(·, ·)'), ['Var(·)', 'Cov(·, ·)']);
+  const c = base();
+  c.notation = [{ symbol: 'G_W, S_L, S_R', latex: 'x', meaning: 'm' }, { symbol: 'Gini(S), S_L', latex: 'x', meaning: 'm' }];
+  assert.ok(runChecks(c).errors.some((e) => e.includes('"S_L" is defined twice')));
+  c.notation[1].reuses = ['S_L'];
+  assert.ok(!runChecks(c).errors.some((e) => e.includes('defined twice')));
+});

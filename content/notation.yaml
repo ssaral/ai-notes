@@ -302,6 +302,7 @@
   meaning: the constants of a fitted scaling law L = E + A/N^α + B/D^β (E is the irreducible loss), or, with subscripts (α_bon, β_RL), the fitted constants of Gao et al.'s overoptimization laws. Used only inside such fitted formulas
   shape: scalars
   introduced_in: scaling-laws
+  reuses: [E, B, β]
 - symbol: sign, exponent, mantissa
   latex: \text{sign}, \text{exponent}, \text{mantissa}
   meaning: the three bit fields of a floating-point number, written out in words to avoid clashing with other symbols
@@ -1257,8 +1258,8 @@
   meaning: exact match, the share of answers that are entirely right
   shape: scalar
   introduced_in: emergent-abilities
-- symbol: Gini(S), p_c, S_L, S_R
-  latex: \operatorname{Gini}(S), p_c, S_L, S_R
+- symbol: Gini(S), p_c, S_left, S_right
+  latex: \operatorname{Gini}(S), p_c, S_{\text{left}}, S_{\text{right}}
   meaning: in a decision tree, the Gini impurity of a set of examples S, the share of S in class c, and the two subsets a split sends left and right
   shape: scalar; scalar; sets
   introduced_in: decision-trees
@@ -1307,8 +1308,8 @@
   meaning: in a Gaussian mixture, the weight, mean and covariance of component k, and the responsibility of component k for point i (the probability that the point came from it)
   shape: scalar; vector; matrix; scalar
   introduced_in: gaussian-mixtures-em
-- symbol: p_ij, q_ij, u_i
-  latex: p_{ij}, q_{ij}, u_i
+- symbol: p_ij, q_ij, z_i
+  latex: p_{ij}, q_{ij}, z_i
   meaning: in t-SNE, the similarity of points i and j in the original space and in the map, and the map position of point i
   shape: scalars; 2D vector
   introduced_in: t-sne-umap
@@ -1317,8 +1318,13 @@
   meaning: in a Gaussian process, the kernel matrix between training inputs, the vector of kernel values between a new input and the training inputs, the noise standard deviation, and the predictive mean and variance at the new input
   shape: "[n, n]; [n]; scalars"
   introduced_in: gaussian-processes
-- symbol: r_ui, p_u, q_i, λ_mf
-  latex: r_{ui}, p_u, q_i, \lambda_{\text{mf}}
+- symbol: σ_f, ℓ
+  latex: \sigma_f, \ell
+  meaning: in a Gaussian process's squared-exponential kernel, the signal standard deviation and the length-scale, how far apart two inputs can be and still be strongly correlated (ℓ with a subscript is something else, such as ℓᵢ, a per-example loss)
+  shape: scalars
+  introduced_in: gaussian-processes
+- symbol: r_ui, 𝐩_u, 𝐪_i, λ_mf
+  latex: r_{ui}, \mathbf{p}_u, \mathbf{q}_i, \lambda_{\text{mf}}
   meaning: in matrix factorization, user u's rating of item i, the user's and the item's vectors of latent factors, and the ridge penalty on their size
   shape: scalar; vectors of the chosen rank; scalar
   introduced_in: matrix-factorization

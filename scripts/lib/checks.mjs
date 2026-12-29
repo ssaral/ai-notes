@@ -2,6 +2,19 @@
 // they are easy to test (see checks.test.mjs). The rules come from
 // docs/checklist.md; when a rule changes there, change it here too.
 
+/** The comma-separated symbols of one notation entry; commas inside (), [] or {} do not split. */
+export function symbolPieces(symbol) {
+  const out = [];
+  let depth = 0, cur = '';
+  for (const ch of String(symbol)) {
+    if ('([{'.includes(ch)) depth++;
+    if (')]}'.includes(ch)) depth--;
+    if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; } else cur += ch;
+  }
+  out.push(cur.trim());
+  return out.filter(Boolean);
+}
+
 export const STATUSES = ['stub', 'draft', 'stable', 'evolving', 'frontier'];
 export const CONFIDENCE = ['established', 'likely', 'debated'];
 
@@ -300,11 +313,22 @@ export function runChecks(content, { today = new Date() } = {}) {
     }
   }
 
-  const seenSymbols = new Set();
+  // Each symbol is defined once. Entries list several symbols separated by
+  // commas (pages may use any one of them, see Eq.astro), so every piece is
+  // checked, not just the whole string; commas inside brackets do not split.
+  // An entry may name pieces it deliberately reuses in `reuses`.
+  const seenSymbols = new Map();
   for (const n of asList(content.notation)) {
     if (!n?.symbol || !n.latex || !n.meaning) err('content/notation.yaml', `entry "${n?.symbol}" needs symbol, latex and meaning`);
-    if (n?.symbol && seenSymbols.has(n.symbol)) err('content/notation.yaml', `"${n.symbol}" is defined twice; give the new meaning its own symbol`);
-    if (n?.symbol) seenSymbols.add(n.symbol);
+    if (!n?.symbol) continue;
+    const reused = new Set(asList(n.reuses).map(String));
+    for (const piece of new Set([String(n.symbol), ...symbolPieces(n.symbol)])) {
+      const other = seenSymbols.get(piece);
+      if (other && !reused.has(piece) && !other.reuses.has(piece)) {
+        err('content/notation.yaml', `"${piece}" is defined twice (in "${other.symbol}" and "${n.symbol}"); give the new meaning its own symbol`);
+      }
+      if (!other) seenSymbols.set(piece, { symbol: n.symbol, reuses: reused });
+    }
     if (n?.introduced_in && !conceptIds.has(n.introduced_in)) {
       err('content/notation.yaml', `"${n.symbol}" introduced_in unknown concept "${n.introduced_in}"`);
     }
