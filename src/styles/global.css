@@ -464,3 +464,65 @@ body.home .site-footer { max-width: 1240px; padding-left: 40px; padding-right: 4
   body.home .site-header { padding-left: 18px; padding-right: 18px; }
   body.home .site-footer { padding-left: 18px; padding-right: 18px; }
 }
+
+/* Reader tools (Phase 9): code runner, flashcards, track printout, compare view. */
+.code-tools-note { font-size: 0.9rem; color: var(--muted); margin-top: 1.5rem; }
+.code-run { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: -0.5rem 0 1rem; font-size: 0.88rem; }
+.code-run button, .print-toolbar button, .compare-pick button {
+  font: inherit; font-size: 0.88rem; padding: 0.3rem 0.75rem; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
+}
+.code-run button:hover:not(:disabled), .print-toolbar button:hover, .compare-pick button:hover { border-color: var(--accent); color: var(--accent); }
+.code-run button:disabled { opacity: 0.55; cursor: default; }
+.code-run-status { color: var(--muted); }
+.code-run-output {
+  margin: 0 0 1.25rem; padding: 0.75rem 1rem; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font-size: 0.85rem; white-space: pre-wrap; max-height: 24rem; overflow: auto;
+}
+.code-run-output::before { content: 'Output in your browser'; display: block; font-family: system-ui, sans-serif; font-size: 0.75rem; color: var(--muted); margin-bottom: 0.4rem; }
+.why { color: var(--muted); font-size: 0.88rem; }
+.button-link {
+  display: inline-block; padding: 0.45rem 1rem; border-radius: var(--radius); background: var(--accent); color: var(--bg);
+  text-decoration: none; font-weight: 600;
+}
+.deck-list { columns: 2 18rem; padding-left: 1.2rem; }
+.deck-list li { break-inside: avoid; margin-bottom: 0.25rem; }
+.track-tools { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; font-size: 0.92rem; }
+.print-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.75rem 1rem; margin-bottom: 2rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.print-cover h2 { margin-top: 2rem; }
+.print-toc { columns: 2 16rem; }
+.print-concept { margin-top: 4rem; padding-top: 2rem; border-top: 1px solid var(--border); }
+.print-title a { color: inherit; text-decoration: none; }
+.compare-pick { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; margin: 1rem 0; }
+.compare-pick label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); flex: 1 1 16rem; }
+.compare-pick input { font: inherit; font-size: 1rem; padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+.compare-relation { padding: 0.75rem 1rem; border-radius: var(--radius); background: var(--accent-bg); margin-bottom: 1.5rem; }
+.compare-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem 2rem; }
+.compare-row-title { grid-column: 1 / -1; margin: 1.5rem 0 0.25rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--border); }
+.compare-cell { min-width: 0; }
+.compare-cell > section > :first-child { margin-top: 0; }
+.compare-head h2 { margin: 0.2rem 0; }
+.compare-cell pre { font-size: 0.8rem; }
+@media (max-width: 50rem) {
+  .compare-grid { grid-template-columns: minmax(0, 1fr); }
+  .compare-cell:not(.compare-head)::before { content: attr(data-page); display: block; font-size: 0.8rem; font-weight: 600; color: var(--accent); margin-top: 0.5rem; }
+}
+
+/* Printing any page, and saving a track as a PDF. */
+@media print {
+  :root { --bg: #fff; --surface: #fff; --text: #000; --muted: #444; --border: #bbb; }
+  body { background: #fff; color: #000; }
+  .site-header, .site-footer, .depth-dial, .search-dialog, #cref-preview, .print-toolbar, .code-run, .code-tools-note,
+  .capstone-aside, .track-tools, .compare-pick { display: none !important; }
+  main, main.wide { max-width: none; padding: 0; }
+  a { color: inherit; }
+  pre.astro-code, pre.astro-code span { background: #f4f4f4 !important; color: #000 !important; }
+  pre { white-space: pre-wrap; break-inside: avoid; border: 1px solid #ccc; }
+  figure, .widget, table, .katex-display { break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; }
+  details > summary { list-style: none; font-weight: 600; }
+  .print-concept { break-before: page; margin-top: 0; padding-top: 0; border-top: none; }
+  .print-cover { break-after: page; }
+}
+.footer-tools { display: block; margin-top: 0.5rem; }
+@page { margin: 16mm 15mm; }

@@ -54,6 +54,7 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
     <div id="cref-preview" role="tooltip" hidden></div>
     <footer class="site-footer">
       Every concept is one page, linked to the others by typed edges: what it builds on, what it fixes, and where it leads.
+      <span class="footer-tools">Reader tools: <a href={href('/flashcards/')}>flashcards for Anki</a> · <a href={href('/compare/')}>compare two pages</a> · print any page, or a whole track from its page.</span>
     </footer>
     <script>
       // Hover and focus previews for concept links (<C id="..."> in pages).
@@ -96,6 +97,16 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
       });
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') hide();
+      });
+      // Printing: show every answer and aside, then put them back as they were.
+      let closed: HTMLDetailsElement[] = [];
+      window.addEventListener('beforeprint', () => {
+        closed = [...document.querySelectorAll<HTMLDetailsElement>('details:not([open])')];
+        for (const d of closed) d.open = true;
+      });
+      window.addEventListener('afterprint', () => {
+        for (const d of closed) d.open = false;
+        closed = [];
       });
       // Show the search shortcut the reader's keyboard has.
       if (!/Mac|iPhone|iPad/.test(navigator.platform)) {
