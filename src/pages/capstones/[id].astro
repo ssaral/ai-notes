@@ -3,6 +3,8 @@ import { getCollection, render } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import CapstoneMap from '../../components/CapstoneMap.astro';
 import Sources from '../../components/Sources.astro';
+import CodeTools from '../../components/CodeTools.astro';
+import { pythonBlocks } from '../../lib/readertools.mjs';
 import { capstoneById, graph, href } from '../../lib/graph';
 
 export async function getStaticPaths() {
@@ -15,6 +17,7 @@ const cap = entry.data;
 const concepts = capstoneById.get(cap.id)?.concepts ?? [];
 const track = cap.track ? graph.tracks.find((t) => t.id === cap.track) : undefined;
 const { Content } = await render(entry);
+const blocks = cap.status === 'stub' ? 0 : pythonBlocks(entry.body ?? '', 'capstone').length;
 ---
 
 <Base title={cap.title} description={cap.summary} wide>
@@ -36,6 +39,7 @@ const { Content } = await render(entry);
       <article class="concept capstone-body">
         <Content />
       </article>
+      {blocks > 0 && <CodeTools notebook={href(`/notebooks/capstones/${cap.id}.ipynb`)} scope="all" blocks={blocks} />}
       <Sources ids={cap.sources} lastReviewed={cap.status === 'stub' ? undefined : cap.last_reviewed} status={cap.status} />
     </div>
     <aside class="capstone-aside" aria-label="Concepts covered so far">

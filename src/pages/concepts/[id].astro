@@ -4,7 +4,9 @@ import Base from '../../layouts/Base.astro';
 import Connections from '../../components/Connections.astro';
 import Sources from '../../components/Sources.astro';
 import DepthDial from '../../components/DepthDial.astro';
-import { regionById, href } from '../../lib/graph';
+import CodeTools from '../../components/CodeTools.astro';
+import { pythonBlocks } from '../../lib/readertools.mjs';
+import { regionById, href, graph } from '../../lib/graph';
 
 export async function getStaticPaths() {
   const concepts = await getCollection('concepts');
@@ -22,6 +24,13 @@ const c = entry.data;
 const region = regionById.get(c.region) as { title: string; number: number } | undefined;
 const { Content } = await render(entry);
 const target = redirectTo ? href(`/concepts/${redirectTo}/`) : null;
+const blocks = c.status === 'stub' ? 0 : pythonBlocks(entry.body ?? '').length;
+// The page to compare with by default: an alternative, the same idea, or a
+// generalization, in that order; otherwise the reader picks one.
+const RELATED = ['alternative_to', 'same_idea_as', 'generalizes', 'fixes'];
+const partner = RELATED.map((t) => graph.edges.find((e) => e.type === t && (e.from === c.id || e.to === c.id))).find(Boolean);
+const other = partner ? (partner.from === c.id ? partner.to : partner.from) : null;
+const compareHref = href(`/compare/?a=${c.id}${other ? `&b=${other}` : ''}`);
 ---
 
 {
@@ -43,6 +52,7 @@ const target = redirectTo ? href(`/concepts/${redirectTo}/`) : null;
         {region && <span>{region.number} · {region.title}</span>}
         <span class={`badge status-${c.status}`}>{c.status}</span>
         <a href={href(`/map/#${c.id}`)}>See it on the map</a>
+        {c.status !== 'stub' && <a href={compareHref}>Compare with another page</a>}
       </div>
       <h1>{c.title}</h1>
       <p class="lead">{c.summary}</p>
@@ -56,6 +66,7 @@ const target = redirectTo ? href(`/concepts/${redirectTo}/`) : null;
       <article class="concept">
         <Content />
       </article>
+      {blocks > 0 && <CodeTools notebook={href(`/notebooks/concepts/${c.id}.ipynb`)} scope="minimal-code" blocks={blocks} />}
       <Connections id={c.id} />
       <Sources ids={c.sources} lastReviewed={c.status === 'stub' ? undefined : c.last_reviewed} status={c.status} />
     </Base>
