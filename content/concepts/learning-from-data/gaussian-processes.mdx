@@ -3,8 +3,8 @@ id: gaussian-processes
 title: Gaussian processes
 summary: "A prior over whole functions, set by a kernel, that updates to an exact posterior with a mean prediction and an error bar everywhere."
 region: learning-from-data
-status: draft
-requires: [kernel-trick, common-distributions, conditional-probability-bayes]
+status: stable
+requires: [kernel-trick, common-distributions, expectation-variance, conditional-probability-bayes]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -12,8 +12,8 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [gp, gaussian-process, gp-regression]
-sources: [rasmussen-2006-gpml, lee-2018-nngp]
-last_reviewed: 2026-12-24
+sources: [rasmussen-2006-gpml, lee-2018-nngp, snoek-2012-bayesopt]
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,7 +23,7 @@ import GpPosterior from '@/components/figures/GpPosterior.astro';
 
 ## Why it exists
 
-Most regression methods give one prediction per input. Often you also need to know how far to trust it: when deciding where to measure next, which hyperparameters to try (<C id="hyperparameter-search" />), or whether a prediction is a guess far from any data. A **Gaussian process** (GP) gives both. It treats the unknown function itself as random: any finite set of its values is jointly Gaussian, with a covariance between two inputs given by a kernel (Rasmussen and Williams, 2006). Conditioning on the observed points gives, in closed form, a predictive mean and a variance at every input.
+Most regression methods give one prediction per input. Often you also need to know how far to trust it: when deciding where to measure next, which hyperparameters to try (<C id="hyperparameter-search" />), or whether a prediction is a guess far from any data. A **Gaussian process** (GP) gives both. It treats the unknown function itself as random: any finite set of its values is jointly Gaussian: a multivariate normal whose covariance matrix lists, for every pair of inputs, how strongly the function's values there vary together (<C id="expectation-variance" />), and that covariance is given by a kernel (Rasmussen and Williams, 2006). Conditioning on the observed points gives, in closed form, a predictive mean and a variance at every input.
 
 ## Plain-words intuition
 
@@ -33,13 +33,13 @@ Where the analogy breaks: a rope has one shape; a GP keeps a whole distribution 
 
 ## Picture
 
-<Figure kind="computed" caption="Gaussian-process regression on six noisy observations (red) with a squared-exponential kernel at two length-scales: the posterior mean (line) and a band of two posterior standard deviations either side.">
+<Figure kind="computed" caption="Gaussian-process regression on six observations (red) of 0.9 sin(2x) + 0.1x, modelled with noise σn = 0.1 and a squared-exponential kernel at two length-scales: the posterior mean (line), a band of two posterior standard deviations either side, and the true function (dashed).">
   <GpPosterior />
 </Figure>
 
 ## The equation, decoded
 
-With training inputs $X$, targets $y$, noise standard deviation $\sigma_n$ and a new input $x_*$, the prediction is Gaussian with
+With training inputs $X$, targets $y$, noise standard deviation $\sigma_n$ and a new input $x_*$, and a zero-mean prior, the prediction of the function value $f(x_*)$ is Gaussian with
 
 <Eq
   tex="\tc{\mu_*} = \tb{k_*}^{\top} (\ta{K_{XX}} + \sigma_n^2 I)^{-1} y, \qquad \td{s^2_*} = K(x_*, x_*) - k_*^{\top} (K_{XX} + \sigma_n^2 I)^{-1} k_*"
@@ -48,20 +48,20 @@ With training inputs $X$, targets $y$, noise standard deviation $\sigma_n$ and a
     { tex: 'K_{XX}', symbol: 'K_XX', meaning: 'the kernel matrix: the kernel between every pair of training inputs' },
     { tex: 'k_*', symbol: 'k_*', meaning: 'the kernel between the new input and each training input' },
     { tex: '\\mu_*', symbol: 'μ_*', meaning: 'the predictive mean at the new input' },
-    { tex: 's^2_*', symbol: 's²_*', meaning: 'the predictive variance at the new input; it does not depend on the observed targets, only on where they were taken' },
+    { tex: 's^2_*', symbol: 's²_*', meaning: 'the predictive variance of the function value at the new input (add σ_n² for a new noisy observation); it does not depend on the observed targets, only on where they were taken' },
   ]}
 />
 
-These are equations 2.25 and 2.26 of Rasmussen and Williams (2006), computed with a Cholesky factorization rather than an explicit inverse. A common kernel is the squared exponential, $K(x, x') = \sigma_f^2 \exp(-(x - x')^2 / 2\ell^2)$, whose length-scale $\ell$ says how far apart two inputs can be and still be strongly correlated; it and the noise level are usually fitted by maximizing the marginal likelihood of the data.
+Here $I$ is the identity matrix. These are equations 2.25 and 2.26 of Rasmussen and Williams (2006), computed with a Cholesky factorization rather than an explicit inverse. A common kernel is the squared exponential, $K(x, x') = \sigma_f^2 \exp(-(x - x')^2 / 2\ell^2)$, with signal standard deviation $\sigma_f$; its length-scale $\ell$ says how far apart two inputs can be and still be strongly correlated; it and the noise level are usually fitted by maximizing the marginal likelihood of the data.
 
-**Worked example.** In the Minimal code, with length-scale 0.3, the prediction at x = −0.2, between observations at −0.9 and 0.4, is +0.02 ± 1.98 (two standard deviations): essentially the prior, because the nearest observations are more than two length-scales away. With length-scale 1.5 it is −0.25 ± 0.21. At x = 3.0, beyond all the data, the short length-scale gives back the prior, ± 2.00.
+**Worked example.** In the Minimal code, with length-scale 0.3, the prediction at x = −0.2, between observations at −0.9 and 0.4, is +0.02 ± 1.98 (two standard deviations): essentially the prior, because the nearest observation is two length-scales away (correlation $e^{-2} \approx 0.14$). With length-scale 1.5 it is −0.25 ± 0.21. At x = 3.0, beyond all the data, the short length-scale gives back the prior, ± 2.00.
 
 ## What it does in training
 
-- **Cubic cost.** Solving with the $n \times n$ kernel matrix costs $O(n^3)$ time, so exact GPs suit hundreds to a few thousand points; larger problems need approximations.
-- **Bayesian optimization.** A GP's mean and error bar together can decide where to evaluate next, trading a promising mean against a large error bar; this is the idea behind Bayesian optimization of hyperparameters.
-- **Wide networks are GPs.** A neural network with random weights becomes a GP as its layers grow infinitely wide, with a kernel set by the architecture (Lee et al., 2018).
-- **Uncertainty is model-dependent.** The error bars are exact under the assumed kernel; with the wrong length-scale they are confidently wrong, as the two panels of the figure show.
+- **Cubic cost.** Solving with the $n \times n$ kernel matrix costs $O(n^3)$ time, so exact GPs suit small datasets; larger problems need approximations.
+- **Bayesian optimization.** A GP's mean and error bar together can decide where to evaluate next, trading a promising mean against a large error bar; this is the idea behind Bayesian optimization of hyperparameters, which models a learning algorithm's validation performance as a GP (Snoek et al., 2012).
+- **Wide networks are GPs.** A deep fully connected network with independent random weights becomes a GP as its layers grow infinitely wide, with a kernel set by the architecture (Lee et al., 2018).
+- **Uncertainty is model-dependent.** The error bars are exact under the assumed kernel. With too long a length-scale they are confidently wrong (right panel of the figure); with too short a one they are honest but say little between observations (left panel).
 
 ## Check yourself
 

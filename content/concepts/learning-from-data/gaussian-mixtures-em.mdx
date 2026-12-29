@@ -3,7 +3,7 @@ id: gaussian-mixtures-em
 title: Gaussian mixtures and EM
 summary: "Model data as coming from several Gaussian clusters, and fit them with expectation-maximization: guess which cluster each point came from, refit the clusters, repeat."
 region: learning-from-data
-status: draft
+status: stable
 requires: [k-means, maximum-likelihood, common-distributions]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [gmm, gaussian-mixture-model, em-algorithm, expectation-maximization]
 sources: [dempster-1977-em]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,13 +23,13 @@ import GmmEm from '@/components/figures/GmmEm.astro';
 
 ## Why it exists
 
-<C id="k-means" /> assigns each point to exactly one cluster and describes clusters only by their centres, so it cannot express that clusters differ in size and shape, or that a point between two clusters is uncertain. A **Gaussian mixture** models the data as drawn from several Gaussians, each with its own weight, mean and covariance, so a point can belong partly to more than one. Its parameters cannot be fitted by plain <C id="maximum-likelihood" />, because nobody tells you which Gaussian generated which point. The **expectation-maximization** (EM) algorithm handles exactly this kind of hidden information, and each of its iterations never decreases the likelihood (Dempster et al., 1977).
+<C id="k-means" /> assigns each point to exactly one cluster and describes clusters only by their centres, so it cannot express that clusters differ in size and shape, or that a point between two clusters is uncertain. A **Gaussian mixture** models the data as drawn from several Gaussians, each with its own weight, mean and covariance, so a point can belong partly to more than one. Its <C id="maximum-likelihood" /> parameters have no closed form, because nobody tells you which Gaussian generated which point. The **expectation-maximization** (EM) algorithm handles exactly this kind of hidden information, and each of its iterations never decreases the likelihood (Dempster et al., 1977).
 
 ## Plain-words intuition
 
 Sorting a pile of mixed recordings into speakers when you do not know who said what. Start with rough guesses of each speaker's voice. For every recording, estimate how likely each speaker is to have said it. Then update each speaker's voice profile from the recordings, weighted by how likely they are to be that speaker's. Repeat until the profiles stop changing.
 
-Where the analogy breaks: the procedure can settle on a poor solution if it starts badly, for example two profiles sharing one speaker; in practice it is run from several starts, often initialized by k-means.
+Where the analogy breaks: a mixture describes each speaker only by an average voice and its spread, a Gaussian ellipse, which real voices are not, and it needs the number of speakers fixed in advance.
 
 ## Picture
 
@@ -52,13 +52,13 @@ The model's density is a weighted sum of Gaussians. EM alternates two steps; the
   ]}
 />
 
-The M-step refits each component as a weighted maximum-likelihood estimate: $\pi_k$ becomes the average responsibility, $\mu_k$ the responsibility-weighted mean of the points, and $\Sigma_k$ their weighted covariance. With equal, shrinking spherical covariances, the responsibilities become all-or-nothing and EM turns into k-means.
+The M-step refits each component as a weighted maximum-likelihood estimate: $\pi_k$ becomes the average responsibility, $\mu_k$ the responsibility-weighted mean of the points, and $\Sigma_k$ their weighted covariance. With a shared spherical covariance $\epsilon I$ that is held fixed rather than refitted, letting $\epsilon \to 0$ makes the responsibilities all-or-nothing, and EM turns into k-means.
 
-**Worked example.** In the Minimal code, two overlapping 1D groups were drawn with 150 points around −2 (sd 0.5) and 250 around 1 (sd 1). EM starts with equal weights and means at ±0.5; the log-likelihood rises from −879.57 after the first iteration to −749.38 after five and −714.78 after 100, where the weights are 0.35 and 0.65 and the means −2.07 and 0.94, close to the true 0.375, 0.625, −2 and 1.
+**Worked example.** In the Minimal code, two overlapping 1D groups were drawn with 150 points around −2 (sd 0.5) and 250 around 1 (sd 1). EM starts with equal weights and means at ±0.5; the log-likelihood rises from −879.57 at the start to −770.70 after the first iteration, −743.20 after five and −714.78 after 100, where the weights are 0.35 and 0.65 and the means −2.07 and 0.94, close to the true 0.375, 0.625, −2 and 1.
 
 ## What it does in training
 
-- **Monotone but local.** Every iteration increases the likelihood or leaves it unchanged, as in the figure, but EM converges to a local optimum that depends on the start.
+- **Monotone but local.** Every iteration increases the likelihood or leaves it unchanged, as in the figure, but EM converges to a stationary point, usually a local maximum, that depends on the start: a bad start can, for example, leave two components sharing one group. In practice it is run from several starts, often initialized by k-means.
 - **Degenerate solutions.** A component can shrink onto a single point and drive the likelihood to infinity; implementations add a small floor to the covariances.
 - **Choosing the number of components** is a model-selection question, usually answered with held-out likelihood or a penalized criterion.
 - **EM is general.** The same expectation and maximization steps fit hidden Markov models, models with missing data, and the variational methods behind variational autoencoders, which replace the exact E-step with an approximation.
@@ -89,16 +89,18 @@ def normal(x, m, s):
     return np.exp(-0.5 * ((x - m) / s) ** 2) / (s * np.sqrt(2 * np.pi))
 
 pi, mu, sd = np.array([0.5, 0.5]), np.array([-0.5, 0.5]), np.array([1.0, 1.0])
+print(f"start: log-likelihood {np.log((pi * normal(x[:, None], mu, sd)).sum(1)).sum():8.2f}")
 for it in range(1, 101):
     w = pi * normal(x[:, None], mu, sd)          # E-step: weight of each component for each point
-    ll = np.log(w.sum(1)).sum()
     r = w / w.sum(1, keepdims=True)              # responsibilities
     N = r.sum(0)                                 # M-step: refit to the responsibilities
     pi, mu = N / len(x), (r * x[:, None]).sum(0) / N
     sd = np.sqrt((r * (x[:, None] - mu) ** 2).sum(0) / N)
+    ll = np.log((pi * normal(x[:, None], mu, sd)).sum(1)).sum()   # log-likelihood after this iteration
     if it in (1, 5, 100):
         print(f"iteration {it:>3}: log-likelihood {ll:8.2f}, weights {pi.round(2)}, means {mu.round(2)}, sds {sd.round(2)}")
-# iteration   1: log-likelihood  -879.57, weights [0.52 0.48], means [-1.15  0.97], sds [1.37 1.3 ]
-# iteration   5: log-likelihood  -749.38, weights [0.49 0.51], means [-1.55  1.25], sds [1.01 0.94]
+# start: log-likelihood  -879.57
+# iteration   1: log-likelihood  -770.70, weights [0.52 0.48], means [-1.15  0.97], sds [1.37 1.3 ]
+# iteration   5: log-likelihood  -743.20, weights [0.49 0.51], means [-1.55  1.25], sds [1.01 0.94]
 # iteration 100: log-likelihood  -714.78, weights [0.35 0.65], means [-2.07  0.94], sds [0.49 1.08]
 ```

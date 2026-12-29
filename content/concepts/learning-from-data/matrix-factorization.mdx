@@ -3,8 +3,8 @@ id: matrix-factorization
 title: Matrix factorization
 summary: "Fill in a sparse table of ratings by writing it as the product of two thin matrices: a vector of hidden factors for each user and for each item."
 region: learning-from-data
-status: draft
-requires: [low-rank-approximation, l2-regularization, gradient-descent]
+status: stable
+requires: [low-rank-approximation, l2-regularization, linear-regression]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [collaborative-filtering, recommender-systems, als]
 sources: [koren-2009-mf]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -29,11 +29,11 @@ A recommender system has a table with a row per user and a column per item, hold
 
 Describing every film by a few dials (comedy, action, how mainstream) and every viewer by how much they care about each dial. A viewer's predicted rating for a film is how well the two settings line up. Nobody names the dials; they are whatever settings best explain the ratings already known.
 
-Where the analogy breaks: the learned factors are rarely clean, nameable dials like "comedy"; they are directions that only together explain the ratings, and any rotation of them explains the data equally well.
+Where the analogy breaks: the learned factors are often not clean, nameable dials like "comedy"; they are directions that only together explain the ratings, and any rotation of them explains the data equally well.
 
 ## Picture
 
-<Figure kind="computed" caption="Matrix factorization by alternating least squares on a 60 × 40 ratings table of true rank 3 with noise, a quarter of it observed: error on the hidden entries against the rank of the factors, with a tiny and a moderate ridge penalty.">
+<Figure kind="computed" caption="Matrix factorization by alternating least squares on a 60 × 40 ratings table of true rank 3 with noise, a quarter of it observed: error on the hidden entries (solid) and on the observed ones (dashed) against the rank of the factors, with a tiny and a moderate ridge penalty.">
   <MfRank />
 </Figure>
 
@@ -42,23 +42,23 @@ Where the analogy breaks: the learned factors are rarely clean, nameable dials l
 With the set of observed (user, item) pairs, fit the vectors by minimizing regularized squared error on the known ratings only:
 
 <Eq
-  tex="\min_{p,\,q} \sum_{(u,i)\ \text{observed}} \big(\ta{r_{ui}} - \tc{q_i}^{\top} \tb{p_u}\big)^2 + \td{\lambda_{\text{mf}}} \big(\|p_u\|^2 + \|q_i\|^2\big)"
+  tex="\min_{p,\,q} \sum_{(u,i)\ \text{observed}} \big(\ta{r_{ui}} - \tc{\mathbf{q}_i}^{\top} \tb{\mathbf{p}_u}\big)^2 + \td{\lambda_{\text{mf}}} \Big(\sum_u \|\mathbf{p}_u\|^2 + \sum_i \|\mathbf{q}_i\|^2\Big)"
   read="make each known rating close to the dot product of its user’s and item’s vectors, while keeping the vectors small."
   terms={[
     { tex: 'r_{ui}', symbol: 'r_ui', meaning: 'the known rating of item i by user u' },
-    { tex: 'p_u', symbol: 'p_u', meaning: 'user u’s vector of hidden factors' },
-    { tex: 'q_i', symbol: 'q_i', meaning: 'item i’s vector of hidden factors' },
+    { tex: '\\mathbf{p}_u', symbol: '𝐩_u', meaning: 'user u’s vector of hidden factors' },
+    { tex: '\\mathbf{q}_i', symbol: '𝐪_i', meaning: 'item i’s vector of hidden factors' },
     { tex: '\\lambda_{\\text{mf}}', symbol: 'λ_mf', meaning: 'the ridge penalty on the vectors’ size, which stops them fitting the few known ratings exactly' },
   ]}
 />
 
-The sum runs only over observed entries, so the problem is not a plain <C id="svd" />, which needs a complete matrix. It is usually solved by stochastic <C id="gradient-descent" /> over the ratings, or by alternating least squares: fix the item vectors and each user's vector is a small ridge regression, then swap (Koren et al., 2009). Practical systems add a global mean and a bias per user and per item.
+The sum runs only over observed entries, so the problem is not a plain <C id="svd" />, which needs a complete matrix. It is usually solved by stochastic <C id="gradient-descent" /> over the ratings, or by alternating least squares: fix the item vectors and each user's vector is a small ridge regression, then swap (Koren et al., 2009). Practical systems add a global mean and a bias per user and per item. Koren et al. write the penalty inside the sum over ratings, so a vector is penalized once per rating; the equation above, like the Minimal code, penalizes each vector once, which is why the penalties in the code are not directly comparable with theirs.
 
-**Worked example.** In the Minimal code, with a penalty of 1.0 the error on hidden entries is 1.464 at rank 1, 0.626 at the true rank 3 and 0.854 at rank 8. With a penalty of 0.01 the factors fit the known entries closely (training error 0.020 at rank 8) and the hidden-entry error is 1.754, 4.004 and 2.087: without regularization, a quarter of the table is not enough.
+**Worked example.** In the Minimal code, with a penalty of 1.0 the error on hidden entries is 1.464 at rank 1, 0.626 at the true rank 3 and 0.854 at rank 8. With a penalty of 0.01 the factors fit the known entries closely (training error 0.020 at rank 8) and in this run the hidden-entry error is 1.754, 4.004 and 2.087. Other random starts give different values, but the weak penalty is worse at every rank in all of them: with almost no regularization, a quarter of the table is not enough.
 
 ## What it does in training
 
-- **Regularization does the work.** Each user has only a few ratings, so without the penalty the vectors fit them exactly and predict the rest badly, as the figure shows (<C id="l2-regularization" />).
+- **Regularization does the work.** Each user has only a few ratings, so without the penalty, vectors fitted to a handful of ratings can grow large and predict the rest badly, as the figure's λ = 0.01 curves show (<C id="l2-regularization" />).
 - **Rank is a capacity dial.** Too low a rank misses real structure; too high a rank fits noise unless the penalty holds it back.
 - **The ancestor of embeddings.** The learned item vectors are embeddings: items with similar vectors are liked by similar people, the same idea as <C id="word-embeddings" />, and a two-tower recommender is a matrix factorization with neural networks computing the vectors.
 - **Low rank elsewhere.** The same factorization of an update into two thin matrices is how <C id="lora" /> fine-tunes large models cheaply.

@@ -3,7 +3,7 @@ id: t-sne-umap
 title: t-SNE and UMAP
 summary: "Draw high-dimensional data as a 2D map that keeps each point’s neighbours close, at the cost of distorting sizes and distances between clusters."
 region: learning-from-data
-status: draft
+status: evolving
 requires: [pca, kl-divergence]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [tsne, t-sne, umap, stochastic-neighbor-embedding]
 sources: [vandermaaten-2008-tsne, wattenberg-2016-tsne, mcinnes-2018-umap]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,7 +23,7 @@ import TsneVsPca from '@/components/figures/TsneVsPca.astro';
 
 ## Why it exists
 
-Embeddings, activations and gene measurements live in hundreds of dimensions, and people want to look at them. <C id="pca" /> projects onto the directions of largest variance, which keeps large-scale structure but often piles clusters on top of each other. **t-SNE** (van der Maaten and Hinton, 2008) instead tries to keep each point's neighbours as its neighbours in a 2D map, which pulls clusters apart into clean islands. **UMAP** (McInnes et al., 2018) pursues the same goal from a different theory, runs faster, and its authors argue it keeps more global structure. Both produce the striking cluster pictures common in papers on embeddings, and both are easy to over-read.
+Embeddings, activations and gene measurements live in hundreds of dimensions, and people want to look at them. <C id="pca" /> projects onto the directions of largest variance, which keeps large-scale structure but often piles clusters on top of each other. **t-SNE** (van der Maaten and Hinton, 2008) instead tries to keep each point's neighbours as its neighbours in a 2D map, which pulls clusters apart into clean islands. **UMAP** (McInnes et al., 2018) pursues the same goal from a different theory, runs faster, and its authors argue it keeps more global structure, though they trace much of that to its initialization. Both produce the striking cluster pictures common in papers on embeddings, and both are easy to over-read.
 
 ## Plain-words intuition
 
@@ -39,28 +39,28 @@ Where the analogy breaks: t-SNE has no fixed tables; the sizes and gaps arise fr
 
 ## The equation, decoded
 
-t-SNE turns distances into similarities in both spaces and moves the map points $u_i$ to make the two sets of similarities match:
+t-SNE turns distances into similarities in both spaces and moves the map points $z_i$ to make the two sets of similarities match:
 
 <Eq
-  tex="\tb{q_{ij}} = \frac{(1 + \|\tc{u_i} - u_j\|^2)^{-1}}{\sum_{k \ne l} (1 + \|u_k - u_l\|^2)^{-1}}, \qquad \text{cost} = \mathrm{KL}(P \,\|\, Q) = \sum_{i \ne j} \ta{p_{ij}} \log \frac{p_{ij}}{q_{ij}}"
+  tex="\tb{q_{ij}} = \frac{(1 + \|\tc{z_i} - z_j\|^2)^{-1}}{\sum_{k \ne l} (1 + \|z_k - z_l\|^2)^{-1}}, \qquad \text{cost} = \mathrm{KL}(P \,\|\, Q) = \sum_{i \ne j} \ta{p_{ij}} \log \frac{p_{ij}}{q_{ij}}"
   read="similarity in the map falls off like a heavy-tailed Student t; the map is optimized so that these similarities match the original ones, in the sense of KL divergence."
   terms={[
-    { tex: 'p_{ij}', symbol: 'p_ij', meaning: 'the similarity of points i and j in the original space: a Gaussian of their distance, with a bandwidth per point set by the perplexity' },
+    { tex: 'p_{ij}', symbol: 'p_ij', meaning: 'the similarity of points i and j in the original space: built from Gaussians of their distance, one per point with a bandwidth set by the perplexity, averaged over the two directions' },
     { tex: 'q_{ij}', symbol: 'q_ij', meaning: 'their similarity in the map' },
-    { tex: 'u_i', symbol: 'u_i', meaning: 'the 2D position of point i in the map, the thing being optimized' },
+    { tex: 'z_i', symbol: 'z_i', meaning: 'the 2D position of point i in the map, the thing being optimized' },
   ]}
 />
 
 The <C id="kl-divergence" /> charges heavily when close neighbours ($p_{ij}$ large) are placed far apart, and little for the reverse, so t-SNE keeps neighbourhoods and lets large distances go. The heavy tail of the Student t in the map is t-SNE's fix for the crowding problem: in two dimensions there is not enough room to place all moderately distant points at their true distances, and the heavy tail lets them sit farther apart (van der Maaten and Hinton, 2008). The perplexity, typically between 5 and 50, sets roughly how many neighbours each point considers.
 
-**Worked example.** In the Minimal code, two clusters in 10 dimensions differ ninefold in spread (9.8 times); in the t-SNE map they come out the same size (1.0 times), because each point's bandwidth adapts to its own neighbourhood.
+**Worked example.** In the Minimal code, two clusters in 10 dimensions differ about tenfold in spread (9.8 times); in the t-SNE map they come out the same size (1.0 times), because each point's bandwidth adapts to its own neighbourhood.
 
 ## What it does in training
 
 - **Read neighbourhoods, not geometry.** Cluster sizes in a t-SNE plot mean nothing, distances between clusters may mean nothing, and random noise can look like clusters at low perplexity (Wattenberg et al., 2016).
 - **Run it more than once.** Change the perplexity and the random start; structure that survives is more likely to be real.
-- **Not for features.** The map is not a function you can apply to new points and its axes have no meaning, so it is for looking, not for downstream models; UMAP can embed into more dimensions and is sometimes used that way (McInnes et al., 2018).
-- **Use PCA too.** PCA keeps relative sizes and large distances, as the figure shows, and can be run first to reduce the data before t-SNE, which also makes t-SNE faster.
+- **Not for features.** The map is not a function you can apply to new points and its axes have no meaning, so it is for looking, not for downstream models; UMAP can embed into more dimensions, and its authors propose it as a general dimension reduction for downstream models (McInnes et al., 2018).
+- **Use PCA too.** PCA is a linear projection: here, with round clusters, it keeps their relative sizes and the large distances, as the figure shows, and can be run first to reduce the data before t-SNE, which also makes t-SNE faster.
 
 ## Check yourself
 
