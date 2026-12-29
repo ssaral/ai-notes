@@ -3,7 +3,7 @@ id: kernel-trick
 title: The kernel trick
 summary: "Run a linear method in a huge feature space without ever computing the features, by replacing dot products with a kernel function."
 region: learning-from-data
-status: draft
+status: stable
 requires: [support-vector-machines, dot-product, basis-functions]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [kernel-methods, rbf-kernel, kernels, random-fourier-features]
 sources: [cortes-vapnik-1995, rahimi-recht-2007, katharopoulos-2020]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,7 +23,7 @@ import KernelRings from '@/components/figures/KernelRings.astro';
 
 ## Why it exists
 
-A linear classifier can only draw straight boundaries. One way to get curved ones is to transform the inputs first, for example by adding squares and products of features (<C id="basis-functions" />), and then draw a straight boundary in the new, larger space. With many features and high powers, though, the new space becomes enormous or even infinite. The **kernel trick** avoids building it. Some methods, including the dual form of <C id="support-vector-machines" />, only ever use inputs through dot products $x_i \cdot x_j$. Replace every such dot product by a kernel $K(x_i, x_j)$ that equals the dot product in some feature space, and the method works in that space at the cost of evaluating $K$ (Cortes and Vapnik, 1995).
+A linear classifier can only draw straight boundaries. One way to get curved ones is to transform the inputs first, for example by adding squares and products of features (<C id="basis-functions" />), and then draw a straight boundary in the new, larger space. With many features and high powers, though, the new space becomes enormous or even infinite. The **kernel trick** avoids building it. Some methods, including the dual form of <C id="support-vector-machines" />, only ever use inputs through dot products $x_i \cdot x_j$. Replace every such dot product by a kernel $K(x_i, x_j)$ that equals the dot product in some feature space, and the method works in that space at the cost of evaluating $K$. Support-vector networks used it this way (Cortes and Vapnik, 1995), crediting the idea to Aizerman, Braverman and Rozonoer (1964) and its use in margin classifiers to Boser, Guyon and Vapnik (1992).
 
 ## Plain-words intuition
 
@@ -45,20 +45,20 @@ A kernel is a similarity that is secretly a dot product, and a kernel method pre
   tex="\ta{K(x, x')} = \tb{\varphi(x)} \cdot \varphi(x'), \qquad f(x) = \sum_i \tc{\alpha_i}\, y_i\, K(x_i, x) + b"
   read="the kernel equals the dot product of the two inputs’ feature maps; the prediction weighs each training example’s label by how similar it is to the new input."
   terms={[
-    { tex: 'K(x, x\')', symbol: 'K(x,x′)', meaning: 'the kernel: a similarity between two inputs, for example exp(−γ|x − x′|²) or (x·x′)²' },
+    { tex: 'K(x, x\')', symbol: 'K(x,x′)', meaning: 'the kernel: a similarity between two inputs, for example exp(−|x − x′|² / (2 × width²)), where the width sets how fast similarity falls off, or (x·x′)²' },
     { tex: '\\varphi(x)', symbol: 'φ(x)', meaning: 'the feature map the kernel implicitly uses; it can be infinite-dimensional and is never computed' },
-    { tex: '\\alpha_i', symbol: 'α_i', meaning: 'the weight learned for training example i; zero for most examples in an SVM' },
+    { tex: '\\alpha_i', symbol: 'α_i', meaning: 'the weight learned for training example i; zero in an SVM for every example outside the margin' },
   ]}
 />
 
-For two-dimensional inputs, $(x \cdot x')^2$ equals the dot product of $\varphi(x) = (x_1^2, \sqrt{2}\,x_1 x_2, x_2^2)$ with $\varphi(x')$: three features computed for the price of one dot product. A function is a valid kernel when every matrix of its values on a set of points is positive semi-definite.
+For two-dimensional inputs, $(x \cdot x')^2$ equals the dot product of $\varphi(x) = (x_1^2, \sqrt{2}\,x_1 x_2, x_2^2)$ with $\varphi(x')$: three features computed for the price of one dot product. A function is a valid kernel when it is symmetric, K(x, x′) = K(x′, x), and every matrix of its values on a set of points is positive semi-definite.
 
 **Worked example.** In the Minimal code, $(x \cdot z)^2$ and $\varphi(x) \cdot \varphi(z)$ both come out as 0.127915. A kernel perceptron with the RBF kernel then separates two noisy rings with 99.1% test accuracy, keeping non-zero weights on only 13 of the 200 training points.
 
 ## What it does in training
 
 - **The kernel matrix is the bottleneck.** Kernel methods compare every pair of training points, so memory and time grow at least with the square of the dataset size, and kernel machines scale poorly to large training sets (Rahimi and Recht, 2007).
-- **Random features go back to explicit maps.** Rahimi and Recht (2007) approximate a kernel with a few hundred random cosine features, so a fast linear method on those features stands in for the kernel machine; the approximation error falls with the number of features, as in the figure.
+- **Random features go back to explicit maps.** Rahimi and Recht (2007) approximate a kernel with a few hundred to a few thousand random cosine features (they also propose random binning features), so a fast linear method on those features stands in for the kernel machine; the approximation error falls with the number of features, as in the figure.
 - **The same idea in transformers.** Linear-attention models replace the softmax similarity between queries and keys by a dot product of feature maps, so attention can be computed without the full matrix of pairs (<C id="linear-attention" />; Katharopoulos et al., 2020).
 - **Kernels define Gaussian processes.** A kernel is also a covariance between function values, which is the starting point of <C id="gaussian-processes" />.
 

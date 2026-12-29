@@ -3,8 +3,8 @@ id: support-vector-machines
 title: Support vector machines
 summary: "Separate two classes with the line or plane that leaves the widest margin, allowing a penalized number of points inside it."
 region: learning-from-data
-status: draft
-requires: [logistic-regression, l2-regularization, convexity]
+status: stable
+requires: [logistic-regression, l2-regularization]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -12,8 +12,8 @@ alternative_to: [logistic-regression]
 tension: []
 threads: []
 aliases: [svm, svms, support-vector-machine, soft-margin]
-sources: [cortes-vapnik-1995]
-last_reviewed: 2026-12-24
+sources: [cortes-vapnik-1995, rahimi-recht-2007]
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,17 +23,17 @@ import SvmMargins from '@/components/figures/SvmMargins.astro';
 
 ## Why it exists
 
-When two classes can be separated by a line, many lines do it. <C id="logistic-regression" /> picks one by maximizing likelihood, which keeps pulling on every point. A **support vector machine** (SVM) picks the line that stays as far as possible from the closest points of both classes: the widest margin. Only those closest points, the support vectors, decide where the line goes. Real data overlap, so the soft-margin SVM of Cortes and Vapnik (1995) lets some points sit inside the margin or on the wrong side, at a price set by a penalty $C_{\text{svm}}$. Combined with kernels (<C id="kernel-trick" />), they became a standard tool for classification.
+When two classes can be separated by a line, many lines do it. <C id="logistic-regression" /> picks one by maximizing likelihood, which keeps pulling on every point. A **support vector machine** (SVM) picks the line that stays as far as possible from the closest points of both classes: the widest margin. Only the points on the edges of the margin, the support vectors, decide where the line goes. Real data overlap, so the soft-margin SVM of Cortes and Vapnik (1995) lets some points sit inside the margin or on the wrong side, at a price set by a penalty $C_{\text{svm}}$; then every such point is a support vector too. (The equation below is the now-standard form with a linear penalty; the paper's main derivation squares the total violation and treats this form in an appendix.) Combined with kernels (<C id="kernel-trick" />), they became a standard tool for classification.
 
 ## Plain-words intuition
 
 Laying a road between two villages so that it keeps the greatest possible distance from the nearest house on either side. Most houses do not matter at all; only the few closest to the road decide where it can run. If a house or two sits awkwardly in the way, you can choose to run the road past them and pay a fine for each, rather than squeezing the road into a narrow gap.
 
-Where the analogy breaks: the "distance" that matters is measured in the model's own scale, which the penalty term fixes; and in practice the road is usually drawn in a transformed space where a straight road corresponds to a curved boundary in the original one.
+Where the analogy breaks: the fine is not a flat fee per house but grows with how far a house stands past the edge of the margin; distances depend on how each feature is scaled (<C id="feature-scaling" />), so stretching one axis moves the road; and in practice the road is usually drawn in a transformed space where a straight road corresponds to a curved boundary in the original one.
 
 ## Picture
 
-<Figure kind="computed" caption="Linear soft-margin SVMs on 60 points from two overlapping clouds, with a small and a large penalty C. Solid line: the decision boundary; dashed lines: the edges of the margin; ringed points: the support vectors.">
+<Figure kind="computed" caption="Linear soft-margin SVMs on 60 points from two overlapping clouds, with a small and a large penalty C (the C_svm of the equation). Solid line: the decision boundary; dashed lines: the edges of the margin; ringed points: the support vectors.">
   <SvmMargins />
 </Figure>
 
@@ -43,7 +43,7 @@ Labels are $y_i = \pm 1$ and the classifier is the sign of $w \cdot x + b$. The 
 
 <Eq
   tex="\min_{w,\,b}\; \frac{1}{2}\|\ta{w}\|^2 + \tc{C_{\text{svm}}} \sum_i \max\big(0,\; 1 - y_i(w \cdot x_i + \tb{b})\big)"
-  read="keep the weights small, which widens the margin, while paying C for each unit by which a point falls short of being one margin's width on its correct side."
+  read="keep the weights small, which widens the margin, while paying C for each unit by which y(w·x + b) falls short of 1, which is where the edge of the margin lies on the point's correct side."
   terms={[
     { tex: 'w', symbol: 'w', meaning: 'the weight vector: the direction perpendicular to the boundary; the margin is 2/|w| wide' },
     { tex: 'b', symbol: 'b', meaning: 'the bias, which shifts the boundary' },
@@ -51,16 +51,16 @@ Labels are $y_i = \pm 1$ and the classifier is the sign of $w \cdot x + b$. The 
   ]}
 />
 
-The objective is convex (<C id="convexity" />), so any local optimum is a global one. The first term is an <C id="l2-regularization" /> penalty, and the hinge loss is a cousin of the logistic loss that is exactly zero for points safely on the right side, which is why only the support vectors affect the solution. Solving the problem's dual form gives a weight $\alpha_i$ for each training point that is non-zero only for support vectors, and the data enter it only through dot products $x_i \cdot x_j$, which is what lets kernels in.
+The objective is convex, so any local optimum is a global one. The first term is an <C id="l2-regularization" /> penalty, and the hinge loss is a cousin of the logistic loss that is exactly zero for points safely on the right side, which is why only the support vectors affect the solution. Solving the problem's dual form, found with <C id="lagrange-multipliers" />, gives a weight $\alpha_i$ for each training point that is non-zero only for support vectors, and the data enter it only through dot products $x_i \cdot x_j$, which is what lets kernels in.
 
-**Worked example.** In the Minimal code, with $C_{\text{svm}} = 0.01$ the margin is 3.28 wide and 70 of the 100 points sit inside it (5 misclassified). With $C_{\text{svm}} = 1$ the margin narrows to 0.97, only 15 points remain inside and 3 are misclassified.
+**Worked example.** In the Minimal code, with $C_{\text{svm}} = 0.01$ the margin is 3.28 wide, 69 of the 100 points sit inside it and 2 on its edge (5 misclassified): 71 support vectors, so this solution is far from sparse. With $C_{\text{svm}} = 1$ the margin narrows to 0.97; 12 points remain inside, 3 sit on its edge, and 3 are misclassified.
 
 ## What it does in training
 
 - **C is the regularization dial.** Small $C_{\text{svm}}$ favours a wide margin and tolerates violations (more bias, less variance); large $C_{\text{svm}}$ fits the training points more tightly. It is chosen by <C id="cross-validation" />.
-- **Sparse solution.** Only support vectors matter; the other points could be deleted without changing the classifier.
+- **Sparse when the classes separate well.** Only support vectors matter, the points on or inside the margin, misclassified ones included; the others could be deleted without changing the classifier. The solution is sparse only when few points are there: well-separated classes, or a large $C_{\text{svm}}$.
 - **No probabilities.** An SVM outputs a signed distance, not a probability; calibrated probabilities need an extra fitting step.
-- **Scaling with data.** Training with kernels costs at least quadratic time in the number of examples, which is one reason SVMs gave way to neural networks on very large datasets.
+- **Scaling with data.** Training with kernels costs at least quadratic time in the number of examples, so kernel machines scale poorly to very large training sets, the problem that random features were proposed to fix (Rahimi and Recht, 2007; see <C id="kernel-trick" />).
 
 ## Check yourself
 
@@ -100,7 +100,8 @@ def train(C, steps=20000):
 for C in (0.01, 1.0):
     w, b = train(C)
     m = y * (X @ w + b)
-    print(f"C = {C}: margin width {2 / np.linalg.norm(w):.2f}, inside the margin {np.sum(m < 1)}, misclassified {np.sum(m < 0)}")
-# C = 0.01: margin width 3.28, inside the margin 70, misclassified 5
-# C = 1.0: margin width 0.97, inside the margin 15, misclassified 3
+    inside, edge = np.sum(m < 1 - 1e-3), np.sum(abs(m - 1) <= 1e-3)   # tolerance for the solver's rounding
+    print(f"C = {C}: margin width {2 / np.linalg.norm(w):.2f}, inside the margin {inside}, on its edge {edge}, misclassified {np.sum(m < 0)}")
+# C = 0.01: margin width 3.28, inside the margin 69, on its edge 2, misclassified 5
+# C = 1.0: margin width 0.97, inside the margin 12, on its edge 3, misclassified 3
 ```

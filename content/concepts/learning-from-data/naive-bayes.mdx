@@ -3,7 +3,7 @@ id: naive-bayes
 title: Naive Bayes
 summary: "Classify with Bayes’ rule while assuming the features are independent given the class, which makes the model trivial to fit and often accurate."
 region: learning-from-data
-status: draft
+status: stable
 requires: [conditional-probability-bayes, maximum-likelihood]
 fixes: []
 same_idea_as: []
@@ -12,8 +12,8 @@ alternative_to: [logistic-regression]
 tension: []
 threads: []
 aliases: [naive-bayes-classifier]
-sources: [domingos-pazzani-1997]
-last_reviewed: 2026-12-24
+sources: [domingos-pazzani-1997, sahami-1998-spam, ng-jordan-2001]
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,13 +23,13 @@ import NaiveBayesCopies from '@/components/figures/NaiveBayesCopies.astro';
 
 ## Why it exists
 
-Bayes' rule says how to classify: pick the class $c$ with the highest $P(c \mid x)$, which is proportional to $P(c)\,P(x \mid c)$ (<C id="conditional-probability-bayes" />). The hard part is $P(x \mid c)$: with thousands of features, such as the words of an email, there are far too many combinations to estimate their joint probability from data. **Naive Bayes** assumes the features are independent once the class is known, so the joint probability becomes a product of one-feature probabilities, each estimated by counting. The assumption is almost always false, yet the classifier often works well, and it has been widely used for text classification, such as spam filtering.
+Bayes' rule says how to classify: pick the class $c$ with the highest $P(c \mid x)$, which is proportional to $P(c)\,P(x \mid c)$ (<C id="conditional-probability-bayes" />). The hard part is $P(x \mid c)$: with thousands of features, such as the words of an email, there are far too many combinations to estimate their joint probability from data. **Naive Bayes** assumes the features are independent once the class is known, so the joint probability becomes a product of one-feature probabilities, each estimated by counting. The assumption is almost always false, yet the classifier often works well, and it has been widely used for text classification; an early junk-mail filter, for example, was a naive Bayes classifier over the words of a message (Sahami et al., 1998).
 
 ## Plain-words intuition
 
-A doctor who treats every symptom as separate evidence: a fever makes flu twice as likely, a cough makes it three times as likely, so together they make it six times as likely. That is quick and often points to the right diagnosis.
+A doctor who treats every symptom as separate evidence: a fever doubles the odds of flu, a cough triples them, so together they multiply the odds by six. That is quick and often points to the right diagnosis.
 
-Where the analogy breaks: if the cough is caused by the fever's illness, counting both overstates the evidence. The doctor still ranks the diagnoses correctly in many cases, but becomes far too sure of the one at the top.
+Where the analogy breaks: if fever and cough tend to come together even among flu patients (say the fever brings on the cough), they are partly the same evidence, and counting both overstates it. The doctor still ranks the diagnoses correctly in many cases, but becomes far too sure of the one at the top.
 
 ## Picture
 
@@ -51,15 +51,15 @@ Under the independence assumption the posterior factorizes, and in practice the 
   ]}
 />
 
-Each one-feature probability is a <C id="maximum-likelihood" /> estimate from counts, usually with add-one (Laplace) smoothing so that a word never seen with a class does not force its probability to zero.
+Each one-feature probability is estimated from counts: the <C id="maximum-likelihood" /> estimate is the plain frequency, and add-one (Laplace) smoothing, which amounts to a uniform prior, keeps a word never seen with a class from forcing its probability to zero.
 
-**Worked example.** In the Minimal code, 20 binary features each carry a little evidence. Naive Bayes reaches 80.0% accuracy with an average confidence of 81.8%: well calibrated. Copying each feature four times leaves the accuracy at 80.0% but raises the confidence to 95.0%, because every piece of evidence is now counted four times.
+**Worked example.** The Minimal code draws its own sample, different from the figure's, with equal class priors. 20 binary features each carry a little evidence. Naive Bayes reaches 80.0% accuracy with an average confidence of 81.8%, close to its accuracy, so it is not overconfident on average. Copying each feature four times leaves the accuracy at 80.0% but raises the confidence to 95.0%, because every piece of evidence is now counted four times.
 
 ## What it does in training
 
 - **Accurate rankings, poor probabilities.** Domingos and Pazzani (1997) showed that naive Bayes can be optimal for zero-one loss (getting the class right) even when the independence assumption is badly violated, while its probability estimates are then poor. Use its predictions, not its confidence, unless it is recalibrated (<C id="calibration" />).
-- **Fast and data-efficient.** Fitting is one pass of counting, and it needs little data per feature, which is why it is a strong baseline for text with very many features and few examples.
-- **A generative model.** It models how features arise from the class; <C id="logistic-regression" /> models the class given the features directly. Which works better depends on how much data there is and how badly the independence assumption fails.
+- **Fast and data-efficient.** Fitting is one pass of counting, and it needs little data: Ng and Jordan (2001) showed that it approaches its best error with far fewer examples than logistic regression, which is why it is a strong baseline for text with very many features and few examples.
+- **A generative model.** It models how features arise from the class; <C id="logistic-regression" /> models the class given the features directly. Logistic regression has the lower error once there is plenty of data, naive Bayes often the lower error with little, so which works better depends on how much data there is and how badly the independence assumption fails (Ng and Jordan, 2001).
 
 ## Check yourself
 
