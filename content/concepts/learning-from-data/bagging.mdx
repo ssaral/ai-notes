@@ -3,7 +3,7 @@ id: bagging
 title: Bagging
 summary: "Train the same unstable model on many bootstrap resamples of the data and average their predictions to cut variance."
 region: learning-from-data
-status: draft
+status: stable
 requires: [decision-trees, averaging-reduces-variance, bias-variance-tradeoff]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [bootstrap-aggregating]
 sources: [breiman-1996-bagging]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -51,15 +51,15 @@ Draw $n_{\text{trees}}$ bootstrap samples, each $n$ examples drawn with replacem
   ]}
 />
 
-A bootstrap sample contains each example with probability $1 - (1 - 1/n)^n$, which approaches $1 - 1/e \approx 63.2\%$ for large $n$; the rest are duplicates. The roughly one-third left out of each sample are free test data for that model, which <C id="random-forests" /> use as the out-of-bag estimate.
+A bootstrap sample contains each example with probability $1 - (1 - 1/n)^n$, which approaches $1 - 1/e \approx 63.2\%$ for large $n$; the other draws repeat examples already in the sample. The roughly one-third left out of each sample are free test data for that model, which <C id="random-forests" /> use as the out-of-bag estimate.
 
-**Worked example.** In the Minimal code one bootstrap sample of 80 examples contains 66% distinct examples, against an expected 63.4%. A fully grown tree (here a step function through every training point) has test error 0.253; averaging 10 bagged trees brings it to 0.216 and 100 trees to 0.197, against a floor of 0.1225 set by the noise in the test targets.
+**Worked example.** The Minimal code uses a different random draw from the figure's. One bootstrap sample of 80 examples contains 66% distinct examples, against an expected 63.4%. A fully grown tree (here a step function through every training point) has test error 0.253; averaging 10 bagged trees brings it to 0.216 and 100 trees to 0.197, against a floor of 0.1225 set by the noise in the test targets.
 
 ## What it does in training
 
 - **Helps unstable models.** Breiman found that bagging cut the test error of classification trees by about 20% to 47% across seven datasets, and named the instability of the base model as the vital element: for a stable method such as k-nearest neighbours it changed nothing (Breiman, 1996).
-- **Does not reduce bias.** Every model in the bag makes the same systematic errors, so bagging deep, low-bias trees works and bagging shallow, biased ones does little (<C id="bias-variance-tradeoff" />).
-- **Diminishing returns.** Most of the gain arrives with the first ten or so models, as in the figure, because the models are correlated. Making them less alike is exactly what random forests add.
+- **Leaves bias roughly unchanged.** The average of the models' predictions has the same expectation as one model trained on a bootstrap sample, so bagging removes variance, not systematic error: it helps deep, low-bias trees and does little for shallow, biased ones (<C id="bias-variance-tradeoff" />).
+- **Diminishing returns.** Most of the gain arrives with the first ten or so models, as in the figure, because the part of the variance that averaging removes shrinks like one over the number of models (Breiman, 1996, also saw most of the improvement within ten). The correlation between models sets the floor the curve flattens at; making them less alike, to lower that floor, is exactly what random forests add.
 - **Embarrassingly parallel.** The models are trained independently, so bagging scales across machines trivially, unlike <C id="gradient-boosting" />, whose models are built one after another.
 
 ## Check yourself

@@ -3,7 +3,7 @@ id: gradient-boosting
 title: Gradient boosting
 summary: "Build a model as a sum of small trees, each one fitted to the errors (the negative gradient of the loss) left by the sum so far."
 region: learning-from-data
-status: draft
+status: stable
 requires: [decision-trees, gradient-descent]
 fixes: []
 same_idea_as: []
@@ -11,9 +11,9 @@ generalizes: []
 alternative_to: [random-forests]
 tension: []
 threads: []
-aliases: [gbm, xgboost, boosted-trees, adaboost]
+aliases: [gbm, xgboost, boosted-trees]
 sources: [friedman-2001-gbm, chen-2016-xgboost, schapire-2003-boosting, grinsztajn-2022-tabular]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,7 +23,7 @@ import BoostingRounds from '@/components/figures/BoostingRounds.astro';
 
 ## Why it exists
 
-<C id="bagging" /> and <C id="random-forests" /> average strong, independent trees to cut variance. Boosting goes the other way: it starts from a weak model and adds small trees one at a time, each correcting what the sum so far still gets wrong. The idea began with AdaBoost, which reweights the training examples so that each new weak rule focuses on the examples the earlier ones misclassified (Schapire, 2003). **Gradient boosting** (Friedman, 2001) recast it as <C id="gradient-descent" /> in the space of functions: each new tree is fitted to the negative gradient of the loss, which for squared error is just the current residuals. Implementations such as XGBoost made it the default winner of tabular competitions: 17 of the 29 winning solutions described on Kaggle's blog in 2015 used it (Chen and Guestrin, 2016).
+<C id="bagging" /> and <C id="random-forests" /> average many strong trees, made less alike by resampling (and, in forests, by random feature subsets), to cut variance. Boosting goes the other way: it starts from a weak model and adds small trees one at a time, each correcting what the sum so far still gets wrong. Boosting began as a theoretical question, answered by Schapire in 1989 and Freund a year later; AdaBoost (Freund and Schapire, 1995) made it practical by reweighting the training examples so that each new weak rule focuses on the examples the earlier ones misclassified (Schapire, 2003). Others then read boosting as <C id="gradient-descent" /> in the space of functions, and **gradient boosting** (Friedman, 2001) turned that view into a general recipe: each new tree is fitted to the negative gradient of any differentiable loss, which for squared error is just the current residuals. Implementations such as XGBoost made it a frequent winner of machine-learning competitions: 17 of the 29 winning solutions described on Kaggle's blog in 2015 used it (Chen and Guestrin, 2016).
 
 ## Plain-words intuition
 
@@ -52,9 +52,9 @@ Start from a constant, $F_0(x)$, the mean of the targets for squared error. At e
   ]}
 />
 
-Any differentiable loss works, which is what makes the recipe general: for classification with <C id="cross-entropy-loss" /> the pseudo-residuals are the differences between labels and predicted probabilities. XGBoost adds a penalty on the number of leaves and the size of the leaf values to the objective and uses second derivatives of the loss to fit each tree (Chen and Guestrin, 2016).
+Any differentiable loss works, which is what makes the recipe general: for classification with <C id="cross-entropy-loss" />, when the model outputs log-odds and the labels are 0 or 1, the pseudo-residuals are y − p, the label minus the predicted probability. For losses other than squared error, Friedman then re-sets each leaf's value to the best constant under the real loss (his TreeBoost), or takes a line-search step, rather than using the tree's fitted values as they are. XGBoost adds a penalty on the number of leaves and the size of the leaf values to the objective and uses second derivatives of the loss to fit each tree (Chen and Guestrin, 2016).
 
-**Worked example.** In the Minimal code, boosting single-split stumps with learning rate 1 reaches its best test error, 0.157, after 32 rounds, and drifts up to 0.163 by round 300. With learning rate 0.1, the error is still improving at round 298, where it reaches 0.150: smaller steps need more rounds and end up better.
+**Worked example.** The Minimal code uses single-split stumps on a different sample from the figure's depth-2 trees. Boosting stumps with learning rate 1 reaches its best test error, 0.157, after 32 rounds, and drifts up to 0.163 by round 300. With learning rate 0.1, the error is still improving at round 298, where it reaches 0.150: smaller steps need more rounds and end up better.
 
 ## What it does in training
 

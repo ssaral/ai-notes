@@ -3,11 +3,11 @@ id: random-forests
 title: Random forests
 summary: "Bag many decision trees and, at every split, let each tree consider only a random subset of the features, so the trees disagree more and their average is better."
 region: learning-from-data
-status: draft
+status: stable
 requires: [bagging, decision-trees]
 fixes:
   - node: bagging
-    problem: Bagged trees are highly correlated because they all split on the same strong features, so averaging more of them stops helping early.
+    problem: Bagged trees are highly correlated because they are grown on overlapping samples with the same features to choose from, so averaging more of them cannot get below a high floor.
 same_idea_as: []
 generalizes: []
 alternative_to: []
@@ -15,7 +15,7 @@ tension: []
 threads: []
 aliases: [random-forest]
 sources: [breiman-2001-rf, grinsztajn-2022-tabular]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -25,17 +25,17 @@ import ForestSweep from '@/components/figures/ForestSweep.astro';
 
 ## Why it exists
 
-<C id="bagging" /> averages trees grown on bootstrap samples, but the samples overlap so much that the trees come out similar: if one feature is a strong predictor, every tree splits on it first. Averaging similar trees removes little error. A **random forest** (Breiman, 2001) adds a second source of randomness: at every node, the tree may only choose among a small random subset of the features. The trees become less alike, and their average becomes more accurate, even though each tree on its own is a little worse.
+<C id="bagging" /> averages trees grown on bootstrap samples, but the samples overlap so much that the trees come out similar: if one feature is a strong predictor, every tree splits on it first. Averaging similar trees removes little error. A **random forest** (Breiman, 2001) adds a second source of randomness: at every node, the tree may only choose among a small random subset of the features. The trees become less alike, and their average becomes more accurate, as long as each tree on its own does not get much worse.
 
 ## Plain-words intuition
 
 A panel of experts who all read the same newspaper will make the same mistakes. Give each expert a different random subset of the sources, and their individual answers get a little worse, but their mistakes stop lining up, and the panel's majority view gets better.
 
-Where the analogy breaks: the experts here are not people with different views; they are the same algorithm, and the randomness is all that separates them. Restrict them too much (one feature per split) and every tree is too weak for the average to rescue.
+Where the analogy breaks: the experts here are not people with different views; they are the same algorithm, and the randomness is all that separates them. And when most features carry no signal, a tiny random subset often contains nothing useful, so a tree is forced into splits that only fit noise; restricting the sources then makes every expert worse without making the panel wiser.
 
 ## Picture
 
-<Figure kind="computed" caption="Random forests of 60 trees on a regression problem in which all 10 features contribute a little. Left: test error and the out-of-bag estimate against the number of features tried at each split (10 means plain bagging). Right: the average correlation between two trees' predictions.">
+<Figure kind="computed" caption="Random forests of 200 trees on a regression problem in which all 10 features contribute a little. Left: test error and the out-of-bag estimate against the number of features tried at each split (10 means plain bagging). Right: the correlation between two trees' residuals on the test points, and the forest's test error divided by one tree's.">
   <ForestSweep />
 </Figure>
 
@@ -53,16 +53,16 @@ Why lower correlation helps: if each tree's prediction has variance $\sigma^2_{\
   ]}
 />
 
-The second term vanishes as $n_{\text{trees}}$ grows; the first does not. The only way to shrink it is to make the trees less correlated, and trying only $m_{\text{try}}$ random features per split does that. Breiman's bound on a forest's error has the same shape: it grows with the trees' correlation and shrinks with their individual strength (Breiman, 2001, Theorem 2.3).
+The second term vanishes as $n_{\text{trees}}$ grows; the first does not. With the trees fixed, adding more cannot shrink it; making the trees less correlated without making each much worse can, and trying only $m_{\text{try}}$ random features per split does that. Breiman's bounds have the same shape. For classification, the forest's error grows with the trees' correlation and shrinks with their individual strength (Breiman, 2001, Theorem 2.3). For regression, the forest's error is at most the correlation of the trees' residuals times the average error of one tree (Theorem 11.2), which is why the two curves in the right panel of the figure track each other.
 
 **Worked example.** In the Minimal code, with correlation 0.75 the variance of the average levels off at 0.750 of a single tree's: 0.775 with 10 trees, 0.752 with 100. With correlation 0.25 it falls to 0.325 with 10 trees and 0.258 with 100, and a simulation of 100 correlated predictors gives 0.256.
 
 ## What it does in training
 
-- **The one real dial is $m_{\text{try}}$.** In the figure, trying 3 of 10 features per split beats plain bagging; trying 1 makes each tree too weak. A common default for classification is about the square root of the number of features. When only a few features matter, smaller $m_{\text{try}}$ can hurt, because many splits see no useful feature.
-- **More trees never hurt accuracy.** As trees are added, the forest's error converges to a limit rather than rising, so the number of trees is set by compute, not by fear of overfitting (Breiman, 2001, Theorem 1.2).
-- **Free validation.** Each tree never sees about a third of the examples; predicting each example with only the trees that did not train on it gives the out-of-bag error, an estimate of test error without a held-out set (Breiman, 2001, Section 3.1). In the figure it tracks the test error closely.
-- **Still strong on tables.** Random forests and boosted trees remain state of the art on medium-sized tabular datasets, where neural networks struggle with uninformative features and irregular target functions (Grinsztajn et al., 2022).
+- **The one real dial is $m_{\text{try}}$.** In the figure, trying 2 or 3 of 10 features per split works best, and even 1 beats plain bagging. Breiman (2001) tried a single random feature and about log₂ of the number of features plus one, and found that one or two features often gave near-optimal accuracy. Small $m_{\text{try}}$ can hurt when most features carry no signal, because many splits then see no useful feature; Breiman (2001, Section 9) found a single feature per split did poorly on a problem with very many weak inputs.
+- **Adding trees does not cause overfitting.** As trees are added, the forest's error converges to a limit (Breiman, 2001, Theorem 1.2); a finite forest's error can still wobble by small amounts from one tree to the next, but the number of trees is set by compute, not by fear of overfitting.
+- **Free validation.** Each tree never sees about a third of the examples; predicting each example with only the trees that did not train on it gives the out-of-bag error, an estimate of test error without a held-out set (Breiman, 2001, Section 3.1). Each of its predictions uses only the roughly one-third of the trees that did not see that example, so with a modest forest it runs somewhat above the test error, as in the figure.
+- **Still strong on tables.** In a 2022 benchmark of 45 datasets, random forests and boosted trees remained state of the art on medium-sized tables, where neural networks struggle with uninformative features and irregular target functions (Grinsztajn et al., 2022).
 
 ## Check yourself
 

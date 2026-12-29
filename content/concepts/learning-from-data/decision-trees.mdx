@@ -3,7 +3,7 @@ id: decision-trees
 title: Decision trees
 summary: "Predict by asking a sequence of yes-or-no questions about the features, each chosen to split the data into purer groups."
 region: learning-from-data
-status: draft
+status: stable
 requires: [supervised-learning, entropy, overfitting-underfitting]
 fixes: []
 same_idea_as: []
@@ -12,8 +12,8 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [cart, classification-tree, regression-tree]
-sources: [breiman-1984-cart, quinlan-1986-id3, grinsztajn-2022-tabular]
-last_reviewed: 2026-12-24
+sources: [breiman-1984-cart, quinlan-1986-id3, breiman-1996-bagging, grinsztajn-2022-tabular]
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,7 +23,7 @@ import TreeDepth from '@/components/figures/TreeDepth.astro';
 
 ## Why it exists
 
-Many real datasets are tables: rows of customers, loans or patients with columns of numbers and categories. A linear model has to be told how features interact; a neural network needs care to train on columns with different scales and meanings. A **decision tree** predicts by asking questions: is income above 40,000? If so, is the loan longer than five years? Each answer leads to another question until a leaf gives the prediction. The tree is learned from data, it handles mixed feature types and interactions without any preprocessing, and a small one can be read by a person. Trees are also the building block of the ensembles, <C id="random-forests" /> and <C id="gradient-boosting" />, that remain among the strongest methods on tabular data (Grinsztajn et al., 2022).
+Many real datasets are tables: rows of customers, loans or patients with columns of numbers and categories. A linear model has to be told how features interact; a neural network needs care to train on columns with different scales and meanings. A **decision tree** predicts by asking questions: is income above 40,000? If so, is the loan longer than five years? Each answer leads to another question until a leaf gives the prediction. The tree is learned from data, it handles mixed feature types and interactions without any preprocessing, and a small one can be read by a person. Trees are also the building block of the ensembles, <C id="random-forests" /> and <C id="gradient-boosting" />, that remained the strongest methods on medium-sized tables in a 2022 benchmark of 45 datasets (Grinsztajn et al., 2022).
 
 ## Plain-words intuition
 
@@ -33,7 +33,7 @@ Where the analogy breaks: in twenty questions the answers are exact, but data ar
 
 ## Picture
 
-<Figure kind="computed" caption="A classification tree on 300 noisy points from two interleaved half-moons. Top: the regions it assigns to each class at depth 3 and at depth 15. Bottom: training and test accuracy against the maximum depth.">
+<Figure kind="computed" caption="A classification tree on 300 noisy points from two interleaved half-moons. Top: the regions it assigns to each class at the depth with the best test accuracy and at depth 15. Bottom: training and test accuracy against the maximum depth, averaged over five training draws.">
   <TreeDepth />
 </Figure>
 
@@ -42,25 +42,25 @@ Where the analogy breaks: in twenty questions the answers are exact, but data ar
 Growing a tree means choosing, at each node, a feature and a threshold. CART (Breiman et al., 1984) scores a candidate split by how much it reduces the node's impurity. For classification the impurity is usually the Gini index:
 
 <Eq
-  tex="\ta{\operatorname{Gini}(S)} = 1 - \sum_c \tb{p_c}^2, \qquad \Delta = \operatorname{Gini}(S) - \frac{|\tc{S_L}|}{|S|}\operatorname{Gini}(S_L) - \frac{|\tc{S_R}|}{|S|}\operatorname{Gini}(S_R)"
+  tex="\ta{\operatorname{Gini}(S)} = 1 - \sum_c \tb{p_c}^2, \qquad \Delta = \operatorname{Gini}(S) - \frac{|\tc{S_{\text{left}}}|}{|S|}\operatorname{Gini}(S_{\text{left}}) - \frac{|\tc{S_{\text{right}}}|}{|S|}\operatorname{Gini}(S_{\text{right}})"
   read="impurity is one minus the sum of squared class shares; a split's gain is the parent's impurity minus the size-weighted impurities of the two children."
   terms={[
     { tex: '\\operatorname{Gini}(S)', symbol: 'Gini(S)', meaning: 'the chance that two examples drawn at random from S (with replacement) have different classes: 0 when S is pure' },
     { tex: 'p_c', symbol: 'p_c', meaning: 'the share of examples in S that belong to class c' },
-    { tex: 'S_L, S_R', symbol: 'S_L', meaning: 'the examples the split sends left (feature at or below the threshold) and right' },
+    { tex: 'S_{\\text{left}}, S_{\\text{right}}', symbol: 'S_left', meaning: 'the examples the split sends left (feature at or below the threshold) and right' },
   ]}
 />
 
-The tree tries every threshold of every feature and keeps the split with the largest gain $\Delta$, then recurses. Quinlan's ID3 uses the same recipe with entropy in place of Gini, choosing the split with the largest information gain (<C id="entropy" />; Quinlan, 1986). For regression, the impurity is the squared error around the node's mean, and a leaf predicts that mean.
+The tree tries every threshold of every feature and keeps the split with the largest gain $\Delta$, then recurses. Quinlan's ID3 grows trees top-down in the same greedy way, but scores splits by information gain, the drop in <C id="entropy" />, and branches on a discrete attribute with one child per value (Quinlan, 1986). For regression, the impurity is the squared error around the node's mean, and a leaf predicts that mean.
 
 **Worked example.** In the Minimal code the labels follow an XOR of two thresholds with 10% of them flipped. The root holds both classes almost equally, so its impurity is 0.493, close to the maximum of 0.5. One split cannot express an XOR: depth 1 reaches 66% training accuracy and 64% on noise-free test points. Depth 2 has room for both thresholds and reaches 96% on the test points. At depth 8 the tree fits every noisy training label (100%) and test accuracy drops to 93%.
 
 ## What it does in training
 
-- **Depth is the main dial.** A deep tree has low bias and high variance: it can fit anything, including noise (<C id="overfitting-underfitting" />). In the figure, test accuracy peaks at a moderate depth and falls as the tree memorizes. Limiting depth or the minimum number of examples per leaf, or growing a full tree and pruning it back with <C id="cross-validation" /> as CART does, keeps the tree from overfitting.
-- **No scaling needed.** A split only compares one feature with a threshold, so monotone transformations of a feature, including <C id="feature-scaling" />, change nothing.
+- **Depth is the main dial.** A deep tree has low bias and high variance: it can fit anything, including noise (<C id="overfitting-underfitting" />). In the figure, test accuracy peaks at a shallow depth and falls by several points as the tree memorizes. Limiting depth or the minimum number of examples per leaf, or growing a full tree and pruning it back with <C id="cross-validation" /> as CART does, keeps the tree from overfitting.
+- **No scaling needed.** A split only compares one feature with a threshold, so strictly monotone transformations of a feature, including <C id="feature-scaling" />, leave the tree's splits of the training data unchanged.
 - **Axis-aligned steps.** Every boundary is parallel to a feature axis, so a diagonal boundary becomes a staircase, and a smooth function becomes a step function.
-- **Unstable.** A small change in the data can change the first split and with it the whole tree. That instability is a weakness of one tree and the reason averaging many trees works so well (<C id="bagging" />).
+- **Unstable.** A small change in the data can change the first split and with it the whole tree. That instability is a weakness of one tree and the reason averaging many trees works so well (<C id="bagging" />; Breiman, 1996).
 
 ## Check yourself
 
