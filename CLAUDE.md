@@ -266,9 +266,21 @@ diffusion, score matching and Langevin, DDPM and DDIM samplers, classifier-free 
 latent diffusion, diffusion transformers, flow matching, text-to-image, autoregressive image
 generation, FID and CLIP score) and a draft Image generation track. Figures come from
 `src/lib/imagegen.ts`, which computes exact toy versions (exact denoisers and scores for 1D mixtures,
-exact flow-matching velocities, closed-form FID); they also still need independent review. Next:
-Phase 9, reader tools from the parking lot (notebooks or Colab links, Anki export, PDF export of a
-track, a compare-two-concepts view).
+exact flow-matching velocities, closed-form FID); they also still need independent review. Phase 9,
+the reader tools, is built (2026-12-24), all static and host-agnostic, with shared helpers in
+`src/lib/readertools.mjs` (tested in `scripts/readertools.test.mjs`):
+- Notebooks: `/notebooks/concepts/<id>.ipynb` and `/notebooks/capstones/<id>.ipynb` from the Python
+  blocks that `check:code` runs. `CodeTools.astro` links the notebook and adds a Run button under each
+  block, which runs it in a Web Worker (`src/lib/pyworker.ts`) with Pyodide loaded on first use from
+  `PUBLIC_PYODIDE_URL` (default: the official CDN, pinned version). Every block was run under Pyodide.
+- Flashcards: `/flashcards/` lists Anki decks (`/flashcards/all.txt`, `tracks/<id>.txt`,
+  `regions/<id>.txt`, `reality-checks.txt`) built by `src/lib/decks.ts` from each page's Check yourself
+  questions (plain `<details>`, not `.deeper`) and from the reality checks; stable GUIDs per question.
+- Print: every page has print styles; `/tracks/<id>/print/` puts a whole track on one page for
+  Save as PDF, answers opened.
+- Compare: `/compare/?a=<id>&b=<id>` fetches two pages and lines up their sections by heading, with
+  the graph's links between them; concept pages link to it with a related page preselected.
+Next: independent review of the Phase 7 and 8 pages.
 
 ## Known gaps to revisit
 

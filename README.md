@@ -44,3 +44,6 @@ It is deployed on Vercel; Cloudflare Pages, Netlify and GitHub Pages work
 unchanged with build command `npm run build` and output folder `dist`. Set
 `SITE_URL` to the public address on whichever host serves it, and `BASE_PATH`
 only if the host serves the site under a sub-path (see `.env.example`).
+With `SITE_URL` set, flashcards and notebooks also link back to their pages.
+The Run buttons load Pyodide from its official CDN when a reader presses one;
+`PUBLIC_PYODIDE_URL` points them at a self-hosted copy instead.
