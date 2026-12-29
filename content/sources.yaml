@@ -1293,6 +1293,27 @@
   venue: EMNLP 2021; arXiv:2104.08718
   url: https://arxiv.org/abs/2104.08718
   note: Uses CLIP to score how well a caption matches an image without reference captions, as CLIP-S(c, v) = w · max(cos(c, v), 0) with w = 2.5 for the CLIP embeddings of a caption c and an image v; correlates with human judgments better than reference-based metrics. Widely reused to measure prompt alignment of generated images.
+- id: sahami-1998-spam
+  title: A Bayesian approach to filtering junk e-mail
+  authors: Mehran Sahami, Susan Dumais, David Heckerman, Eric Horvitz
+  year: 1998
+  venue: AAAI-98 Workshop on Learning for Text Categorization, AAAI Technical Report WS-98-05, 55-62
+  url: https://cdn.aaai.org/Workshops/1998/WS-98-05/WS98-05-009.pdf
+  note: Builds junk-mail filters as Bayesian classifiers over the words of a message (and some hand-crafted features), starting from the naive Bayesian classifier, and weighs the higher cost of misclassifying legitimate mail as junk.
+- id: ng-jordan-2001
+  title: "On discriminative vs. generative classifiers: a comparison of logistic regression and naive Bayes"
+  authors: Andrew Y. Ng, Michael I. Jordan
+  year: 2001
+  venue: Advances in Neural Information Processing Systems 14 (NIPS 2001), 841-848
+  url: https://papers.nips.cc/paper/2001/hash/7b7a53e239400a13bd6be6c91c4f6c4e-Abstract.html
+  note: Naive Bayes and logistic regression form a generative-discriminative pair. Logistic regression has the lower asymptotic error, but naive Bayes may approach its (higher) asymptotic error much faster, so there are often two regimes as the training set grows, one in which each does better.
+- id: snoek-2012-bayesopt
+  title: Practical Bayesian optimization of machine learning algorithms
+  authors: Jasper Snoek, Hugo Larochelle, Ryan P. Adams
+  year: 2012
+  venue: NeurIPS 2012; arXiv:1206.2944
+  url: https://arxiv.org/abs/1206.2944
+  note: Models a learning algorithm's generalization performance as a sample from a Gaussian process and uses the posterior to choose which hyperparameters to try next (Bayesian optimization); matches or beats expert tuning on LDA, structured SVMs and convolutional networks.
 - id: gururangan-2020
   title: "Don't Stop Pretraining: Adapt Language Models to Domains and Tasks"
   authors: Suchin Gururangan, Ana Marasović, Swabha Swayamdipta, Kyle Lo, Iz Beltagy, Doug Downey, Noah A. Smith
