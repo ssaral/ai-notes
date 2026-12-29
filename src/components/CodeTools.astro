@@ -1,0 +1,106 @@
+---
+// Reader tools for a page's Python: a notebook download that works without
+// JavaScript, and a Run button under each Python block (inserted by the
+// script) that runs the block in the browser with Pyodide in a worker.
+interface Props {
+  /** URL of the page's .ipynb file. */
+  notebook: string;
+  /** Which Python blocks get a Run button: the Minimal code section, or every block (capstones). */
+  scope: 'minimal-code' | 'all';
+  blocks: number;
+}
+const { notebook, scope, blocks } = Astro.props;
+const pyodide = import.meta.env.PUBLIC_PYODIDE_URL || 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+const file = notebook.split('/').pop();
+---
+
+<p class="code-tools-note" data-code-tools data-scope={scope} data-notebook={notebook} data-pyodide={pyodide}>
+  Run this page's code yourself: <a href={notebook} download={file}>download it as a Jupyter notebook</a>
+  ({blocks} {blocks === 1 ? 'cell' : 'cells'}; needs Python 3 and NumPy), or {scope === 'minimal-code' ? 'set the depth to Working and ' : ''}press
+  Run under a code block to run it in your browser. Numbers at the level of rounding error can differ in the last digits from the ones printed on the page.
+</p>
+
+<script>
+  type Msg = { id: number; type: 'status' | 'out' | 'done' | 'error' | 'stopped'; text?: string };
+  const host = document.querySelector<HTMLElement>('[data-code-tools]');
+  if (host) {
+    const { scope, notebook, pyodide } = host.dataset as { scope: string; notebook: string; pyodide: string };
+    const root = scope === 'all' ? document.querySelector('article.concept') : document.querySelector('section[data-section="minimal-code"]');
+    const pres = [...(root?.querySelectorAll<HTMLPreElement>('pre[data-language="python"]') ?? [])];
+    let worker: Worker | null = null;
+    let seq = 0;
+    const handlers = new Map<number, (m: Msg) => void>();
+    // One run at a time: Python's output streams are shared by the whole worker.
+    const runButtons: HTMLButtonElement[] = [];
+    const setBusy = (busy: boolean) => runButtons.forEach((b) => (b.disabled = busy));
+    const start = () => {
+      worker = new Worker(new URL('../lib/pyworker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (e: MessageEvent<Msg>) => handlers.get(e.data.id)?.(e.data);
+    };
+    pres.forEach((pre, i) => {
+      if (pre.textContent?.trimStart().startsWith('# no-run')) return;
+      const bar = document.createElement('div');
+      bar.className = 'code-run';
+      const run = document.createElement('button');
+      run.type = 'button';
+      run.textContent = 'Run in browser';
+      runButtons.push(run);
+      const stop = document.createElement('button');
+      stop.type = 'button';
+      stop.textContent = 'Stop';
+      stop.hidden = true;
+      const status = document.createElement('span');
+      status.className = 'code-run-status';
+      status.setAttribute('role', 'status');
+      bar.append(run, stop, status);
+      if (i === 0) {
+        const dl = document.createElement('a');
+        dl.href = notebook;
+        dl.download = notebook.split('/').pop() ?? 'notebook.ipynb';
+        dl.textContent = 'Download notebook';
+        bar.append(dl);
+      }
+      const out = document.createElement('pre');
+      out.className = 'code-run-output';
+      out.hidden = true;
+      out.setAttribute('aria-live', 'polite');
+      pre.after(bar, out);
+
+      const finish = (text: string) => {
+        setBusy(false);
+        stop.hidden = true;
+        status.textContent = text;
+      };
+      run.addEventListener('click', () => {
+        if (!worker) start();
+        const id = ++seq;
+        out.textContent = '';
+        out.hidden = false;
+        setBusy(true);
+        stop.hidden = false;
+        const t0 = performance.now();
+        handlers.set(id, (m) => {
+          if (m.type === 'status') status.textContent = m.text ?? '';
+          else if (m.type === 'out') out.textContent += `${m.text}\n`;
+          else {
+            handlers.delete(id);
+            if (m.type === 'error') out.textContent += `${m.text}\n`;
+            finish(
+              m.type === 'done'
+                ? `Finished in ${((performance.now() - t0) / 1000).toFixed(1)} s.`
+                : m.type === 'stopped'
+                  ? 'Stopped. The next run starts Python again.'
+                  : 'Stopped with an error (shown in the output).',
+            );
+          }
+        });
+        worker!.postMessage({ id, code: pre.textContent ?? '', base: pyodide });
+      });
+      stop.addEventListener('click', () => {
+        worker?.terminate();
+        worker = null;
+        for (const [id, h] of [...handlers]) h({ id, type: 'stopped' });
+      });
+    });
+  }
+</script>
