@@ -152,13 +152,23 @@ export function grid2d(predict: (x: Pt) => number, x0: number, x1: number, y0: n
 }
 
 /** Train and test accuracy of trees of increasing depth on noisy moons. */
-export function treeDepthCurve(depths = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15]) {
-  const train = moons(300, 0.3, 11);
-  const test = moons(2000, 0.3, 12);
+/**
+ * Train and test accuracy against maximum depth on noisy two moons (noise 0.4),
+ * averaged over `draws` training sets of 300 points, each tested on 2,000
+ * fresh points; leaves are counted on the first draw.
+ */
+export function treeDepthCurve(depths = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15], draws = 5) {
+  const sets = Array.from({ length: draws }, (_, s) => ({ train: moons(300, 0.4, 11 + 10 * s), test: moons(2000, 0.4, 12 + 10 * s) }));
   return depths.map((d) => {
-    const t = growTree(train.X, train.y, { task: 'class', maxDepth: d });
-    const pr = (D: Data) => D.X.map((x) => (predictTree(t, x) > 0.5 ? 1 : 0));
-    return { depth: d, leaves: countLeaves(t), train: acc(pr(train), train.y), test: acc(pr(test), test.y) };
+    let train = 0, test = 0, leaves = 0;
+    sets.forEach((S, s) => {
+      const t = growTree(S.train.X, S.train.y, { task: 'class', maxDepth: d });
+      const pr = (D: Data) => D.X.map((x) => (predictTree(t, x) > 0.5 ? 1 : 0));
+      train += acc(pr(S.train), S.train.y) / draws;
+      test += acc(pr(S.test), S.test.y) / draws;
+      if (s === 0) leaves = countLeaves(t);
+    });
+    return { depth: d, leaves, train, test };
   });
 }
 
@@ -225,7 +235,7 @@ export function friedmanLike(n: number, seed: number): Data {
  * at each split): test error, out-of-bag error, and the average correlation
  * between two trees' test predictions. mtry = 10 is plain bagging.
  */
-export function forestSweep(mtrys = [1, 2, 3, 5, 10], B = 60, seed = 9) {
+export function forestSweep(mtrys = [1, 2, 3, 5, 10], B = 200, seed = 9) {
   const train = friedmanLike(200, 31);
   const test = friedmanLike(500, 32);
   return mtrys.map((m) => {
@@ -245,7 +255,8 @@ export function forestSweep(mtrys = [1, 2, 3, 5, 10], B = 60, seed = 9) {
     const avg = test.X.map((_, i) => mean(preds.map((p) => p[i])));
     const oobIdx = oobCnt.map((c, i) => (c > 0 ? i : -1)).filter((i) => i >= 0);
     const oob = mse(oobIdx.map((i) => oobSum[i] / oobCnt[i]), oobIdx.map((i) => train.y[i]));
-    // average pairwise correlation of the trees' test predictions (first 20 trees)
+    // Breiman's (2001, Section 11) correlation of the trees' residuals, y − tree(x),
+    // across test points, averaged over pairs of the first 20 trees
     const corr = (a: number[], c: number[]) => {
       const ma = mean(a), mc = mean(c);
       let sab = 0, saa = 0, scc = 0;
@@ -253,7 +264,8 @@ export function forestSweep(mtrys = [1, 2, 3, 5, 10], B = 60, seed = 9) {
       return sab / Math.sqrt(saa * scc);
     };
     let cs = 0, k = 0;
-    for (let i = 0; i < 20; i++) for (let j = i + 1; j < 20; j++) { cs += corr(preds[i], preds[j]); k++; }
+    const resid = preds.slice(0, 20).map((p) => p.map((v, i) => test.y[i] - v));
+    for (let i = 0; i < 20; i++) for (let j = i + 1; j < 20; j++) { cs += corr(resid[i], resid[j]); k++; }
     const singleTest = mean(preds.map((p) => mse(p, test.y)));
     return { mtry: m, test: mse(avg, test.y), oob, corr: cs / k, singleTree: singleTest };
   });
@@ -294,45 +306,41 @@ export const linearK: Kernel = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
 export const rbfK = (gamma: number): Kernel => (a, b) => Math.exp(-gamma * a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0));
 
 /**
- * Train a soft-margin SVM with the simplified SMO algorithm (pairs of dual
- * variables updated in closed form until no update happens for several
- * passes). Labels are ±1. Returns the dual weights, the bias and a predictor.
+ * Train a soft-margin SVM by SMO: pairs of dual variables updated in closed
+ * form, each time the pair that most violates the optimality conditions,
+ * until none does. Labels are ±1. Returns the dual weights, the bias and a
+ * predictor.
  */
-export function svm(X: Pt[], y: number[], C: number, K: Kernel = linearK, seed = 3, tol = 1e-4, maxPasses = 20) {
+export function svm(X: Pt[], y: number[], C: number, K: Kernel = linearK, eps = 1e-9, maxIters = 200000) {
+  // SMO with the maximal violating pair (Keerthi et al.; the working-set rule
+  // of LIBSVM), which converges to the exact optimum of the dual problem.
   const n = X.length;
-  const r = mulberry32(seed);
-  const Kc = X.map((a) => X.map((b) => K(a, b)));
+  const Kc = X.map((p) => X.map((q) => K(p, q)));
   const a = new Array(n).fill(0);
-  let b = 0;
-  const f = (i: number) => a.reduce((s, ai, j) => (ai ? s + ai * y[j] * Kc[j][i] : s), 0) + b;
-  let passes = 0;
-  let iters = 0;
-  while (passes < maxPasses && iters < 2000) {
-    iters++;
-    let changed = 0;
-    for (let i = 0; i < n; i++) {
-      const Ei = f(i) - y[i];
-      if ((y[i] * Ei < -tol && a[i] < C) || (y[i] * Ei > tol && a[i] > 0)) {
-        let j = Math.floor(r() * (n - 1));
-        if (j >= i) j++;
-        const Ej = f(j) - y[j];
-        const ai = a[i], aj = a[j];
-        const L = y[i] !== y[j] ? Math.max(0, aj - ai) : Math.max(0, ai + aj - C);
-        const H = y[i] !== y[j] ? Math.min(C, C + aj - ai) : Math.min(C, ai + aj);
-        if (L === H) continue;
-        const eta = 2 * Kc[i][j] - Kc[i][i] - Kc[j][j];
-        if (eta >= 0) continue;
-        a[j] = Math.min(H, Math.max(L, aj - (y[j] * (Ei - Ej)) / eta));
-        if (Math.abs(a[j] - aj) < 1e-7) continue;
-        a[i] = ai + y[i] * y[j] * (aj - a[j]);
-        const b1 = b - Ei - y[i] * (a[i] - ai) * Kc[i][i] - y[j] * (a[j] - aj) * Kc[i][j];
-        const b2 = b - Ej - y[i] * (a[i] - ai) * Kc[i][j] - y[j] * (a[j] - aj) * Kc[j][j];
-        b = a[i] > 0 && a[i] < C ? b1 : a[j] > 0 && a[j] < C ? b2 : (b1 + b2) / 2;
-        changed++;
-      }
+  const G = new Array(n).fill(-1); // gradient of ½aᵀQa − Σa, with Q_ij = y_i y_j K_ij
+  const up = (t: number) => (y[t] > 0 ? a[t] < C : a[t] > 0);
+  const low = (t: number) => (y[t] > 0 ? a[t] > 0 : a[t] < C);
+  let mUp = 0, mLow = 0;
+  for (let it = 0; it < maxIters; it++) {
+    let i = -1, j = -1;
+    mUp = -Infinity;
+    mLow = Infinity;
+    for (let t = 0; t < n; t++) {
+      const v = -y[t] * G[t];
+      if (up(t) && v > mUp) { mUp = v; i = t; }
+      if (low(t) && v < mLow) { mLow = v; j = t; }
     }
-    passes = changed === 0 ? passes + 1 : 0;
+    if (i < 0 || j < 0 || mUp - mLow < eps) break;
+    const quad = Math.max(Kc[i][i] + Kc[j][j] - 2 * Kc[i][j], 1e-12);
+    // move a_i by y_i·s and a_j by −y_j·s, which keeps Σ a·y fixed
+    let s = (mUp - mLow) / quad;
+    s = Math.min(s, y[i] > 0 ? C - a[i] : a[i], y[j] > 0 ? a[j] : C - a[j]);
+    a[i] += y[i] * s;
+    a[j] -= y[j] * s;
+    for (let t = 0; t < n; t++) G[t] += y[t] * s * (Kc[t][i] - Kc[t][j]);
   }
+  const free = a.map((v, t) => (v > 1e-9 && v < C - 1e-9 ? t : -1)).filter((t) => t >= 0);
+  const b = free.length ? mean(free.map((t) => -y[t] * G[t])) : (mUp + mLow) / 2;
   const sv = a.map((v, i) => (v > 1e-6 ? i : -1)).filter((i) => i >= 0);
   const predict = (x: Pt) => sv.reduce((s, i) => s + a[i] * y[i] * K(X[i], x), 0) + b;
   // primal weights for the linear kernel
