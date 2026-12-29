@@ -260,13 +260,17 @@ drafts (2026-12-24): twelve classic-ML concepts in learning-from-data (decision 
 forests, gradient boosting, k-NN, naive Bayes, SVMs, the kernel trick, Gaussian processes, mixtures and
 EM, t-SNE and UMAP, matrix factorization) and a draft Classic machine learning track, with figures from
 `src/lib/classicml.ts` (`src/lib/classic.ts` is the older regression toolkit; do not overwrite it) and
-the generic `Plane2D.astro`; they still need independent review. Phase 8 pages are written as drafts
+the generic `Plane2D.astro`. They passed independent review on 2026-12-25 (records in
+`content/reviews/`): 11 stable, t-SNE and UMAP evolving; the Classic machine learning track is
+evolving and now starts from a new stable track, Learning from data (16 reviewed pages that were on
+no track). The review also tightened the notation check: every comma-separated symbol is now checked
+for a second definition, and an entry may declare deliberate reuse with `reuses`. Phase 8 pages are written as drafts
 (2026-12-24): region 14, image-generation, with fifteen concepts (autoencoders, VAEs, VQ-VAE, GANs,
 diffusion, score matching and Langevin, DDPM and DDIM samplers, classifier-free guidance, U-Net,
 latent diffusion, diffusion transformers, flow matching, text-to-image, autoregressive image
 generation, FID and CLIP score) and a draft Image generation track. Figures come from
 `src/lib/imagegen.ts`, which computes exact toy versions (exact denoisers and scores for 1D mixtures,
-exact flow-matching velocities, closed-form FID); they also still need independent review. Phase 9,
+exact flow-matching velocities, closed-form FID); they still need independent review. Phase 9,
 the reader tools, is built (2026-12-24), all static and host-agnostic, with shared helpers in
 `src/lib/readertools.mjs` (tested in `scripts/readertools.test.mjs`):
 - Notebooks: `/notebooks/concepts/<id>.ipynb` and `/notebooks/capstones/<id>.ipynb` from the Python
@@ -280,7 +284,7 @@ the reader tools, is built (2026-12-24), all static and host-agnostic, with shar
   Save as PDF, answers opened.
 - Compare: `/compare/?a=<id>&b=<id>` fetches two pages and lines up their sections by heading, with
   the graph's links between them; concept pages link to it with a related page preselected.
-Next: independent review of the Phase 7 and 8 pages.
+Next: independent review of the Phase 8 pages.
 
 ## Known gaps to revisit
 
