@@ -1,0 +1,190 @@
+---
+// Compare two pages side by side: their sections lined up by heading (why it
+// exists, intuition, picture, equation, ...), and how the graph connects
+// them. The page list and edges are embedded at build time; the two pages are
+// fetched from the site itself, so this works on any static host.
+import Base from '../layouts/Base.astro';
+import { graph, capstones, href } from '../lib/graph';
+
+type Region = { id: string; short?: string; title: string };
+type Check = { id: string; title: string; status: string };
+const regionShort = new Map((graph.regions as Region[]).map((r) => [r.id, r.short ?? r.title]));
+const pages = [
+  ...graph.nodes.filter((n) => n.status !== 'stub').map((n) => ({ id: n.id, title: n.title, url: href(`/concepts/${n.id}/`), label: regionShort.get(n.region) ?? '' })),
+  ...(graph.realityChecks as Check[]).filter((c) => c.status !== 'stub').map((c) => ({ id: c.id, title: c.title, url: href(`/reality-checks/${c.id}/`), label: 'Reality check' })),
+  ...capstones.filter((c) => c.status !== 'stub').map((c) => ({ id: c.id, title: c.title, url: href(`/capstones/${c.id}/`), label: 'Capstone' })),
+];
+const ids = new Set(pages.map((p) => p.id));
+const edges = graph.edges.filter((e) => ids.has(e.from) && ids.has(e.to)).map((e) => [e.from, e.type, e.to]);
+const data = JSON.stringify({ pages, edges });
+---
+
+<Base title="Compare two pages" description="Two pages side by side, section by section, with how the map connects them." wide>
+  <div class="meta"><span>Reader tools</span></div>
+  <h1>Compare two pages</h1>
+  <p class="lead">Pick two concepts (or reality checks, or capstones). Their sections are lined up by heading, so you can read the two intuitions, equations and code next to each other.</p>
+  <form class="compare-pick" id="compare-form">
+    <label>First page <input list="compare-pages" name="a" autocomplete="off" placeholder="Type a title, e.g. GANs" /></label>
+    <button type="button" id="compare-swap" aria-label="Swap the two pages">⇄</button>
+    <label>Second page <input list="compare-pages" name="b" autocomplete="off" placeholder="e.g. Variational autoencoders" /></label>
+    <datalist id="compare-pages">
+      {pages.map((p) => <option value={p.title}>{p.label}</option>)}
+    </datalist>
+    <button type="submit">Compare</button>
+  </form>
+  <noscript><p class="notice">This view needs JavaScript. Without it, open the two pages in separate tabs.</p></noscript>
+  <p id="compare-status" class="why" role="status"></p>
+  <div id="compare-out"></div>
+  <script type="application/json" id="compare-data" set:html={data} />
+</Base>
+
+<script>
+  type Page = { id: string; title: string; url: string; label: string };
+  const { pages, edges } = JSON.parse(document.getElementById('compare-data')!.textContent!) as { pages: Page[]; edges: [string, string, string][] };
+  const byId = new Map(pages.map((p) => [p.id, p]));
+  const byTitle = new Map(pages.map((p) => [p.title.toLowerCase(), p]));
+  const form = document.getElementById('compare-form') as HTMLFormElement;
+  const inA = form.elements.namedItem('a') as HTMLInputElement;
+  const inB = form.elements.namedItem('b') as HTMLInputElement;
+  const status = document.getElementById('compare-status')!;
+  const out = document.getElementById('compare-out')!;
+  const ORDER = ['why-it-exists', 'plain-words-intuition', 'picture', 'the-equation-decoded', 'what-it-does-in-training', 'reality-check', 'check-yourself', 'minimal-code'];
+  const PHRASE: Record<string, string> = {
+    requires: 'builds on',
+    fixes: 'fixes a problem in',
+    alternative_to: 'is an alternative to',
+    generalizes: 'generalizes',
+    same_idea_as: 'is the same idea as',
+    tension: 'is questioned by',
+  };
+  const find = (v: string) => byId.get(v) ?? byTitle.get(v.trim().toLowerCase());
+  const el = (tag: string, cls?: string, text?: string) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  };
+  const link = (p: Page) => {
+    const a = el('a', '', p.title) as HTMLAnchorElement;
+    a.href = p.url;
+    return a;
+  };
+
+  type Parsed = { page: Page; lead: string; sections: Map<string, { title: string; body: HTMLElement }> };
+  const cache = new Map<string, Promise<Parsed>>();
+  const load = (page: Page) => {
+    if (!cache.has(page.id)) {
+      cache.set(
+        page.id,
+        fetch(page.url)
+          .then((r) => {
+            if (!r.ok) throw new Error(`${page.title}: ${r.status}`);
+            return r.text();
+          })
+          .then((html) => {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const sections = new Map<string, { title: string; body: HTMLElement }>();
+            for (const s of doc.querySelectorAll<HTMLElement>('main section.sec')) {
+              const h = s.querySelector('h2');
+              const key = s.dataset.section ?? '';
+              if (!h || sections.has(key)) continue;
+              h.remove();
+              for (const w of s.querySelectorAll('section.widget')) w.append(el('p', 'why', 'Interactive on the page itself.'));
+              sections.set(key, { title: h.textContent ?? key, body: document.importNode(s, true) as HTMLElement });
+            }
+            return { page, lead: doc.querySelector('main .lead')?.textContent ?? '', sections };
+          }),
+      );
+    }
+    return cache.get(page.id)!;
+  };
+
+  const relations = (a: Page, b: Page) => {
+    const lines: Node[][] = [];
+    for (const [from, type, to] of edges) {
+      if ((from === a.id && to === b.id) || (from === b.id && to === a.id)) {
+        lines.push([link(byId.get(from)!), document.createTextNode(` ${PHRASE[type] ?? type} `), link(byId.get(to)!), document.createTextNode('.')]);
+      }
+    }
+    const req = (id: string) => new Set(edges.filter(([f, t]) => f === id && t === 'requires').map(([, , to]) => to));
+    const ra = req(a.id);
+    const shared = [...req(b.id)].filter((id) => ra.has(id) && byId.has(id));
+    if (shared.length) {
+      const line: Node[] = [document.createTextNode('Both build on ')];
+      shared.forEach((id, i) => line.push(...(i ? [document.createTextNode(i === shared.length - 1 ? ' and ' : ', ')] : []), link(byId.get(id)!)));
+      line.push(document.createTextNode('.'));
+      lines.push(line);
+    }
+    return lines;
+  };
+
+  const show = async (a: Page, b: Page) => {
+    status.textContent = `Loading ${a.title} and ${b.title}…`;
+    out.replaceChildren();
+    let pa: Parsed, pb: Parsed;
+    try {
+      [pa, pb] = await Promise.all([load(a), load(b)]);
+    } catch (err) {
+      status.textContent = `Could not load a page (${err instanceof Error ? err.message : err}).`;
+      return;
+    }
+    status.textContent = '';
+    const rel = relations(a, b);
+    const relBox = el('div', 'compare-relation');
+    relBox.append(el('strong', '', 'On the map: '));
+    if (rel.length) rel.forEach((l, i) => relBox.append(...(i ? [document.createTextNode(' ')] : []), ...l));
+    else relBox.append(document.createTextNode('no direct link between these two pages.'));
+    const grid = el('div', 'compare-grid');
+    const head = (p: Parsed) => {
+      const c = el('div', 'compare-cell compare-head');
+      const h = el('h2');
+      h.append(link(p.page));
+      c.append(el('p', 'why', p.page.label), h, el('p', 'lead', p.lead));
+      return c;
+    };
+    grid.append(head(pa), head(pb));
+    const keys = [...ORDER, ...pa.sections.keys(), ...pb.sections.keys()].filter((k, i, all) => all.indexOf(k) === i && (pa.sections.has(k) || pb.sections.has(k)));
+    for (const k of keys) {
+      const title = pa.sections.get(k)?.title ?? pb.sections.get(k)?.title ?? k;
+      grid.append(el('h3', 'compare-row-title', title));
+      for (const p of [pa, pb]) {
+        const cell = el('div', 'compare-cell');
+        cell.dataset.page = p.page.title;
+        const s = p.sections.get(k);
+        if (s) cell.append(s.body.cloneNode(true));
+        else cell.append(el('p', 'why', `${p.page.title} has no “${title}” section.`));
+        grid.append(cell);
+      }
+    }
+    out.append(relBox, grid);
+  };
+
+  const go = (push: boolean) => {
+    const a = find(inA.value);
+    const b = find(inB.value);
+    if (!a || !b) {
+      status.textContent = !inA.value || !inB.value ? 'Pick two pages to compare.' : `No page called “${!a ? inA.value : inB.value}”. Pick one from the list.`;
+      return;
+    }
+    if (push) history.replaceState(null, '', `?a=${a.id}&b=${b.id}`);
+    show(a, b);
+  };
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    go(true);
+  });
+  document.getElementById('compare-swap')!.addEventListener('click', () => {
+    [inA.value, inB.value] = [inB.value, inA.value];
+    if (inA.value && inB.value) go(true);
+  });
+  const params = new URLSearchParams(location.search);
+  const pa = byId.get(params.get('a') ?? '');
+  const pb = byId.get(params.get('b') ?? '');
+  if (pa) inA.value = pa.title;
+  if (pb) inB.value = pb.title;
+  if (pa && pb) go(false);
+  else if (pa) {
+    status.textContent = `Now pick a page to compare with ${pa.title}.`;
+    inB.focus();
+  }
+</script>
