@@ -8,11 +8,13 @@ interface Props {
   lastReviewed?: Date;
   /** The page's status; reviewed statuses (stable, evolving, frontier) get a next-review date. */
   status?: string;
+  /** The heading's id; pages that show several concepts give each its own. */
+  headingId?: string;
 }
 
 type Source = { id: string; title: string; authors?: string; year?: number; venue?: string; url?: string; note?: string };
 
-const { ids, lastReviewed, status } = Astro.props;
+const { ids, lastReviewed, status, headingId = 'sources' } = Astro.props;
 const sources = ids.map((id) => sourceById.get(id) as Source | undefined).filter((s): s is Source => Boolean(s));
 const reviewed = lastReviewed?.toISOString().slice(0, 10);
 const cadence = status ? (REVIEW_DAYS as Record<string, number>)[status] : undefined;
@@ -21,8 +23,8 @@ const due = lastReviewed && cadence ? new Date(lastReviewed.getTime() + cadence 
 
 {
   (sources.length > 0 || reviewed) && (
-    <section aria-labelledby="sources">
-      <h2 id="sources">Sources</h2>
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId}>Sources</h2>
       {sources.length > 0 && (
         <ul>
           {sources.map((s) => (

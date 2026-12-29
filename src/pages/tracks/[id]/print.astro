@@ -1,0 +1,70 @@
+---
+// A whole track on one page, for printing or saving as a PDF from the
+// browser's print dialog: a title page with the contents, then every written
+// concept in track order, each starting on a new page. Answers to Check
+// yourself and the deeper asides are opened before printing.
+import { getCollection, render } from 'astro:content';
+import Base from '../../../layouts/Base.astro';
+import Sources from '../../../components/Sources.astro';
+import { graph, regionById, href } from '../../../lib/graph';
+
+export function getStaticPaths() {
+  return graph.tracks.map((track) => ({ params: { id: track.id }, props: { track } }));
+}
+
+const { track } = Astro.props;
+const all = await getCollection('concepts');
+const byId = new Map(all.map((e) => [e.id, e]));
+const pages = await Promise.all(
+  track.concepts
+    .map((id) => byId.get(id))
+    .filter((e): e is NonNullable<typeof e> => !!e && e.data.status !== 'stub')
+    .map(async (entry) => ({ entry, Content: (await render(entry)).Content })),
+);
+const skipped = track.concepts.length - pages.length;
+// The newest review date among the pages, so the cover changes only when the content does.
+const asOf = pages.map(({ entry }) => entry.data.last_reviewed?.toISOString().slice(0, 10) ?? '').sort().pop();
+---
+
+<Base title={`${track.title} (print)`} description={track.goal}>
+  <div class="print-toolbar">
+    <button type="button" data-print>Print or save as PDF</button>
+    <a href={href(`/tracks/${track.id}/`)}>Back to the track</a>
+    <span class="why">In the print dialog, choose “Save as PDF” as the destination. Interactive widgets print as they first appear.</span>
+  </div>
+  <section class="print-cover">
+    <p class="meta"><span>AI field notes · Track</span><span class={`badge status-${track.status}`}>{track.status}</span></p>
+    <h1>{track.title}</h1>
+    <p class="lead">{track.goal}</p>
+    <p class="why">{pages.length} concepts{asOf && <> · content as of {asOf}</>}{Astro.site && <> · {new URL(href(`/tracks/${track.id}/`), Astro.site).href}</>}</p>
+    {skipped > 0 && <p class="notice">{skipped} concept{skipped === 1 ? ' is' : 's are'} not written yet and left out.</p>}
+    <h2>Contents</h2>
+    <ol class="print-toc">
+      {pages.map(({ entry }) => (<li><a href={`#${entry.id}`}>{entry.data.title}</a></li>))}
+    </ol>
+  </section>
+  {pages.map(({ entry, Content }, i) => {
+    const region = regionById.get(entry.data.region) as { number: number; title: string } | undefined;
+    return (
+      <section class="print-concept" id={entry.id}>
+        <p class="meta">
+          <span>{i + 1} of {pages.length}</span>
+          {region && <span>{region.number} · {region.title}</span>}
+          <span class={`badge status-${entry.data.status}`}>{entry.data.status}</span>
+        </p>
+        <h1 class="print-title"><a href={href(`/concepts/${entry.id}/`)}>{entry.data.title}</a></h1>
+        <p class="lead">{entry.data.summary}</p>
+        <article class="concept">
+          <Content />
+        </article>
+        <Sources ids={entry.data.sources} lastReviewed={entry.data.last_reviewed} status={entry.data.status} headingId={`sources-${entry.id}`} />
+      </section>
+    );
+  })}
+</Base>
+
+<script>
+  // Open every answer and aside so the printout has them, and keep them open.
+  for (const d of document.querySelectorAll<HTMLDetailsElement>('.print-concept details')) d.open = true;
+  document.querySelector('[data-print]')?.addEventListener('click', () => window.print());
+</script>

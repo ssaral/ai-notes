@@ -22,6 +22,11 @@ const capstones = allCapstones.filter((c) => c.track === track.id);
       {track.entry.map((id, i) => (<>{i > 0 && ', '}<a href={href(`/tracks/${id}/`)}>{trackTitle.get(id)}</a></>))}
     </p>
   )}
+  <p class="track-tools">
+    <a href={href(`/tracks/${track.id}/print/`)}>Print the whole track or save it as a PDF</a>
+    <a href={href(`/flashcards/tracks/${track.id}.txt`)} download={`ai-notes-tracks-${track.id}.txt`}>Flashcards for Anki</a>
+    <a href={href('/flashcards/')}>about the flashcards</a>
+  </p>
   {capstones.map((c) => (
     <p class="notice">
       Read it as one story: the <a href={href(`/capstones/${c.id}/`)}>{c.title}</a> capstone.
