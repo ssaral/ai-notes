@@ -1,0 +1,70 @@
+---
+// Downloads of the flashcard decks, with counts and import steps.
+import Base from '../../layouts/Base.astro';
+import { allCards, deckDefs, deckCards } from '../../lib/decks';
+import { href } from '../../lib/graph';
+
+const cards = await allCards(Astro.site);
+const decks = deckDefs()
+  .map((def) => ({ def, n: deckCards(def, cards).length }))
+  .filter((d) => d.n > 0);
+const all = decks.find((d) => d.def.path === 'all');
+const tracks = decks.filter((d) => d.def.path.startsWith('tracks/'));
+const regions = decks.filter((d) => d.def.path.startsWith('regions/'));
+const checks = decks.find((d) => d.def.path === 'reality-checks');
+const conceptCards = cards.filter((c) => !c.tags.includes('reality-check')).length;
+const fileHref = (path: string) => href(`/flashcards/${path}.txt`);
+const fileName = (path: string) => `ai-notes-${path.replace('/', '-')}.txt`;
+---
+
+<Base title="Flashcards" description="Every Check yourself question on the site as an Anki deck, by track or by region.">
+  <div class="meta"><span>Reader tools</span></div>
+  <h1>Flashcards</h1>
+  <p class="lead">
+    Every page ends with Check yourself questions. Here they are as flashcard decks for{' '}
+    <a href="https://apps.ankiweb.net/">Anki</a>, the free spaced-repetition app: {conceptCards} question cards, plus one card per reality check.
+  </p>
+
+  <h2>Import a deck</h2>
+  <ol>
+    <li>Download a deck below. It is a plain text file.</li>
+    <li>In Anki (version 2.1.55 or later, on a computer), choose <strong>File › Import</strong> and pick the file.</li>
+    <li>Anki reads the deck name, note type and tags from the file; click <strong>Import</strong>.</li>
+  </ol>
+  <p>
+    Each card has a stable ID, so importing a newer download updates the cards you already have instead of adding copies.
+    Cards are tagged by region (<code>region::optimization</code>) and page (<code>page::adamw</code>), so you can filter them inside Anki.
+    Math is written for Anki's built-in MathJax.
+  </p>
+
+  {all && (
+    <p class="flashcard-all">
+      <a class="button-link" href={fileHref(all.def.path)} download={fileName(all.def.path)}>Download everything</a>
+      <span class="why"> {all.n} cards</span>
+    </p>
+  )}
+
+  <h2>By track</h2>
+  <ul class="deck-list">
+    {tracks.map(({ def, n }) => (
+      <li><a href={fileHref(def.path)} download={fileName(def.path)}>{def.title}</a> <span class="why">{n} cards</span></li>
+    ))}
+  </ul>
+
+  <h2>By region</h2>
+  <ul class="deck-list">
+    {regions.map(({ def, n }) => (
+      <li><a href={fileHref(def.path)} download={fileName(def.path)}>{def.title}</a> <span class="why">{n} cards</span></li>
+    ))}
+  </ul>
+
+  {checks && (
+    <>
+      <h2>Reality checks</h2>
+      <p>
+        One card per <a href={href('/reality-checks/')}>reality check</a>: the textbook claim on the front, what the evidence shows on the back.{' '}
+        <a href={fileHref(checks.def.path)} download={fileName(checks.def.path)}>Download</a> <span class="why">{checks.n} cards</span>
+      </p>
+    </>
+  )}
+</Base>
