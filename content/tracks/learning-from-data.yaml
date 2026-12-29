@@ -1,0 +1,24 @@
+# A track is an ordered walk through the graph. This file is the single source of
+# truth for which concepts belong to the track and in what order.
+id: learning-from-data
+title: Learning from data
+goal: By the end you can explain how a model's performance on new data is estimated and protected - held-out data and cross-validation, basis functions, overfitting, the bias-variance trade-off and double descent, L2 and L1 penalties, feature scaling, maximum likelihood and MAP estimation, classification metrics - and the first unsupervised methods, k-means and PCA.
+entry: [math-toolkit-probability, regression-to-transformer]
+status: stable
+concepts:
+- generalization
+- train-validation-test-split
+- cross-validation
+- basis-functions
+- overfitting-underfitting
+- bias-variance-tradeoff
+- double-descent
+- l2-regularization
+- l1-regularization
+- feature-scaling
+- maximum-likelihood
+- map-estimation
+- classification-metrics
+- unsupervised-learning
+- k-means
+- pca
