@@ -3,7 +3,7 @@ id: autoregressive-image-generation
 title: Autoregressive image generation
 summary: "Generate an image as a sequence of discrete tokens, one at a time, with the same next-token prediction used for language."
 region: image-generation
-status: draft
+status: evolving
 requires: [vq-vae, language-modeling, autoregressive-decoding]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [image-tokens, dall-e, autoregressive-image-model]
 sources: [ramesh-2021-dalle, vandenoord-2017-vqvae]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,13 +23,13 @@ import SequentialSteps from '@/components/figures/SequentialSteps.astro';
 
 ## Why it exists
 
-Next-token prediction (<C id="language-modeling" />) is the most thoroughly scaled recipe in machine learning, and a single transformer could handle text and images together if images were also sequences of tokens. An image tokenizer (<C id="vq-vae" />) makes that possible: it turns an image into a grid of discrete codes, and the grid read in raster order is a sequence. **Autoregressive image generation** trains a transformer to predict each image token from the ones before it, often after a text prompt in the same sequence. DALL-E did exactly this: up to 256 text tokens followed by 1,024 image tokens, modelled as one stream by a 12-billion-parameter transformer (Ramesh et al., 2021).
+Next-token prediction (<C id="language-modeling" />) is the most thoroughly scaled recipe in machine learning, and a single transformer could handle text and images together if images were also sequences of tokens. An image tokenizer (<C id="vq-vae" />) makes that possible: it turns an image into a grid of discrete codes, and the grid read in raster order is a sequence. **Autoregressive image generation** trains a transformer to predict each image token from the ones before it, often after a text prompt in the same sequence. DALL-E did exactly this, with a discrete VAE as its image tokenizer: up to 256 text tokens followed by 1,024 image tokens, modelled as one stream by a 12-billion-parameter sparse transformer (Ramesh et al., 2021).
 
 ## Plain-words intuition
 
 Writing a description of a picture one word at a time, where the "words" are tile codes from a fixed catalogue, left to right and top to bottom, each choice made knowing all the tiles already placed and the caption at the top.
 
-Where the analogy breaks: a written description is naturally sequential, but an image is not; the raster order is arbitrary, and the model must commit to the top-left before it has decided what is at the bottom-right, which is one reason image tokens are often generated in other orders or in parallel batches.
+Where the analogy breaks: a written description is naturally sequential, but an image is not; the raster order is arbitrary, and the model must commit to the top-left before it has decided what is at the bottom-right, which is one reason to consider generating image tokens in other orders or several at a time.
 
 ## Picture
 
@@ -49,22 +49,22 @@ Where the analogy breaks: a written description is naturally sequential, but an 
   ]}
 />
 
-Training is cross-entropy over the codebook at every position, exactly as for text, with causal masking (<C id="causal-masking" />). Sampling draws one token at a time with the usual decoding tricks (<C id="autoregressive-decoding" />, <C id="top-k-top-p" />), then the tokenizer's decoder turns the finished grid into pixels. The model gives the exact likelihood of every token grid directly, measured in bits per token.
+Training is cross-entropy over the codebook at every position, exactly as for text, with causal masking (<C id="causal-masking" />); DALL-E weights the image tokens' loss by 7/8 and the text's by 1/8. Sampling draws one token at a time with the usual decoding tricks (<C id="autoregressive-decoding" />, <C id="top-k-top-p" />), then the tokenizer's decoder turns the finished grid into pixels. The model gives the exact likelihood of every token grid directly, measured in bits per token.
 
-**Worked example.** In the Minimal code, a toy model generates an 8 × 8 grid from a 16-code vocabulary, each token conditioned on its left and upper neighbours. Generation takes 64 sequential steps, one per token, and the sample's log-likelihood works out to 2.71 bits per token.
+**Worked example.** In the Minimal code, a toy model generates an 8 × 8 grid from a 16-code vocabulary, each token conditioned on its left and upper neighbours. Generation takes 64 sequential steps, one per token, and the sample's negative log-likelihood works out to 2.71 bits per token.
 
 ## What it does in training
 
-- **One model for text and images.** Image tokens can share a vocabulary and a sequence with text tokens, which is the basis of many multimodal models that both read and produce images (<C id="multimodal-models" />).
-- **Sequential sampling is slow.** One forward pass per token: 1,024 passes for a 32 × 32 grid, each cheap with a <C id="kv-cache" />. Later systems predict many tokens in parallel or generate coarse-to-fine to cut the number of steps.
+- **One model for text and images.** Image tokens can share a sequence with text tokens, as in DALL-E, so one transformer models both; this goes beyond the <C id="multimodal-models" /> that only read images.
+- **Sequential sampling is slow.** One forward pass per token: 1,024 passes for a 32 × 32 grid, each cheap with a <C id="kv-cache" />. Predicting several tokens at a time, or generating a coarse grid first and refining it, are natural ways to cut the number of steps.
 - **The tokenizer caps quality.** As with latent diffusion, images can only be as sharp as the tokenizer's reconstructions, and an error in an early token cannot be revised later.
 
 ## Check yourself
 
 <details>
-<summary>A tokenizer gives 16 × 16 grids from a 1,024-entry codebook. What is the most bits per image an autoregressive model could need, and when?</summary>
+<summary>A tokenizer gives 16 × 16 grids from a 1,024-entry codebook. How much information can one grid carry, and how many bits does a model that predicts every token uniformly need?</summary>
 
-256 tokens × log₂ 1,024 = 256 × 10 = 2,560 bits, when every token is equally likely given its context; a good model needs far fewer because tokens are predictable from their neighbours.
+256 tokens × log₂ 1,024 = 256 × 10 = 2,560 bits, which is exactly what a uniform model needs; a good model needs far fewer for typical images, because tokens are predictable from their neighbours.
 </details>
 
 <details>
@@ -92,7 +92,7 @@ for i in range(side):
         grid[i, j] = rng.choice(K, p=p)                   # one network call per token
         logp += np.log(p[grid[i, j]])
 print(grid)
-print(f"{side * side} sequential steps; log-likelihood of the sample {logp:.1f} nats, {-logp / (side * side) / np.log(2):.2f} bits per token")
+print(f"{side * side} sequential steps; log-likelihood of the sample {logp:.1f} nats, negative log-likelihood {-logp / (side * side) / np.log(2):.2f} bits per token")
 # [[ 0 14 15 10 13 11 10 14]
 #  [ 3 11 13  4 11  9  3 11]
 #  [15  6 11  3  3  3  9  5]
@@ -101,5 +101,5 @@ print(f"{side * side} sequential steps; log-likelihood of the sample {logp:.1f} 
 #  [ 2  1  0 12  8  9 11  9]
 #  [ 6  0  0  0 10  6  1  1]
 #  [ 8 11  7  0 13 12  6  9]]
-# 64 sequential steps; log-likelihood of the sample -120.3 nats, 2.71 bits per token
+# 64 sequential steps; log-likelihood of the sample -120.3 nats, negative log-likelihood 2.71 bits per token
 ```

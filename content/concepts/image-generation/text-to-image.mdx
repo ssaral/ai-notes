@@ -3,7 +3,7 @@ id: text-to-image
 title: Text-to-image generation
 summary: "Condition an image generator on a prompt by encoding the text with a pretrained language or CLIP encoder and letting the image features cross-attend to it."
 region: image-generation
-status: draft
+status: evolving
 requires: [latent-diffusion, classifier-free-guidance, clip, encoder-decoder-models]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [text-conditioning, cross-attention-conditioning, text-to-image-diffusion]
 sources: [rombach-2022-ldm, saharia-2022-imagen, radford-2021-clip, esser-2024-sd3]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -29,35 +29,35 @@ A class label says "dog"; a prompt says "a corgi in a raincoat reading a newspap
 
 A painter with a written commission pinned to the easel. While working on each region of the canvas, the painter glances at the commission and rereads the words that matter for that region: "raincoat" when painting the body, "newspaper" when painting the paws. Cross-attention is that glance: each image position decides which prompt tokens are relevant to it and mixes in their meaning.
 
-Where the analogy breaks: the painter reads the words once with full understanding. The model only understands what its text encoder captured, so prompts that need counting, spelling or precise spatial relations often fail when the encoder does not represent them well; Imagen found that scaling the text encoder improved image-text alignment much more than scaling the image model (Saharia et al., 2022).
+Where the analogy breaks: the painter reads the words once with full understanding. The model only understands what its text encoder captured, and encoders differ: Imagen found that scaling the text encoder improved both sample fidelity and image-text alignment much more than scaling the image model, and its human raters preferred a large T5 encoder over CLIP's text encoder on every category of its DrawBench prompts (Saharia et al., 2022).
 
 ## Picture
 
-<Figure kind="computed" caption="Query-key pairs per layer when a latent image of side s attends to a 77-token prompt (cross-attention) and to itself (self-attention), for latents of 128- to 1,024-pixel images after 8 times downsampling.">
+<Figure kind="computed" caption="Query-key pairs per attention head and layer when a latent image of side s attends to a 77-token prompt (cross-attention) and to itself (self-attention), for latents of 128- to 1,024-pixel images after 8 times downsampling.">
   <CrossAttnCost />
 </Figure>
 
 ## The equation, decoded
 
 <Eq
-  tex="\operatorname{softmax}\Big(\frac{\ta{\mathbf{Q}}\, \tb{\mathbf{K}}^{\top}}{\sqrt{d}}\Big)\, \tc{\mathbf{V}}, \qquad \mathbf{Q} = h\, W_Q, \quad \mathbf{K} = \td{c_{\text{cond}}}\, W_K, \quad \mathbf{V} = c_{\text{cond}}\, W_V"
+  tex="\operatorname{softmax}\Big(\frac{\ta{\mathbf{Q}}\, \tb{\mathbf{K}}^{\top}}{\sqrt{d}}\Big)\, \tc{\mathbf{V}}, \qquad \mathbf{Q} = F_{\text{img}}\, W_Q, \quad \mathbf{K} = \td{c_{\text{cond}}}\, W_K, \quad \mathbf{V} = c_{\text{cond}}\, W_V"
   read="each image position forms a query, compares it with keys made from the prompt's tokens, and adds the matching tokens' values to its features."
   terms={[
-    { tex: '\\mathbf{Q}', symbol: '𝐐', meaning: 'queries, one per image position, from the image features h' },
+    { tex: '\\mathbf{Q}', symbol: '𝐐', meaning: 'queries, one per image position, from the image features F_img' },
     { tex: '\\mathbf{K}', symbol: '𝐊', meaning: 'keys, one per prompt token' },
     { tex: '\\mathbf{V}', symbol: '𝐕', meaning: 'values, one per prompt token' },
     { tex: 'c_{\\text{cond}}', symbol: 'c_cond', meaning: 'the encoded prompt, one vector per text token from the text encoder' },
   ]}
 />
 
-This is the cross-attention of <C id="encoder-decoder-models" />, with the image playing the decoder and the prompt the encoder output. Its attention matrix has one row per image position and one column per text token, so it is cheap next to self-attention over the image. Latent diffusion inserts cross-attention layers into its U-Net (Rombach et al., 2022). Stable Diffusion 3 instead concatenates text and image tokens into one sequence and runs joint attention, with separate weights for each modality (Esser et al., 2024). During training the prompt is dropped for a fraction of examples so that guidance can be applied at sampling time.
+This is the cross-attention of <C id="encoder-decoder-models" />, with the image playing the decoder and the prompt the encoder output. Its attention matrix has one row per image position and one column per text token, so it is cheap next to self-attention over the image. Latent diffusion inserts cross-attention layers into its U-Net (Rombach et al., 2022). Stable Diffusion 3 instead concatenates text and image tokens into one sequence and runs joint attention, with separate weights for each modality (Esser et al., 2024). During training the prompt is dropped for a fraction of examples (10% in Imagen; Saharia et al., 2022) so that guidance can be applied at sampling time.
 
 **Worked example.** In the Minimal code, a 32 × 32 latent (1,024 positions) cross-attends to 12 text tokens: the attention matrix is 1,024 × 12, each row a probability distribution over the tokens, and it compares 12,288 query-key pairs, against 1,048,576 for the latent's self-attention.
 
 ## What it does in training
 
 - **Pretrained encoders bring the language.** Imagen keeps a large text-only encoder (T5) frozen, so its understanding of language comes from far more text than the captions alone (Saharia et al., 2022); the original latent diffusion model instead trained its text transformer jointly with the U-Net (Rombach et al., 2022).
-- **Captions are the bottleneck.** The model learns only the relations the training captions describe; web alt-text is short and noisy, so some systems recaption their training images with a vision-language model (<C id="synthetic-data" />).
+- **Captions are the bottleneck.** The model learns only the relations the training captions describe; web alt-text is short and noisy, so some systems recaption their training images with a vision-language model: Stable Diffusion 3 trained on a 50/50 mix of original and synthetic captions (Esser et al., 2024).
 - **Guidance makes prompts stick.** Without <C id="classifier-free-guidance" />, samples follow prompts loosely; with it they follow closely at some cost in variety.
 
 ## Check yourself

@@ -270,7 +270,8 @@ diffusion, score matching and Langevin, DDPM and DDIM samplers, classifier-free 
 latent diffusion, diffusion transformers, flow matching, text-to-image, autoregressive image
 generation, FID and CLIP score) and a draft Image generation track. Figures come from
 `src/lib/imagegen.ts`, which computes exact toy versions (exact denoisers and scores for 1D mixtures,
-exact flow-matching velocities, closed-form FID); they still need independent review. Phase 9,
+exact flow-matching velocities, closed-form FID). They passed independent review on 2026-12-25
+(records in `content/reviews/`): 5 stable, 10 evolving; the Image generation track is evolving. Phase 9,
 the reader tools, is built (2026-12-24), all static and host-agnostic, with shared helpers in
 `src/lib/readertools.mjs` (tested in `scripts/readertools.test.mjs`):
 - Notebooks: `/notebooks/concepts/<id>.ipynb` and `/notebooks/capstones/<id>.ipynb` from the Python
@@ -284,12 +285,17 @@ the reader tools, is built (2026-12-24), all static and host-agnostic, with shar
   Save as PDF, answers opened.
 - Compare: `/compare/?a=<id>&b=<id>` fetches two pages and lines up their sections by heading, with
   the graph's links between them; concept pages link to it with a related page preselected.
-Next: independent review of the Phase 8 pages.
+Next: nothing is scheduled; the parking lot and the known gaps below are the candidates.
 
 ## Known gaps to revisit
 
 Items a review left open because a source could not be read or a prerequisite is not written yet.
 Close each one when it is fixed.
+
+- **Image-generation prerequisites on no track** (`image-generation` track review, 2026-12-25).
+  clip, vision-transformer, encoder-decoder-models, convolutional-networks, residual-connections and
+  autoregressive-decoding are reviewed pages that the Image generation track needs but no track
+  covers; an architectures track would give the track a complete entry list.
 
 - **Adam's ε under the square-root scaling rule** (`lr-batch-scaling`). Malladi et al. (2022),
   Definition 5.2, also changes ε when the batch grows, but the formula did not extract cleanly

@@ -3,8 +3,8 @@
 id: image-generation
 title: Image generation
 goal: By the end you can explain how modern image generators work - autoencoders and their discrete and variational versions, GANs, diffusion as denoising and as score matching, samplers and guidance, latent diffusion with U-Nets and transformers, flow matching, text conditioning, autoregressive image tokens - and how generated images are measured.
-entry: [regression-to-transformer]
-status: draft
+entry: [regression-to-transformer, optimizers-from-scratch, learning-from-data, math-toolkit-probability]
+status: evolving
 concepts:
 - autoencoders
 - variational-autoencoders

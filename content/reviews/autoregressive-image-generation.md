@@ -1,0 +1,25 @@
+---
+page: autoregressive-image-generation
+kind: concept
+reviewed: 2026-12-25
+reviewer: "independent Claude agent (fresh context: page, imports, rules and sources only)"
+verdict: pass
+status_after: evolving
+---
+
+| # | Severity | Where | Finding | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | imprecise | "An image tokenizer (<C id="vq-vae" />) makes that possible … DALL-E did exactly this" | Read together, these say DALL-E used a VQ-VAE tokenizer. Ramesh et al. say they "train a discrete variational autoencoder (dVAE)" with a Gumbel-softmax relaxation, not VQ-VAE's vector quantization with a straight-through estimator. | Now "DALL-E did exactly this, with a discrete VAE as its image tokenizer ... a 12-billion-parameter sparse transformer". |
+| 2 | imprecise | "the basis of many multimodal models that both read and produce images" | The link goes to multimodal-models, whose summary is "Language models that also take images as input". That page covers LLaVA and Flamingo, which only read images. Nothing there supports models that produce images, and no source on this page does either. | The bullet now says image tokens can share a sequence with text tokens, as in DALL-E, which goes beyond the multimodal-models page's read-only models. |
+| 3 | imprecise | "Later systems predict many tokens in parallel or generate coarse-to-fine" | This is a factual claim about specific later systems, with no source. The analogy paragraph repeats it ("generated in other orders or in parallel batches"). Neither cited source covers it. | Replaced the unsourced claim about later systems with a design remark: predicting several tokens at a time, or coarse-to-fine generation, are natural ways to cut steps; the analogy's sentence says the same. |
+| 4 | imprecise | "distilled or rectified flow, 4 steps" (SequentialSteps bar label) | The label puts rectified flow on its own at 4 steps. Esser et al. (2024), the rectified-flow text-to-image model, evaluate at 25 to 50 steps and make no claim of 4-step sampling without distillation. Few-step sampling needs distillation, or reflow plus distillation in Liu et al. The flow-matching page states it correctly: "reflow or distillation push toward one to a few". | The bar now reads "distilled sampler, 4 steps". |
+| 5 | imprecise | "What is the most bits per image an autoregressive model could need" | The answer, 2,560 bits "when every token is equally likely", is the largest entropy a model over 16 × 16 grids with 1,024 codes can have (equivalently, the length of a fixed-length code). It is not a bound on what a model "could need": a poor model's negative log-likelihood for a particular image can exceed 10 bits per token without limit. | The question now asks how much information one grid can carry and how many bits a uniform model needs; the answer says a good model needs far fewer for typical images. |
+| 6 | nit | "the sample's log-likelihood works out to 2.71 bits per token" | The log-likelihood is −120.3 nats (negative). 2.71 bits per token is the negative log-likelihood per token. | Now "negative log-likelihood ... 2.71 bits per token", in the prose and the code's output. |
+| 7 | nit | "Training is cross-entropy over the codebook at every position, exactly as for text" | This is true in general, but DALL-E, the page's own example, weights the text loss by 1/8 and the image loss by 7/8. | Added: DALL-E weights the image tokens' loss by 7/8 and the text's by 1/8. |
+| 8 | nit | "takes 196,608 steps for one small image" (SequentialSteps fig-note) | 256 × 256 × 3 is DALL-E's own output resolution, so "small" undersells it. | The fig-note now says "for one 256 × 256 colour image". |
+
+Sources opened: ramesh-2021-dalle: arXiv PDF. Confirmed "up to 256 BPE-encoded text tokens" with "32 × 32 = 1024 image tokens", an 8,192-entry codebook and "a 12-billion parameter sparse transformer". The tokenizer is a discrete VAE trained with a Gumbel-softmax relaxation, not a VQ-VAE. Row attention runs in raster order. The text loss is weighted 1/8 and the image loss 7/8. vandenoord-2017-vqvae: not opened, because the page makes no specific claim attributed to it (the sources.yaml note was compared only).
+
+Checks run: Python block with `python3 -I` from /tmp: the grid and "64 sequential steps; log-likelihood of the sample -120.3 nats, 2.71 bits per token" match the comments and the worked example exactly (120.3 / 64 / ln 2 = 2.71). `npx tsx` on imagegen.ts `sequentialSteps()` gives 196,608 / 1,024 / 256 / 50 / 4, which matches the SequentialSteps fig-note (196,608 and 1,024). Check yourself 1 arithmetic: 256 × 10 = 2,560. Eq terms checked against notation.yaml: x_i and x_<i are registered for this page, c_cond as "the conditioning signal (a class label or an encoded text prompt)", and T as sequence length, all compatible. Linked pages checked: multimodal-models, vq-vae, causal-masking, kv-cache. Requires list checked. No quotation of 15+ words.
+
+Fixes verified by the author: every changed number re-run in the page's code or the figure's code; new sources opened before citing.
