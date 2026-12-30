@@ -15,5 +15,5 @@ const rows = s.map((r) => ({
 
 <div>
   <HBars rows={rows} max={4} left={180} width={600} ticks={[0, 1, 2, 3, 4]} tickText={(v: number) => `${v}`} label="GFLOPs per layer" ariaLabel="Tokens and compute per layer for three patch sizes" />
-  <p class="fig-note">Halving the patch size quadruples the tokens, from {s[2].tokens} to {s[1].tokens} to {s[0].tokens}, and the compute per layer grows by {(s[1].flops / s[2].flops).toFixed(1)} and then {(s[0].flops / s[1].flops).toFixed(1)} times, with the same number of parameters.</p>
+  <p class="fig-note">Halving the patch size quadruples the tokens, from {s[2].tokens} to {s[1].tokens} to {s[0].tokens}, and the compute per layer grows by {(s[1].flops / s[2].flops).toFixed(1)} and then {(s[0].flops / s[1].flops).toFixed(1)} times, with almost the same number of parameters.</p>
 </div>

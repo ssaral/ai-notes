@@ -2,12 +2,17 @@
 // Sampling the two-bump distribution with its exact denoiser, using N steps
 // of the 1,000-step schedule: DDPM's stochastic ancestral sampler against
 // DDIM's deterministic one. Error: Wasserstein-1 distance from 2,000 samples
-// to the data. src/lib/imagegen.ts samplerSweep.
+// to a large reference sample of the data, averaged over eight noise draws;
+// dashed: the same distance for 2,000 exact samples. src/lib/imagegen.ts
+// samplerSweep.
 import LineChart from './LineChart.astro';
 import { samplerSweep } from '../../lib/imagegen';
 
 const s = samplerSweep();
 const at = (n: number) => s.find((r) => r.steps === n)!;
+const floor = s[0].floor;
+const many = s.filter((r) => r.steps >= 100);
+const gap = Math.max(...many.flatMap((r) => [r.ddpm - floor, r.ddim - floor]));
 ---
 
 <div>
@@ -15,8 +20,9 @@ const at = (n: number) => s.find((r) => r.steps === n)!;
     series={[
       { label: 'DDPM (stochastic)', color: '#e15759', points: s.map((r) => [r.steps, r.ddpm] as [number, number]) },
       { label: 'DDIM (deterministic)', color: '#4e79a7', points: s.map((r) => [r.steps, r.ddim] as [number, number]) },
+      { label: 'exact samples (sampling-noise floor)', color: '#8a867d', dashed: true, points: [[2, floor], [1000, floor]] },
     ]}
     xLabel="sampling steps (log scale)" yLabel="distance to the data (log scale)" xLog yLog xDomain={[2, 1000]} yDomain={[0.004, 1]} xTicks={[2, 10, 50, 250, 1000]} yTicks={[0.01, 0.1, 1]} width={520} height={240}
   />
-  <p class="fig-note">With 10 steps DDIM's error is {at(10).ddim.toFixed(3)} against DDPM's {at(10).ddpm.toFixed(3)}, and with 20 steps {at(20).ddim.toFixed(3)} against {at(20).ddpm.toFixed(3)}. Below about 50 steps the deterministic sampler is ahead; with many steps both come close to the data ({at(1000).ddpm.toFixed(3)} and {at(1000).ddim.toFixed(3)} with all 1,000).</p>
+  <p class="fig-note">Averaged over eight noise draws, with 10 steps DDIM's error is {at(10).ddim.toFixed(3)} against DDPM's {at(10).ddpm.toFixed(3)}, and with 20 steps {at(20).ddim.toFixed(3)} against {at(20).ddpm.toFixed(3)}: with few steps the deterministic sampler is clearly ahead. From 100 steps on, both are within {gap.toFixed(3)} of the distance that even exact samples of this size have ({floor.toFixed(3)}), so the remaining differences are small.</p>
 </div>

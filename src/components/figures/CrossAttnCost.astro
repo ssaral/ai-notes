@@ -1,7 +1,8 @@
 ---
-// Query-key pairs per layer when an image latent of side s × s attends to a
+// Query-key pairs per attention head and layer when an image latent of side s × s attends to a
 // 77-token text prompt (cross-attention) and to itself (self-attention).
-// Example sizes: the prompt length matches CLIP's context; the latent sides
+// Example sizes: 77 tokens is the context length of the released CLIP text
+// encoder; the latent sides
 // are those of 128 to 1,024-pixel images after 8× downsampling.
 import HBars from './HBars.astro';
 
@@ -18,6 +19,6 @@ const rows = sides.map((s) => ({
 ---
 
 <div>
-  <HBars rows={rows} log={[1e4, 1e9]} max={1e9} left={120} width={600} ticks={[1e4, 1e5, 1e6, 1e7, 1e8, 1e9]} tickText={(v: number) => `10${String(Math.round(Math.log10(v))).replace(/\d/g, (c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c])}`} label="query-key pairs per layer (log scale)" ariaLabel="Cross-attention and self-attention pairs for four latent sizes" />
+  <HBars rows={rows} log={[1e4, 1e9]} max={1e9} left={120} width={600} ticks={[1e4, 1e5, 1e6, 1e7, 1e8, 1e9]} tickText={(v: number) => `10${String(Math.round(Math.log10(v))).replace(/\d/g, (c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c])}`} label="query-key pairs per head and layer (log scale)" ariaLabel="Cross-attention and self-attention pairs for four latent sizes" />
   <p class="fig-note">Cross-attention grows with the number of image positions times the prompt length; self-attention over the image grows with the square of the positions. At a 64 × 64 latent the text adds {fmt(64 * 64 * L)} pairs, against {fmt(64 ** 4)} for the image attending to itself.</p>
 </div>

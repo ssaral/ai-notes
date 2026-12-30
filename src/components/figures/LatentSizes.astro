@@ -20,5 +20,5 @@ const f8 = s.find((r) => r.f === 8)!;
 
 <div>
   <HBars rows={rows} log={[1e2, 1e11]} max={1e11} left={110} width={600} ticks={[1e2, 1e4, 1e6, 1e8, 1e10]} tickText={(v: number) => `10${String(Math.round(Math.log10(v))).replace(/\d/g, (c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c])}`} label="count (log scale)" ariaLabel="Positions and attention pairs per image at different downsampling factors" />
-  <p class="fig-note">Downsampling by 8 in each direction leaves {f8.positions.toLocaleString('en-US')} positions instead of {s[0].positions.toLocaleString('en-US')}, 64 times fewer, and {(s[0].pairs / f8.pairs).toLocaleString('en-US')} times fewer pairs for attention to compare.</p>
+  <p class="fig-note">Downsampling by 8 in each direction leaves {f8.positions.toLocaleString('en-US')} positions instead of {s[0].positions.toLocaleString('en-US')}, {(s[0].positions / f8.positions).toFixed(0)} times fewer, and {(s[0].pairs / f8.pairs).toLocaleString('en-US')} times fewer pairs for attention to compare.</p>
 </div>
