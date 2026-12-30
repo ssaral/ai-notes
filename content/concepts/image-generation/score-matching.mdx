@@ -3,7 +3,7 @@ id: score-matching
 title: Score matching and Langevin sampling
 summary: "Learn the gradient of the log density at every noise level, then sample by following it uphill with injected noise."
 region: image-generation
-status: draft
+status: stable
 requires: [diffusion-models, gradient]
 fixes: []
 same_idea_as: [diffusion-models]
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [score-based-models, langevin-dynamics, denoising-score-matching]
 sources: [song-ermon-2019, ho-2020-ddpm]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,13 +23,13 @@ import LangevinModes from '@/components/figures/LangevinModes.astro';
 
 ## Why it exists
 
-A density model must make its probabilities sum to one, and that normalizing constant is what makes many models hard to train. The **score**, the gradient of the log density with respect to the input, does not depend on that constant: it only says which way probability increases. If a network can estimate the score, samples can be drawn without ever computing a probability, by **Langevin dynamics**: take small steps uphill along the score, adding a little noise each time. Song and Ermon (2019) showed that this works for images if the score is learned at many noise levels and sampling anneals from heavy noise to light. That view and the denoising view of <C id="diffusion-models" /> turned out to be the same model.
+A density model must make its probabilities sum to one, and that normalizing constant is what makes many models hard to train. The **score**, the gradient of the log density with respect to the input, does not depend on that constant: it only says which way probability increases. If a network can estimate the score, samples can be drawn without ever computing a probability, by **Langevin dynamics**: take small steps uphill along the score, adding a little noise each time. Song and Ermon (2019) showed that this works for images if the score is learned at many noise levels and sampling anneals from heavy noise to light. Ho et al. (2020) showed that this view and the denoising view of <C id="diffusion-models" /> are closely connected: the noise-prediction loss is a weighted denoising score-matching loss.
 
 ## Plain-words intuition
 
 Walking in fog toward where people gather, with only a sense of which direction the crowd gets denser. Following that sense, plus a little random wandering so you do not all end up at the single densest spot, spreads walkers out in proportion to how crowded each place is.
 
-Where the analogy breaks: in thin fog between two crowds there is no signal at all, so walkers stay with whichever crowd they started near. That is why the noise has to start large, which blurs the crowds together so the direction is meaningful everywhere, and shrink gradually.
+Where the analogy breaks: between two crowds the sense of direction always points to the nearer one and says nothing about which crowd is bigger, so walkers stay with whichever crowd they started near; and a learned sense is unreliable there anyway, because no data were seen there. That is why the noise has to start large, which blurs the crowds together so walkers can move between them and the estimate is trained everywhere, and shrink gradually.
 
 ## Picture
 
@@ -40,21 +40,21 @@ Where the analogy breaks: in thin fog between two crowds there is no signal at a
 ## The equation, decoded
 
 <Eq
-  tex="x \leftarrow x + \tc{\eta_{\text{lgv}}}\, \tb{s_\theta}(x, \sigma_i) + \sqrt{2\eta_{\text{lgv}}}\; \td{\epsilon_t}, \qquad s_\theta(x, \sigma_i) \approx \ta{\nabla_x \log p(x)}\ \text{(blurred by noise } \sigma_i), \qquad \epsilon_\theta = -\sqrt{1 - \bar{\alpha}_t}\; s_\theta"
+  tex="x \leftarrow x + \tc{\eta_{\text{lgv}}}\, \tb{s_\theta}(x, \sigma_i) + \sqrt{2\eta_{\text{lgv}}}\; \td{\epsilon_{\text{lgv}}}, \qquad s_\theta(x, \sigma_i) \approx \ta{\nabla_x \log p(x)}\ \text{(blurred by noise } \sigma_i), \qquad \epsilon_\theta = -\sigma_i\, s_\theta(x, \sigma_i)"
   read="move a small step along the estimated score and add a little fresh noise; the network that predicts noise is the score scaled by minus the noise level."
   terms={[
     { tex: '\\nabla_x \\log p(x)', symbol: '∇ₓ log p(x)', meaning: 'the score: the direction in which log density rises fastest' },
     { tex: 's_\\theta', symbol: 's_θ', meaning: 'a network estimating the score of the data blurred by noise level σ_i' },
     { tex: '\\eta_{\\text{lgv}}', symbol: 'η_lgv', meaning: 'the Langevin step size' },
-    { tex: '\\epsilon_t', symbol: 'ε_t', meaning: 'fresh standard Gaussian noise at each step' },
+    { tex: '\\epsilon_{\\text{lgv}}', symbol: 'ε_lgv', meaning: 'fresh standard Gaussian noise at each Langevin step' },
   ]}
 />
 
-Training does not need the true score. **Denoising score matching** adds noise of size σ to a data point and regresses the network onto the score of that noise, −(noise)/σ, which averages out to the score of the blurred data distribution. Up to a scale this is exactly the noise-prediction loss of a diffusion model, which is why ε_θ and s_θ are the same network read two ways. Ho et al. (2020) noted that their sampling step resembles Langevin dynamics with the network as a learned gradient of the data density.
+Training does not need the true score. **Denoising score matching** adds noise of size $\sigma_i$ to a data point and regresses the network onto the score of that noise, −(noise)/$\sigma_i^2$, that is −z/$\sigma_i$ for a standard Gaussian draw z, which averages out to the score of the blurred data distribution. Multiplying by −$\sigma_i$ turns the score into a noise prediction, as the equation's last part says; for a diffusion model's $x_t$ the factor is √(1 − ᾱ_t) instead. Up to a scale this is exactly the noise-prediction loss of a diffusion model, which is why ε_θ and s_θ are the same network read two ways. Ho et al. (2020) noted that their sampling step resembles Langevin dynamics with the network as a learned gradient of the data density.
 
 Why several noise levels: where data are scarce, the score is poorly estimated, and between separated modes Langevin dynamics mixes very slowly. Large noise fills in the gaps; small noise restores detail. Annealing through decreasing levels gets the best of both (Song and Ermon, 2019).
 
-**Worked example.** In the Minimal code, with the exact score, plain Langevin at noise 0.05 puts 0.50 of its samples in the right-hand bump, which holds 0.70 of the data: samples stay on whichever side they started. Annealing through ten levels from 1 down to 0.01 gives 0.68.
+**Worked example.** The Minimal code is a separate run from the figure's, so its shares differ slightly. In it, with the exact score, plain Langevin at noise 0.05 puts 0.50 of its samples in the right-hand bump, which holds 0.70 of the data: samples stay on whichever side they started. Annealing through ten levels from 1 down to 0.01 gives 0.68.
 
 ## What it does in training
 
@@ -73,7 +73,7 @@ log p(x) = −x²/2 + constant, so the score is −x = −2: it points back towa
 <details>
 <summary>Why does plain Langevin get the mode weights wrong in the figure?</summary>
 
-Between the bumps the density is almost zero, so the score gives no consistent push and crossing is extremely rare. Each sample stays in the basin it started in, so the share in each bump reflects the starting distribution, not the data.
+Inside each bump the score is the same whatever the bump's weight, and in the gap it points firmly back to the nearer bump, so a sample almost never crosses. Each sample stays in the basin it started in, so the share in each bump reflects the starting distribution, not the data.
 </details>
 
 ## Minimal code

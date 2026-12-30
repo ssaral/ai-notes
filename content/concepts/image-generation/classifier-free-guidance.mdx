@@ -3,8 +3,8 @@ id: classifier-free-guidance
 title: Classifier-free guidance
 summary: "Sharpen a conditional diffusion model by pushing its noise prediction away from the unconditional prediction, trading diversity for fidelity to the prompt."
 region: image-generation
-status: draft
-requires: [diffusion-samplers, conditional-probability-bayes]
+status: evolving
+requires: [diffusion-samplers, score-matching, conditional-probability-bayes]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [cfg, guidance-scale, classifier-guidance]
 sources: [ho-salimans-2022-cfg, saharia-2022-imagen]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -29,7 +29,7 @@ A diffusion model conditioned on a class or a caption learns p(image | condition
 
 Ask a portrait painter for "a cat" and also ask what they would paint with no instructions at all. The difference between the two answers is what "cat" specifically adds. Guidance exaggerates that difference: paint what you would for "cat", plus a few more times the "cat-specific" part. The result is more definitely a cat, and less varied.
 
-Where the analogy breaks: exaggeration has no natural stopping point. Push the difference too hard and the image overshoots into an over-saturated caricature, which is why the guidance weight is tuned, typically to a moderate value.
+Where the analogy breaks: the painter exaggerates a finished picture once, but guidance is re-applied to the noise prediction at every sampling step, so the push compounds and overshoots further than one exaggeration would. Pushed too hard, images over-saturate; Imagen counters this with dynamic thresholding of the predicted image (Saharia et al., 2022), and the weight is tuned, typically to a moderate value.
 
 ## Picture
 
@@ -50,11 +50,11 @@ Where the analogy breaks: exaggeration has no natural stopping point. Push the d
   ]}
 />
 
-Training needs no extra model: during training the condition is replaced by the empty one for a random fraction of examples, so one network learns both predictions. Many libraries write the same rule with a scale s = 1 + w, so a "guidance scale" of 7.5 means w = 6.5.
+Training needs no extra model: during training the condition is replaced by the empty one for a random fraction of examples, so one network learns both predictions. Many papers and libraries write the same rule with a scale equal to 1 + w_cfg, Imagen among them, where a weight of 1 means no guidance; so, for example, a "guidance scale" of 7.5 means w_cfg = 6.5.
 
-Why it works: the noise prediction is a scaled score (<C id="score-matching" />), and by Bayes' rule (<C id="conditional-probability-bayes" />) the conditional score is the unconditional score plus the gradient of log p(condition | image). Guidance multiplies that second part by 1 + w, as if sampling from a distribution tilted toward images an implicit classifier is very sure about. The earlier classifier guidance needed a separately trained classifier on noisy images; this version gets the implicit classifier for free and reaches a similar trade-off between quality and diversity (Ho and Salimans, 2022).
+Why it works: the noise prediction is a scaled score (<C id="score-matching" />), and by Bayes' rule (<C id="conditional-probability-bayes" />) the conditional score is the unconditional score plus the gradient of log p(condition | image). Guidance multiplies that second part by 1 + w_cfg, which motivates it as sampling from a distribution tilted toward images an implicit classifier is very sure about: p(x | c) times p(c | x) raised to the power w_cfg. That is the motivation, not the exact result: the tilt is applied to every noisy step, and the samples come out more extreme than the tilted distribution, as the Worked example shows. Ho and Salimans note that the guided prediction is in general not the gradient of any classifier. The earlier classifier guidance needed a separately trained classifier on noisy images; this version gets the implicit classifier for free and reaches a similar trade-off between quality and diversity (Ho and Salimans, 2022).
 
-**Worked example.** In the Minimal code, two classes overlap: N(−0.6, 0.5²) and N(0.6, 0.5²). Sampling the second without guidance gives mean 0.61 and spread 0.47, with 0.900 of samples above zero, a faithful copy of the class. With w = 2, all samples are above zero, the spread shrinks to 0.29 and the mean moves out to 1.11. With w = 8 the mean is 1.79 and the spread 0.23: samples now sit where real examples of the class are rare.
+**Worked example.** In the Minimal code, two classes overlap: N(−0.6, 0.5²) and N(0.6, 0.5²). Sampling the second without guidance gives mean 0.61 and spread 0.47, with 0.900 of samples above zero, close to the class itself (0.60, 0.50 and 0.885); 50 DDIM steps already narrow it slightly. With w_cfg = 2, all samples are above zero, the spread shrinks to 0.29 and the mean moves out to 1.11. With w_cfg = 8 the mean is 1.79 and the spread 0.23: samples now sit where real examples of the class are rare, and well beyond the tilted target, whose mean is 0.92 and spread 0.36.
 
 ## What it does in training
 
@@ -66,15 +66,15 @@ Why it works: the noise prediction is a scaled score (<C id="score-matching" />)
 ## Check yourself
 
 <details>
-<summary>What does w = −1 give?</summary>
+<summary>What does w_cfg = −1 give?</summary>
 
-(1 − 1) times the conditional prediction plus 1 times the unconditional: purely unconditional sampling. w = 0 gives plain conditional sampling, and w above 0 extrapolates beyond it.
+(1 − 1) times the conditional prediction plus 1 times the unconditional: purely unconditional sampling. w_cfg = 0 gives plain conditional sampling, and a weight above 0 extrapolates beyond it.
 </details>
 
 <details>
 <summary>Why does strong guidance reduce diversity?</summary>
 
-It samples from a sharpened distribution that weights images by how confidently they match the condition, raised to a power. Images typical of the condition get more weight and borderline ones almost none, so the samples cluster around the most typical cases.
+It pushes every denoising step toward images the implicit classifier is confident about, roughly like sampling a distribution that weights images by that confidence raised to a power (in practice the result is even more extreme). Images typical of the condition gain weight and borderline ones lose almost all of it, so the samples cluster around, and beyond, the most typical cases.
 </details>
 
 ## Minimal code
@@ -108,7 +108,18 @@ def sample(w, steps=50, n=4000):
 for w in (0, 2, 8):
     x = sample(w)
     print(f"w = {w}: mean {x.mean():.2f}, sd {x.std():.2f}, share on the class's side {np.mean(x > 0):.3f}")
+
+# For comparison: the class itself, and the "tilted" target p(x | c) p(c | x)^w
+g = np.linspace(-4, 6, 20001)
+pdf = lambda m: np.exp(-0.5 * ((g - m) / 0.5) ** 2)
+for w in (0, 8):
+    p = pdf(0.6) * (pdf(0.6) / (pdf(0.6) + pdf(-0.6))) ** w
+    p /= p.sum()
+    m = (g * p).sum()
+    print(f"target with w = {w}: mean {m:.2f}, sd {np.sqrt(((g - m) ** 2 * p).sum()):.2f}, share above zero {p[g > 0].sum():.3f}")
 # w = 0: mean 0.61, sd 0.47, share on the class's side 0.900
 # w = 2: mean 1.11, sd 0.29, share on the class's side 1.000
 # w = 8: mean 1.79, sd 0.23, share on the class's side 1.000
+# target with w = 0: mean 0.60, sd 0.50, share above zero 0.885
+# target with w = 8: mean 0.92, sd 0.36, share above zero 1.000
 ```

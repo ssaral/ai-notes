@@ -3,8 +3,8 @@ id: diffusion-models
 title: Diffusion models
 summary: "Generate data by learning to undo a gradual noising process: train a network to predict the noise in a noised example, then denoise pure noise step by step."
 region: image-generation
-status: draft
-requires: [variational-autoencoders, common-distributions, mse-loss]
+status: evolving
+requires: [common-distributions, mse-loss]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -12,8 +12,8 @@ alternative_to: [gans]
 tension: []
 threads: []
 aliases: [ddpm, denoising-diffusion, diffusion]
-sources: [sohl-dickstein-2015, ho-2020-ddpm]
-last_reviewed: 2026-12-24
+sources: [sohl-dickstein-2015, ho-2020-ddpm, esser-2024-sd3]
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,13 +23,13 @@ import ForwardNoising from '@/components/figures/ForwardNoising.astro';
 
 ## Why it exists
 
-GANs (<C id="gans" />) make sharp images but train unstably and can drop whole parts of the data; VAEs (<C id="variational-autoencoders" />) train stably but blur. **Diffusion models** get both stability and quality by breaking generation into many small, easy steps. A fixed **forward process** adds a little Gaussian noise to an image, over and over, until nothing but noise is left. A network learns the **reverse process**: given a noisy image and how noisy it is, predict the noise, so a bit of it can be removed. To generate, start from pure noise and apply the learned denoising step many times (Sohl-Dickstein et al., 2015; Ho et al., 2020). Most of today's leading image, video and audio generators are diffusion models or their close relative, <C id="flow-matching" />.
+GANs (<C id="gans" />) make sharp images but train unstably and can drop whole parts of the data; VAEs (<C id="variational-autoencoders" />) train stably but blur. **Diffusion models** get both stability and quality by breaking generation into many small, easy steps. A fixed **forward process** adds a little Gaussian noise to an image, over and over, until nothing but noise is left. A network learns the **reverse process**: given a noisy image and how noisy it is, predict the noise, so a bit of it can be removed. To generate, start from pure noise and apply the learned denoising step many times (Sohl-Dickstein et al., 2015; Ho et al., 2020). Many recent image and video generators are diffusion models or their close relative, <C id="flow-matching" />; Stable Diffusion 3, for example, is trained with rectified flow (Esser et al., 2024).
 
 ## Plain-words intuition
 
-A drop of ink in water spreads until the glass is uniformly tinted; the pattern is gone. Running that film backwards would be magic, but each single frame of the reverse film is only a small change from the next: a slightly sharper ink cloud. A diffusion model learns that small change, and chaining a few hundred of them turns uniform noise into a picture.
+A drop of ink in water spreads until the glass is uniformly tinted; the pattern is gone. Running that film backwards would be magic, but each single frame of the reverse film is only a small change from the next: a slightly sharper ink cloud. A diffusion model learns that small change, and chaining many of them (a thousand in the original model) turns pure Gaussian noise into a picture.
 
-Where the analogy breaks: real ink cannot be unmixed, because the information is lost. In a diffusion model it is also lost, which is why the reverse process does not recover a particular image: it generates a new, plausible one, choosing among the possibilities at every step.
+Where the analogy breaks: unlike a film run backwards, the reverse process cannot recover the original image, because the noise has destroyed it. It generates a new, plausible one instead, choosing among the possibilities at every step, which it can do only because it has learned what images in general look like; ink has nothing like that.
 
 ## Picture
 
@@ -42,14 +42,14 @@ Where the analogy breaks: real ink cannot be unmixed, because the information is
 Each forward step mixes in Gaussian noise with variance β_t. Because a sum of Gaussians is Gaussian, any step can be reached from the clean data x_0 in one jump, and the network is trained to predict the noise that was added:
 
 <Eq
-  tex="\ta{x_t} = \sqrt{\tb{\bar{\alpha}_t}}\, x_0 + \sqrt{1 - \bar{\alpha}_t}\, \tc{\epsilon_t}, \qquad \bar{\alpha}_t = \prod_{s=1}^{t} (1 - \te{\beta_t}), \qquad L = \mathbb{E}_{x_0, t, \epsilon_t} \big\| \epsilon_t - \td{\epsilon_\theta}(x_t, t) \big\|^2"
+  tex="\ta{x_t} = \sqrt{\tb{\bar{\alpha}_t}}\, x_0 + \sqrt{1 - \bar{\alpha}_t}\, \tc{\epsilon_t}, \qquad \bar{\alpha}_t = \prod_{s=1}^{t} (1 - \te{\beta_s}), \qquad L = \mathbb{E}_{x_0, t, \epsilon_t} \big\| \epsilon_t - \td{\epsilon_\theta}(x_t, t) \big\|^2"
   read="a noisy sample is the clean data scaled down plus noise scaled up; train the network to recover the noise from the noisy sample and the step number."
   terms={[
     { tex: 'x_t', symbol: 'x_t', meaning: 'the noisy sample after t steps; x_0 is the clean data' },
     { tex: '\\bar{\\alpha}_t', symbol: 'ᾱ_t', meaning: 'the share of the data’s variance left after t steps, falling from about 1 to about 0' },
     { tex: '\\epsilon_t', symbol: 'ε_t', meaning: 'standard Gaussian noise, drawn fresh for each training example' },
     { tex: '\\epsilon_\\theta', symbol: 'ε_θ', meaning: 'the network’s prediction of that noise' },
-    { tex: '\\beta_t', symbol: 'β_t', meaning: 'the variance of the noise added at step t, set by a fixed schedule (here written for step s inside the product)' },
+    { tex: '\\beta_t', symbol: 'β_t', meaning: 'the variance of the noise added at step t (step s inside the product), set by a fixed schedule' },
   ]}
 />
 
@@ -57,7 +57,7 @@ Training is simple: pick a training image, a random step t and random noise, for
 
 Predicting the noise is equivalent to predicting the clean image, since x_0 = (x_t − √(1 − ᾱ_t) ε_t)/√ᾱ_t, and also to estimating the score of the noisy data distribution (<C id="score-matching" />). Sampling runs the chain backwards, using the network at every step (<C id="diffusion-samplers" />).
 
-**Worked example.** In the Minimal code, with the linear schedule ᾱ is 0.8970 after 100 steps (signal-to-noise ratio 8.71), 0.5241 after 250 (ratio 1.1), 0.0786 after 500 and 4.04 × 10⁻⁵ after 1,000. Data from two bumps at −1 and +1 have mean +0.290 and variance 0.918 at step 250; at step 1,000 their mean is +0.005 and variance 1.007, indistinguishable from a standard Gaussian.
+**Worked example.** In the Minimal code, with the linear schedule ᾱ is 0.897 after 100 steps (signal-to-noise ratio 8.71), 0.5241 after 250 (ratio 1.1), 0.07859 after 500 and 4.036 × 10⁻⁵ after 1,000. Data from two bumps at −1 and +1 have mean +0.290 and variance 0.918 at step 250; at step 1,000 their mean is +0.005 and variance 1.007, indistinguishable from a standard Gaussian.
 
 ## What it does in training
 
@@ -77,7 +77,7 @@ Predicting the noise is equivalent to predicting the clean image, since x_0 = (x
 <details>
 <summary>Why can training skip the step-by-step forward chain?</summary>
 
-Adding independent Gaussian noise repeatedly gives Gaussian noise with the summed variance, so x_t given x_0 is a single Gaussian with known mean and variance; it can be sampled directly for any t.
+Each step scales what is there by √(1 − β_t) and adds independent Gaussian noise, so the result is still Gaussian; the noise variance works out to 1 − ᾱ_t (each step also shrinks the noise added before it). So x_t given x_0 is a single Gaussian with known mean and variance, and it can be sampled directly for any t.
 </details>
 
 ## Minimal code
@@ -89,7 +89,7 @@ rng = np.random.default_rng(3)
 beta = np.linspace(1e-4, 0.02, 1000)                     # DDPM's linear schedule
 abar = np.cumprod(1 - beta)
 for t in (1, 100, 250, 500, 1000):
-    print(f"t = {t:>4}: abar = {abar[t - 1]:.4f}, signal-to-noise ratio {abar[t - 1] / (1 - abar[t - 1]):.3g}")
+    print(f"t = {t:>4}: abar = {abar[t - 1]:.4g}, signal-to-noise ratio {abar[t - 1] / (1 - abar[t - 1]):.3g}")
 
 # Jumping straight to step t: x_t = sqrt(abar) x0 + sqrt(1 - abar) eps
 x0 = np.where(rng.random(100_000) < 0.3, -1.0, 1.0) + 0.1 * rng.normal(size=100_000)
@@ -97,13 +97,11 @@ for t in (250, 1000):
     eps = rng.normal(size=x0.shape)
     xt = np.sqrt(abar[t - 1]) * x0 + np.sqrt(1 - abar[t - 1]) * eps
     print(f"x_{t}: mean {xt.mean():+.3f}, variance {xt.var():.3f}")
-
-# The training target: predict eps from x_t. The loss for one example is |eps - eps_hat(x_t, t)|^2.
 # t =    1: abar = 0.9999, signal-to-noise ratio 1e+04
-# t =  100: abar = 0.8970, signal-to-noise ratio 8.71
+# t =  100: abar = 0.897, signal-to-noise ratio 8.71
 # t =  250: abar = 0.5241, signal-to-noise ratio 1.1
-# t =  500: abar = 0.0786, signal-to-noise ratio 0.0853
-# t = 1000: abar = 0.0000, signal-to-noise ratio 4.04e-05
+# t =  500: abar = 0.07859, signal-to-noise ratio 0.0853
+# t = 1000: abar = 4.036e-05, signal-to-noise ratio 4.04e-05
 # x_250: mean +0.290, variance 0.918
 # x_1000: mean +0.005, variance 1.007
 ```

@@ -3,7 +3,7 @@ id: diffusion-samplers
 title: "Diffusion samplers: DDPM and DDIM"
 summary: "The procedure that turns a trained denoiser into images; deterministic samplers such as DDIM reach good samples in tens of steps instead of a thousand."
 region: image-generation
-status: draft
+status: evolving
 requires: [diffusion-models]
 fixes:
   - node: diffusion-models
@@ -15,7 +15,7 @@ tension: []
 threads: []
 aliases: [ddim, ddpm-sampler, diffusion-sampling]
 sources: [ho-2020-ddpm, song-2020-ddim]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -35,7 +35,7 @@ Where the analogy breaks: the guide's estimate of the bottom is a blurry average
 
 ## Picture
 
-<Figure kind="computed" caption="Sampling the two-bump distribution with its exact denoiser, using N steps out of the 1,000-step schedule: DDPM's stochastic sampler against DDIM's deterministic one. Error is the Wasserstein-1 distance from 2,000 samples to the data.">
+<Figure kind="computed" caption="Sampling the two-bump distribution with its exact denoiser, using N steps out of the 1,000-step schedule: DDPM's stochastic sampler against DDIM's deterministic one. Error is the Wasserstein-1 distance from 2,000 samples to a large reference sample of the data, averaged over eight noise draws; dashed, the same distance for exact samples.">
   <SamplerSteps />
 </Figure>
 
@@ -53,15 +53,15 @@ Both samplers first use the predicted noise to estimate the clean image, x̂_0 =
   ]}
 />
 
-DDPM instead samples x_t′ from the Gaussian posterior of the forward process given x_t and x̂_0, which adds fresh noise. The two are ends of one family: DDIM's paper parametrizes the amount of fresh noise, with zero giving the deterministic sampler and the maximum recovering DDPM. A deterministic sampler is a discretization of an ordinary differential equation, so standard ODE ideas apply: higher-order solvers take larger steps for the same error, and the same noise always maps to the same image, which allows interpolating between images by interpolating their noise.
+DDPM instead samples x_t′ from the Gaussian posterior of the forward process given x_t and x̂_0, which adds fresh noise. The two are ends of one family: DDIM's paper parametrizes the amount of fresh noise, with a setting of 0 giving the deterministic sampler and a setting of 1 recovering DDPM (the setting has no upper limit). A deterministic sampler is a discretization of an ordinary differential equation, so standard ODE ideas apply: higher-order solvers take larger steps for the same error, and the same noise always maps to the same image, which allows interpolating between images by interpolating their noise.
 
-**Worked example.** In the Minimal code, with the exact denoiser for two bumps, DDPM with 10 steps lands at distance 0.141 from the data and DDIM at 0.081. With 50 steps the two are 0.034 and 0.027, and with all 1,000 steps 0.023 and 0.017: the deterministic sampler's advantage is largest when steps are few.
+**Worked example.** The Minimal code is one noise draw with more samples than the figure, so its numbers differ a little. With the exact denoiser for two bumps, DDPM with 10 steps lands at distance 0.141 from the data and DDIM at 0.081: with few steps, the deterministic sampler is clearly ahead. With 50 steps the two are 0.034 and 0.027, and with all 1,000 steps 0.023 and 0.017; at those step counts the gaps are about the size of the run-to-run noise, as the figure's averages show.
 
 ## What it does in training
 
 - **Nothing: it is a sampling choice.** DDIM uses the network trained with the ordinary DDPM loss; samplers can be swapped after training.
-- **Steps are the cost.** A sample costs one network evaluation per step (two with <C id="classifier-free-guidance" />), so going from 1,000 steps to 50 is a 20-fold saving at the same quality.
-- **Few-step generation needs more.** Below roughly ten steps, ODE samplers degrade; distillation (training a student to match several teacher steps in one), adversarial losses (<C id="gans" />) and straighter paths (<C id="flow-matching" />) push toward one to four steps.
+- **Steps are the cost.** A sample costs one network evaluation per step (two with <C id="classifier-free-guidance" />), so going from 1,000 steps to 50 is a 20-fold saving, at somewhat lower quality (Song et al., 2020, report FID 4.67 with 50 DDIM steps against 4.04 with 1,000 on CIFAR-10, and 9.17 against 3.51 on CelebA).
+- **Few-step generation needs more.** With very few steps, plain ODE samplers degrade; DDIM's own FID on CIFAR-10 is 13.36 with 10 steps (Song et al., 2020). Distillation (training a student to match several teacher steps in one), adversarial losses (<C id="gans" />) and straighter paths (<C id="flow-matching" />) push toward a handful of steps or one.
 
 ## Check yourself
 
