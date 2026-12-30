@@ -174,16 +174,19 @@ export function codebookSweep(Ks = [2, 4, 8, 16, 32, 64, 128, 256], seed = 222) 
  * discriminator D*(x) = p_data / (p_data + p_g). Returns the Jensen-Shannon
  * divergence and the generator's gradient magnitude under the original
  * minimax loss E_g[log(1 − D*)] and the non-saturating loss −E_g[log D*],
- * by numerical integration and finite differences.
+ * by numerical integration and finite differences, with D* held fixed at the
+ * optimum for the current generator.
  */
 export function ganGradients(thetas = Array.from({ length: 31 }, (_, i) => 0.1 * 2 ** (i / 6)), s = 0.3) {
   const grid = Array.from({ length: 4001 }, (_, i) => -12 + (24 * i) / 4000);
   const dx = grid[1] - grid[0];
-  const losses = (th: number) => {
+  // The discriminator is the optimal one for thD and is held fixed while the
+  // generator's parameter th moves, as in training, where D is a separate network.
+  const losses = (th: number, thD = th) => {
     let js = 0, mm = 0, ns = 0;
     for (const x of grid) {
-      const pd = npdf(x, 0, s), pg = npdf(x, th, s);
-      const D = pd / (pd + pg + 1e-300);
+      const pd = npdf(x, 0, s), pg = npdf(x, th, s), pgD = npdf(x, thD, s);
+      const D = pd / (pd + pgD + 1e-300);
       const m = 0.5 * (pd + pg);
       if (pd > 0 && m > 0) js += 0.5 * pd * Math.log(pd / m) * dx;
       if (pg > 0 && m > 0) js += 0.5 * pg * Math.log(pg / m) * dx;
@@ -194,7 +197,7 @@ export function ganGradients(thetas = Array.from({ length: 31 }, (_, i) => 0.1 *
   };
   return thetas.map((th) => {
     const h = 1e-3;
-    const a = losses(th + h), b = losses(th - h), c = losses(th);
+    const a = losses(th + h, th), b = losses(th - h, th), c = losses(th);
     return { theta: th, js: c.js, minimax: Math.abs((a.mm - b.mm) / (2 * h)), nonSat: Math.abs((a.ns - b.ns) / (2 * h)) };
   });
 }
@@ -305,8 +308,25 @@ export function sample(kind: 'ddpm' | 'ddim', steps: number, n = 2000, seed = 25
   });
 }
 
-export function samplerSweep(stepsList = [2, 5, 10, 20, 50, 100, 250, 1000]) {
-  return stepsList.map((steps) => ({ steps, ddpm: w1ToMix(sample('ddpm', steps)), ddim: w1ToMix(sample('ddim', steps)) }));
+/**
+ * DDPM and DDIM against the number of steps: Wasserstein-1 distance of 2,000
+ * samples to a large reference sample of MIX, averaged over `seeds` noise
+ * draws. `floor` is the same distance for 2,000 exact samples of MIX: the
+ * level below which differences are sampling noise.
+ */
+export function samplerSweep(stepsList = [2, 5, 10, 20, 50, 100, 250, 1000], seeds = 8) {
+  const avg = (f: (s: number) => number) => mean(Array.from({ length: seeds }, (_, k) => f(251 + 17 * k)));
+  const exact = (seed: number) => {
+    const r = mulberry32(seed);
+    return Array.from({ length: 2000 }, () => (r() < MIX.w[0] ? MIX.m[0] : MIX.m[1]) + MIX.s * gaussian(r));
+  };
+  const floor = avg((s) => w1ToMix(exact(s + 5)));
+  return stepsList.map((steps) => ({
+    steps,
+    ddpm: avg((s) => w1ToMix(sample('ddpm', steps, 2000, s))),
+    ddim: avg((s) => w1ToMix(sample('ddim', steps, 2000, s))),
+    floor,
+  }));
 }
 
 // ---------- classifier-free guidance ----------
@@ -342,30 +362,32 @@ export const FM_MODES = [[2, 2], [-2, 2], [-2, -2], [2, -2]];
 
 /**
  * The exact marginal velocity of the straight-line interpolation
- * x_t = (1 − t) x_0 + t x_1 with independent coupling: v(x, t) = E[x_1 − x_0 | x_t = x].
+ * x_t = (1 − t) x_0 + t ε, with data x_0 at t = 0 and noise ε at t = 1
+ * (the convention of the flow-matching page), independently paired:
+ * v(x, t) = E[ε − x_0 | x_t = x].
  */
 export function fmVelocity(x: number[], t: number, s = 0.1) {
-  const v = (1 - t) ** 2 + t * t * s * s;
+  const v = (1 - t) ** 2 * s * s + t * t;
   let den = 0;
   const acc = [0, 0];
   for (const m of FM_MODES) {
-    const d = [x[0] - t * m[0], x[1] - t * m[1]];
+    const d = [x[0] - (1 - t) * m[0], x[1] - (1 - t) * m[1]];
     const p = Math.exp(-(d[0] ** 2 + d[1] ** 2) / (2 * v));
-    const e1 = [m[0] + ((t * s * s) / v) * d[0], m[1] + ((t * s * s) / v) * d[1]];
-    const e0 = [((1 - t) / v) * d[0], ((1 - t) / v) * d[1]];
-    acc[0] += p * (e1[0] - e0[0]); acc[1] += p * (e1[1] - e0[1]); den += p;
+    const eNoise = [(t / v) * d[0], (t / v) * d[1]];
+    const eX0 = [m[0] + (((1 - t) * s * s) / v) * d[0], m[1] + (((1 - t) * s * s) / v) * d[1]];
+    acc[0] += p * (eNoise[0] - eX0[0]); acc[1] += p * (eNoise[1] - eX0[1]); den += p;
   }
   return [acc[0] / den, acc[1] / den];
 }
 
-/** Euler integration of the flow ODE from t = 0 to 1 in N steps, returning the path. */
-export function fmPath(x0: number[], steps: number) {
-  const path = [x0.slice()];
-  let x = x0.slice();
+/** Euler integration of the flow ODE from noise (t = 1) down to data (t = 0) in N steps, returning the path. */
+export function fmPath(noise: number[], steps: number) {
+  const path = [noise.slice()];
+  let x = noise.slice();
   for (let i = 0; i < steps; i++) {
-    const t = i / steps;
+    const t = 1 - i / steps;
     const v = fmVelocity(x, t);
-    x = [x[0] + v[0] / steps, x[1] + v[1] / steps];
+    x = [x[0] - v[0] / steps, x[1] - v[1] / steps];
     path.push(x.slice());
   }
   return path;
@@ -457,6 +479,6 @@ export function sequentialSteps() {
     { name: 'tokens, 32 × 32 grid', steps: 32 * 32 },
     { name: 'tokens, 16 × 16 grid', steps: 16 * 16 },
     { name: 'diffusion, 50 steps', steps: 50 },
-    { name: 'distilled or rectified flow, 4 steps', steps: 4 },
+    { name: 'distilled sampler, 4 steps', steps: 4 },
   ];
 }
