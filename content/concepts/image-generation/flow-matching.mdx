@@ -3,8 +3,8 @@ id: flow-matching
 title: Flow matching and rectified flow
 summary: "Train a network to predict the velocity along a straight path between noise and data, then generate by integrating that velocity in a few steps."
 region: image-generation
-status: draft
-requires: [diffusion-models, score-matching, diffusion-samplers]
+status: evolving
+requires: [diffusion-models, diffusion-samplers]
 fixes: []
 same_idea_as: []
 generalizes: [diffusion-models]
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [rectified-flow, flow-matching-generative, reflow]
 sources: [lipman-2022-flow-matching, liu-2022-rectified-flow, esser-2024-sd3]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -33,7 +33,7 @@ Where the analogy breaks: the network never knows which image a given noise samp
 
 ## Picture
 
-<Figure kind="computed" caption="Flow matching from Gaussian noise to four narrow modes at (±2, ±2), using the exact learned velocity for straight-line paths with independently paired noise and data. Left: 40 paths integrated with 200 Euler steps. Right: distance between the endpoint reached with N Euler steps and the endpoint reached with 1,000.">
+<Figure kind="computed" caption="Flow matching from Gaussian noise to four narrow modes at (±2, ±2), using the exact marginal velocity (what a perfect network would learn) for straight-line paths with independently paired noise and data. Left: 40 paths integrated with 200 Euler steps. Right: distance between the endpoint reached with N Euler steps and the endpoint reached with 1,000.">
   <FlowPaths />
 </Figure>
 
@@ -57,7 +57,7 @@ At the optimum, v_θ is the average of ε_t − x_0 over all lines through a poi
 
 ## What it does in training
 
-- **A simpler loss to tune.** One regression target, no noise schedule to design; Esser et al. found that biasing which times t are sampled toward the middle of the path improved results.
+- **A simpler loss to tune.** One regression target, and the path is fixed by the straight line; what remains to choose is how often each t is sampled in training, which plays the role of a schedule. Esser et al. found that biasing it toward the middle of the path improved results.
 - **Fewer sampling steps.** Straighter paths are integrated accurately with fewer steps, and reflow or distillation push toward one to a few.
 - **Same networks.** The velocity network is the same kind of U-Net or transformer used for diffusion (<C id="diffusion-transformers" />); only the target and the path change.
 
@@ -84,23 +84,24 @@ rng = np.random.default_rng(8)
 modes, s = np.array([[2, 2], [-2, 2], [-2, -2], [2, -2]], float), 0.1
 
 def velocity(x, t):
-    """E[x1 - x0 | x_t = x] for x_t = (1 - t) x0 + t x1, x0 ~ N(0, I), x1 from the four modes."""
-    v = (1 - t) ** 2 + t ** 2 * s ** 2
-    d = x[:, None, :] - t * modes
+    """E[noise - x0 | x_t = x] for x_t = (1 - t) x0 + t noise: data x0 from the four modes, noise ~ N(0, I)."""
+    v = (1 - t) ** 2 * s ** 2 + t ** 2
+    d = x[:, None, :] - (1 - t) * modes
     p = np.exp(-(d ** 2).sum(-1) / (2 * v))
-    e1 = modes + t * s ** 2 / v * d
-    e0 = (1 - t) / v * d
-    return (p[..., None] * (e1 - e0)).sum(1) / p.sum(1, keepdims=True)
+    e_noise = t / v * d                                  # expected noise, given x_t and the mode
+    e_x0 = modes + (1 - t) * s ** 2 / v * d             # expected data point, given x_t and the mode
+    return (p[..., None] * (e_noise - e_x0)).sum(1) / p.sum(1, keepdims=True)
 
 def integrate(x, steps):
+    """Euler steps from t = 1 (noise) down to t = 0 (data)."""
     for i in range(steps):
-        x = x + velocity(x, i / steps) / steps           # Euler steps along the flow
+        x = x - velocity(x, 1 - i / steps) / steps
     return x
 
-x0 = rng.normal(size=(500, 2))
-exact = integrate(x0, 1000)
+noise = rng.normal(size=(500, 2))
+exact = integrate(noise, 1000)
 for steps in (1, 4, 16):
-    print(f"{steps:>2} steps: mean endpoint error {np.linalg.norm(integrate(x0, steps) - exact, axis=1).mean():.3f}")
+    print(f"{steps:>2} steps: mean endpoint error {np.linalg.norm(integrate(noise, steps) - exact, axis=1).mean():.3f}")
 print(f"share ending within 0.5 of a mode (1,000 steps): {np.mean(np.min(np.linalg.norm(exact[:, None] - modes, axis=-1), 1) < 0.5):.2f}")
 #  1 steps: mean endpoint error 2.833
 #  4 steps: mean endpoint error 0.088

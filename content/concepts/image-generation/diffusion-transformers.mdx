@@ -3,8 +3,8 @@ id: diffusion-transformers
 title: Diffusion transformers
 summary: "Replace the U-Net of a latent diffusion model with a plain transformer over latent patches, which scales predictably with compute."
 region: image-generation
-status: draft
-requires: [latent-diffusion, vision-transformer, u-net]
+status: evolving
+requires: [latent-diffusion, vision-transformer]
 fixes: []
 same_idea_as: []
 generalizes: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [dit, diffusion-transformer, mmdit]
 sources: [peebles-xie-2023-dit, esser-2024-sd3]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,13 +23,13 @@ import DitPatches from '@/components/figures/DitPatches.astro';
 
 ## Why it exists
 
-Language models showed that plain transformers improve predictably as they are scaled, and gave a large toolbox for training them at scale. Diffusion models used U-Nets (<C id="u-net" />), with convolution-specific design choices at every level. The **diffusion transformer** (DiT; Peebles and Xie, 2023) asks whether those are needed. It cuts the latent of <C id="latent-diffusion" /> into patches, exactly as a <C id="vision-transformer" /> does, and runs a standard transformer on the patch tokens. They found that sample quality tracked the network's forward compute closely, whether that compute came from more layers, more width or more tokens (smaller patches); their largest model, DiT-XL/2, reached FID 2.27 on class-conditional ImageNet at 256 × 256. Stable Diffusion 3 also uses a transformer backbone (Esser et al., 2024), as do many later image and video generators.
+Language models showed that plain transformers improve predictably as they are scaled, and gave a large toolbox for training them at scale. Diffusion models used U-Nets (<C id="u-net" />), with convolution-specific design choices at every level. The **diffusion transformer** (DiT; Peebles and Xie, 2023) asks whether those are needed. It cuts the latent of <C id="latent-diffusion" /> into patches, exactly as a <C id="vision-transformer" /> does, and runs a standard transformer on the patch tokens. They found that sample quality tracked the network's forward compute closely, whether that compute came from more layers, more width or more tokens (smaller patches); their largest model, DiT-XL/2, reached FID 2.27 on class-conditional ImageNet at 256 × 256 with classifier-free guidance (9.62 without). Stable Diffusion 3 also uses a transformer backbone (Esser et al., 2024), as do many later image and video generators.
 
 ## Plain-words intuition
 
 Cut the latent image into a grid of tiles, turn each tile into a token, and let every tile attend to every other tile, the same way words in a sentence attend to each other. Smaller tiles mean more tokens: a more detailed conversation between more tiles, and more compute.
 
-Where the analogy breaks: unlike words, tiles have a fixed 2D arrangement that the model must be told about (positional embeddings), and the model must also be told the noise level and the condition at every layer, which DiT does by having them set the scale and shift of each layer norm.
+Where the analogy breaks: like words, tiles must be told their position, but on a 2D grid (DiT uses fixed sine-cosine embeddings); and the model must also be told the noise level and the condition at every layer, which DiT does by having them set the scale and shift of each layer norm and a gate on each residual branch.
 
 ## Picture
 
@@ -51,13 +51,13 @@ With the latent of side H_img / f_down cut into patches of side P_patch, the num
   ]}
 />
 
-The first term counts the matrix multiplications of the attention projections and the MLP, as in <C id="parameter-count-flops" />; the second counts the attention scores and weighted sums, which grow with the square of the tokens. Halving the patch side quadruples T at the same parameter count. DiT conditions each block through adaptive layer norm: the noise level and class embedding produce the scale and shift of every normalization layer. Text-conditioned descendants either cross-attend to the text or, as in Stable Diffusion 3, concatenate text and image tokens in one sequence with separate weights for each modality (Esser et al., 2024).
+The first term counts the matrix multiplications of the attention projections and the MLP, as in <C id="parameter-count-flops" />; the second counts the attention scores and weighted sums, which grow with the square of the tokens. Halving the patch side quadruples T at the same parameter count. DiT conditions each block through adaptive layer norm: the noise level and class embedding produce the scale and shift of every normalization layer, and a gate on each residual branch that starts at zero, so every block begins as the identity (adaLN-Zero), which worked best in their ablation. Text-conditioned descendants either cross-attend to the text or, as in Stable Diffusion 3, concatenate text and image tokens in one sequence with separate weights for each modality (Esser et al., 2024).
 
-**Worked example.** In the Minimal code, a 12-layer, 768-wide transformer on a 32 × 32 latent has 16 tokens with 8 × 8 patches and costs 2.73 GFLOPs per forward pass; with 4 × 4 patches, 64 tokens and 11.02 GFLOPs; with 2 × 2 patches, 256 tokens and 45.90 GFLOPs. Attention is only 5.3% of the compute even at 256 tokens: at this size the dense layers dominate.
+**Worked example.** In the Minimal code, a 12-layer, 768-wide transformer on a 32 × 32 latent has 16 tokens with 8 × 8 patches and costs 2.73 GFLOPs per forward pass; with 4 × 4 patches, 64 tokens and 11.02 GFLOPs; with 2 × 2 patches, 256 tokens and 45.90 GFLOPs. Attention is only 5.3% of the compute even at 256 tokens: at this size the dense layers dominate. These are the sizes of DiT-B; the DiT paper counts a multiply-add once rather than as 2 FLOPs, so its tables list about half these numbers.
 
 ## What it does in training
 
-- **Scales like a language model.** More compute per image, from any of depth, width or token count, gave better FID in DiT's experiments, so model size can be chosen from a compute budget.
+- **Quality tracks compute.** More compute per image, from any of depth, width or token count, gave better FID in DiT's experiments, and Stable Diffusion 3 reports smooth scaling trends, so more forward compute is a reliable way to buy quality.
 - **Reuses the transformer toolbox.** The same parallelism, mixed precision and attention kernels used for language models apply directly (<C id="flash-attention" />).
 - **Patch size is a cost dial.** Small patches give the best images but the token count, and the attention cost with it, grows fast with resolution, which matters most for video.
 

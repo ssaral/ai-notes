@@ -3,7 +3,7 @@ id: u-net
 title: U-Net
 summary: "A convolutional encoder-decoder that downsamples to capture context, upsamples to restore resolution, and passes fine detail across through skip connections."
 region: image-generation
-status: draft
+status: stable
 requires: [convolutional-networks, residual-connections]
 fixes: []
 same_idea_as: []
@@ -12,8 +12,8 @@ alternative_to: []
 tension: []
 threads: []
 aliases: [unet, u-net-architecture]
-sources: [ronneberger-2015-unet, ho-2020-ddpm, rombach-2022-ldm]
-last_reviewed: 2026-12-24
+sources: [ronneberger-2015-unet, ho-2020-ddpm, rombach-2022-ldm, peebles-xie-2023-dit, esser-2024-sd3]
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,7 +23,7 @@ import UnetLevels from '@/components/figures/UnetLevels.astro';
 
 ## Why it exists
 
-A denoiser must output an image the same size as its input, and every output pixel depends both on its immediate neighbourhood (is this an edge?) and on the whole image (is this a face, and where is the other eye?). A stack of <C id="convolutional-networks" /> at full resolution sees only a small neighbourhood unless it is very deep, and is expensive. The **U-Net** (Ronneberger et al., 2015, originally for segmenting medical images) solves both: a contracting path halves the resolution step by step, so deep layers see the whole image cheaply, and an expanding path doubles it back. At each resolution, **skip connections** hand the expanding path the feature map saved on the way down, so fine detail does not have to survive the trip through the bottleneck. Ho et al. (2020) used a U-Net for DDPM, and latent diffusion kept it (Rombach et al., 2022).
+A denoiser must output an image the same size as its input, and every output pixel depends both on its immediate neighbourhood (is this an edge?) and on the whole image (is this a face, and where is the other eye?). A stack of <C id="convolutional-networks" /> at full resolution sees only a small neighbourhood unless it is very deep, and is expensive. The **U-Net** (Ronneberger et al., 2015, originally for segmenting medical images) solves both: a contracting path halves the resolution step by step, so deep layers see a large region cheaply (the whole image, with enough downsampling or the self-attention that diffusion U-Nets add at low resolution), and an expanding path doubles it back. At each resolution, **skip connections** hand the expanding path the feature map saved on the way down, placed side by side with its own features rather than added to them as a residual connection would be, so fine detail does not have to survive the trip through the bottleneck. Ho et al. (2020) used a U-Net for DDPM, and latent diffusion kept it (Rombach et al., 2022).
 
 ## Plain-words intuition
 
@@ -33,16 +33,16 @@ Where the analogy breaks: you would look at the thumbnail once. A U-Net mixes th
 
 ## Picture
 
-<Figure kind="computed" caption="A U-Net on a 256 × 256 image with 64 channels at the top, doubling at each of four downsampling steps, and two 3 × 3 convolutions per level: activations stored per image and convolution weights, at each resolution.">
+<Figure kind="computed" caption="The contracting path of a U-Net on a 256 × 256 image, with 64 channels at the top, doubling at each of four downsampling steps, and two 3 × 3 convolutions per level: convolution outputs stored per image and convolution weights, at each resolution.">
   <UnetLevels />
 </Figure>
 
 ## The equation, decoded
 
-At each level ℓ on the way up, the upsampled features from the level below are concatenated with the features saved at the same resolution on the way down:
+At each level j on the way up, the upsampled features from the level below are concatenated with the features saved at the same resolution on the way down:
 
 <Eq
-  tex="\tb{h_{\text{up}}}^{(\ell)} = \operatorname{Conv}\Big(\big[\, \operatorname{Up}\big(h_{\text{up}}^{(\ell+1)}\big) \;;\; \ta{h_{\text{down}}}^{(\ell)} \,\big]\Big)"
+  tex="\tb{h_{\text{up}}}^{(j)} = \operatorname{Conv}\Big(\big[\, \operatorname{Up}\big(h_{\text{up}}^{(j+1)}\big) \;;\; \ta{h_{\text{down}}}^{(j)} \,\big]\Big)"
   read="the features on the way up at one resolution are a convolution of two things side by side: the coarser features, upsampled, and the saved features from the way down at the same resolution."
   terms={[
     { tex: 'h_{\\text{down}}', symbol: 'h_down', meaning: 'the feature map saved at this resolution on the way down (the skip connection)' },
@@ -56,16 +56,16 @@ Downsampling is a strided convolution or pooling, upsampling a transposed convol
 
 ## What it does in training
 
-- **Memory at the top, parameters at the bottom.** High-resolution levels dominate activation memory, low-resolution levels dominate the parameter count; this is why attention is used only at the lower resolutions.
+- **Memory at the top, parameters at the bottom.** High-resolution levels dominate activation memory, low-resolution levels dominate the parameter count. Attention, whose cost grows with the square of the number of positions, is used only at the lower resolutions (<C id="attention-cost" />).
 - **Skips carry the detail.** Without them, every pixel-level detail would have to be squeezed through the coarsest level and decoded back, and outputs would blur.
-- **An inductive bias for images.** Convolutions assume locality and translation invariance, which helps at modest scale; at large scale, plain transformers on patches have overtaken U-Nets for diffusion (<C id="diffusion-transformers" />).
+- **An inductive bias for images.** Convolutions assume locality and translation equivariance (a shifted input gives a shifted output), which helps at modest scale; many recent large diffusion models use plain transformers on patches instead (<C id="diffusion-transformers" />; Peebles and Xie, 2023; Esser et al., 2024).
 
 ## Check yourself
 
 <details>
-<summary>A U-Net downsamples a 256 × 256 input four times by a factor of 2. What resolution is the bottleneck, and how far apart are two pixels it can relate with a 3 × 3 convolution there?</summary>
+<summary>A U-Net downsamples a 256 × 256 input four times by a factor of 2. What resolution is the bottleneck, and how many input pixels apart are neighbouring bottleneck cells?</summary>
 
-256 / 2⁴ = 16, so 16 × 16. One bottleneck cell covers 16 × 16 input pixels, so a 3 × 3 convolution there spans 48 input pixels in each direction.
+256 / 2⁴ = 16, so 16 × 16, and neighbouring cells are 16 input pixels apart, so a 3 × 3 window there steps across 3 × 16 = 48 input pixels. What each cell actually sees, its receptive field, is wider still, because every convolution above it has already widened it.
 </details>
 
 <details>
