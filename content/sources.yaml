@@ -1314,6 +1314,20 @@
   venue: NeurIPS 2012; arXiv:1206.2944
   url: https://arxiv.org/abs/1206.2944
   note: Models a learning algorithm's generalization performance as a sample from a Gaussian process and uses the posterior to choose which hyperparameters to try next (Bayesian optimization); matches or beats expert tuning on LDA, structured SVMs and convolutional networks.
+- id: esser-2021-vqgan
+  title: Taming transformers for high-resolution image synthesis
+  authors: Patrick Esser, Robin Rombach, Björn Ommer
+  year: 2021
+  venue: CVPR 2021; arXiv:2012.09841
+  url: https://arxiv.org/abs/2012.09841
+  note: VQGAN. Learns a codebook of image constituents with a convolutional encoder and decoder, replacing the L2 reconstruction loss of VQ-VAE with a perceptual loss and adding adversarial training with a patch-based discriminator (Section 3.1); a transformer then models the token grids.
+- id: yu-2021-vit-vqgan
+  title: Vector-quantized image modeling with improved VQGAN
+  authors: Jiahui Yu, Xin Li, Jing Yu Koh, Han Zhang, Ruoming Pang, James Qin, Alexander Ku, Yuanzhong Xu, Jason Baldridge, Yonghui Wu
+  year: 2021
+  venue: ICLR 2022; arXiv:2110.04627
+  url: https://arxiv.org/abs/2110.04627
+  note: ViT-VQGAN. Among its codebook improvements, a linear projection to a low-dimensional space for code lookup (for example 32 or 8 dimensions) immediately boosts codebook usage, and ℓ2-normalizing encoder outputs and codes improves training stability and reconstruction quality.
 - id: gururangan-2020
   title: "Don't Stop Pretraining: Adapt Language Models to Domains and Tasks"
   authors: Suchin Gururangan, Ana Marasović, Swabha Swayamdipta, Kyle Lo, Iz Beltagy, Doug Downey, Noah A. Smith

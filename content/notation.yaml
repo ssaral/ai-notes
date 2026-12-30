@@ -1355,12 +1355,12 @@
   introduced_in: gans
 - symbol: x_t, β_t, ᾱ_t, ε_t, ε_θ
   latex: x_t, \beta_t, \bar{\alpha}_t, \epsilon_t, \epsilon_\theta
-  meaning: in diffusion, the noisy sample at noise step t (x_0 is the clean data, x_T almost pure noise), the variance of the noise added at step t, the share of the data's variance left after t steps, the standard Gaussian noise mixed into x_t, and the network's prediction of that noise
+  meaning: in diffusion, the noisy sample at noise step t (x_0 is the clean data, x_T almost pure noise; in flow matching t is continuous in [0, 1] and x_1 is pure noise), the variance of the noise added at step t, the share of the data's variance left after t steps, the standard Gaussian noise mixed into x_t, and the network's prediction of that noise
   shape: like x; scalars; like x
   introduced_in: diffusion-models
-- symbol: ∇ₓ log p(x), s_θ, σ_i, η_lgv
-  latex: \nabla_x \log p(x), s_\theta, \sigma_i, \eta_{\text{lgv}}
-  meaning: the score, the direction in which the log density rises fastest; a network trained to estimate it; noise level i of an annealing schedule; and the step size of Langevin dynamics
+- symbol: ∇ₓ log p(x), s_θ, σ_i, η_lgv, ε_lgv
+  latex: \nabla_x \log p(x), s_\theta, \sigma_i, \eta_{\text{lgv}}, \epsilon_{\text{lgv}}
+  meaning: the score, the direction in which the log density rises fastest; a network trained to estimate it; noise level i of an annealing schedule; the step size of Langevin dynamics; and the fresh standard Gaussian noise added at each Langevin step
   shape: like x; like x; scalars
   introduced_in: score-matching
 - symbol: w_cfg, c_cond, ∅_c
@@ -1383,6 +1383,11 @@
   meaning: a U-Net's feature map at one resolution on the way down, saved for the skip connection, and the feature map at the same resolution on the way up
   shape: "[height, width, channels]"
   introduced_in: u-net
+- symbol: F_img
+  latex: F_{\text{img}}
+  meaning: in text-to-image models, the image features at one layer of the denoising network, one row per image position, which supply the queries of cross-attention
+  shape: "[positions, d]"
+  introduced_in: text-to-image
 - symbol: x_i, x_<i
   latex: x_i, x_{<i}
   meaning: in autoregressive image generation, image token i in raster order and all tokens before it
