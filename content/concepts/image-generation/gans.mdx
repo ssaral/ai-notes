@@ -3,7 +3,7 @@ id: gans
 title: Generative adversarial networks
 summary: "Train a generator to fool a discriminator that is trained to tell generated samples from real ones; at equilibrium the generator matches the data."
 region: image-generation
-status: draft
+status: stable
 requires: [mlp, cross-entropy-loss, kl-divergence, gradient-descent]
 fixes: []
 same_idea_as: []
@@ -13,7 +13,7 @@ tension: []
 threads: []
 aliases: [gan, generative-adversarial-network]
 sources: [goodfellow-2014-gan]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,7 +23,7 @@ import GanGradients from '@/components/figures/GanGradients.astro';
 
 ## Why it exists
 
-Likelihood-based models such as <C id="variational-autoencoders" /> must assign a probability to every training image, and with simple output distributions that pushes them toward blurry averages. A **generative adversarial network** (GAN; Goodfellow et al., 2014) never computes a likelihood. A **generator** turns random noise into samples; a **discriminator** is trained to tell those samples from real data; the generator is trained to make the discriminator wrong. The only teacher the generator has is a learned critic, and a critic notices blur immediately, so GANs produced the sharpest images of their time.
+Likelihood-based models such as <C id="variational-autoencoders" /> must assign a probability to every training image, and with simple output distributions that pushes them toward blurry averages. A **generative adversarial network** (GAN; Goodfellow et al., 2014) never computes a likelihood. A **generator** turns random noise into samples; a **discriminator** is trained to tell those samples from real data; the generator is trained to make the discriminator wrong. The only teacher the generator has is a learned critic, and a critic notices blur immediately, so GANs became known for sharp samples.
 
 ## Plain-words intuition
 
@@ -40,21 +40,21 @@ Where the analogy breaks: in practice the two are trained in alternating small s
 ## The equation, decoded
 
 <Eq
-  tex="\min_{\tb{G_\theta}} \max_{\ta{D_\phi}} \; \mathbb{E}_{x \sim \tc{p_{\text{data}}}}\big[\log D_\phi(x)\big] + \mathbb{E}_{\td{z_{\text{lat}}} \sim \mathcal{N}(0, I)}\big[\log\big(1 - D_\phi(G_\theta(z_{\text{lat}}))\big)\big]"
+  tex="\min_{\tb{G_\theta}} \max_{\ta{D_\phi}} \; \mathbb{E}_{x \sim \tc{p_{\text{data}}}}\big[\log D_\phi(x)\big] + \mathbb{E}_{\td{z_{\text{lat}}} \sim p_z}\big[\log\big(1 - D_\phi(G_\theta(z_{\text{lat}}))\big)\big]"
   read="the discriminator maximizes the log-probability of labelling real data real and generated data fake; the generator minimizes the same quantity."
   terms={[
     { tex: 'D_\\phi', symbol: 'D_φ(·)', meaning: 'the discriminator, outputting the probability that its input is real' },
     { tex: 'G_\\theta', symbol: 'G_θ(·)', meaning: 'the generator, turning noise into a sample' },
     { tex: 'p_{\\text{data}}', symbol: 'p_data', meaning: 'the distribution of real training data' },
-    { tex: 'z_{\\text{lat}}', symbol: 'z_lat', meaning: 'the noise vector fed to the generator' },
+    { tex: 'z_{\\text{lat}}', symbol: 'z_lat', meaning: 'the noise vector fed to the generator, drawn from a fixed distribution p_z (usually a standard Gaussian; the original paper also used uniform noise)' },
   ]}
 />
 
 The discriminator's objective is binary cross-entropy (<C id="cross-entropy-loss" />) with real labelled 1 and generated labelled 0. For a fixed generator the best discriminator is p_data / (p_data + p_g), and plugging it in turns the generator's objective into −log 4 plus twice the Jensen-Shannon divergence between the data and generated distributions, which is minimized only when they are equal; there the discriminator outputs ½ everywhere (Goodfellow et al., 2014).
 
-Goodfellow et al. also noted that early in training the discriminator rejects generated samples easily, so log(1 − D(G(z))) saturates and gives little gradient; they recommended training the generator to maximize log D(G(z)) instead, the **non-saturating loss**, which has the same fixed point but much stronger gradients early on.
+Goodfellow et al. also noted that early in training the discriminator rejects generated samples easily, so log(1 − D(G(z))) saturates and gives little gradient; they recommended training the generator to maximize log D(G(z)) instead, which has the same fixed point but much stronger gradients early on; this is now called the **non-saturating loss**.
 
-**Worked example.** In the Minimal code, data are N(0, 0.3²) and the generator outputs N(θ, 0.3²). At θ = 0.2 the JS divergence is 0.053 and the minimax gradient is 0.50. At θ = 3.0 the two barely overlap: the divergence is 0.693, its maximum log 2, and the minimax gradient has fallen to 7.44 × 10⁻⁶, while the non-saturating gradient is 33.3.
+**Worked example.** In the Minimal code, data are N(0, 0.3²) and the generator outputs N(θ, 0.3²); the discriminator is the best one for the current θ and is held fixed while the generator's gradient is taken, as in training. At θ = 0.2 the JS divergence is 0.053 and the minimax gradient is 1.00 (non-saturating: 1.22). At θ = 3.0 the two barely overlap: the divergence is 0.693, its maximum log 2, and the minimax gradient has fallen to 1.49 × 10⁻⁵, while the non-saturating gradient is 33.3.
 
 ## What it does in training
 
@@ -74,7 +74,7 @@ It cannot tell real from generated at all. At the ideal equilibrium this happens
 <details>
 <summary>Why does the non-saturating loss help when generated samples are obviously fake?</summary>
 
-Then D(G(z)) is near 0. The minimax loss log(1 − D) is flat there, so its gradient is tiny; −log D grows without bound as D goes to 0, so its gradient is large exactly when the generator is doing badly.
+Then D(G(z)) is near 0. The discriminator outputs D = σ(a) for a logit a, and the generator's gradient reaches it through a. The gradient of log(1 − D) with respect to a is −D, close to 0 when D is near 0; the gradient of −log D is −(1 − D), close to −1. So the swapped loss keeps a full-size gradient exactly when the generator is doing badly.
 </details>
 
 ## Minimal code
@@ -86,9 +86,9 @@ x = np.linspace(-10, 10, 20001)
 dx = x[1] - x[0]
 pdf = lambda m, s: np.exp(-0.5 * ((x - m) / s) ** 2) / (s * np.sqrt(2 * np.pi))
 
-def losses(theta, s=0.3):
+def losses(theta, theta_D, s=0.3):
     pd, pg = pdf(0, s), pdf(theta, s)
-    D = pd / (pd + pg + 1e-300)                          # the best possible discriminator
+    D = pd / (pd + pdf(theta_D, s) + 1e-300)             # best discriminator for theta_D, held fixed
     m = (pd + pg) / 2
     with np.errstate(divide="ignore", invalid="ignore"):
         js = 0.5 * np.nansum(pd * np.log(pd / m)) * dx + 0.5 * np.nansum(pg * np.log(pg / m)) * dx
@@ -98,11 +98,12 @@ def losses(theta, s=0.3):
 
 for theta in (0.2, 1.0, 3.0):
     h = 1e-3
-    js, *_ = losses(theta)
-    g_mm = (losses(theta + h)[1] - losses(theta - h)[1]) / (2 * h)
-    g_ns = (losses(theta + h)[2] - losses(theta - h)[2]) / (2 * h)
+    js, *_ = losses(theta, theta)
+    # the generator's gradient: move theta, keep the discriminator as it is
+    g_mm = (losses(theta + h, theta)[1] - losses(theta - h, theta)[1]) / (2 * h)
+    g_ns = (losses(theta + h, theta)[2] - losses(theta - h, theta)[2]) / (2 * h)
     print(f"theta {theta}: JS {js:.3f} (log 2 = {np.log(2):.3f}), minimax gradient {g_mm:.2e}, non-saturating gradient {g_ns:.2e}")
-# theta 0.2: JS 0.053 (log 2 = 0.693), minimax gradient 5.00e-01, non-saturating gradient 1.72e+00
-# theta 1.0: JS 0.571 (log 2 = 0.693), minimax gradient 3.95e-01, non-saturating gradient 1.07e+01
-# theta 3.0: JS 0.693 (log 2 = 0.693), minimax gradient 7.44e-06, non-saturating gradient 3.33e+01
+# theta 0.2: JS 0.053 (log 2 = 0.693), minimax gradient 9.99e-01, non-saturating gradient 1.22e+00
+# theta 1.0: JS 0.571 (log 2 = 0.693), minimax gradient 7.91e-01, non-saturating gradient 1.03e+01
+# theta 3.0: JS 0.693 (log 2 = 0.693), minimax gradient 1.49e-05, non-saturating gradient 3.33e+01
 ```

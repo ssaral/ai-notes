@@ -3,17 +3,19 @@ id: vq-vae
 title: VQ-VAE and image tokenizers
 summary: "An autoencoder whose code is a grid of entries from a learned codebook, turning an image into discrete tokens that a sequence model can generate."
 region: image-generation
-status: draft
-requires: [autoencoders, variational-autoencoders, k-means]
-fixes: []
+status: evolving
+requires: [autoencoders, k-means]
+fixes:
+  - node: variational-autoencoders
+    problem: With a powerful decoder, a VAE can learn to ignore its continuous code (posterior collapse).
 same_idea_as: []
 generalizes: []
 alternative_to: []
 tension: []
 threads: []
 aliases: [vqvae, vector-quantization, image-tokenizer]
-sources: [vandenoord-2017-vqvae, ramesh-2021-dalle]
-last_reviewed: 2026-12-24
+sources: [vandenoord-2017-vqvae, ramesh-2021-dalle, esser-2021-vqgan, yu-2021-vit-vqgan]
+last_reviewed: 2026-12-25
 ---
 
 import Eq from '@/components/Eq.astro';
@@ -23,7 +25,7 @@ import CodebookBits from '@/components/figures/CodebookBits.astro';
 
 ## Why it exists
 
-Language models generate text one discrete token at a time, and that recipe scales remarkably well. To use it for images, an image has to become a sequence of tokens. The **VQ-VAE** (van den Oord et al., 2017) is an autoencoder whose code is discrete: the encoder produces a grid of vectors, and each vector is replaced by the nearest entry in a learned **codebook**. The image becomes a grid of codebook indices, one token per position, and a separate model learns the distribution over those token grids. DALL-E, for example, compressed each 256 × 256 image into a 32 × 32 grid of tokens from a vocabulary of 8,192 (Ramesh et al., 2021).
+Language models generate text one discrete token at a time, and that recipe scales remarkably well. To reuse that recipe unchanged for images, an image has to become a sequence of tokens. The **VQ-VAE** (van den Oord et al., 2017) is an autoencoder whose code is discrete: the encoder produces a grid of vectors, and each vector is replaced by the nearest entry in a learned **codebook**. The image becomes a grid of codebook indices, one token per position, and a separate model learns the distribution over those token grids. Because the code is discrete, the decoder cannot simply ignore it, which van den Oord et al. present as a way around the posterior collapse of <C id="variational-autoencoders" /> with powerful decoders. DALL-E's image tokenizer, a discrete VAE trained with a Gumbel-softmax relaxation instead of nearest-neighbour quantization, compressed each 256 × 256 image into a 32 × 32 grid of tokens from a vocabulary of 8,192 (Ramesh et al., 2021).
 
 ## Plain-words intuition
 
@@ -43,7 +45,7 @@ The encoder output at a position, z_e, is replaced by its nearest codebook vecto
 
 <Eq
   tex="\ta{z_{\text{vq}}} = \tb{e_j}, \; j = \arg\min_k \| z_e - e_k \|, \qquad L = \| x - f_{\text{dec}}(z_{\text{vq}}) \|^2 + \big\| \tc{\operatorname{sg}}[z_e] - e_j \big\|^2 + \td{\beta_{\text{vq}}} \, \big\| z_e - \operatorname{sg}[e_j] \big\|^2"
-  read="snap each encoder output to its nearest codebook vector; train to reconstruct, to move the codebook vector toward the encoder output, and, with a smaller weight, to keep the encoder output close to its codebook vector."
+  read="snap each encoder output to its nearest codebook vector; train to reconstruct, to move the codebook vector toward the encoder output, and, with weight β_vq (0.25 in the original paper), to keep the encoder output close to its codebook vector."
   terms={[
     { tex: 'z_{\\text{vq}}', symbol: 'z_vq', meaning: 'the quantized vector the decoder sees' },
     { tex: 'e_j', symbol: 'e_j', meaning: 'the codebook vector nearest to the encoder output; its index j is the token' },
@@ -52,16 +54,16 @@ The encoder output at a position, z_e, is replaced by its nearest codebook vecto
   ]}
 />
 
-Choosing the nearest vector has no useful gradient, so the encoder is trained with the **straight-through estimator**: the forward pass uses z_vq, and the backward pass copies the decoder's gradient straight to z_e as if quantization were the identity. The second term moves codebook vectors toward the encoder outputs assigned to them, which is a gradient version of the update in <C id="k-means" />; many implementations replace it with a moving average of the assigned outputs.
+Choosing the nearest vector has no useful gradient, so the encoder is trained with the **straight-through estimator**: the forward pass uses z_vq, and the backward pass copies the decoder's gradient straight to z_e as if quantization were the identity. The second term moves codebook vectors toward the encoder outputs assigned to them, which is a gradient version of the update in <C id="k-means" />; the paper's appendix gives an alternative, a moving average of the assigned outputs, which many implementations use.
 
 **Worked example.** In the Minimal code, encoder outputs come from two blobs in 2D. A 4-vector codebook (2 bits per token) quantizes them with error 0.0523, 16 vectors (4 bits) give 0.0137, and 64 vectors (6 bits) give 0.0028, with every code in use: each extra bit per token buys a smaller error, at the cost of a larger vocabulary for the model that generates the tokens.
 
 ## What it does in training
 
 - **Turns image generation into sequence modelling.** Once images are token grids, a transformer can model them exactly like text (<C id="autoregressive-image-generation" />), and text and image tokens can share one sequence.
-- **The codebook size is a trade-off.** A larger codebook or a finer grid reconstructs better, but gives the generator more and longer sequences to model.
-- **Codebook collapse.** Codes that never win the nearest-neighbour contest get no updates and stay unused. Common fixes reset dead codes to recent encoder outputs, or use lower-dimensional or normalized codes.
-- **Sharp reconstructions need more than squared error.** Like other autoencoders for images, practical tokenizers add perceptual and adversarial losses (<C id="gans" />).
+- **The codebook size is a trade-off.** A larger codebook or a finer grid reconstructs better, but gives the generator a larger vocabulary and longer sequences to model.
+- **Codebook collapse.** Codes that never win the nearest-neighbour contest get no updates and stay unused. Later tokenizers raise codebook usage, for example by looking codes up in a low-dimensional projection with ℓ2-normalized vectors (Yu et al., 2021).
+- **Sharp reconstructions need more than squared error.** VQGAN, a widely used successor, replaces the squared error with a perceptual loss and adds a patch-based adversarial loss (<C id="gans" />; Esser et al., 2021).
 
 ## Check yourself
 
@@ -100,9 +102,11 @@ for K in (4, 16, 64):
     print(f"K = {K:>2} ({np.log2(K):.0f} bits per token): error {np.mean((z - zq) ** 2):.4f}, codes in use {used}")
 
 # Straight-through estimator: the forward pass uses zq, the backward pass copies gradients to z.
-print("forward: z + stop_gradient(zq - z) equals zq; its gradient with respect to z is the identity")
+# Straight-through estimator: the forward pass uses z + stop_gradient(zq - z), which equals zq,
+# while its gradient with respect to z is the identity.
+print("z + (zq - z) equals zq:", np.allclose(z + (zq - z), zq))
 # K =  4 (2 bits per token): error 0.0523, codes in use 4
 # K = 16 (4 bits per token): error 0.0137, codes in use 16
 # K = 64 (6 bits per token): error 0.0028, codes in use 64
-# forward: z + stop_gradient(zq - z) equals zq; its gradient with respect to z is the identity
+# z + (zq - z) equals zq: True
 ```
