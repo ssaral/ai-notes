@@ -198,10 +198,10 @@ const regions = graph.regions as Region[];
     b.addEventListener('click', () => select(id, true));
     return b;
   };
-  const section = (title: string, items: { id: string; why?: string }[]) => {
+  const section = (title: string, items: { id: string; why?: string }[], ordered = false) => {
     if (!items.length) return;
     panel.append(el('h3', title));
-    const ul = el('ul');
+    const ul = el(ordered ? 'ol' : 'ul');
     for (const item of items) {
       const li = el('li');
       li.append(conceptButton(item.id));
@@ -316,7 +316,10 @@ const regions = graph.regions as Region[];
   // Zoom to one region and list its concepts, e.g. /map/#region:optimization
   // (the home page's region tiles link here).
   const showRegion = (rid: string) => {
-    const members = [...nodes.values()].filter((n) => n.region === rid).sort((a, b) => a.title.localeCompare(b.title));
+    // Reading order: each concept after the ones of this region it builds on,
+    // then the easier first (computed in scripts/lib/region-order.mjs).
+    const order = (data as unknown as { regionOrder: Record<string, string[]> }).regionOrder[rid] ?? [];
+    const members = order.map((id) => nodes.get(id)!).filter(Boolean);
     if (!members.length) return;
     state.hiddenRegions.delete(rid);
     syncLegend();
@@ -329,7 +332,7 @@ const regions = graph.regions as Region[];
     meta.append(dot, ` Region · ${members.length} concepts`);
     panel.append(meta, el('h2', r?.title ?? rid));
     if (r?.summary) panel.append(el('p', r.summary));
-    section('Concepts', members.map((n) => ({ id: n.id })));
+    section('Concepts, in reading order', members.map((n) => ({ id: n.id })), true);
     let x = 0, y = 0, k = 0;
     for (const n of members) {
       const d = renderer.getNodeDisplayData(n.id);

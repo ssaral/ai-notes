@@ -16,6 +16,13 @@ export type Capstone = { id: string; title: string; summary: string; status: str
 export const capstones = (graph as unknown as { capstones: Capstone[] }).capstones;
 export const capstoneById = new Map(capstones.map((c) => [c.id, c]));
 
+// A region's concepts in reading order: each after the concepts of the region
+// it builds on, then the easier first (scripts/lib/region-order.mjs).
+const regionOrder = (graph as unknown as { regionOrder: Record<string, string[]> }).regionOrder;
+export function conceptsInRegion(regionId: string): Node[] {
+  return (regionOrder[regionId] ?? []).map((id) => nodeById.get(id)!).filter(Boolean);
+}
+
 export function href(path: string): string {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   return `${base}${path}`;

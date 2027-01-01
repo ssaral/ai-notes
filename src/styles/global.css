@@ -184,6 +184,10 @@ summary { cursor: pointer; font-weight: 500; }
 .concept-list li { padding: 0.45rem 0; border-top: 1px solid var(--border); }
 .concept-list li:first-child { border-top: 0; }
 .concept-list .summary { display: block; color: var(--muted); font-size: 0.9rem; }
+/* Numbered reading order (Contents page regions). */
+.concept-list.numbered { counter-reset: reading; }
+.concept-list.numbered li { counter-increment: reading; position: relative; padding-left: 2.2rem; }
+.concept-list.numbered li::before { content: counter(reading); position: absolute; left: 0; width: 1.6rem; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.9rem; }
 
 .region { margin-top: 2rem; }
 .region-head { display: flex; align-items: baseline; gap: 0.6rem; }
@@ -227,6 +231,8 @@ main.wide { max-width: 80rem; }
 #map-panel h3 { font-size: 0.8rem; color: var(--muted); font-weight: 500; margin: 1rem 0 0.25rem; }
 #map-panel ul { list-style: none; padding: 0; margin: 0; }
 #map-panel li { margin: 0.15rem 0; }
+#map-panel ol { padding-left: 1.9rem; margin: 0; }
+#map-panel ol li::marker { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 #map-panel .why { display: block; color: var(--muted); font-size: 0.82rem; }
 .linklike { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 0.18em; }
 .map-legend { display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; padding: 0; margin: 0.9rem 0 0; }

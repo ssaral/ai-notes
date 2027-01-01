@@ -1,12 +1,10 @@
 ---
 import Base from '../layouts/Base.astro';
 import ConceptLink from '../components/ConceptLink.astro';
-import { graph, capstones, href } from '../lib/graph';
+import { graph, capstones, conceptsInRegion, href } from '../lib/graph';
 
 type Region = { id: string; number: number; title: string; summary: string };
 const regions = graph.regions as Region[];
-const byRegion = (id: string) =>
-  graph.nodes.filter((n) => n.region === id).sort((a, b) => a.title.localeCompare(b.title));
 const written = graph.nodes.filter((n) => n.status !== 'stub').length;
 ---
 
@@ -46,7 +44,7 @@ const written = graph.nodes.filter((n) => n.status !== 'stub').length;
 
   <h2>The map, by region</h2>
   {regions.map((r) => {
-    const concepts = byRegion(r.id);
+    const concepts = conceptsInRegion(r.id);
     return (
       <section class="region" id={r.id}>
         <div class="region-head">
@@ -55,14 +53,14 @@ const written = graph.nodes.filter((n) => n.status !== 'stub').length;
         </div>
         <p class="region-summary">{r.summary}</p>
         {concepts.length > 0 ? (
-          <ul class="concept-list">
+          <ol class="concept-list numbered">
             {concepts.map((n) => (
               <li>
                 <ConceptLink id={n.id} />
                 <span class="summary">{n.summary}</span>
               </li>
             ))}
-          </ul>
+          </ol>
         ) : (
           <p class="meta">No concepts yet.</p>
         )}
