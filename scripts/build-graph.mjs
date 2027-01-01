@@ -8,6 +8,8 @@ import Graph from 'graphology';
 import forceAtlas2 from 'graphology-layout-forceatlas2';
 import noverlap from 'graphology-layout-noverlap';
 import { loadContent, ROOT } from './lib/content.mjs';
+import { regionOrders } from './lib/region-order.mjs';
+
 
 const asList = (value) => (value == null ? [] : Array.isArray(value) ? value : [value]);
 
@@ -151,10 +153,14 @@ export function buildGraph(content, { layout = true } = {}) {
     return { id: cap.id, title: cap.title, summary: cap.summary, status: cap.status, track: cap.track ?? null, concepts };
   });
 
+  // Each region's concepts in reading order (scripts/lib/region-order.mjs).
+  const regionOrder = regionOrders({ nodes, edges, tracks, regions: content.regions });
+
   return {
     version: 1,
     regions: content.regions,
     regionLayout,
+    regionOrder,
     notation: content.notation,
     sources: content.sources,
     nodes,
